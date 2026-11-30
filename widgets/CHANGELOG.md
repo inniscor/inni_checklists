@@ -13,6 +13,7 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 - **Players.Weight** (Numeric, data): the player's weight from market research (1 = a typical player; the set's top player around 10). Replaces the empty `Players.Value` column (renamed).
 - **Subsets.Multiplier** (Numeric, data): 1 base or insert, 2 relic, 3 autograph or case hit, 6 autograph relic.
 - Done in the Checklist Sandbox (weights and multipliers from the owner's Prizm Black sheet; team totals match the sheet's CL Points for all 16 clubs).
+- Done in Prizm Black, Donruss Optic and Crown Royale (Nov 30, 2026) with one reconciled weight list (the Prizm Black sheet, the newest and a superset of the others), so a player has the same weight in every set. `Players.Weight` stays owner-only through the existing access rule (non-owners: -RU), so visitors don't see Value until that rule changes.
 
 ## v8 — 2026-11-27
 
