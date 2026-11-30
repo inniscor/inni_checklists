@@ -140,7 +140,9 @@
   const pct1 = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
   const STATS_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
   // Rank by options, in order; the first is the default.
-  const METRICS = [['cards', 'Cards'], ['autos', 'Autos'], ['hits', 'Case Hit/SSP'], ['live', '1/1s live']];
+  const ALL_METRICS = [['cards', 'Cards'], ['value', 'Value'], ['autos', 'Autos'], ['hits', 'Case Hit/SSP'], ['live', '1/1s live']];
+  // Value is offered only when the doc has player weights.
+  let METRICS = ALL_METRICS.filter(([k]) => k !== 'value');
 
   // ---------- data ----------
   // The same doc tables the checklist reads. Teams is optional (no shading without it).
@@ -160,6 +162,7 @@
     try { for (const t of rows(await fetchTable('Teams'))) if (t.Team && t.Tint) D.baseTint.set(String(t.Team).trim(), String(t.Tint).trim()); } catch (e) {}
     const subById = new Map(rows(sub).map((s) => [s.id, s]));
     const playerName = new Map(rows(plyr).map((p) => [p.id, String(p.Player_Name ?? '').trim()]));
+    const playerWeight = new Map(rows(plyr).map((p) => [p.id, p.Weight]));
     D.products = rows(prod);
     D.parsBySubset = new Map();
     for (const p of rows(pars)) { p.products = new Set(refs(p.ParallelProducts_Product)); if (!D.parsBySubset.has(p.Subset)) D.parsBySubset.set(p.Subset, []); D.parsBySubset.get(p.Subset).push(p); }
@@ -167,7 +170,9 @@
     D.pulls = new Map(rows(pulls).map((p) => [p.Card_Key + ':' + p.Parallel_Key, p]));
     D.cards = rows(cards).map((c) => {
       c.sub = subById.get(c.Subset) || { Subset: '' };
-      c.playerNames = refs(c.Players).map((id) => playerName.get(id)).filter(Boolean);
+      const pids = refs(c.Players).filter((id) => playerName.get(id));
+      c.playerNames = pids.map((id) => playerName.get(id));
+      c.weights = pids.map((id) => playerWeight.get(id));
       c.baseTeam = String(c.Team || '');
       c.baseTeams = [...new Set(c.baseTeam.split(' / ').map((t) => t.trim()).filter(Boolean))];
       return c;
@@ -196,6 +201,8 @@
   function applyTeams() {
     Object.assign(D, MyTeams.apply({ cards: D.cards, basePlayerTeam: D.basePlayerTeam, baseTint: D.baseTint, players: D.players }));
     D.model = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product: null });
+    METRICS = ALL_METRICS.filter(([k]) => k !== 'value' || D.model.hasValue);
+    if (!METRICS.some(([k]) => k === S.metric)) S.metric = METRICS[0][0];
   }
 
   // ---------- rendering ----------
@@ -215,7 +222,7 @@
   }
   const label = () => METRICS.find(([k]) => k === S.metric)[1];
   function others(full) {
-    const parts = { autos: `${int(full.autos)} auto${Math.round(full.autos) === 1 ? '' : 's'}`, hits: `${int(full.hits)} Case Hit/SSP`,
+    const parts = { value: `${int(full.value)} pts`, autos: `${int(full.autos)} auto${Math.round(full.autos) === 1 ? '' : 's'}`, hits: `${int(full.hits)} Case Hit/SSP`,
       live: `${int(full.ones.live)} of ${int(full.ones.all)} 1/1s live`, cards: `${int(full.cards)} card${Math.round(full.cards) === 1 ? '' : 's'}` };
     return METRICS.filter(([k]) => k !== S.metric).map(([k]) => parts[k]).join(' · ');
   }

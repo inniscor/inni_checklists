@@ -11,7 +11,7 @@
 // A page uses it like this:
 //   MyTeams.mount({ players, baseTeamNames, teamCards, toast, changed, renamed })   once, after its data has loaded
 //   const r = MyTeams.apply({ cards, basePlayerTeam, baseTint, players })          whenever teams or data change
-//     → sets c.teams and c.Team on each card; returns { teamTint, customNames, playerTeam }
+//     → sets c.teams, c.Team and c.playerTeams (each player's team(s), in player order) on each card; returns { teamTint, customNames, playerTeam }
 //   MyTeams.render(soft)   with the page's render; updates the Customize button and the open drawer
 // The page's markup has the Customize button (#custbtn, with a .cdot inside); the drawer is added to <body> here.
 (function () {
@@ -91,8 +91,10 @@
     };
     for (const c of cards) {
       const claimed = c.playerNames.map((n) => claims.get(norm(n)));
+      // The team(s) each player brings to the card, in player order (the stats credit each player's value to them).
+      c.playerTeams = c.playerNames.map((n, i) => claimed[i] ? [claimed[i]] : ownTeams(c, n, i));
       if (!claimed.some(Boolean)) { c.teams = c.baseTeams; c.Team = c.baseTeam; continue; }
-      c.teams = [...new Set(c.playerNames.flatMap((n, i) => claimed[i] ? [claimed[i]] : ownTeams(c, n, i)))];
+      c.teams = [...new Set(c.playerTeams.flat())];
       c.Team = c.teams.join(' / ');
       claimed.forEach((t) => t && customNames.add(t));
     }

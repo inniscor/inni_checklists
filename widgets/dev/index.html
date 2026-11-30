@@ -304,6 +304,7 @@
     try { for (const t of rows(await source.fetch('Teams'))) if (t.Team && t.Tint) D.baseTint.set(String(t.Team).trim(), String(t.Tint).trim()); } catch (e) {}
     // Cards.Players is a reference list to Players; names live in Players.Player_Name.
     const playerName = new Map(rows(plyr).map((p) => [p.id, String(p.Player_Name ?? '').trim()]));
+    const playerWeight = new Map(rows(plyr).map((p) => [p.id, p.Weight]));
     D.subsets = rows(sub); D.products = rows(prod); D.cards = rows(cards); D.parallels = rows(pars); D.exc = rows(exc);
     D.subsetById = new Map(D.subsets.map((s) => [s.id, s]));
     D.parById = new Map(D.parallels.map((p) => { p.products = new Set(refs(p.ParallelProducts_Product)); return [p.id, p]; }));
@@ -317,7 +318,9 @@
       c.ones = refs(c.One_of_Ones).map((pid) => D.parById.get(pid)).filter(Boolean);
       c.excs = refs(c.Print_Run_Exceptions);
       // Card_Name is the display name; if it's blank, fall back to the card's player names.
-      c.playerNames = refs(c.Players).map((id) => playerName.get(id)).filter(Boolean);
+      const pids = refs(c.Players).filter((id) => playerName.get(id));
+      c.playerNames = pids.map((id) => playerName.get(id));
+      c.weights = pids.map((id) => playerWeight.get(id));
       c.name = (typeof c.Card_Name === 'string' && c.Card_Name.trim()) || c.playerNames.join(' / ') || '(No player)';
       // A card can list several teams ("A / B"); each one is a team in its own right for grouping and filters.
       // baseTeam(s) is what the doc says; c.Team and c.teams are what the views use, after custom teams (see below).

@@ -203,6 +203,66 @@ def test_dashboard(browser):
     pg.close()
 
 
+# Player weights and subset multipliers for the value tests (a card's points: (Weight + 1) × Multiplier per player).
+WEIGHTS = {"Rose Lavelle": 5, "Esther Gonzalez": 2, "Trinity Rodman": 10, "Temwa Chawinga": 3, "Gisele Thompson": 4,
+           "Sophia Wilson": 7, "Kiki Van Zanten": 2, "Jaedyn Shaw": 5, "Croix Bethune": 4}
+
+
+def valued_demo():
+    d = copy.deepcopy(DEMO)
+    d["Players"]["Weight"] = [WEIGHTS[n] for n in d["Players"]["Player_Name"]]
+    d["Subsets"]["Multiplier"] = [3 if a else 1 for a in d["Subsets"]["Autograph"]]
+    return d
+
+
+def test_value(browser):
+    if not DASH.exists():
+        return
+    # Without weights: no Value option, no Value row.
+    pg = dash_page(browser)
+    check("value: no player weights, no Value in Rank by", pg.query_selector('#rankby [data-metric="value"]') is None)
+    dash_flip(pg, "Gotham FC")
+    check("value: no player weights, no Value row on the stats card", pg.query_selector('.group.flipped .ss-row[data-metric="value"]') is None)
+    pg.close()
+
+    pg = dash_page(browser, demo=valued_demo())
+    check("value: with weights, Value is offered right after Cards, and Cards stays the default",
+          pg.evaluate("() => [...document.querySelectorAll('#rankby button')].map((b) => b.textContent)") == ["Cards", "Value", "Autos", "Case Hit/SSP", "1/1s live"]
+          and pg.get_attribute('#rankby [data-metric="cards"]', "aria-pressed") == "true")
+    pg.click('#rankby [data-metric="value"]')
+    rows = dash_rows(pg)
+    # Washington: Rodman base 11 + auto 33. KC: Temwa 4 + 12 (auto) + her half of Bethune/Temwa (4) + her part of the
+    # Gotham/KC dual (4), Bethune 5. Gotham: Rose 6, Esther 3, Rose/Shaw 12, Esther's part of the dual 3.
+    check("value: teams ranked by points, a dual card credits each club its own player's points",
+          [(r["name"], r["value"].split()[0]) for r in rows] == [("Washington Spirit", "44"), ("Kansas City Current", "29"), ("Gotham FC", "24"),
+                                                                 ("Angel City FC", "20"), ("Portland Thorns FC", "8"), ("Houston Dash", "3")])
+    check("value: shares are of the set's 128 points (Washington 44 = 34.4%)",
+          pg.evaluate("() => document.querySelector('#list .group .ghwrap .val small').textContent") == "34.4%")
+    pg.click('.group[data-group="Kansas City Current"] .rowmain')
+    check("value: players ranked by their own points, with set-wide ranks",
+          dash_players(pg, "Kansas City Current") == [{"name": "Temwa Chawinga", "rank": "2"}, {"name": "Croix Bethune", "rank": "8"}])
+    dash_flip(pg, "Kansas City Current", "Temwa Chawinga")
+    t = pg.inner_text(".group.flipped .ss-row[data-metric='value']").replace("\n", " ")
+    check("value: the stats card leads with Value (points, rank, share)",
+          pg.evaluate("() => document.querySelector('.group.flipped .ss-row').dataset.metric") == "value"
+          and "24" in t and "#2 of 9 players" in t and "18.8% of the set's value" in t and "24 of 128 points" in t)
+    dash_back(pg)
+    pg.close()
+
+    team = {"on": True, "teams": [{"id": "t1", "name": "Temwa Fan Club", "color": "#7048E8", "players": ["Temwa Chawinga"]}]}
+    pg = dash_page(browser, demo=valued_demo(), custom=team)
+    pg.click('#rankby [data-metric="value"]')
+    vals = {r["name"]: r["value"].split()[0] for r in dash_rows(pg)}
+    check("value: a custom team takes its players' points from shared cards; the other club keeps its own player's",
+          vals["Temwa Fan Club"] == "24" and vals["Kansas City Current"] == "5" and vals["Gotham FC"] == "24")
+    pg.close()
+
+    pg = demo_page(browser, "checklist", by="team", demo=valued_demo())
+    t = stats_panel(pg, "tWashington Spirit")
+    check("value: the checklist's stats card shows Value too", metric(pg, "tWashington Spirit", "value")["count"] == "44 of 128 points")
+    pg.close()
+
+
 def pulls(pg):
     return pg.evaluate("() => JSON.parse(JSON.stringify(window.DEMO_DATA.Pulls))")
 
@@ -911,6 +971,7 @@ def main():
             ("custom teams", test_custom_teams, ()),
             ("team and player stats", test_stats, ()),
             ("dashboard", test_dashboard, ()),
+            ("player value", test_value, ()),
             ("navigation", test_navigation, ()),
             ("set switcher", test_set_switcher, ())] + [
             (f"sticky toolbar and back to top at {w}px", test_sticky_and_back_to_top, (w,)) for w in (760, 390)] + [
