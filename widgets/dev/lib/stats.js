@@ -4,7 +4,8 @@
 // of this file its pages were tested with.
 //
 // SetStats.model(input) → a model for SetStats.panel(model, kind, name). input:
-//   cards:         [{ id, Subset, sub: { Base, Autograph, SSP, Memorabilia }, teams: [..], playerNames: [..] }]
+//   cards:         [{ id, Subset, sub: { Base, Autograph, SSP, Memorabilia, Multiplier }, teams: [..], playerNames: [..],
+//                    weights: [..] (each player's Weight, in player order), playerTeams: [[..], ..] (each player's teams) }]
 //   parsBySubset:  Map subset id → [{ id, Print_Run, products: Set(product id) }]
 //   excByKey:      Map "cardId:parallelId" → { Print_Run, Not_Available }
 //   pulls:         Map "cardId:parallelId" → { Off_Market }
@@ -15,6 +16,12 @@
 // parallel's run; Not_Available skipped; unnumbered versions add nothing). A card with two teams (or players) counts
 // in full in each one's counts and lists, but half in shares, ranks and per-box estimates, so shares add up to 100%.
 // Per-box estimates are left out until the stats mature (the products' box configuration is still passed in).
+//
+// Value (the owner's market-based weighting): each player on a card adds (her Weight + 1) × the subset's Multiplier
+// points (blank Weight = 0, blank Multiplier = 1; a card with no player is worth 1 × Multiplier). A player's value is
+// her own points; a team's is the points of the players it brings to each card (split evenly when a player brings
+// several teams). So a dual card of two clubs credits each club its own player's points, and team (or player) values
+// add up to the set's. Value is shown only when at least one player has a Weight.
 (function () {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const int = (n) => Math.round(n).toLocaleString('en-US');
@@ -29,10 +36,24 @@
       return { p, run: p.Print_Run, na: false };
     });
   }
-  const blank = () => ({ cards: 0, autos: 0, hits: 0, mem: 0, num: { auto: 0, insert: 0, base: 0, all: 0 }, ones: { all: 0, live: 0, pulled: 0, off: 0 } });
-  function tally(I, cards, w, product) {
+  // A card's points, one per player (in player order), or one for a card with no player.
+  const mult = (c) => { const m = Number(c.sub.Multiplier); return Number.isFinite(m) && m > 0 ? m : 1; };
+  const wt = (x) => { const w = Number(x); return Number.isFinite(w) && w > 0 ? w : 0; };
+  const points = (c) => c.playerNames && c.playerNames.length ? c.playerNames.map((_, i) => (wt((c.weights || [])[i]) + 1) * mult(c)) : [mult(c)];
+  const cardValue = (c) => points(c).reduce((a, b) => a + b, 0);
+  // The points a card gives to a team: those of the players who bring that team; without that mapping, an even split.
+  function teamValue(c, team) {
+    const pts = points(c);
+    if (c.playerTeams && c.playerTeams.length === pts.length) return pts.reduce((sum, p, i) => { const ts = c.playerTeams[i] || []; return ts.includes(team) ? sum + p / ts.length : sum; }, 0);
+    return c.teams.includes(team) ? cardValue(c) / c.teams.length : 0;
+  }
+  const playerValue = (c, name) => points(c).reduce((sum, p, i) => c.playerNames[i] === name ? sum + p : sum, 0);
+  const blank = () => ({ value: 0, cards: 0, autos: 0, hits: 0, mem: 0, num: { auto: 0, insert: 0, base: 0, all: 0 }, ones: { all: 0, live: 0, pulled: 0, off: 0 } });
+  // val(c): the card's points for this tally (default: all of them).
+  function tally(I, cards, w, product, val) {
     const t = blank();
     for (const c of cards) {
+      t.value += val ? val(c) : cardValue(c);
       const k = w ? w(c) : 1; if (!k) continue;
       t.cards += k;
       if (c.sub.Autograph) t.autos += k;
@@ -56,13 +77,15 @@
       return new Map(names.map((n) => {
         const mine = I.cards.filter((c) => c[field].includes(n));
         const w = (c) => c[field].includes(n) ? 1 / c[field].length : 0;
-        return [n, { name: n, cards: mine, w, full: tally(I, mine, null, product), fair: tally(I, mine, (c) => 1 / c[field].length, product) }];
+        const val = field === 'teams' ? (c) => teamValue(c, n) : (c) => playerValue(c, n);
+        return [n, { name: n, cards: mine, w, full: tally(I, mine, null, product, val), fair: tally(I, mine, (c) => 1 / c[field].length, product, val) }];
       }));
     };
-    return { I, product, total, team: build('teams'), player: build('playerNames') };
+    const hasValue = I.cards.some((c) => (c.weights || []).some((x) => wt(x) > 0));
+    return { I, product, total, hasValue, team: build('teams'), player: build('playerNames') };
   }
 
-  const METRICS = { autos: (t) => t.autos, hits: (t) => t.hits, live: (t) => t.ones.live, cards: (t) => t.cards };
+  const METRICS = { value: (t) => t.value, autos: (t) => t.autos, hits: (t) => t.hits, live: (t) => t.ones.live, cards: (t) => t.cards };
   // Teams (or players) in rank order for a metric: by share (half credit for shared cards), then numbered copies, then name.
   function ranked(map, metric) {
     const get = METRICS[metric];
@@ -79,6 +102,7 @@
   // middle tick is an even share (1 of n teams or players), so a fill past the middle is more than an even share; the
   // bar is full at twice an even share. Shares use half credit for shared cards; the numbers count them in full.
   const ROWS = [
+    { key: 'value', label: 'Value', get: (t) => t.value, of: "of the set's value", unit: 'points', none: 'No value', needs: 'hasValue' },
     { key: 'autos', label: 'Autos', get: (t) => t.autos, of: "of the set's autos", unit: 'auto cards', none: 'No autos in this set' },
     { key: 'hits', label: 'Case Hit/SSP', get: (t) => t.hits, of: "of the set's Case Hit/SSP cards", unit: 'cards', none: 'No Case Hit/SSP cards in this set' },
     { key: 'live', label: '<span class="ss-nocase">1/1s</span> live', get: (t) => t.ones.live, of: 'of the live 1/1s', unit: 'live', none: 'No live 1/1s in this set' },
@@ -92,7 +116,7 @@
     const x = map.get(name);
     if (!x) return `<div class="ss-panel"><p class="ss-note">No cards for ${esc(name)} here.</p></div>`;
     const T = M.total, n = map.size, even = 1 / n, who = kind === 'team' ? 'teams' : 'players';
-    const rows = ROWS.map((r) => {
+    const rows = ROWS.filter((r) => !r.needs || M[r.needs]).map((r) => {
       const v = r.get(x.full), tot = r.get(T), s = share(r.get(x.fair), tot);
       // No rank when the set has none of it (every team would tie).
       const rank = tot ? `#${rankOf(map, r.key, name)} of ${n} ${who}` : '';
@@ -145,5 +169,5 @@
     const s = document.createElement('style'); s.id = 'ss-styles'; s.textContent = STYLES; document.head.appendChild(s);
   }
 
-  window.SetStats = { model, panel, injectStyles, tally, rankOf, rankRows };
+  window.SetStats = { model, panel, injectStyles, tally, rankOf, rankRows, cardValue, points };
 })();
