@@ -102,7 +102,7 @@
   // middle tick is an even share (1 of n teams or players), so a fill past the middle is more than an even share; the
   // bar is full at twice an even share. Shares use half credit for shared cards; the numbers count them in full.
   const ROWS = [
-    { key: 'value', label: 'Value', get: (t) => t.value, of: "of the set's value", unit: 'points', none: 'No value', needs: 'hasValue' },
+    { key: 'value', label: 'Value %', get: (t) => t.value, of: "of the set's value", unit: 'points', none: 'No value', needs: 'hasValue' },
     { key: 'autos', label: 'Autos', get: (t) => t.autos, of: "of the set's autos", unit: 'auto cards', none: 'No autos in this set' },
     { key: 'hits', label: 'Case Hit/SSP', get: (t) => t.hits, of: "of the set's Case Hit/SSP cards", unit: 'cards', none: 'No Case Hit/SSP cards in this set' },
     { key: 'live', label: '<span class="ss-nocase">1/1s</span> live', get: (t) => t.ones.live, of: 'of the live 1/1s', unit: 'live', none: 'No live 1/1s in this set' },
@@ -121,6 +121,14 @@
       // No rank when the set has none of it (every team would tie).
       const rank = tot ? `#${rankOf(map, r.key, name)} of ${n} ${who}` : '';
       const pulled = x.full.ones.pulled + x.full.ones.off;
+      // Value shows only as a share: points mean nothing to a visitor.
+      if (r.key === 'value') {
+        const l = `<b class="ss-big">${pct1(s)}</b><small class="ss-rank">${rank}</small>`;
+        const rt = !tot ? `<small class="ss-count">${r.none}</small>` :
+          `<span class="ss-share"><b>${r.of}</b><span class="ss-x">${s ? `${(s / even).toFixed(1)}× even` : ''}</span></span>` +
+          `<span class="ss-meter" role="img" aria-label="${pct1(s)}, an even share is ${pct1(even)}"><i style="width:${Math.min(100, 50 * s / even)}%"></i><span class="ss-even"></span></span>`;
+        return `<div class="ss-row" data-metric="${r.key}"><div class="ss-left"><span class="ss-lab">${r.label}</span>${l}</div><div class="ss-right">${rt}</div></div>`;
+      }
       const left = r.key === 'live'
         ? `<b class="ss-big">${int(v)}<em> of ${int(x.full.ones.all)}</em></b><small class="ss-rank">${[pulled ? `${int(pulled)} reported pulled` : '', rank].filter(Boolean).join(' · ')}</small>`
         : `<b class="ss-big">${int(v)}</b><small class="ss-rank">${rank}</small>`;
