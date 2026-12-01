@@ -252,6 +252,16 @@ def test_value(browser):
           and pg.get_attribute('#rankby [data-metric="value"]', "aria-pressed") == "false")
     pg.close()
 
+    # The Checklist's stats card shows the same points (groups stay alphabetical).
+    pg = demo_page(browser, by="team", demo=valued_demo())
+    pg.click('.gstats[data-gstats="tKansas City Current"]')
+    pg.wait_for_selector('.group.flipped .ss-panel')
+    t = pg.inner_text(".group.flipped .ss-row[data-metric='value']").replace("\n", " ")
+    check("value: the Checklist's stats card leads with the team's points (29 of 128)",
+          pg.evaluate("() => document.querySelector('.group.flipped .ss-row').dataset.metric") == "value"
+          and "29 of 128 points" in t)
+    pg.close()
+
     team = {"on": True, "teams": [{"id": "t1", "name": "Temwa Fan Club", "color": "#7048E8", "players": ["Temwa Chawinga"]}]}
     pg = dash_page(browser, demo=valued_demo(), custom=team)
     pg.click('#rankby [data-metric="value"]')
