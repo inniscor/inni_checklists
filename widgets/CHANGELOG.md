@@ -6,7 +6,7 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ### Added
 - **Value**: how much each team's and player's cards are worth, from the owner's market-based player weights. Each player on a card adds **(her Weight + 1) × the subset's Multiplier** points (blank Weight = 0, blank Multiplier = 1). A player's value is her own points; a team's is the points of the players it brings to each card, so a dual card of two clubs credits each club its own player's points, and values add up to the set's. Custom teams take their players' points, including from shared cards.
-- The Breakdown's **Rank by** offers **Value** first and ranks by it by default (until the visitor picks another ranking; the other rankings still rank by their counts); each subline adds "N pts". The stats card (Breakdown and Checklist) leads with a **Value** row: points, rank, share of the set's value, and "N of M points".
+- The Breakdown's **Rank by** offers **Value** first and ranks by it by default (until the visitor picks another ranking; the other rankings still rank by their counts). Points appear only as the Value ranking's own number, never in the sublines. The stats card (Breakdown and Checklist) leads with a **Value** row: points, rank, share of the set's value, and "N of M points".
 - Value appears only when at least one player in the doc has a Weight, so docs without weights look exactly as before.
 
 ### Requires

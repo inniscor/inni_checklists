@@ -229,6 +229,9 @@ def test_value(browser):
     check("value: with weights, Value is offered first and is the default ranking",
           pg.evaluate("() => [...document.querySelectorAll('#rankby button')].map((b) => b.textContent)") == ["Value", "Cards", "Autos", "Case Hit/SSP", "1/1s live"]
           and pg.get_attribute('#rankby [data-metric="value"]', "aria-pressed") == "true")
+    sub = lambda: pg.evaluate("() => document.querySelector('#list .group .ghwrap .who small').textContent")
+    check("value: ranking by Value, the subline lists cards, autos, Case Hit/SSP and 1/1s, no points",
+          "pts" not in sub() and "card" in sub() and "auto" in sub())
     rows = dash_rows(pg)
     # Washington: Rodman base 11 + auto 33. KC: Temwa 4 + 12 (auto) + her half of Bethune/Temwa (4) + her part of the
     # Gotham/KC dual (4), Bethune 5. Gotham: Rose 6, Esther 3, Rose/Shaw 12, Esther's part of the dual 3.
@@ -250,6 +253,8 @@ def test_value(browser):
     check("value: picking Cards ranks by card count and sticks",
           pg.get_attribute('#rankby [data-metric="cards"]', "aria-pressed") == "true"
           and pg.get_attribute('#rankby [data-metric="value"]', "aria-pressed") == "false")
+    check("value: ranking by Cards, the subline still shows no points",
+          "pts" not in sub() and "auto" in sub())
     pg.close()
 
     # The Checklist's stats card shows the same points (groups stay alphabetical).
