@@ -226,10 +226,9 @@ def test_value(browser):
     pg.close()
 
     pg = dash_page(browser, demo=valued_demo())
-    check("value: with weights, Value is offered right after Cards, and Cards stays the default",
-          pg.evaluate("() => [...document.querySelectorAll('#rankby button')].map((b) => b.textContent)") == ["Cards", "Value", "Autos", "Case Hit/SSP", "1/1s live"]
-          and pg.get_attribute('#rankby [data-metric="cards"]', "aria-pressed") == "true")
-    pg.click('#rankby [data-metric="value"]')
+    check("value: with weights, Value is offered first and is the default ranking",
+          pg.evaluate("() => [...document.querySelectorAll('#rankby button')].map((b) => b.textContent)") == ["Value", "Cards", "Autos", "Case Hit/SSP", "1/1s live"]
+          and pg.get_attribute('#rankby [data-metric="value"]', "aria-pressed") == "true")
     rows = dash_rows(pg)
     # Washington: Rodman base 11 + auto 33. KC: Temwa 4 + 12 (auto) + her half of Bethune/Temwa (4) + her part of the
     # Gotham/KC dual (4), Bethune 5. Gotham: Rose 6, Esther 3, Rose/Shaw 12, Esther's part of the dual 3.
@@ -247,6 +246,10 @@ def test_value(browser):
           pg.evaluate("() => document.querySelector('.group.flipped .ss-row').dataset.metric") == "value"
           and "24" in t and "#2 of 9 players" in t and "18.8% of the set's value" in t and "24 of 128 points" in t)
     dash_back(pg)
+    pg.click('#rankby [data-metric="cards"]')
+    check("value: picking Cards ranks by card count and sticks",
+          pg.get_attribute('#rankby [data-metric="cards"]', "aria-pressed") == "true"
+          and pg.get_attribute('#rankby [data-metric="value"]', "aria-pressed") == "false")
     pg.close()
 
     team = {"on": True, "teams": [{"id": "t1", "name": "Temwa Fan Club", "color": "#7048E8", "players": ["Temwa Chawinga"]}]}
