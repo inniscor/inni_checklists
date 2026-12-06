@@ -179,6 +179,7 @@
   .group.flip-in { animation: flipIn .22s ease-out; }
 
   .empty { text-align: center; color: var(--muted); padding: 32px 12px; }
+  .empty p { margin: 0 0 12px; } .empty p:only-child { margin: 0; }
   .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 14px; border-radius: var(--radius-s); font-size: 14px; max-width: 92vw; opacity: 0; pointer-events: none; transition: opacity .2s; }
   .toast.show { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { *, .chev { transition: none !important; } }
@@ -321,7 +322,7 @@
       const pids = refs(c.Players).filter((id) => playerName.get(id));
       c.playerNames = pids.map((id) => playerName.get(id));
       c.weights = pids.map((id) => playerWeight.get(id));
-      c.name = (typeof c.Card_Name === 'string' && c.Card_Name.trim()) || c.playerNames.join(' / ') || '(No player)';
+      c.name = (typeof c.Card_Name === 'string' && c.Card_Name.trim()) || c.playerNames.join(' / ') || '—';
       // A card can list several teams ("A / B"); each one is a team in its own right for grouping and filters.
       // baseTeam(s) is what the doc says; c.Team and c.teams are what the views use, after custom teams (see below).
       c.baseTeam = String(c.Team || '');
@@ -393,7 +394,7 @@
   const parInProduct = (p) => !S.f.product.size || [...S.f.product].some((x) => p.products.has(+x));
   // A 1/1 is live (no pull logged), pulled, or off market (pulled, and the owner says it isn't for sale).
   const slotState = (c, p) => { const pl = pullOf(c, p); return !pl ? 'live' : pl.Off_Market ? 'off' : 'pulled'; };
-  const STATES = { live: ['Live', 'Still out there'], pulled: ['Pulled', 'Someone has it'], off: ['Off market', 'Pulled, and not for sale'] };
+  const STATES = { live: ['Live'], pulled: ['Pulled'], off: ['Off market'] };
   const stateKeys = () => D.hasOffMarket ? ['live', 'pulled', 'off'] : ['live', 'pulled'];
   const statusOk = (c, p) => !S.f.status.size || S.f.status.has(slotState(c, p));
   // 1/1s of a card that pass product + status filters
@@ -413,7 +414,7 @@
   const groupsOf = {
     subset: (c) => [['s' + c.Subset, c.sub.Subset]],
     team: (c) => (c.teams.length ? c.teams : ['(No team)']).map((t) => ['t' + t, t]),
-    player: (c) => (c.playerNames.length ? c.playerNames : ['(No player)']).map((n) => ['p' + n, n]),
+    player: (c) => (c.playerNames.length ? c.playerNames : ['—']).map((n) => ['p' + n, n]),
   };
   const groupSort = { subset: (a, b) => a.first.Subset - b.first.Subset, team: (a, b) => (D.customNames.has(b.name) - D.customNames.has(a.name)) || a.name.localeCompare(b.name), player: (a, b) => a.name.localeCompare(b.name) };
   function groupCards(cards) {
@@ -496,7 +497,9 @@
       const g = e.target.closest('[data-group]');
       if (g) { S.groupBy[S.tab] = g.dataset.group; S.flip = null; store.set('groupBy', S.groupBy); render(); }
     };
-    $('#clear').onclick = () => { Object.values(S.f).forEach((s) => s.clear()); S.players.clear(); S.q = ''; $('#q').value = ''; render(); };
+    const clearAll = () => { Object.values(S.f).forEach((s) => s.clear()); S.players.clear(); S.q = ''; $('#q').value = ''; render(); };
+    $('#clear').onclick = clearAll;
+    $('#list').addEventListener('click', (e) => { if (e.target.closest('[data-clear-filters]')) clearAll(); });
     $('#allgroups').onclick = () => {
       const open = $('#allgroups').dataset.action === 'expand';
       for (const k of S.groupKeys || []) taps().set(k, open);
@@ -653,7 +656,7 @@
     const groups = groupCards(cards);
     setGroupControls(groups);
     keepFlip(groups);
-    if (!cards.length) return empty('No cards match these filters. Remove a chip or clear the filters.');
+    if (!cards.length) return empty('', true);
     $('#list').innerHTML = groups.map((g) => groupSection(g, isOpen(g), `${g.cards.length} card${g.cards.length === 1 ? '' : 's'}`, '', () => g.cards.map(cardRow).join(''))).join('');
   }
   // Row: number, player (or card name) with a chevron, and what the grouping doesn't show beneath (subset, or team
@@ -692,7 +695,7 @@
     setGroupControls(groups);
     S.current = { kind: 'slots', items: cards.flatMap((c) => visibleOnes(c).map((p) => ({ c, p }))) };
     keepFlip(groups);
-    if (!cards.length) return empty(S.f.status.size && !S.f.status.has('live') ? `None of these 1/1s are ${S.f.status.has('pulled') ? 'pulled' : 'off market'} yet.` : 'No 1/1s match these filters.');
+    if (!cards.length) return empty(S.f.status.size && !S.f.status.has('live') ? `0 ${S.f.status.has('pulled') ? 'pulled' : 'off market'}` : '', true);
     // Progress counts every 1/1 in the group's cards (ignoring the status filter), so "Live" still shows how far along a group is.
     $('#list').innerHTML = groups.map((g) => {
       let got = 0, all = 0;
@@ -717,7 +720,10 @@
       <span class="acts">${pill}</span>
     </div></div>`;
   }
-  function empty(msg) { $('#list').classList.remove('focus'); $('#list').innerHTML = `<div class="empty">${esc(msg)}</div>`; }
+  function empty(msg, clear) {
+    $('#list').classList.remove('focus');
+    $('#list').innerHTML = `<div class="empty">${msg ? `<p>${esc(msg)}</p>` : ''}${clear ? '<button class="btn ghost" data-clear-filters>Clear filters</button>' : ''}</div>`;
+  }
 
   // ---------- interactions ----------
   function onListClick(e) {
@@ -759,7 +765,7 @@
     const c = D.cards.find((x) => x.id === cid), p = c && c.ones.find((x) => x.id === pid); if (!p) return;
     const cur = slotState(c, p);
     const dot = { live: '<span class="ldot"></span>', pulled: '<span class="gdot"></span>', off: ICON.lock };
-    const items = stateKeys().map((k) => `<button class="mi" role="menuitemradio" aria-checked="${k === cur}" data-set="${k}"><span class="mic">${dot[k]}</span><span><b>${STATES[k][0]}</b><small>${STATES[k][1]}</small></span>${k === cur ? `<span class="mic">${ICON.check}</span>` : ''}</button>`).join('');
+    const items = stateKeys().map((k) => `<button class="mi" role="menuitemradio" aria-checked="${k === cur}" data-set="${k}"><span class="mic">${dot[k]}</span><span><b>${STATES[k][0]}</b></span>${k === cur ? `<span class="mic">${ICON.check}</span>` : ''}</button>`).join('');
     const box = openMenu(pill, { label: `Status for ${esc(c.name)}, ${esc(p.Parallel)}`, items,
       sheetHead: `<div class="sh"><strong>#${c.Card_Number} ${esc(c.name)}</strong><small>${esc(p.Parallel)} · ${esc(c.sub.Subset)} · ${esc(c.Team)}</small></div>` });
     if (box) box.onclick = (e) => { const b = e.target.closest('[data-set]'); if (b) { closeMenu(true); setStatus(key, b.dataset.set); } };
@@ -771,7 +777,7 @@
     const existing = D.pulls.get(key);
     const cur = !existing ? 'live' : existing.Off_Market ? 'off' : 'pulled';
     if (next === cur) return;
-    if (existing && existing.id < 0) { toast('Still saving the last change. Try again in a moment.'); return; }
+    if (existing && existing.id < 0) { toast('Saving…'); return; }
     let action;
     if (next === 'live') { D.pulls.delete(key); action = ['RemoveRecord', 'Pulls', existing.id]; }
     else if (existing) { existing.Off_Market = next === 'off'; action = ['UpdateRecord', 'Pulls', existing.id, { Off_Market: next === 'off' }]; }
@@ -786,7 +792,7 @@
   }
   function writeError(err) {
     const m = String(err && err.message || err);
-    return /access|permission|denied|blocked/i.test(m) ? 'Not saved. Checking off 1/1s needs the edit link.' : 'Not saved: ' + m;
+    return /access|permission|denied|blocked/i.test(m) ? 'Marking 1/1s requires the edit link' : 'Save error: ' + m;
   }
 
   // ---------- CSV ----------
@@ -817,7 +823,7 @@
       a.download = name; document.body.appendChild(a); a.click(); a.remove();
       toast(`Downloaded ${body.length} rows`);
     } catch (e) {
-      navigator.clipboard?.writeText(csv).then(() => toast('Download blocked here. Copied the CSV to your clipboard instead.'));
+      navigator.clipboard?.writeText(csv).then(() => toast('CSV copied to clipboard'));
     }
   }
   function csvCell(v) {
@@ -837,12 +843,12 @@
     grist.ready({ requiredAccess: 'full' });
     let booted = false;
     grist.onRecords(() => { if (booted) reloadPulls(); });
-    loadAll().then(() => { booted = true; }).catch((e) => empty('Could not read the document: ' + (e.message || e) + '. Give this widget full document access in its settings.'));
+    loadAll().then(() => { booted = true; }).catch(() => empty('This widget needs full document access (widget settings).'));
     Nav.mount({ view: 'checklist', demo, inGrist });
   } else if (demo) {
     loadAll(); Nav.mount({ view: 'checklist', demo, inGrist });
   } else {
-    empty('This page is a Grist custom widget. Add it to a Grist page as a custom widget to use it.');
+    empty('Opens inside a Grist document');
   }
 })();
 </script>

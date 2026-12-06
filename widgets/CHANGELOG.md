@@ -13,6 +13,14 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 - The Breakdown's **Rank by** offers **Value %** first and ranks by it by default (until the visitor picks another ranking; the other rankings still rank by their counts). Value shows as the team's or player's **share of the set's value** (points are internal and never shown), and it stays out of the sublines. The stats card (Breakdown and Checklist) leads with a **Value %** row: share, rank and how it compares with an even share.
 - Value appears only when at least one player in the doc has a Weight, so docs without weights look exactly as before.
 
+### Changed
+- **Site text**, trimmed to what each control needs:
+  - Removed explanatory captions: the Break price caption ("Split by each spot's share…"), the Other subtitle, the no-price prompt in the Breakdown summary, and the descriptions under Live / Pulled / Off market in the 1/1 status menu.
+  - Empty states show a count or a **Clear filters** button instead of a sentence ("0 cards", "0 pulled", "0 results for "x"", "0 players"). Stats-card rows the set has none of show just the 0.
+  - Shorter wording without negatives or progress notes: "From another set" (custom-team players from other sets), "$—" (a box with no price), "—" (a card with no player), "Saving…", "CSV copied to clipboard", "Marking 1/1s requires the edit link", "Save error: …", "Unrecognized code", "Empty code", "This widget needs full document access (widget settings).", "Opens inside a Grist document", "Reload the page to finish loading". In Customize: "Share code" and "Import a code".
+- The Breakdown shows no tabs in a doc without player weights (was: Break shown but disabled).
+- The set menu lists only sets with a link (entries without a `url` were shown dimmed).
+
 ### Requires
 - **Subsets.One_Of_One_Bonus** (Numeric, data, label "1/1 Bonus"): the bonus per live 1/1 as a fraction of the card's points (0.5 = a card with its 1/1 out is worth 1.5×). Done in the Checklist Sandbox: 0.5 on every subset, and the Case Hit/SSP multiplier raised from 3 to **4** (Color Blast, Manga, Stained Glass) so case hits keep their weight against cards with live 1/1s.
 - **Products.Box_Price** (Numeric, data, currency USD): the price of one box, used to price a break. Blank = typed in the Breakdown. Done in the Checklist Sandbox (Prizm Black Hobby $150, the retail list price; FOTL blank).

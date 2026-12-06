@@ -12,8 +12,8 @@
 //   doc, /<urlId>/<slug>/p/<page id> (e.g. /9Abbfx43q1qk/Checklist-Sandbox/p/12). Grist reads a bare /<id>/p/12 as a
 //   slug of "p" and drops the page, so the slug matters.
 //   Other sets: sets.json (two folders up, at the site root). Each set has `url` (its Checklist page) and may have
-//   `breakdown` (its Breakdown page); without `breakdown`, a set opens on its Checklist. A set without `url`
-//   ("Coming Soon...") is listed, dimmed. Sets are grouped by year; up to three marked "featured" also appear in a
+//   `breakdown` (its Breakdown page); without `breakdown`, a set opens on its Checklist. A set without `url` isn't
+//   listed. Sets are grouped by year; up to three marked "featured" also appear in a
 //   Featured section, which opens first. Links open in the same tab with Grist's panels hidden (style=singlePage).
 (function () {
   const $ = (s) => document.querySelector(s);
@@ -131,7 +131,7 @@
       } catch (e) {}
     }
     const years = (data && Array.isArray(data.years) ? data.years : [])
-      .map((y) => ({ key: 'y:' + y.year, title: String(y.year ?? ''), sets: byOrder((y.sets || []).filter((x) => x && x.name)) }))
+      .map((y) => ({ key: 'y:' + y.year, title: String(y.year ?? ''), sets: byOrder((y.sets || []).filter((x) => x && x.name && x.url)) }))
       .filter((y) => y.title && y.sets.length);
     N.all = years.flatMap((y) => y.sets);
     const featured = byOrder(N.all.filter((x) => x.featured === true), true).slice(0, FEATURED_MAX);
@@ -191,8 +191,6 @@
   // the others, and clicking the open one closes it.
   function openSetMenu(btn) {
     const cur = N.current, start = N.sections[0] && N.sections[0].key === 'featured' ? 'featured' : '';
-    // A set without a url (e.g. "Coming Soon...") is listed but dimmed and can't be opened; it can still take focus so
-    // screen readers announce it as unavailable.
     const setText = (x) => `<span><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>`;
     const setLink = (x) => !x.url
       ? `<div class="mi si soon" role="menuitem" aria-disabled="true" tabindex="-1">${setText(x)}</div>`

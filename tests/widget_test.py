@@ -112,10 +112,8 @@ def test_dashboard(browser):
     pg = dash_page(browser)
     check("breakdown: set name from sets.json, view button reads Breakdown",
           pg.inner_text("#setbtn").strip() == "Prizm Black" and pg.inner_text("#viewbtn").strip() == "Breakdown")
-    check("dashboard: Default tab selected, Break shown but disabled (no player weights)",
-          pg.get_attribute("#tab-default", "aria-selected") == "true" and pg.is_disabled("#tab-break"))
-    pg.click("#tab-break", force=True)
-    check("dashboard: clicking Break does nothing", pg.get_attribute("#tab-default", "aria-selected") == "true")
+    check("dashboard: no player weights, no tabs (Break needs value)",
+          pg.is_hidden(".tabbar") and pg.get_attribute("#tab-default", "aria-selected") == "true")
     check("dashboard: no filters, and no Group by on the Default tab, just search and Rank by",
           pg.query_selector("#fbtn, #filters") is None and pg.is_hidden("#groupby") and pg.is_visible("#q") and pg.is_visible("#rankby"))
     check("dashboard: Cards is the first Rank by option and the default",
@@ -162,7 +160,7 @@ def test_dashboard(browser):
     pg.fill("#q", "gotham")
     check("dashboard: typing a team's name shows the team as it is", [r["name"] for r in dash_rows(pg)] == ["Gotham FC"] and not dash_rows(pg)[0]["open"])
     pg.fill("#q", "zzz")
-    check("dashboard: no match says so", "No teams or players match" in pg.inner_text("#list"))
+    check("dashboard: no match shows 0 results", pg.inner_text("#list").strip() == "0 results for “zzz”")
     pg.fill("#q", "esth")
     check("dashboard: typing offers players to pin", pg.query_selector('#suggest [data-pin="Esther Gonzalez"]') is not None)
     pg.click('#suggest [data-pin="Esther Gonzalez"]')
@@ -295,8 +293,8 @@ def test_break(browser):
     check("break: tab selected; price box and Group by (Team) shown in place of Rank by",
           pg.get_attribute("#tab-break", "aria-selected") == "true" and pg.is_visible("#breakbar") and pg.is_hidden("#rankwrap")
           and pg.get_attribute('#groupby [data-group-by="team"]', "aria-pressed") == "true")
-    check("break: without a price, teams show their share of the value and the summary asks for a price",
-          vals()[0] == ("Washington Spirit", "34.4%") and "add boxes or a price" in pg.inner_text("#summary"))
+    check("break: without a price, teams show their share of the value; the summary just counts teams",
+          vals()[0] == ("Washington Spirit", "34.4%") and pg.inner_text("#summary").strip() == "6 teams" and pg.is_visible(".tabbar"))
     pg.fill("#price", "1,000")
     rows = vals()
     check("break: a price turns each team's share into its cost, ranked by value",
@@ -349,7 +347,7 @@ def test_break(browser):
     pg.fill("#price", "50")
     check("boxes: Other adds to the boxes", pg.inner_text("#btotal") == "$350" and "(2 boxes + other)" in pg.inner_text("#summary"))
     pg.click(line(2) + ' [data-step="1"]')
-    check("boxes: a box with no price says so and adds nothing", pg.inner_text(line(2) + " .bsum") == "Needs a price" and pg.inner_text("#btotal") == "$350")
+    check("boxes: a box with no price says so and adds nothing", pg.inner_text(line(2) + " .bsum") == "$—" and pg.inner_text("#btotal") == "$350")
     pg.fill(line(2) + " .bprice", "200")
     check("boxes: typing a box price adds the box", pg.inner_text(line(2) + " .bsum") == "$200" and pg.inner_text("#btotal") == "$550"
           and pg.evaluate("() => document.activeElement.classList.contains('bprice')"))
@@ -396,6 +394,26 @@ def test_one_of_one_bonus(browser):
     pg = demo_page(browser, "checklist", by="team", demo=d)
     t = stats_panel(pg, "tWashington Spirit")
     check("1/1 bonus: the checklist's stats card uses the same values", "35.2%" in t)
+    pg.close()
+
+
+def test_text(browser):
+    """Empty states offer Clear filters; the 1/1 status menu shows only the status names."""
+    pg = demo_page(browser, "checklist", by="subset")
+    pg.fill("#q", "zzzz")
+    pg.wait_for_selector("#list [data-clear-filters]")
+    check("text: no matching cards → 0 cards and a Clear filters button, no sentence",
+          pg.inner_text("#count") == "0 cards" and pg.inner_text("#list .empty").strip() == "Clear filters")
+    pg.click("#list [data-clear-filters]")
+    check("text: Clear filters brings the cards back", pg.inner_text("#count") != "0 cards" and pg.input_value("#q") == "")
+    pg.close()
+    pg = demo_page(browser, "ones")
+    pg.click('.ghead:has-text("Base")')
+    pg.click('[data-status="3:9"]')
+    pg.wait_for_selector(".menu .mi")
+    check("text: the status menu lists Live / Pulled / Off market with no descriptions",
+          pg.evaluate("() => [...document.querySelectorAll('.menu .mi')].map((m) => m.innerText.trim())") == ["Live", "Pulled", "Off market"]
+          and pg.query_selector(".menu .mi small") is None)
     pg.close()
 
 
@@ -653,7 +671,8 @@ def test_custom_teams(browser):
     pg.press("[data-ctadd]", "Enter")
     check("a name that isn't in this set is added as typed (spaces tidied)", stored_teams(pg)["teams"][0]["players"] == ["Trinity Rodman", "Sam Coffey"])
     check("it's shown dimmed and the notice says it isn't in this set",
-          "away" in pg.get_attribute('[data-ctrm="Sam Coffey"]', "class") and "(not in this set)" in pg.inner_text("#toast"))
+          "away" in pg.get_attribute('[data-ctrm="Sam Coffey"]', "class") and "(from another set)" in pg.inner_text("#toast")
+          and pg.get_attribute('[data-ctrm="Sam Coffey"]', "title") == "From another set")
     check("it doesn't change the checklist", "Rodmans" in group_names(pg) and len(group_names(pg)) == 6)
     pg.fill("[data-ctadd]", "sam coffey")
     pg.press("[data-ctadd]", "Enter")
@@ -808,7 +827,7 @@ def test_stats(browser):
     check("the label keeps “1/1s” in lower case", pg.evaluate("() => document.querySelector('.group.flipped [data-metric=live] .ss-lab').innerText.startsWith('1/1s')"))
     check("1/1s live: live of total on the left, share of the live 1/1s on the right", li["big"] == "4 of 4" and li["share"] == "31.8% of the live 1/1s" and li["count"] == "4 of 11 live")
     hi = metric(pg, key, "hits")
-    check("a number the set doesn't have says so, without a bar or a rank", hi["big"] == "0" and hi["count"] == "No Case Hit/SSP cards in this set" and hi["fill"] is None and hi["rank"] == "")
+    check("a number the set doesn't have shows 0, with no message, bar or rank", hi["big"] == "0" and not hi["count"] and not hi["share"] and hi["fill"] is None and hi["rank"] == "")
     check("the case-hit row is labeled Case Hit/SSP", pg.evaluate("() => document.querySelector('.group.flipped [data-metric=hits] .ss-lab').textContent") == "Case Hit/SSP")
     check("no legend or explanatory note on the card", "tick =" not in text and "count half" not in text and "Whole set" not in text)
     check("with no product filter the footer holds just Back to cards", pg.inner_text(f"{sec} .ss-foot").strip() == "Back to cards")
@@ -905,12 +924,8 @@ def test_set_switcher(browser):
     soon = {"years": [{"year": "2026", "sets": [all_sets[0], {"name": "Coming Soon...", "sub": "2026 Parkside - CONCACAF", "featured": True}]}]}
     pg = demo_page(browser, sets=soon)
     pg.click("#setbtn")
-    item = pg.query_selector('#msec-0 .mi.si:has-text("Coming Soon...")')
-    check("an entry without a url is listed, dimmed and not a link",
-          item and item.get_attribute("aria-disabled") == "true" and item.evaluate("n => n.tagName") == "DIV" and not item.query_selector("a"))
-    url = pg.url
-    item.click(force=True)  # Playwright waits for aria-disabled items to become enabled; a real click still lands
-    check("clicking an entry without a url does nothing", pg.query_selector(".menu") and pg.url == url)
+    check("an entry without a url isn't listed",
+          pg.query_selector('.menu .mi.si:has-text("Coming Soon...")') is None and pg.query_selector('.menu .mi.si') is not None)
     pg.close()
 
     pg = demo_page(browser, w=390, h=760)
@@ -1110,6 +1125,7 @@ def main():
             ("player value", test_value, ()),
             ("break tab", test_break, ()),
             ("1/1 bonus", test_one_of_one_bonus, ()),
+            ("site text", test_text, ()),
             ("navigation", test_navigation, ()),
             ("set switcher", test_set_switcher, ())] + [
             (f"sticky toolbar and back to top at {w}px", test_sticky_and_back_to_top, (w,)) for w in (760, 390)] + [
