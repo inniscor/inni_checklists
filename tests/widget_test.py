@@ -369,6 +369,36 @@ def test_break(browser):
     pg.close()
 
 
+def test_one_of_one_bonus(browser):
+    """Live 1/1s: a card's points × (1 + One_Of_One_Bonus × its live 1/1s); a pulled 1/1 takes its bonus away."""
+    if not DASH.exists():
+        return
+    d = valued_demo()
+    d["Subsets"]["One_Of_One_Bonus"] = [0.5] * len(d["Subsets"]["id"])
+    pg = dash_page(browser, demo=d)
+    vals = lambda: {r["name"]: r["value"] for r in dash_rows(pg)}
+    # Every card has a 1/1; Rose's and Esther's base 1/1s are pulled. Washington 66 of 187.5 points, KC 43.5,
+    # Gotham 31.5 (its two pulled base cards keep their plain points), Angel City 30, Portland 12, Houston 4.5.
+    v = vals()
+    check("1/1 bonus: live 1/1s add half a card's points; pulled ones don't",
+          (v["Washington Spirit"], v["Kansas City Current"], v["Gotham FC"], v["Angel City FC"], v["Portland Thorns FC"], v["Houston Dash"])
+          == ("35.2%", "23.2%", "16.8%", "16.0%", "6.4%", "2.4%"))
+    # A pull logged elsewhere: the page notices when it's shown again (in Grist, also every 20 seconds).
+    pg.evaluate("() => { const p = window.DEMO_DATA.Pulls; p.id.push(3); p.Card_Key.push(3); p.Parallel_Key.push(9); p.Off_Market.push(false); p.Reported_At.push(null); document.dispatchEvent(new Event('visibilitychange')); }")
+    pg.wait_for_function("() => document.querySelector('#list .group .ghwrap .val b').textContent === '33.2%'")
+    check("1/1 bonus: pulling Rodman's base 1/1 lowers Washington (60.5 of 182 points)", vals()["Washington Spirit"] == "33.2%")
+    pg.evaluate("() => { const p = window.DEMO_DATA.Pulls; for (const k in p) p[k].shift(); document.dispatchEvent(new Event('visibilitychange')); }")
+    pg.wait_for_function("() => [...document.querySelectorAll('#list .group')].some((g) => g.dataset.group === 'Gotham FC' && g.querySelector('.val b').textContent === '18.6%')")
+    check("1/1 bonus: un-pulling Rose's base 1/1 gives Gotham its bonus back (34.5 of 185 points)", vals()["Gotham FC"] == "18.6%")
+    pg.close()
+
+    d["Pulls"] = copy.deepcopy(DEMO["Pulls"])
+    pg = demo_page(browser, "checklist", by="team", demo=d)
+    t = stats_panel(pg, "tWashington Spirit")
+    check("1/1 bonus: the checklist's stats card uses the same values", "35.2%" in t)
+    pg.close()
+
+
 def pulls(pg):
     return pg.evaluate("() => JSON.parse(JSON.stringify(window.DEMO_DATA.Pulls))")
 
@@ -1079,6 +1109,7 @@ def main():
             ("dashboard", test_dashboard, ()),
             ("player value", test_value, ()),
             ("break tab", test_break, ()),
+            ("1/1 bonus", test_one_of_one_bonus, ()),
             ("navigation", test_navigation, ()),
             ("set switcher", test_set_switcher, ())] + [
             (f"sticky toolbar and back to top at {w}px", test_sticky_and_back_to_top, (w,)) for w in (760, 390)] + [

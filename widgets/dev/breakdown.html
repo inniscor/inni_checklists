@@ -186,6 +186,13 @@
   const brk = () => S.tab === 'break';
   const metric = () => brk() ? 'value' : S.metric;
 
+  // Pulls change value (live 1/1s), but the widget only hears about its own table, so it checks Pulls now and then.
+  const pullSig = (cols) => JSON.stringify(rows(cols).map((p) => [p.Card_Key, p.Parallel_Key, !!p.Off_Market]).sort());
+  async function checkPulls() {
+    if (document.hidden || !D.mounted) return;
+    try { if (pullSig(await fetchTable('Pulls')) !== D.pullSig) await loadAll(); } catch (e) {}
+  }
+
   async function loadAll() {
     const [sub, prod, cards, pars, exc, pulls, plyr] = await Promise.all(
       ['Subsets', 'Products', 'Cards', 'Parallels', 'PrintRunExceptions', 'Pulls', 'Players'].map(fetchTable));
@@ -199,6 +206,7 @@
     for (const p of rows(pars)) { p.products = new Set(refs(p.ParallelProducts_Product)); if (!D.parsBySubset.has(p.Subset)) D.parsBySubset.set(p.Subset, []); D.parsBySubset.get(p.Subset).push(p); }
     D.excByKey = new Map(rows(exc).map((e) => [e.Card_Key + ':' + e.Parallel_Key, e]));
     D.pulls = new Map(rows(pulls).map((p) => [p.Card_Key + ':' + p.Parallel_Key, p]));
+    D.pullSig = pullSig(pulls);
     D.cards = rows(cards).map((c) => {
       c.sub = subById.get(c.Subset) || { Subset: '' };
       const pids = refs(c.Players).filter((id) => playerName.get(id));
@@ -495,7 +503,7 @@
 
   // ---------- boot ----------
   if (!window.SetStats || !window.MyTeams || !window.Nav) { $('#list').innerHTML = '<div class="empty">The breakdown’s files didn’t load. Reload the page.</div>'; return; }
-  if (demo) { loadAll().catch(fail); Nav.mount({ view: 'breakdown', demo, inGrist }); }
+  if (demo) { loadAll().catch(fail); Nav.mount({ view: 'breakdown', demo, inGrist }); document.addEventListener('visibilitychange', checkPulls); }
   else if (inGrist) {
     grist.ready({ requiredAccess: 'full' });
     // Read-only. It reloads when its own table changes, e.g. a pull logged or a team color edited.
@@ -503,6 +511,9 @@
     grist.onRecords(() => { if (booted) loadAll().catch(fail); });
     loadAll().then(() => { booted = true; }).catch(fail);
     Nav.mount({ view: 'breakdown', demo, inGrist });
+    // A pull logged in the checklist shows here within 20 seconds, or as soon as this page is shown again.
+    setInterval(checkPulls, 20000);
+    document.addEventListener('visibilitychange', checkPulls);
   } else $('#list').innerHTML = '<div class="empty">This page is a Grist custom widget. Add it to a Grist page as a custom widget to use it.</div>';
 })();
 </script>
