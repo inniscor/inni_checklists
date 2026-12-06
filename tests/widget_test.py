@@ -112,12 +112,12 @@ def test_dashboard(browser):
     pg = dash_page(browser)
     check("breakdown: set name from sets.json, view button reads Breakdown",
           pg.inner_text("#setbtn").strip() == "Prizm Black" and pg.inner_text("#viewbtn").strip() == "Breakdown")
-    check("dashboard: Default tab selected, Break shown but disabled",
+    check("dashboard: Default tab selected, Break shown but disabled (no player weights)",
           pg.get_attribute("#tab-default", "aria-selected") == "true" and pg.is_disabled("#tab-break"))
     pg.click("#tab-break", force=True)
     check("dashboard: clicking Break does nothing", pg.get_attribute("#tab-default", "aria-selected") == "true")
-    check("dashboard: no filters and no Group by, just search and Rank by",
-          pg.query_selector("#fbtn, #filters, #groupby") is None and pg.is_visible("#q") and pg.is_visible("#rankby"))
+    check("dashboard: no filters, and no Group by on the Default tab, just search and Rank by",
+          pg.query_selector("#fbtn, #filters") is None and pg.is_hidden("#groupby") and pg.is_visible("#q") and pg.is_visible("#rankby"))
     check("dashboard: Cards is the first Rank by option and the default",
           pg.evaluate("() => [...document.querySelectorAll('#rankby button')].map((b) => b.textContent)") == ["Cards", "Autos", "Case Hit/SSP", "1/1s live"]
           and pg.get_attribute('#rankby [data-metric="cards"]', "aria-pressed") == "true")
@@ -279,6 +279,64 @@ def test_value(browser):
     pg = demo_page(browser, "checklist", by="team", demo=valued_demo())
     t = stats_panel(pg, "tWashington Spirit")
     check("value: the checklist's stats card shows Value % with no point count", "34.4%" in t and "points" not in t)
+    pg.close()
+
+
+def test_break(browser):
+    """The Break tab: a break price split over teams (or players) by their share of the set's value."""
+    if not DASH.exists():
+        return
+    vals = lambda: [(r["name"], r["value"]) for r in dash_rows(pg)]
+    small = lambda: pg.evaluate("() => document.querySelector('#list .group .ghwrap .val small').textContent")
+    pg = dash_page(browser, demo=valued_demo())
+    check("break: enabled when the doc has player weights", not pg.is_disabled("#tab-break"))
+    check("break: price box and Group by hidden on the Default tab", pg.is_hidden("#breakbar") and pg.is_hidden("#groupwrap") and pg.is_visible("#rankwrap"))
+    pg.click("#tab-break")
+    check("break: tab selected; price box and Group by (Team) shown in place of Rank by",
+          pg.get_attribute("#tab-break", "aria-selected") == "true" and pg.is_visible("#breakbar") and pg.is_hidden("#rankwrap")
+          and pg.get_attribute('#groupby [data-group-by="team"]', "aria-pressed") == "true")
+    check("break: without a price, teams show their share of the value and the summary asks for a price",
+          vals()[0] == ("Washington Spirit", "34.4%") and "enter a break price" in pg.inner_text("#summary"))
+    pg.fill("#price", "1,000")
+    rows = vals()
+    check("break: a price turns each team's share into its cost, ranked by value",
+          rows[:3] == [("Washington Spirit", "$344"), ("Kansas City Current", "$227"), ("Gotham FC", "$188")] and small() == "34.4%")
+    check("break: team costs add up to the break price",
+          abs(sum(float(v.replace("$", "").replace(",", "")) for _, v in rows) - 1000) < 3)
+    check("break: the summary names the price", "$1,000 break" in pg.inner_text("#summary"))
+    check("break: the price box keeps focus while typing", pg.evaluate("() => document.activeElement.id") == "price")
+    pg.fill("#price", "$80")
+    check("break: costs under $100 show cents", vals()[-1] == ("Houston Dash", "$1.88"))
+    pg.click('.group[data-group="Kansas City Current"] .rowmain')
+    costs = pg.evaluate("() => [...document.querySelectorAll('.group[data-group=\"Kansas City Current\"] .prow .val b')].map((b) => b.textContent)")
+    check("break: a team opens to its players' costs", costs == ["$15.00", "$3.13"])
+    pg.click('#groupby [data-group-by="player"]')
+    rows = vals()
+    check("break: Group by Player lists every player, ranked by value, with her cost",
+          len(rows) == 9 and rows[0] == ("Trinity Rodman", "$27.50") and rows[1] == ("Temwa Chawinga", "$15.00")
+          and pg.inner_text("#summary").startswith("9 players"))
+    check("break: a player's subline names her team",
+          pg.evaluate("() => document.querySelector('#list .group .who small').textContent").startswith("Washington Spirit"))
+    pg.fill("#q", "gotham")
+    check("break: searching a team name shows its players", {n for n, _ in vals()} == {"Rose Lavelle", "Esther Gonzalez", "Jaedyn Shaw"})
+    pg.fill("#q", "")
+    dash_flip(pg, "Trinity Rodman", "Trinity Rodman")
+    check("break: a player's chart button flips her card to her stats", "34.4%" in pg.inner_text(".group.flipped .ss-row[data-metric='value']"))
+    dash_back(pg)
+    pg.fill("#price", "abc")
+    check("break: a price that isn't a number counts as none", vals()[0] == ("Trinity Rodman", "34.4%"))
+    pg.click("#tab-default")
+    check("break: back on Default, Rank by returns and values are shares again",
+          pg.is_visible("#rankwrap") and pg.is_hidden("#breakbar") and vals()[0] == ("Washington Spirit", "34.4%"))
+    pg.close()
+
+    pg = dash_page(browser, w=390, demo=valued_demo())
+    pg.click("#tab-break"); pg.fill("#price", "2500")
+    check("break: price box and costs fit on a phone",
+          pg.evaluate("() => [...document.querySelectorAll('#breakbar, .group')].every((g) => g.getBoundingClientRect().right <= innerWidth)"))
+    pg.click('#groupby [data-group-by="player"]')
+    check("break: player cards fit on a phone", pg.evaluate("() => [...document.querySelectorAll('.group')].every((g) => g.getBoundingClientRect().right <= innerWidth)"))
+    pg.screenshot(path=str(TMP / "break_390.png"), full_page=True)
     pg.close()
 
 
@@ -991,6 +1049,7 @@ def main():
             ("team and player stats", test_stats, ()),
             ("dashboard", test_dashboard, ()),
             ("player value", test_value, ()),
+            ("break tab", test_break, ()),
             ("navigation", test_navigation, ()),
             ("set switcher", test_set_switcher, ())] + [
             (f"sticky toolbar and back to top at {w}px", test_sticky_and_back_to_top, (w,)) for w in (760, 390)] + [
