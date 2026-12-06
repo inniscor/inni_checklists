@@ -296,7 +296,7 @@ def test_break(browser):
           pg.get_attribute("#tab-break", "aria-selected") == "true" and pg.is_visible("#breakbar") and pg.is_hidden("#rankwrap")
           and pg.get_attribute('#groupby [data-group-by="team"]', "aria-pressed") == "true")
     check("break: without a price, teams show their share of the value and the summary asks for a price",
-          vals()[0] == ("Washington Spirit", "34.4%") and "enter a break price" in pg.inner_text("#summary"))
+          vals()[0] == ("Washington Spirit", "34.4%") and "add boxes or a price" in pg.inner_text("#summary"))
     pg.fill("#price", "1,000")
     rows = vals()
     check("break: a price turns each team's share into its cost, ranked by value",
@@ -330,10 +330,39 @@ def test_break(browser):
           pg.is_visible("#rankwrap") and pg.is_hidden("#breakbar") and vals()[0] == ("Washington Spirit", "34.4%"))
     pg.close()
 
-    pg = dash_page(browser, w=390, demo=valued_demo())
-    pg.click("#tab-break"); pg.fill("#price", "2500")
-    check("break: price box and costs fit on a phone",
-          pg.evaluate("() => [...document.querySelectorAll('#breakbar, .group')].every((g) => g.getBoundingClientRect().right <= innerWidth)"))
+    # Boxes from the doc's Products: a count and a box price each (Box_Price prefilled), plus Other.
+    d = valued_demo()
+    d["Products"] = {"id": [1, 2], "Product": ["Hobby", "Hobby FOTL"], "Box_Price": [150, None], "Autos_Per_Box": [2, 3]}
+    pg = dash_page(browser, demo=d)
+    pg.click("#tab-break")
+    line = lambda pid: f'#breakbar .bline[data-prod="{pid}"]'
+    check("boxes: one line per product, box price from the doc, count 0, minus disabled",
+          pg.evaluate("() => [...document.querySelectorAll('#breakbar .bline[data-prod] .bname strong')].map((x) => x.textContent)") == ["Hobby", "Hobby FOTL"]
+          and pg.input_value(line(1) + " .bprice") == "150" and pg.input_value(line(2) + " .bprice") == ""
+          and pg.inner_text(line(1) + " output") == "0" and pg.is_disabled(line(1) + ' [data-step="-1"]')
+          and "2 autos per box" in pg.inner_text(line(1)))
+    check("boxes: no boxes, no price", pg.inner_text("#btotal") == "—" and vals()[0] == ("Washington Spirit", "34.4%"))
+    pg.click(line(1) + ' [data-step="1"]'); pg.click(line(1) + ' [data-step="1"]')
+    check("boxes: two Hobby boxes make a $300 break and price the spots",
+          pg.inner_text(line(1) + " .bsum") == "$300" and pg.inner_text("#btotal") == "$300"
+          and vals()[0] == ("Washington Spirit", "$103") and "$300 break (2 boxes)" in pg.inner_text("#summary"))
+    pg.fill("#price", "50")
+    check("boxes: Other adds to the boxes", pg.inner_text("#btotal") == "$350" and "(2 boxes + other)" in pg.inner_text("#summary"))
+    pg.click(line(2) + ' [data-step="1"]')
+    check("boxes: a box with no price says so and adds nothing", pg.inner_text(line(2) + " .bsum") == "Needs a price" and pg.inner_text("#btotal") == "$350")
+    pg.fill(line(2) + " .bprice", "200")
+    check("boxes: typing a box price adds the box", pg.inner_text(line(2) + " .bsum") == "$200" and pg.inner_text("#btotal") == "$550"
+          and pg.evaluate("() => document.activeElement.classList.contains('bprice')"))
+    pg.fill(line(1) + " .bprice", "175")
+    check("boxes: a doc's box price can be typed over", pg.inner_text("#btotal") == "$600")
+    pg.click(line(1) + ' [data-step="-1"]')
+    check("boxes: minus takes a box away", pg.inner_text(line(1) + " output") == "1" and pg.inner_text("#btotal") == "$425")
+    pg.close()
+
+    pg = dash_page(browser, w=390, demo=d)
+    pg.click("#tab-break"); pg.click(line(1) + ' [data-step="1"]'); pg.fill("#price", "2350")
+    check("break: box lines and costs fit on a phone",
+          pg.evaluate("() => [...document.querySelectorAll('#breakbar, #breakbar .bline > *, .group')].every((g) => g.getBoundingClientRect().right <= innerWidth)"))
     pg.click('#groupby [data-group-by="player"]')
     check("break: player cards fit on a phone", pg.evaluate("() => [...document.querySelectorAll('.group')].every((g) => g.getBoundingClientRect().right <= innerWidth)"))
     pg.screenshot(path=str(TMP / "break_390.png"), full_page=True)

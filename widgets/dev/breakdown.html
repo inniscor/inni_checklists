@@ -55,13 +55,24 @@
   .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
   .summary { margin: 14px 2px 6px; color: var(--muted); font-size: 14px; }
   /* Break tab: the price of the break, split over the teams (or players) by their share of the set's value. */
-  .breakbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
-  .breakbar label { font-family: var(--cond); font-weight: 600; font-size: 17px; }
-  .money { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0 10px; }
+  /* The price is the boxes (the doc's Products, each with a count and a box price) plus an Other amount. */
+  .breakbar { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .bhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 6px; }
+  .bhead h3 { margin: 0; font-family: var(--cond); font-weight: 600; font-size: 17px; }
+  .bhead b { font-family: var(--cond); font-weight: 700; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .bline { display: grid; grid-template-columns: minmax(0, 1fr) 128px 112px 84px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+  .bname { min-width: 0; } .bname strong { display: block; font-weight: 600; } .bname small { display: block; color: var(--muted); font-size: 12.5px; }
+  .money { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0 8px; }
   .money:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
-  .money span { color: var(--muted); font-size: 18px; }
-  #price { width: 9em; border: 0; outline: 0; background: transparent; padding: 8px 4px; font-size: 18px; font-variant-numeric: tabular-nums; }
-  .breakbar small { color: var(--muted); font-size: 13px; }
+  .money span { color: var(--muted); }
+  .money input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; padding: 6px 3px; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .step { display: inline-flex; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 999px; }
+  .step button { width: 34px; height: 32px; border: 0; background: none; border-radius: 999px; font-size: 18px; line-height: 1; cursor: pointer; color: var(--ink); }
+  .step button:disabled { color: var(--line); cursor: default; }
+  .step output { min-width: 2ch; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bsum { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; } .bsum.need { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+  .breakbar > small { display: block; color: var(--muted); font-size: 13px; padding-top: 6px; border-top: 1px solid var(--line); }
+  @media (max-width: 600px) { .bline { grid-template-columns: minmax(0, 1fr) 104px 112px; } .bline .bname { grid-column: 1 / -1; } .bline .bsum { grid-column: 1; grid-row: 2; text-align: left; } .bline.other .money { grid-column: 2; grid-row: 2; } .bline.other > span:empty { display: none; } }
   .solo .rowmain { cursor: default; }
 
   /* Ranked team cards: a team-tinted header with the rank, the name and the other numbers, then the ranked number with
@@ -128,11 +139,7 @@
       <button class="tab" role="tab" id="tab-break" aria-selected="false" disabled title="Needs player weights">Break</button>
     </div>
   </div>
-  <div class="breakbar" id="breakbar" hidden>
-    <label for="price">Break price</label>
-    <span class="money"><span aria-hidden="true">$</span><input type="text" id="price" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="pricehint"></span>
-    <small id="pricehint">Split by each spot's share of the set's value</small>
-  </div>
+  <section class="breakbar" id="breakbar" aria-labelledby="bhead" hidden></section>
   <div class="search">
     <input type="search" id="q" placeholder="Search teams or players" aria-label="Search teams or players" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" autocomplete="off">
     <ul class="suggest" id="suggest" role="listbox" aria-label="Pin a player" hidden></ul>
@@ -173,7 +180,9 @@
   const D = {};
   // open: teams opened by the visitor; pins: players pinned from the search; flip: { team, player } shown on a card's back.
   // tab: 'default' or 'break'. The Break tab always ranks by value; groupBy: 'team' or 'player'; price: the break price.
-  const S = { metric: METRICS[0][0], q: '', open: new Set(), pins: new Set(), flip: null, sug: [], sugIdx: -1, tab: 'default', groupBy: 'team', price: null };
+  // boxes: product id → { qty, price, edited } (price starts as the product's Box_Price until typed over); other: an
+  // extra amount; price: the break price (boxes + other), or null when nothing is priced.
+  const S = { metric: METRICS[0][0], q: '', open: new Set(), pins: new Set(), flip: null, sug: [], sugIdx: -1, tab: 'default', groupBy: 'team', price: null, boxes: new Map(), other: null };
   const brk = () => S.tab === 'break';
   const metric = () => brk() ? 'value' : S.metric;
 
@@ -204,6 +213,7 @@
     D.basePlayerTeam = new Map();
     for (const c of D.cards) for (const n of c.playerNames) if (!D.basePlayerTeam.has(n) && c.baseTeams.length === 1) D.basePlayerTeam.set(n, c.baseTeams[0]);
     applyTeams();
+    renderBreakbar();
     if (!D.mounted) {
       D.mounted = true;
       SetStats.injectStyles();
@@ -266,6 +276,47 @@
   // A row's number for screen readers: the cost on the Break tab with a price, else the ranked number.
   const said = (r) => brk() && S.price != null ? `cost ${money(r.share * S.price)}, ${pct1(r.share)} of the set's value` : `${label()} ${metric() === 'value' ? pct1(r.share) : int(r.value)}`;
 
+  // ---------- break price ----------
+  // Products with a name, each a line: box price (from the doc, editable here; not saved), a count, the line's total.
+  const priced = () => D.products.filter((p) => String(p.Product ?? '').trim());
+  const fmtPrice = (n) => n == null ? '' : n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  function renderBreakbar() {
+    for (const p of priced()) {
+      const b = S.boxes.get(p.id) || { qty: 0, price: null, edited: false };
+      if (!b.edited) b.price = parsePrice(p.Box_Price ?? '');
+      S.boxes.set(p.id, b);
+    }
+    const lines = priced().map((p) => {
+      const b = S.boxes.get(p.id), name = esc(String(p.Product).trim()), autos = Number(p.Autos_Per_Box);
+      return `<div class="bline" data-prod="${p.id}">
+        <span class="bname"><strong>${name}</strong>${autos > 0 ? `<small>${autos} auto${autos === 1 ? '' : 's'} per box</small>` : ''}</span>
+        <span class="money"><span aria-hidden="true">$</span><input type="text" class="bprice" inputmode="decimal" autocomplete="off" placeholder="Box price" aria-label="${name} box price" value="${esc(fmtPrice(b.price))}"></span>
+        <span class="step"><button type="button" data-step="-1" aria-label="One fewer ${name} box">−</button><output aria-label="${name} boxes">0</output><button type="button" data-step="1" aria-label="One more ${name} box">+</button></span>
+        <span class="bsum"></span></div>`;
+    }).join('');
+    $('#breakbar').innerHTML = `<div class="bhead"><h3 id="bhead">Break price</h3><b id="btotal"></b></div>${lines}
+      <div class="bline other"><span class="bname"><strong>${lines ? 'Other' : 'Price'}</strong>${lines ? '<small>Anything else in the break</small>' : ''}</span>
+        <span class="money"><span aria-hidden="true">$</span><input type="text" id="price" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="${lines ? 'Other costs' : 'Break price'}" value="${esc(fmtPrice(S.other))}"></span><span></span><span></span></div>
+      <small>Split by each spot's share of the set's value</small>`;
+    updatePrice();
+  }
+  // Recount the lines and the total from S (the inputs aren't redrawn, so typing keeps focus).
+  function updatePrice() {
+    let total = 0, boxes = 0;
+    for (const line of document.querySelectorAll('#breakbar .bline[data-prod]')) {
+      const b = S.boxes.get(Number(line.dataset.prod)); if (!b) continue;
+      line.querySelector('output').textContent = b.qty;
+      line.querySelector('[data-step="-1"]').disabled = !b.qty;
+      const sum = line.querySelector('.bsum');
+      sum.classList.toggle('need', !!b.qty && b.price == null);
+      sum.textContent = !b.qty ? '' : b.price == null ? 'Needs a price' : money(b.qty * b.price);
+      if (b.qty && b.price != null) { total += b.qty * b.price; boxes += b.qty; }
+    }
+    if (S.other != null) total += S.other;
+    S.price = total > 0 ? total : null; S.boxCount = boxes;
+    const t = $('#btotal'); if (t) t.textContent = S.price != null ? money(S.price) : '—';
+  }
+
   function renderControls() {
     const t = $('#tab-break'), on = D.model.hasValue;
     t.disabled = !on; t.title = on ? '' : 'Needs player weights';
@@ -319,7 +370,7 @@
       return `<section class="group${f ? ' flipped' : ''}" data-group="${esc(t.name)}"${S.flip && !f ? ' inert' : ''}>${head}${body}</section>`;
     }).join('');
   }
-  const priceNote = () => !brk() ? '' : S.price != null ? ` · ${money(S.price)} break` : ' · enter a break price to see each spot’s cost';
+  const priceNote = () => !brk() ? '' : S.price != null ? ` · ${money(S.price)} break${S.boxCount ? ` (${S.boxCount} box${S.boxCount === 1 ? '' : 'es'}${S.other != null ? ' + other' : ''})` : ''}` : ' · add boxes or a price to see each spot’s cost';
 
   // Break tab, grouped by player: one card per player, ranked by value across the set and tinted with her team. Search
   // matches player or team names; pinned players show only them. The chart button flips the card to her stats.
@@ -407,9 +458,23 @@
     const setTab = (t) => { if (t === S.tab || (t === 'break' && !D.model.hasValue)) return; S.tab = t; S.flip = null; render(); };
     $('#tab-default').onclick = () => setTab('default');
     $('#tab-break').onclick = () => setTab('break');
-    // The price updates the list as it's typed; the input itself is never redrawn, so it keeps focus.
-    $('#price').oninput = (e) => { S.price = parsePrice(e.target.value); render(); };
-    $('#price').onblur = (e) => { if (S.price != null) e.target.value = S.price.toLocaleString('en-US', { minimumFractionDigits: S.price % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
+    // Box counts, box prices and Other update the list as they change; the inputs are never redrawn, so they keep focus.
+    const bar = $('#breakbar'), boxOf = (el) => { const l = el.closest('[data-prod]'); return l && S.boxes.get(Number(l.dataset.prod)); };
+    bar.addEventListener('input', (e) => {
+      if (e.target.id === 'price') S.other = parsePrice(e.target.value);
+      else if (e.target.classList.contains('bprice')) { const b = boxOf(e.target); if (!b) return; b.price = parsePrice(e.target.value); b.edited = true; }
+      else return;
+      updatePrice(); render();
+    });
+    bar.addEventListener('click', (e) => {
+      const st = e.target.closest('[data-step]'), b = st && boxOf(st); if (!b) return;
+      b.qty = Math.max(0, Math.min(99, b.qty + Number(st.dataset.step)));
+      updatePrice(); render();
+    });
+    bar.addEventListener('focusout', (e) => {
+      if (e.target.id === 'price') e.target.value = fmtPrice(S.other);
+      else if (e.target.classList.contains('bprice')) { const b = boxOf(e.target); if (b) e.target.value = fmtPrice(b.price); }
+    });
     $('#list').addEventListener('click', (e) => {
       const f = e.target.closest('[data-flip]');
       if (f) {
