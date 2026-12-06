@@ -22,6 +22,10 @@
 // her own points; a team's is the points of the players it brings to each card (split evenly when a player brings
 // several teams). So a dual card of two clubs credits each club its own player's points, and team (or player) values
 // add up to the set's. Value is shown only when at least one player has a Weight.
+//
+// Live 1/1s: a card's points are multiplied by (1 + its subset's One_Of_One_Bonus × the card's live 1/1s), so a card
+// whose 1/1 is still out is worth more, and drops back once the 1/1 is logged in Pulls (pulled or off market). A 1/1
+// is any version with an effective print run of 1 (exceptions included). Blank bonus = 0.
 (function () {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const int = (n) => Math.round(n).toLocaleString('en-US');
@@ -39,7 +43,10 @@
   // A card's points, one per player (in player order), or one for a card with no player.
   const mult = (c) => { const m = Number(c.sub.Multiplier); return Number.isFinite(m) && m > 0 ? m : 1; };
   const wt = (x) => { const w = Number(x); return Number.isFinite(w) && w > 0 ? w : 0; };
-  const points = (c) => c.playerNames && c.playerNames.length ? c.playerNames.map((_, i) => (wt((c.weights || [])[i]) + 1) * mult(c)) : [mult(c)];
+  const bonus = (c) => { const b = Number(c.sub.One_Of_One_Bonus); return Number.isFinite(b) && b > 0 ? 1 + b * (c.liveOnes || 0) : 1; };
+  const points = (c) => { const m = mult(c) * bonus(c); return c.playerNames && c.playerNames.length ? c.playerNames.map((_, i) => (wt((c.weights || [])[i]) + 1) * m) : [m]; };
+  // Live 1/1s on a card (for the bonus): versions with an effective run of 1 and no pull.
+  const liveOnes = (I, c, product) => versions(I, c, product).filter((v) => !v.na && v.run === 1 && !I.pulls.has(c.id + ':' + v.p.id)).length;
   const cardValue = (c) => points(c).reduce((a, b) => a + b, 0);
   // The points a card gives to a team: those of the players who bring that team; without that mapping, an even split.
   function teamValue(c, team) {
@@ -71,6 +78,7 @@
 
   function model(I) {
     const product = I.product == null ? null : I.product;
+    for (const c of I.cards) c.liveOnes = liveOnes(I, c, product);
     const total = tally(I, I.cards, null, product);
     const build = (field) => {
       const names = [...new Set(I.cards.flatMap((c) => c[field]))];
