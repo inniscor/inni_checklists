@@ -136,7 +136,7 @@
   <div class="tabbar">
     <div class="tabs" role="tablist">
       <button class="tab" role="tab" id="tab-default" aria-selected="true">Default</button>
-      <button class="tab" role="tab" id="tab-break" aria-selected="false" disabled title="Needs player weights">Break</button>
+      <button class="tab" role="tab" id="tab-break" aria-selected="false">Break</button>
     </div>
   </div>
   <section class="breakbar" id="breakbar" aria-labelledby="bhead" hidden></section>
@@ -303,9 +303,8 @@
         <span class="bsum"></span></div>`;
     }).join('');
     $('#breakbar').innerHTML = `<div class="bhead"><h3 id="bhead">Break price</h3><b id="btotal"></b></div>${lines}
-      <div class="bline other"><span class="bname"><strong>${lines ? 'Other' : 'Price'}</strong>${lines ? '<small>Anything else in the break</small>' : ''}</span>
-        <span class="money"><span aria-hidden="true">$</span><input type="text" id="price" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="${lines ? 'Other costs' : 'Break price'}" value="${esc(fmtPrice(S.other))}"></span><span></span><span></span></div>
-      <small>Split by each spot's share of the set's value</small>`;
+      <div class="bline other"><span class="bname"><strong>${lines ? 'Other' : 'Price'}</strong></span>
+        <span class="money"><span aria-hidden="true">$</span><input type="text" id="price" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="${lines ? 'Other costs' : 'Break price'}" value="${esc(fmtPrice(S.other))}"></span><span></span><span></span></div>`;
     updatePrice();
   }
   // Recount the lines and the total from S (the inputs aren't redrawn, so typing keeps focus).
@@ -317,7 +316,7 @@
       line.querySelector('[data-step="-1"]').disabled = !b.qty;
       const sum = line.querySelector('.bsum');
       sum.classList.toggle('need', !!b.qty && b.price == null);
-      sum.textContent = !b.qty ? '' : b.price == null ? 'Needs a price' : money(b.qty * b.price);
+      sum.textContent = !b.qty ? '' : b.price == null ? '$—' : money(b.qty * b.price);
       if (b.qty && b.price != null) { total += b.qty * b.price; boxes += b.qty; }
     }
     if (S.other != null) total += S.other;
@@ -326,8 +325,9 @@
   }
 
   function renderControls() {
+    // The Break tab prices spots by value, so docs without player weights show no tabs.
     const t = $('#tab-break'), on = D.model.hasValue;
-    t.disabled = !on; t.title = on ? '' : 'Needs player weights';
+    $('.tabbar').hidden = !on;
     $('#tab-default').setAttribute('aria-selected', !brk()); t.setAttribute('aria-selected', brk());
     $('#breakbar').hidden = !brk();
     $('#rankwrap').hidden = brk(); $('#groupwrap').hidden = !brk();
@@ -357,7 +357,7 @@
     if (S.flip && !shown.some((x) => x.t.name === S.flip.team)) S.flip = null;
     $('#list').classList.toggle('focus', !!S.flip);
     $('#summary').textContent = (shown.length === teams.length ? `${teams.length} teams` : `${shown.length} of ${teams.length} teams`) + priceNote();
-    if (!shown.length) { $('#list').innerHTML = `<div class="empty">No teams or players match “${esc(S.q.trim())}”.</div>`; return; }
+    if (!shown.length) { $('#list').innerHTML = `<div class="empty">0 results for “${esc(S.q.trim())}”</div>`; return; }
     $('#list').innerHTML = shown.map(({ t, list, open, forced }) => {
       const f = S.flip && S.flip.team === t.name ? S.flip : null;
       const head = `<div class="ghwrap" style="${fillOf([t.name]) ? `background:${fillOf([t.name])}` : ''}">
@@ -373,12 +373,12 @@
         body = list.map((p) => `<div class="prow">
             <div class="pmain"><span></span><span class="rk" title="Rank among ${players.length} players">${p.rank}</span>
               <span class="who"><strong>${esc(p.name)}</strong><small>${esc(others(p.full))}</small></span>${valCell(p)}</div>
-            ${chart(t.name, p.name, false)}</div>`).join('') || '<div class="prow"><div class="pmain"><span></span><span></span><span class="who"><small>No players</small></span></div></div>';
+            ${chart(t.name, p.name, false)}</div>`).join('') || '<div class="prow"><div class="pmain"><span></span><span></span><span class="who"><small>0 players</small></span></div></div>';
       }
       return `<section class="group${f ? ' flipped' : ''}" data-group="${esc(t.name)}"${S.flip && !f ? ' inert' : ''}>${head}${body}</section>`;
     }).join('');
   }
-  const priceNote = () => !brk() ? '' : S.price != null ? ` · ${money(S.price)} break${S.boxCount ? ` (${S.boxCount} box${S.boxCount === 1 ? '' : 'es'}${S.other != null ? ' + other' : ''})` : ''}` : ' · add boxes or a price to see each spot’s cost';
+  const priceNote = () => !brk() ? '' : S.price != null ? ` · ${money(S.price)} break${S.boxCount ? ` (${S.boxCount} box${S.boxCount === 1 ? '' : 'es'}${S.other != null ? ' + other' : ''})` : ''}` : '';
 
   // Break tab, grouped by player: one card per player, ranked by value across the set and tinted with her team. Search
   // matches player or team names; pinned players show only them. The chart button flips the card to her stats.
@@ -389,7 +389,7 @@
     if (S.flip && !shown.some((p) => p.name === S.flip.team)) S.flip = null;
     $('#list').classList.toggle('focus', !!S.flip);
     $('#summary').textContent = (shown.length === players.length ? `${players.length} players` : `${shown.length} of ${players.length} players`) + priceNote();
-    if (!shown.length) { $('#list').innerHTML = `<div class="empty">No players match “${esc(S.q.trim())}”.</div>`; return; }
+    if (!shown.length) { $('#list').innerHTML = `<div class="empty">0 results for “${esc(S.q.trim())}”</div>`; return; }
     $('#list').innerHTML = shown.map((p) => {
       const f = S.flip && S.flip.team === p.name ? S.flip : null, home = homeOf(p.name), fill = fillOf([home]);
       const head = `<div class="ghwrap" style="${fill ? `background:${fill}` : ''}">
@@ -499,10 +499,10 @@
   }
 
   let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2600); }
-  const fail = (e) => { $('#list').innerHTML = `<div class="empty">Could not read the document: ${esc(e.message || e)}. Give this widget full document access in its settings.</div>`; };
+  const fail = () => { $('#list').innerHTML = '<div class="empty">This widget needs full document access (widget settings).</div>'; };
 
   // ---------- boot ----------
-  if (!window.SetStats || !window.MyTeams || !window.Nav) { $('#list').innerHTML = '<div class="empty">The breakdown’s files didn’t load. Reload the page.</div>'; return; }
+  if (!window.SetStats || !window.MyTeams || !window.Nav) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
   if (demo) { loadAll().catch(fail); Nav.mount({ view: 'breakdown', demo, inGrist }); document.addEventListener('visibilitychange', checkPulls); }
   else if (inGrist) {
     grist.ready({ requiredAccess: 'full' });
@@ -514,7 +514,7 @@
     // A pull logged in the checklist shows here within 20 seconds, or as soon as this page is shown again.
     setInterval(checkPulls, 20000);
     document.addEventListener('visibilitychange', checkPulls);
-  } else $('#list').innerHTML = '<div class="empty">This page is a Grist custom widget. Add it to a Grist page as a custom widget to use it.</div>';
+  } else $('#list').innerHTML = '<div class="empty">Opens inside a Grist document</div>';
 })();
 </script>
 </body>

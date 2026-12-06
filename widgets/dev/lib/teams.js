@@ -137,7 +137,7 @@
     t.players.push(name);
     ui.focus = { id: t.id, field: 'add' };
     changed();
-    host.toast((from ? `Moved ${name} from ${from.name} to ${t.name}` : `${name} added to ${t.name}`) + (match ? '' : ' (not in this set)'));
+    host.toast((from ? `Moved ${name} from ${from.name} to ${t.name}` : `${name} added to ${t.name}`) + (match ? '' : ' (from another set)'));
   }
   function renameTeam(teamId, value) {
     const t = CT.teams.find((x) => x.id === teamId); if (!t) return;
@@ -153,9 +153,9 @@
   const exportCode = () => 'CT1:' + btoa(unescape(encodeURIComponent(JSON.stringify({ teams: CT.teams.map((t) => ({ n: t.name, c: t.color, p: t.players, ...(t.on ? {} : { o: false }) })) }))));
   function importCode(code) {
     let data;
-    try { data = JSON.parse(decodeURIComponent(escape(atob(String(code).trim().replace(/^CT1:/, ''))))); } catch (e) { host.toast('That code isn’t a custom teams code'); return; }
+    try { data = JSON.parse(decodeURIComponent(escape(atob(String(code).trim().replace(/^CT1:/, ''))))); } catch (e) { host.toast('Unrecognized code'); return; }
     const incoming = (Array.isArray(data && data.teams) ? data.teams : []).filter((t) => t && String(t.n || '').trim());
-    if (!incoming.length) { host.toast('That code has no teams in it'); return; }
+    if (!incoming.length) { host.toast('Empty code'); return; }
     for (const x of incoming) {
       let name = String(x.n).trim();
       const players = [...new Set((Array.isArray(x.p) ? x.p : []).map((p) => String(p).trim()).filter(Boolean))];
@@ -185,7 +185,7 @@
   // players yet. soft: called from a general render; leaves the drawer alone while the visitor is typing in it.
   function teamMeta(t, inSet) {
     const n = t.players.length, here = t.players.filter((p) => inSet.has(norm(p))).length;
-    const who = !n ? 'No players yet' : here === n ? `${n} player${n === 1 ? '' : 's'}` : `${here} of ${n} players in this set`;
+    const who = !n ? '0 players' : here === n ? `${n} player${n === 1 ? '' : 's'}` : `${here} of ${n} players in this set`;
     if (!CT.on || !t.on) return (t.on ? '' : 'Off · ') + who;
     const k = host.teamCards(t.name);
     return who + (k ? ` · ${k} card${k === 1 ? '' : 's'}` : '');
@@ -217,7 +217,7 @@
         <span class="ctsw" style="background:${esc(t.color)}" aria-hidden="true"></span>
         <button class="ctopen" data-cttoggle aria-expanded="false"><strong>${esc(t.name)}</strong><small>${meta}</small></button>${chev}</div></div>`;
       const chips = t.players.map((p) => { const away = !inSet.has(norm(p));
-        return `<button class="ctp${away ? ' away' : ''}" style="--blk:${tint}" data-ctrm="${esc(p)}" aria-label="Remove ${esc(p)} from ${esc(t.name)}"${away ? ' title="Not in this set"' : ''}>${esc(p)}<span aria-hidden="true">${ICON.x}</span></button>`; }).join('');
+        return `<button class="ctp${away ? ' away' : ''}" style="--blk:${tint}" data-ctrm="${esc(p)}" aria-label="Remove ${esc(p)} from ${esc(t.name)}"${away ? ' title="From another set"' : ''}>${esc(p)}<span aria-hidden="true">${ICON.x}</span></button>`; }).join('');
       const confirming = ui.confirm === t.id;
       return `<div class="ctteam${t.on ? '' : ' off'}" data-ct="${esc(t.id)}">
         <div class="ctrow">${sw}<input type="color" value="${esc(t.color)}" data-ctcolor aria-label="Color for ${esc(t.name)}">
@@ -232,9 +232,9 @@
     panel.classList.toggle('alloff', !CT.on);
     panel.innerHTML = `<div class="cthead"><span class="ctsec"><label class="switch"><input type="checkbox" id="cton" ${CT.on ? 'checked' : ''} aria-labelledby="ctsech"></label><h3 id="ctsech">My teams</h3></span>
         <button class="ctlink" id="ctsharebtn" aria-expanded="${ui.share}">Share/import</button></div>
-      ${ui.share ? `<div class="ctshare"><label class="ctlabel" for="ctcode">Your teams as a code</label><textarea id="ctcode" readonly>${esc(CT.teams.length ? exportCode() : '')}</textarea>
+      ${ui.share ? `<div class="ctshare"><label class="ctlabel" for="ctcode">Share code</label><textarea id="ctcode" readonly>${esc(CT.teams.length ? exportCode() : '')}</textarea>
         <span><button class="ctbtn" id="ctcopy" ${CT.teams.length ? '' : 'disabled'}>Copy code</button></span>
-        <label class="ctlabel" for="ctimport">Paste a code to add its teams</label><textarea id="ctimport" placeholder="CT1:…"></textarea>
+        <label class="ctlabel" for="ctimport">Import a code</label><textarea id="ctimport" placeholder="CT1:…"></textarea>
         <span><button class="ctbtn" id="ctdoimport">Import</button></span></div>` : ''}
       ${teamsHtml}
       <div class="ctfoot"><button class="ctbtn ctnew" id="ctnew">+ New team</button></div>`;
