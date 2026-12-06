@@ -29,7 +29,7 @@
   .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
   /* The header's view and set menus (and their popups) are styled by lib/nav.js. */
 
-  /* Tabs: Default, and Break (not ready yet: shown, not selectable). */
+  /* Tabs: Default, and Break (needs player weights: shown, not selectable, in a doc without them). */
   .tabbar { padding: 10px 0 6px; }
   .tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
   .tab { flex: 1; border: 0; background: transparent; padding: 8px 6px; border-radius: 6px; font-family: var(--cond); font-weight: 600; font-size: 17px; color: var(--muted); cursor: pointer; }
@@ -54,6 +54,15 @@
   .seg button { border: 0; background: none; border-radius: 999px; padding: 4px 12px; font-size: 14px; cursor: pointer; color: var(--muted); }
   .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
   .summary { margin: 14px 2px 6px; color: var(--muted); font-size: 14px; }
+  /* Break tab: the price of the break, split over the teams (or players) by their share of the set's value. */
+  .breakbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .breakbar label { font-family: var(--cond); font-weight: 600; font-size: 17px; }
+  .money { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0 10px; }
+  .money:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .money span { color: var(--muted); font-size: 18px; }
+  #price { width: 9em; border: 0; outline: 0; background: transparent; padding: 8px 4px; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .breakbar small { color: var(--muted); font-size: 13px; }
+  .solo .rowmain { cursor: default; }
 
   /* Ranked team cards: a team-tinted header with the rank, the name and the other numbers, then the ranked number with
      its share bar (middle tick = an even share, full at twice that), then the chart button. Clicking the header opens
@@ -116,8 +125,13 @@
   <div class="tabbar">
     <div class="tabs" role="tablist">
       <button class="tab" role="tab" id="tab-default" aria-selected="true">Default</button>
-      <button class="tab" role="tab" id="tab-break" aria-selected="false" disabled>Break</button>
+      <button class="tab" role="tab" id="tab-break" aria-selected="false" disabled title="Needs player weights">Break</button>
     </div>
+  </div>
+  <div class="breakbar" id="breakbar" hidden>
+    <label for="price">Break price</label>
+    <span class="money"><span aria-hidden="true">$</span><input type="text" id="price" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="pricehint"></span>
+    <small id="pricehint">Split by each spot's share of the set's value</small>
   </div>
   <div class="search">
     <input type="search" id="q" placeholder="Search teams or players" aria-label="Search teams or players" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" autocomplete="off">
@@ -125,7 +139,8 @@
   </div>
   <div class="chips" id="chips" hidden></div>
   <div class="controls">
-    <span><span class="seglabel">Rank by</span><span class="seg" role="group" aria-label="Rank by" id="rankby"></span></span>
+    <span id="rankwrap"><span class="seglabel">Rank by</span><span class="seg" role="group" aria-label="Rank by" id="rankby"></span></span>
+    <span id="groupwrap" hidden><span class="seglabel">Group by</span><span class="seg" role="group" aria-label="Group by" id="groupby"><button data-group-by="team" aria-pressed="true">Team</button><button data-group-by="player" aria-pressed="false">Player</button></span></span>
   </div>
   <div class="summary" id="summary"></div>
   <main id="list" aria-live="polite"><div class="empty">Loading…</div></main>
@@ -138,6 +153,10 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const int = (n) => Math.round(n).toLocaleString('en-US');
   const pct1 = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
+  // Dollars: cents under $100, whole dollars from there.
+  const money = (x) => x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // The typed break price: digits with an optional $, commas and cents; anything else (or zero) is no price.
+  const parsePrice = (t) => { const s = String(t).replace(/[$,\s]/g, ''); if (!/^\d*\.?\d*$/.test(s)) return null; const n = parseFloat(s); return Number.isFinite(n) && n > 0 ? n : null; };
   const STATS_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
   // Rank by options, in order; the first is the default.
   const ALL_METRICS = [['value', 'Value %'], ['cards', 'Cards'], ['autos', 'Autos'], ['hits', 'Case Hit/SSP'], ['live', '1/1s live']];
@@ -153,7 +172,10 @@
   const rows = (cols) => cols.id.map((id, i) => { const o = { id }; for (const k in cols) o[k] = cols[k][i]; return o; });
   const D = {};
   // open: teams opened by the visitor; pins: players pinned from the search; flip: { team, player } shown on a card's back.
-  const S = { metric: METRICS[0][0], q: '', open: new Set(), pins: new Set(), flip: null, sug: [], sugIdx: -1 };
+  // tab: 'default' or 'break'. The Break tab always ranks by value; groupBy: 'team' or 'player'; price: the break price.
+  const S = { metric: METRICS[0][0], q: '', open: new Set(), pins: new Set(), flip: null, sug: [], sugIdx: -1, tab: 'default', groupBy: 'team', price: null };
+  const brk = () => S.tab === 'break';
+  const metric = () => brk() ? 'value' : S.metric;
 
   async function loadAll() {
     const [sub, prod, cards, pars, exc, pulls, plyr] = await Promise.all(
@@ -204,6 +226,8 @@
     METRICS = ALL_METRICS.filter(([k]) => k !== 'value' || D.model.hasValue);
     // Until the visitor picks a ranking, use the default (Value when the doc has weights, else Cards).
     if (!S.picked || !METRICS.some(([k]) => k === S.metric)) S.metric = METRICS[0][0];
+    // The Break tab prices spots by value, so it needs player weights.
+    if (!D.model.hasValue) S.tab = 'default';
   }
 
   // ---------- rendering ----------
@@ -221,28 +245,43 @@
     const x = D.model.player.get(name);
     return x && x.cards[0] && x.cards[0].teams[0] || '';
   }
-  const label = () => METRICS.find(([k]) => k === S.metric)[1];
+  const label = () => METRICS.find(([k]) => k === metric())[1];
   function others(full) {
     const parts = { autos: `${int(full.autos)} auto${Math.round(full.autos) === 1 ? '' : 's'}`, hits: `${int(full.hits)} Case Hit/SSP`,
       live: `${int(full.ones.live)} of ${int(full.ones.all)} 1/1s live`, cards: `${int(full.cards)} card${Math.round(full.cards) === 1 ? '' : 's'}` };
     // Points show only as the Value ranking's own number, never in a subline.
-    return METRICS.filter(([k]) => k !== S.metric && k !== 'value').map(([k]) => parts[k]).join(' · ');
+    return METRICS.filter(([k]) => k !== metric() && k !== 'value').map(([k]) => parts[k]).join(' · ');
   }
   // The ranked number and its share bar (middle tick = an even share, full at twice that).
   function valCell(r) {
     // Value shows as its share of the set's value (points mean nothing to a visitor), so it has no second number.
-    const v = S.metric === 'value' ? pct1(r.share) : S.metric === 'live' ? `${int(r.value)}<small> of ${int(r.full.ones.all)}</small>` : int(r.value);
-    return `<span class="val"><span class="num"><b>${v}</b><small>${S.metric === 'value' ? '' : pct1(r.share)}</small></span>
+    // On the Break tab with a price, the share becomes the spot's cost, with the share beside it.
+    const m = metric(), cost = brk() && S.price != null;
+    const v = cost ? money(r.share * S.price) : m === 'value' ? pct1(r.share) : m === 'live' ? `${int(r.value)}<small> of ${int(r.full.ones.all)}</small>` : int(r.value);
+    return `<span class="val"><span class="num"><b>${v}</b><small>${cost ? pct1(r.share) : m === 'value' ? '' : pct1(r.share)}</small></span>
       <span class="meter" role="img" aria-label="${pct1(r.share)} of the set, an even share is ${pct1(r.even)}"><i style="width:${Math.min(100, r.even ? 50 * r.share / r.even : 0)}%"></i><span class="even"></span></span></span>`;
   }
   const chart = (team, player, on) => `<button class="gstats" data-flip="${esc(team)}"${player ? ` data-player="${esc(player)}"` : ''} aria-pressed="${on}" aria-label="${on ? 'Back to the list' : 'Show stats'} for ${esc(player || team)}" title="${on ? 'Back to the list' : 'Stats'}">${STATS_ICON}</button>`;
 
+  // A row's number for screen readers: the cost on the Break tab with a price, else the ranked number.
+  const said = (r) => brk() && S.price != null ? `cost ${money(r.share * S.price)}, ${pct1(r.share)} of the set's value` : `${label()} ${metric() === 'value' ? pct1(r.share) : int(r.value)}`;
+
+  function renderControls() {
+    const t = $('#tab-break'), on = D.model.hasValue;
+    t.disabled = !on; t.title = on ? '' : 'Needs player weights';
+    $('#tab-default').setAttribute('aria-selected', !brk()); t.setAttribute('aria-selected', brk());
+    $('#breakbar').hidden = !brk();
+    $('#rankwrap').hidden = brk(); $('#groupwrap').hidden = !brk();
+    $('#rankby').innerHTML = METRICS.map(([k, l]) => `<button data-metric="${k}" aria-pressed="${S.metric === k}">${l}</button>`).join('');
+    for (const b of document.querySelectorAll('#groupby [data-group-by]')) b.setAttribute('aria-pressed', b.dataset.groupBy === S.groupBy);
+  }
+
   function render() {
     MyTeams.render(true);
-    $('#rankby').innerHTML = METRICS.map(([k, l]) => `<button data-metric="${k}" aria-pressed="${S.metric === k}">${l}</button>`).join('');
-    renderChips(); renderSuggest();
-    const teams = SetStats.rankRows(D.model, 'team', S.metric);
-    const players = SetStats.rankRows(D.model, 'player', S.metric);
+    renderControls(); renderChips(); renderSuggest();
+    if (brk() && S.groupBy === 'player') return renderPlayers();
+    const teams = SetStats.rankRows(D.model, 'team', metric());
+    const players = SetStats.rankRows(D.model, 'player', metric());
     const byTeam = new Map();
     for (const p of players) { const t = homeOf(p.name); if (!byTeam.has(t)) byTeam.set(t, []); byTeam.get(t).push(p); }
     // Pinned players: only their teams, open, with only them. Typing: teams whose name matches (as they are), plus
@@ -258,12 +297,12 @@
     }
     if (S.flip && !shown.some((x) => x.t.name === S.flip.team)) S.flip = null;
     $('#list').classList.toggle('focus', !!S.flip);
-    $('#summary').textContent = shown.length === teams.length ? `${teams.length} teams` : `${shown.length} of ${teams.length} teams`;
+    $('#summary').textContent = (shown.length === teams.length ? `${teams.length} teams` : `${shown.length} of ${teams.length} teams`) + priceNote();
     if (!shown.length) { $('#list').innerHTML = `<div class="empty">No teams or players match “${esc(S.q.trim())}”.</div>`; return; }
     $('#list').innerHTML = shown.map(({ t, list, open, forced }) => {
       const f = S.flip && S.flip.team === t.name ? S.flip : null;
       const head = `<div class="ghwrap" style="${fillOf([t.name]) ? `background:${fillOf([t.name])}` : ''}">
-          <button class="rowmain" data-toggle="${esc(t.name)}" aria-expanded="${open && !f}"${f || forced ? ' aria-disabled="true"' : ''} aria-label="${esc(t.name)}: ${label()} ${int(t.value)}, rank ${t.rank} of ${teams.length} teams">
+          <button class="rowmain" data-toggle="${esc(t.name)}" aria-expanded="${open && !f}"${f || forced ? ' aria-disabled="true"' : ''} aria-label="${esc(t.name)}: ${said(t)}, rank ${t.rank} of ${teams.length} teams">
             <span class="chev">${CHEV}</span><span class="rk">${t.rank}</span>
             <span class="who"><strong>${esc(t.name)}</strong><small>${esc(others(t.full))}</small></span>${valCell(t)}
           </button>${chart(t.name, '', !!(f && !f.player))}</div>`;
@@ -278,6 +317,29 @@
             ${chart(t.name, p.name, false)}</div>`).join('') || '<div class="prow"><div class="pmain"><span></span><span></span><span class="who"><small>No players</small></span></div></div>';
       }
       return `<section class="group${f ? ' flipped' : ''}" data-group="${esc(t.name)}"${S.flip && !f ? ' inert' : ''}>${head}${body}</section>`;
+    }).join('');
+  }
+  const priceNote = () => !brk() ? '' : S.price != null ? ` · ${money(S.price)} break` : ' · enter a break price to see each spot’s cost';
+
+  // Break tab, grouped by player: one card per player, ranked by value across the set and tinted with her team. Search
+  // matches player or team names; pinned players show only them. The chart button flips the card to her stats.
+  function renderPlayers() {
+    const players = SetStats.rankRows(D.model, 'player', 'value');
+    const q = MyTeams.norm(S.q);
+    const shown = players.filter((p) => S.pins.size ? S.pins.has(p.name) : !q || MyTeams.norm(p.name).includes(q) || MyTeams.norm(homeOf(p.name)).includes(q));
+    if (S.flip && !shown.some((p) => p.name === S.flip.team)) S.flip = null;
+    $('#list').classList.toggle('focus', !!S.flip);
+    $('#summary').textContent = (shown.length === players.length ? `${players.length} players` : `${shown.length} of ${players.length} players`) + priceNote();
+    if (!shown.length) { $('#list').innerHTML = `<div class="empty">No players match “${esc(S.q.trim())}”.</div>`; return; }
+    $('#list').innerHTML = shown.map((p) => {
+      const f = S.flip && S.flip.team === p.name ? S.flip : null, home = homeOf(p.name), fill = fillOf([home]);
+      const head = `<div class="ghwrap" style="${fill ? `background:${fill}` : ''}">
+          <div class="rowmain" role="group" aria-label="${esc(p.name)}: ${said(p)}, rank ${p.rank} of ${players.length} players">
+            <span></span><span class="rk">${p.rank}</span>
+            <span class="who"><strong>${esc(p.name)}</strong><small>${esc([home, others(p.full)].filter(Boolean).join(' · '))}</small></span>${valCell(p)}
+          </div>${chart(p.name, p.name, !!f)}</div>`;
+      const body = f ? SetStats.panel(D.model, 'player', p.name, { footer: `<button class="btn ghost" data-flip="${esc(p.name)}">Back to the list</button>` }) : '';
+      return `<section class="group solo${f ? ' flipped' : ''}" data-group="${esc(p.name)}"${S.flip && !f ? ' inert' : ''}>${head}${body}</section>`;
     }).join('');
   }
 
@@ -341,6 +403,13 @@
     document.addEventListener('click', (e) => { if (!e.target.closest('.search')) { $('#suggest').hidden = true; q.setAttribute('aria-expanded', 'false'); } });
     $('#chips').onclick = (e) => { const b = e.target.closest('[data-unpin]'); if (!b) return; if (b.dataset.unpin === '*') S.pins.clear(); else S.pins.delete(b.dataset.unpin); render(); };
     $('#rankby').onclick = (e) => { const b = e.target.closest('[data-metric]'); if (b) { S.metric = b.dataset.metric; S.picked = true; render(); } };
+    $('#groupby').onclick = (e) => { const b = e.target.closest('[data-group-by]'); if (b && b.dataset.groupBy !== S.groupBy) { S.groupBy = b.dataset.groupBy; S.flip = null; render(); } };
+    const setTab = (t) => { if (t === S.tab || (t === 'break' && !D.model.hasValue)) return; S.tab = t; S.flip = null; render(); };
+    $('#tab-default').onclick = () => setTab('default');
+    $('#tab-break').onclick = () => setTab('break');
+    // The price updates the list as it's typed; the input itself is never redrawn, so it keeps focus.
+    $('#price').oninput = (e) => { S.price = parsePrice(e.target.value); render(); };
+    $('#price').onblur = (e) => { if (S.price != null) e.target.value = S.price.toLocaleString('en-US', { minimumFractionDigits: S.price % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
     $('#list').addEventListener('click', (e) => {
       const f = e.target.closest('[data-flip]');
       if (f) {
