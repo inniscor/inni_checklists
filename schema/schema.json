@@ -47,6 +47,17 @@
         "kind": "data",
         "label": "Config Source",
         "description": "Where the box configuration came from, e.g. a sell sheet or product page link."
+      },
+      {
+        "id": "Box_Price",
+        "type": "Numeric",
+        "kind": "data",
+        "label": "Box Price",
+        "description": "Price of one box, in US dollars, used to price a break. Leave blank if unknown.",
+        "widget_options": {
+          "numMode": "currency",
+          "currency": "USD"
+        }
       }
     ],
     "Subsets": [
@@ -79,6 +90,19 @@
         "id": "Memorabilia",
         "type": "Bool",
         "kind": "data"
+      },
+      {
+        "id": "Multiplier",
+        "type": "Numeric",
+        "kind": "data",
+        "description": "How much a card in this subset is worth relative to a base card of the same player: 1 base or insert, 2 relic, 3 autograph, 4 case hit, 6 autograph relic. Blank counts as 1. A card's points are (player Weight + 1) × Multiplier."
+      },
+      {
+        "id": "One_Of_One_Bonus",
+        "type": "Numeric",
+        "kind": "data",
+        "label": "1/1 Bonus",
+        "description": "Points added per live (not pulled) 1/1 on a card, as a fraction of the card's points: 0.5 makes a card with its 1/1 still out worth 1.5x. Blank = 0."
       }
     ],
     "Cards": [
@@ -360,9 +384,10 @@
         "formula": "len([c for c in $Player_Cards if c.Subset.SSP])"
       },
       {
-        "id": "Value",
-        "type": "Any",
-        "kind": "empty"
+        "id": "Weight",
+        "type": "Numeric",
+        "kind": "data",
+        "description": "How much this player's cards are worth relative to other players in the set, from market research: 1 = a typical player, higher = more sought after (e.g. 10 for the set's top player). Blank counts as 0. A card's points are (Weight + 1) × its subset's Multiplier."
       },
       {
         "id": "Rookie",
@@ -441,9 +466,10 @@
     },
     {
       "table": "Players",
-      "columns": "Value",
+      "columns": "Weight",
       "condition": "user.Access != OWNER",
-      "permissions": "-RU"
+      "permissions": "-U",
+      "memo": "Weight is readable so Value % works for everyone, but only the owner can change it."
     },
     {
       "table": "Pulls",
@@ -451,6 +477,13 @@
       "condition": "user.Access != OWNER",
       "permissions": "-U",
       "memo": "A logged pull can't be changed. To fix a mistake, mark it not pulled and log it again."
+    },
+    {
+      "table": "Products",
+      "columns": "Box_Price",
+      "condition": "user.Access != OWNER",
+      "permissions": "-R",
+      "memo": "Box prices are for the owner's Break tab."
     }
   ],
   "pages": [
@@ -464,6 +497,20 @@
           "description": "Checklist and 1/1 tracker",
           "custom_widget": {
             "url": "https://inniscor.github.io/inni_checklists/widgets/latest/",
+            "access": "full"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Breakdown",
+      "widgets": [
+        {
+          "type": "custom",
+          "table": "Teams",
+          "title": "Breakdown",
+          "custom_widget": {
+            "url": "https://inniscor.github.io/inni_checklists/widgets/latest/breakdown.html",
             "access": "full"
           }
         }
