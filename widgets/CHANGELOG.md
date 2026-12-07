@@ -14,6 +14,7 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 - Value appears only when at least one player in the doc has a Weight, so docs without weights look exactly as before.
 
 ### Changed
+- **The Break tab is the owner's**: the Breakdown shows it only to people who can read `Products.Box_Price`, which an access rule keeps owner-only. Everyone else sees the Default view with no tabs.
 - **Site text**, trimmed to what each control needs:
   - Removed explanatory captions: the Break price caption ("Split by each spot's share…"), the Other subtitle, the no-price prompt in the Breakdown summary, and the descriptions under Live / Pulled / Off market in the 1/1 status menu.
   - Empty states show a count or a **Clear filters** button instead of a sentence ("0 cards", "0 pulled", "0 results for "x"", "0 players"). Stats-card rows the set has none of show just the 0.
@@ -22,6 +23,7 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 - The set menu lists only sets with a link (entries without a `url` were shown dimmed).
 
 ### Requires
+- **Access rule on Products.Box_Price**: `user.Access != OWNER` → `-R` (memo "Box prices are for the owner's Break tab."). Without it every reader sees the Break tab. Done in the Checklist Sandbox.
 - **Subsets.One_Of_One_Bonus** (Numeric, data, label "1/1 Bonus"): the bonus per live 1/1 as a fraction of the card's points (0.5 = a card with its 1/1 out is worth 1.5×). Done in the Checklist Sandbox: 0.5 on every subset, and the Case Hit/SSP multiplier raised from 3 to **4** (Color Blast, Manga, Stained Glass) so case hits keep their weight against cards with live 1/1s.
 - **Products.Box_Price** (Numeric, data, currency USD): the price of one box, used to price a break. Blank = typed in the Breakdown. Done in the Checklist Sandbox (Prizm Black Hobby $150, the retail list price; FOTL blank).
 - **Players.Weight** (Numeric, data): the player's weight from market research (1 = a typical player; open-ended, the set's top player around 17). Replaces the empty `Players.Value` column (renamed).
