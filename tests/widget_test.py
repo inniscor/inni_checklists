@@ -210,6 +210,7 @@ def valued_demo():
     d = copy.deepcopy(DEMO)
     d["Players"]["Weight"] = [WEIGHTS[n] for n in d["Players"]["Player_Name"]]
     d["Subsets"]["Multiplier"] = [3 if a else 1 for a in d["Subsets"]["Autograph"]]
+    d["Products"]["Box_Price"] = [None] * len(d["Products"]["id"])  # readable Box_Price = the owner
     return d
 
 
@@ -288,6 +289,10 @@ def test_break(browser):
     small = lambda: pg.evaluate("() => document.querySelector('#list .group .ghwrap .val small').textContent")
     pg = dash_page(browser, demo=valued_demo())
     check("break: enabled when the doc has player weights", not pg.is_disabled("#tab-break"))
+    v = valued_demo(); del v["Products"]["Box_Price"]
+    pv = dash_page(browser, demo=v)
+    check("break: hidden from anyone who can't read Products.Box_Price (owner-only)", pv.is_hidden(".tabbar") and pv.is_hidden("#breakbar"))
+    pv.close()
     check("break: price box and Group by hidden on the Default tab", pg.is_hidden("#breakbar") and pg.is_hidden("#groupwrap") and pg.is_visible("#rankwrap"))
     pg.click("#tab-break")
     check("break: tab selected; price box and Group by (Team) shown in place of Rank by",

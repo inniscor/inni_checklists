@@ -184,6 +184,7 @@
   // extra amount; price: the break price (boxes + other), or null when nothing is priced.
   const S = { metric: METRICS[0][0], q: '', open: new Set(), pins: new Set(), flip: null, sug: [], sugIdx: -1, tab: 'default', groupBy: 'team', price: null, boxes: new Map(), other: null };
   const brk = () => S.tab === 'break';
+  const breakOn = () => D.model.hasValue && D.canBreak;
   const metric = () => brk() ? 'value' : S.metric;
 
   // Pulls change value (live 1/1s), but the widget only hears about its own table, so it checks Pulls now and then.
@@ -202,6 +203,8 @@
     const playerName = new Map(rows(plyr).map((p) => [p.id, String(p.Player_Name ?? '').trim()]));
     const playerWeight = new Map(rows(plyr).map((p) => [p.id, p.Weight]));
     D.products = rows(prod);
+    // The Break tab is the owner's: it shows only to readers of Products.Box_Price, which access rules keep owner-only.
+    D.canBreak = Object.prototype.hasOwnProperty.call(prod || {}, 'Box_Price');
     D.parsBySubset = new Map();
     for (const p of rows(pars)) { p.products = new Set(refs(p.ParallelProducts_Product)); if (!D.parsBySubset.has(p.Subset)) D.parsBySubset.set(p.Subset, []); D.parsBySubset.get(p.Subset).push(p); }
     D.excByKey = new Map(rows(exc).map((e) => [e.Card_Key + ':' + e.Parallel_Key, e]));
@@ -244,8 +247,8 @@
     METRICS = ALL_METRICS.filter(([k]) => k !== 'value' || D.model.hasValue);
     // Until the visitor picks a ranking, use the default (Value when the doc has weights, else Cards).
     if (!S.picked || !METRICS.some(([k]) => k === S.metric)) S.metric = METRICS[0][0];
-    // The Break tab prices spots by value, so it needs player weights.
-    if (!D.model.hasValue) S.tab = 'default';
+    // The Break tab prices spots by value (player weights) and is the owner's (Box_Price readable).
+    if (!breakOn()) S.tab = 'default';
   }
 
   // ---------- rendering ----------
@@ -325,8 +328,8 @@
   }
 
   function renderControls() {
-    // The Break tab prices spots by value, so docs without player weights show no tabs.
-    const t = $('#tab-break'), on = D.model.hasValue;
+    // No Break tab (no weights, or not the owner): no tabs.
+    const t = $('#tab-break'), on = breakOn();
     $('.tabbar').hidden = !on;
     $('#tab-default').setAttribute('aria-selected', !brk()); t.setAttribute('aria-selected', brk());
     $('#breakbar').hidden = !brk();
@@ -463,7 +466,7 @@
     $('#chips').onclick = (e) => { const b = e.target.closest('[data-unpin]'); if (!b) return; if (b.dataset.unpin === '*') S.pins.clear(); else S.pins.delete(b.dataset.unpin); render(); };
     $('#rankby').onclick = (e) => { const b = e.target.closest('[data-metric]'); if (b) { S.metric = b.dataset.metric; S.picked = true; render(); } };
     $('#groupby').onclick = (e) => { const b = e.target.closest('[data-group-by]'); if (b && b.dataset.groupBy !== S.groupBy) { S.groupBy = b.dataset.groupBy; S.flip = null; render(); } };
-    const setTab = (t) => { if (t === S.tab || (t === 'break' && !D.model.hasValue)) return; S.tab = t; S.flip = null; render(); };
+    const setTab = (t) => { if (t === S.tab || (t === 'break' && !breakOn())) return; S.tab = t; S.flip = null; render(); };
     $('#tab-default').onclick = () => setTab('default');
     $('#tab-break').onclick = () => setTab('break');
     // Box counts, box prices and Other update the list as they change; the inputs are never redrawn, so they keep focus.
