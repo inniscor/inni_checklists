@@ -13,7 +13,8 @@
 //     enabled(): whether the Break tab is available; changed(): the saved break changed (redraw)
 //   Breaks.line(id) → { qty, price, edited }   price: the typed price, else the doc's (null = none)
 //   Breaks.setQty(id, n) / setPrice(id, n|null) / setOther(n|null) / reset()
-//   Breaks.other() / Breaks.total() → { price, boxes }   price: boxes + Other, or null when nothing is priced
+//   Breaks.other() / Breaks.total() → { price, boxes, missing }   price: boxes + Other; null when nothing is priced or
+//     a counted box has no price (missing: how many such boxes), so spot costs never leave a box out
 (function () {
   const KEY = 'cl:breaks';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -74,10 +75,14 @@
   const setOther = (n) => { const s = structuredClone(cur()); if (n) s.other = n; else delete s.other; commit(s); };
   const other = () => cur().other || null;
   function total() {
-    let price = 0, boxes = 0;
-    for (const p of host ? host.products() : []) { const l = line(p.id); if (l.qty && l.price != null) { price += l.qty * l.price; boxes += l.qty; } }
+    let price = 0, boxes = 0, missing = 0;
+    for (const p of host ? host.products() : []) {
+      const l = line(p.id); if (!l.qty) continue;
+      boxes += l.qty;
+      if (l.price != null) price += l.qty * l.price; else missing += l.qty;
+    }
     if (other() != null) price += other();
-    return { price: price > 0 ? price : null, boxes };
+    return { price: price > 0 && !missing ? price : null, boxes, missing };
   }
   function reset() { delete B.sets[docKey()]; save(); ui.dirty = true; host.changed(); redraw(); }
 
@@ -111,19 +116,20 @@
   function html() {
     if (!host || !host.enabled()) return '';
     const lines = host.products().map((p) => ({ p, l: line(p.id) })).filter(({ l }) => l.qty || l.edited);
+    // This set's card shows once it has a saved break; Share/import stays for importing one.
     const t = total(), o = other(), others = Object.keys(B.sets).filter((d) => d !== docKey()).length, any = !empty(clean(cur()));
     const rows = lines.map(({ p, l }) => `<div class="bkline"><span>${l.qty} × ${esc(p.name)}</span><span>${l.price == null ? '$—' : money(l.price)}</span></div>`).join('') +
       (o ? `<div class="bkline"><span>Other</span><span>${money(o)}</span></div>` : '');
     return `<section class="ctsection" id="bksec" aria-labelledby="bkh">
       <div class="cthead"><span class="ctsec"><h3 id="bkh">Break</h3></span><button class="ctlink" id="bksharebtn" aria-expanded="${ui.share}">Share/import</button></div>
-      ${ui.share ? `<div class="ctshare"><label class="ctlabel" for="bkcode">Share code</label><textarea id="bkcode" readonly>${esc(Object.keys(B.sets).length ? exportCode() : '')}</textarea>
-        <span><button class="ctbtn" id="bkcopy" ${Object.keys(B.sets).length ? '' : 'disabled'}>Copy code</button></span>
+      ${ui.share ? `<div class="ctshare">${Object.keys(B.sets).length ? `<label class="ctlabel" for="bkcode">Share code</label><textarea id="bkcode" readonly>${esc(exportCode())}</textarea>
+        <span><button class="ctbtn" id="bkcopy">Copy code</button></span>` : ''}
         <label class="ctlabel" for="bkimport">Import a code</label><textarea id="bkimport" placeholder="BK1:…"></textarea>
         <span><button class="ctbtn" id="bkdoimport">Import</button></span></div>` : ''}
-      <div class="ctteam bkcard"><div class="bkhead"><strong>${esc(host.title() || 'This set')}</strong><b id="bktotal">${t.price != null ? money(t.price) : '—'}</b></div>
+      ${any ? `<div class="ctteam bkcard"><div class="bkhead"><strong>${esc(host.title() || 'This set')}</strong><b id="bktotal">${t.price != null ? money(t.price) : '$—'}</b></div>
         ${rows ? `<div class="bklines">${rows}</div>` : ''}
         <div class="ctmetarow"><span class="ctmeta">${t.boxes} box${t.boxes === 1 ? '' : 'es'}${others ? ` · ${others} other set${others === 1 ? '' : 's'} saved` : ''}</span>
-          ${any ? `<span><button class="ctlink ctdel${ui.confirm ? ' confirm' : ''}" id="bkreset">${ui.confirm ? 'Reset break?' : 'Reset'}</button>${ui.confirm ? '<button class="ctlink" id="bkkeep">Keep</button>' : ''}</span>` : ''}</div></div>
+          <span><button class="ctlink ctdel${ui.confirm ? ' confirm' : ''}" id="bkreset">${ui.confirm ? 'Reset break?' : 'Reset'}</button>${ui.confirm ? '<button class="ctlink" id="bkkeep">Keep</button>' : ''}</span></div></div>` : ''}
     </section>`;
   }
   function click(e) {

@@ -286,8 +286,8 @@
   .dclose .done { display: none; }
   .dbody { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px 20px 24px; }
   @media (max-width: 600px) {
-    .custbtn { width: 44px; height: 44px; padding: 0; justify-content: center; border-radius: 12px; position: relative; margin-top: 12px; }
-    .custbtn .lab { display: none; } .custbtn .cdot { position: absolute; top: 7px; right: 7px; }
+    .custbtn { height: 44px; padding: 0 12px; border-radius: 12px; position: relative; margin-top: 12px; gap: 6px; }
+    .custbtn .cdot { position: absolute; top: 5px; right: 5px; }
     .drawer { top: auto; left: 0; width: auto; max-height: 85vh; border-left: 0; border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(20, 33, 46, .18); }
     .dgrab { display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 8px auto 0; }
     .dhead { border-bottom: 0; padding: 8px 16px 4px; } .dbody { padding: 4px 16px 20px; }
