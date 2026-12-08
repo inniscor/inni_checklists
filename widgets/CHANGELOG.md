@@ -4,6 +4,19 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Added
+- **Saved breaks**: the Break tab's box counts, typed box prices and Other are saved per set in this browser (`cl:breaks`, never in the doc), so a break comes back as it was left after a reload or a trip to the checklist. A box price that's never typed over follows `Products.Box_Price`; clearing a typed price goes back to the doc's.
+- **Break section in Customize** (both pages, wherever the Break tab is available): this set's saved break (boxes, prices, Other, total), **Reset** (with a second click to confirm), and **Share/import** with a `BK1:` code holding every set's saved break, as a backup. The section follows My teams; `lib/teams.js` gained `addSection` for it.
+- **Sort by** on every tab of both pages: A–Z (Set order when grouped by Subset), Value % (with player weights), Cards, Autos, Case Hit/SSP, 1/1s live, as a menu button beside Group by. It replaces the Breakdown's Rank by pill and also sorts the checklist's Subset, Team and Player groups, from the same set stats as the Breakdown (whole set, following the Product filter). Sorted by a number, each checklist group header shows it ("22.7% of value · 4 cards").
+- The Breakdown's **Default tab** has **Group by** (Team, Player) like the Break tab.
+- The Breakdown gets the checklist's **sticky search bar**, **Expand all / Collapse all**, **Back to top**, and the same chip row with **Clear all** for pinned players.
+
+### Changed
+- **Group by and Sort by are one saved choice** (`cl:view`) for every tab and both pages: grouping the 1/1s tab by Player also groups the Checklist tab and the Breakdown by Player. Where a choice isn't offered (Subset on the Breakdown, Value % without weights) the page uses Team or Cards and keeps the saved choice. Until the visitor picks, lists sort by Value % (Cards without weights). The checklist's earlier per-tab grouping (`cl:groupBy`) carries over from its Checklist tab.
+- Sorted A–Z, the Breakdown lists teams by name (custom teams first) and keeps showing and ranking by Value % (Cards without weights); on the Break tab rows always show cost and rank by value, whatever the sort.
+- The Breakdown remembers its tab (Default or Break).
+- Both pages share their controls and page chrome from a new `lib/view.js`; the Breakdown's search reads "Search players or teams", like the checklist's.
+
 ## v9 — 2026-12-06
 
 ### Added

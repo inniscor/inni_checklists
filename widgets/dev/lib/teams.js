@@ -13,6 +13,8 @@
 //   const r = MyTeams.apply({ cards, basePlayerTeam, baseTint, players })          whenever teams or data change
 //     → sets c.teams, c.Team and c.playerTeams (each player's team(s), in player order) on each card; returns { teamTint, customNames, playerTeam }
 //   MyTeams.render(soft)   with the page's render; updates the Customize button and the open drawer
+//   MyTeams.addSection({ html, click })   another section of the drawer, after My teams (e.g. Break, lib/breaks.js):
+//     html() → its markup ('' to hide it); click(e) → true when the click was its own. MyTeams.redraw() redraws it.
 // The page's markup has the Customize button (#custbtn, with a .cdot inside); the drawer is added to <body> here.
 (function () {
   const KEY = 'cl:customTeams';
@@ -107,6 +109,7 @@
 
   // ---------- editing ----------
   let host = null;
+  const sections = [];
   const ui = { open: false, share: false, confirm: null, focus: null, exp: new Map(), dirty: false };
   function changed() { ui.dirty = true; save(); host.changed(); }
   const nameTaken = (name, exceptId) => {
@@ -229,15 +232,14 @@
     }).join('');
     // Redrawing replaces the controls; keep keyboard focus on the same one (by id) when it had it.
     const keep = panel.contains(document.activeElement) ? document.activeElement.id : '';
-    panel.classList.toggle('alloff', !CT.on);
-    panel.innerHTML = `<div class="cthead"><span class="ctsec"><label class="switch"><input type="checkbox" id="cton" ${CT.on ? 'checked' : ''} aria-labelledby="ctsech"></label><h3 id="ctsech">My teams</h3></span>
+    panel.innerHTML = `<section class="ctsection${CT.on ? '' : ' alloff'}" id="ctteams" aria-labelledby="ctsech"><div class="cthead"><span class="ctsec"><label class="switch"><input type="checkbox" id="cton" ${CT.on ? 'checked' : ''} aria-labelledby="ctsech"></label><h3 id="ctsech">My teams</h3></span>
         <button class="ctlink" id="ctsharebtn" aria-expanded="${ui.share}">Share/import</button></div>
       ${ui.share ? `<div class="ctshare"><label class="ctlabel" for="ctcode">Share code</label><textarea id="ctcode" readonly>${esc(CT.teams.length ? exportCode() : '')}</textarea>
         <span><button class="ctbtn" id="ctcopy" ${CT.teams.length ? '' : 'disabled'}>Copy code</button></span>
         <label class="ctlabel" for="ctimport">Import a code</label><textarea id="ctimport" placeholder="CT1:…"></textarea>
         <span><button class="ctbtn" id="ctdoimport">Import</button></span></div>` : ''}
       ${teamsHtml}
-      <div class="ctfoot"><button class="ctbtn ctnew" id="ctnew">+ New team</button></div>`;
+      <div class="ctfoot"><button class="ctbtn ctnew" id="ctnew">+ New team</button></div></section>` + sections.map((x) => x.html()).join('');
     if (ui.focus) {
       const f = ui.focus; ui.focus = null;
       const el = panel.querySelector(`[data-ct="${CSS.escape(f.id)}"] [data-ct${f.field}]`);
@@ -330,7 +332,8 @@
   .ctfoot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
   .ctshare { margin-top: 10px; display: grid; gap: 6px; }
   .ctshare textarea { width: 100%; box-sizing: border-box; min-height: 56px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: 12.5px/1.4 ui-monospace, monospace; resize: vertical; }
-  .ctpanel.alloff .ctteam { opacity: .6; }`;
+  .ctsection.alloff .ctteam { opacity: .6; }
+  .ctsection + .ctsection { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }`;
 
   function mount(h) {
     host = h;
@@ -358,6 +361,7 @@
     const teamOf = (el) => el.closest('[data-ct]')?.dataset.ct;
     panel.addEventListener('click', (e) => {
       const t = e.target;
+      for (const x of sections) if (x.click && x.click(e)) return;
       if (t.closest('#ctnew')) return newTeam();
       if (t.closest('#ctsharebtn')) { ui.share = !ui.share; return render(); }
       if (t.closest('#ctdoimport')) return importCode($('#ctimport').value);
@@ -401,5 +405,7 @@
   }
 
   window.__tintOf = tintOf; // for the tests
-  window.MyTeams = { mount, apply, render, active, isOpen: () => ui.open, tintOf, norm };
+  const addSection = (x) => { sections.push(x); ui.dirty = true; render(); };
+  const redraw = () => { ui.dirty = true; render(); };
+  window.MyTeams = { mount, apply, render, redraw, addSection, active, isOpen: () => ui.open, tintOf, norm };
 })();

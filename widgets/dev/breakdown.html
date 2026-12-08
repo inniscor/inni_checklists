@@ -11,6 +11,8 @@
 <script src="lib/stats.js"></script>
 <script src="lib/teams.js"></script>
 <script src="lib/nav.js"></script>
+<script src="lib/view.js"></script>
+<script src="lib/breaks.js"></script>
 <style>
   /* Same palette and type as the checklist (index.html). */
   :root {
@@ -29,7 +31,7 @@
   .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
   /* The header's view and set menus (and their popups) are styled by lib/nav.js. */
 
-  /* Tabs: Default, and Break (needs player weights: shown, not selectable, in a doc without them). */
+  /* Tabs: Default, and Break (the owner's, in a doc with player weights; without it there are no tabs). */
   .tabbar { padding: 10px 0 6px; }
   .tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
   .tab { flex: 1; border: 0; background: transparent; padding: 8px 6px; border-radius: 6px; font-family: var(--cond); font-weight: 600; font-size: 17px; color: var(--muted); cursor: pointer; }
@@ -43,17 +45,14 @@
   .suggest li[role="option"] { padding: 7px 8px; border-radius: 4px; cursor: pointer; font-size: 15px; }
   .suggest li[role="option"] small { color: var(--muted); margin-left: 6px; }
   .suggest li[aria-selected="true"], .suggest li[role="option"]:hover { background: var(--bg); }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
-  .chip { display: inline-flex; align-items: center; gap: 6px; background: var(--ink); color: #fff; border: 0; border-radius: 999px; padding: 4px 8px 4px 11px; font-size: 14px; cursor: pointer; }
-  .chip .ico { width: 12px; height: 12px; }
+  /* Pinned players show as chips under the search box, like the checklist's filter chips. The toolbar (search and
+     chips), the summary row (count, Expand all, Group by, Sort by) and Back to top are shared with the checklist (lib/view.js). */
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; background: var(--ink); color: #fff; border: 0; border-radius: 999px; padding: 4px 6px 4px 11px; font-size: 14px; cursor: pointer; }
+  .chip span { display: inline-grid; place-items: center; width: 14px; height: 14px; } .chip span .ico { width: 12px; height: 12px; }
   .link { border: 0; background: none; color: var(--focus); padding: 4px 2px; cursor: pointer; font-size: 14px; }
   #q { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 16px; }
-  .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 10px; }
-  .seglabel { font-family: var(--cond); font-weight: 600; font-size: 15px; color: var(--muted); margin-right: 6px; }
-  .seg { display: inline-flex; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
-  .seg button { border: 0; background: none; border-radius: 999px; padding: 4px 12px; font-size: 14px; cursor: pointer; color: var(--muted); }
-  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
-  .summary { margin: 14px 2px 6px; color: var(--muted); font-size: 14px; }
+  #list .group, #list button { scroll-margin-top: var(--stick-h, 0px); }
   /* Break tab: the price of the break, split over the teams (or players) by their share of the set's value. */
   /* The price is the boxes (the doc's Products, each with a count and a box price) plus an Other amount. */
   .breakbar { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
@@ -116,6 +115,7 @@
   .group.flip-out { animation: flipOut .17s ease-in forwards; }
   .group.flip-in { animation: flipIn .22s ease-out; }
   .btn.ghost { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; font-weight: 500; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .btn.ghost .ico { width: 15px; height: 15px; }
   .btn.ghost:hover { border-color: var(--ink); }
   .empty { text-align: center; color: var(--muted); padding: 32px 12px; }
   .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 14px; border-radius: 6px; font-size: 14px; max-width: 92vw; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 40; }
@@ -140,18 +140,21 @@
     </div>
   </div>
   <section class="breakbar" id="breakbar" aria-labelledby="bhead" hidden></section>
+  <div class="toolbar" id="toolbar">
   <div class="search">
-    <input type="search" id="q" placeholder="Search teams or players" aria-label="Search teams or players" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" autocomplete="off">
+    <input type="search" id="q" placeholder="Search players or teams" aria-label="Search players or teams" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" autocomplete="off">
     <ul class="suggest" id="suggest" role="listbox" aria-label="Pin a player" hidden></ul>
   </div>
-  <div class="chips" id="chips" hidden></div>
-  <div class="controls">
-    <span id="rankwrap"><span class="seglabel">Rank by</span><span class="seg" role="group" aria-label="Rank by" id="rankby"></span></span>
-    <span id="groupwrap" hidden><span class="seglabel">Group by</span><span class="seg" role="group" aria-label="Group by" id="groupby"><button data-group-by="team" aria-pressed="true">Team</button><button data-group-by="player" aria-pressed="false">Player</button></span></span>
+  <div class="row" id="activebar" hidden><span class="row" id="chips" style="margin:0"></span><button class="link" id="clear">Clear all</button></div>
   </div>
-  <div class="summary" id="summary"></div>
+  <div class="summary" id="summary">
+    <span class="left"><span id="count"></span><button class="link" id="allgroups" hidden></button></span>
+    <span class="right"><span id="viewbar"></span></span>
+  </div>
   <main id="list" aria-live="polite"><div class="empty">Loading…</div></main>
+  <footer class="foot" id="foot" hidden><button class="btn ghost totop"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to top</button></footer>
 </div>
+<button class="fab totop" id="fab" aria-label="Back to top"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Top</span></button>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -162,13 +165,18 @@
   const pct1 = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
   // Dollars: cents under $100, whole dollars from there.
   const money = (x) => x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  // The typed break price: digits with an optional $, commas and cents; anything else (or zero) is no price.
+  // A typed price: digits with an optional $, commas and cents; anything else (or zero) is no price.
   const parsePrice = (t) => { const s = String(t).replace(/[$,\s]/g, ''); if (!/^\d*\.?\d*$/.test(s)) return null; const n = parseFloat(s); return Number.isFinite(n) && n > 0 ? n : null; };
   const STATS_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
-  // Rank by options, in order; the first is the default.
-  const ALL_METRICS = [['value', 'Value %'], ['cards', 'Cards'], ['autos', 'Autos'], ['hits', 'Case Hit/SSP'], ['live', '1/1s live']];
-  // Value is offered only when the doc has player weights, and is then the default ranking.
-  let METRICS = ALL_METRICS.filter(([k]) => k !== 'value');
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('cl:' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('cl:' + k, JSON.stringify(v)); } catch (e) {} },
+  };
+  // Group by and Sort by are shared with the checklist (lib/view.js); the Breakdown groups by Team or Player.
+  const GROUPS = ['team', 'player'];
+  const sorts = () => View.SORTS.map(([k]) => k).filter((k) => k !== 'value' || D.model.hasValue);
+  const groupBy = () => View.group(GROUPS);
+  const sortBy = () => View.sort(sorts());
 
   // ---------- data ----------
   // The same doc tables the checklist reads. Teams is optional (no shading without it).
@@ -179,13 +187,13 @@
   const rows = (cols) => cols.id.map((id, i) => { const o = { id }; for (const k in cols) o[k] = cols[k][i]; return o; });
   const D = {};
   // open: teams opened by the visitor; pins: players pinned from the search; flip: { team, player } shown on a card's back.
-  // tab: 'default' or 'break'. The Break tab always ranks by value; groupBy: 'team' or 'player'; price: the break price.
-  // boxes: product id → { qty, price, edited } (price starts as the product's Box_Price until typed over); other: an
-  // extra amount; price: the break price (boxes + other), or null when nothing is priced.
-  const S = { metric: METRICS[0][0], q: '', open: new Set(), pins: new Set(), flip: null, sug: [], sugIdx: -1, tab: 'default', groupBy: 'team', price: null, boxes: new Map(), other: null };
-  const brk = () => S.tab === 'break';
+  // tab: 'default' or 'break' (saved); price / boxCount: the break's total and box count (lib/breaks.js keeps the break).
+  const S = { q: '', open: new Set(), pins: new Set(), flip: null, sug: [], sugIdx: -1, tab: store.get('breakdownTab', 'default'), price: null, boxCount: 0 };
+  const brk = () => S.tab === 'break' && breakOn();
   const breakOn = () => D.model.hasValue && D.canBreak;
-  const metric = () => brk() ? 'value' : S.metric;
+  // The number each row shows (and ranks by): the cost (value) on the Break tab, else the sorted number; sorted A–Z,
+  // the rows keep showing Value % (Cards without weights).
+  const metric = () => brk() ? 'value' : sortBy() !== 'name' ? sortBy() : D.model.hasValue ? 'value' : 'cards';
 
   // Pulls change value (live 1/1s), but the widget only hears about its own table, so it checks Pulls now and then.
   const pullSig = (cols) => JSON.stringify(rows(cols).map((p) => [p.Card_Key, p.Parallel_Key, !!p.Off_Market]).sort());
@@ -194,6 +202,7 @@
     try { if (pullSig(await fetchTable('Pulls')) !== D.pullSig) await loadAll(); } catch (e) {}
   }
 
+  let navReady = Promise.resolve();
   async function loadAll() {
     const [sub, prod, cards, pars, exc, pulls, plyr] = await Promise.all(
       ['Subsets', 'Products', 'Cards', 'Parallels', 'PrintRunExceptions', 'Pulls', 'Players'].map(fetchTable));
@@ -224,7 +233,6 @@
     D.basePlayerTeam = new Map();
     for (const c of D.cards) for (const n of c.playerNames) if (!D.basePlayerTeam.has(n) && c.baseTeams.length === 1) D.basePlayerTeam.set(n, c.baseTeams[0]);
     applyTeams();
-    renderBreakbar();
     if (!D.mounted) {
       D.mounted = true;
       SetStats.injectStyles();
@@ -236,19 +244,36 @@
         changed: () => { applyTeams(); render(); },
         renamed: (from, to) => { if (S.open.delete(from)) S.open.add(to); if (S.flip && S.flip.team === from) S.flip.team = to; },
       });
+      // The saved break is per doc, so it waits for the doc's id.
+      try { await navReady; } catch (e) {}
+      Breaks.mount({
+        doc: () => Nav.docId(), title: () => Nav.title(), enabled: breakOn, toast,
+        products: () => priced().map((p) => ({ id: p.id, name: String(p.Product).trim(), docPrice: p.Box_Price })),
+        // While the visitor types in the price box, only the totals change (the inputs keep focus); a change from the
+        // Customize drawer or another page redraws the box.
+        changed: () => { if ($('#breakbar').contains(document.activeElement)) updatePrice(); else renderBreakbar(); render(); },
+      });
       bind();
     }
+    renderBreakbar();
     render();
   }
   // Custom teams (lib/teams.js) set each card's teams; the stats model is rebuilt from them.
   function applyTeams() {
     Object.assign(D, MyTeams.apply({ cards: D.cards, basePlayerTeam: D.basePlayerTeam, baseTint: D.baseTint, players: D.players }));
     D.model = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product: null });
-    METRICS = ALL_METRICS.filter(([k]) => k !== 'value' || D.model.hasValue);
-    // Until the visitor picks a ranking, use the default (Value when the doc has weights, else Cards).
-    if (!S.picked || !METRICS.some(([k]) => k === S.metric)) S.metric = METRICS[0][0];
-    // The Break tab prices spots by value (player weights) and is the owner's (Box_Price readable).
-    if (!breakOn()) S.tab = 'default';
+  }
+
+  // ---------- order ----------
+  const teamAZ = (a, b) => (D.customNames.has(b.name) - D.customNames.has(a.name)) || a.name.localeCompare(b.name);
+  // Teams or players in display order, each with its rank by the number it shows. Sorted A–Z: custom teams first, then
+  // by name; sorted by a number: by that number (shares, with half credit for shared cards).
+  function ordered(kind) {
+    const list = SetStats.rankRows(D.model, kind, metric()), s = sortBy();
+    if (s === 'name') return list.slice().sort(kind === 'team' ? teamAZ : (a, b) => a.name.localeCompare(b.name));
+    if (s === metric()) return list;
+    const pos = new Map(SetStats.rankRows(D.model, kind, s).map((r, i) => [r.name, i]));
+    return list.slice().sort((a, b) => pos.get(a.name) - pos.get(b.name));
   }
 
   // ---------- rendering ----------
@@ -266,14 +291,14 @@
     const x = D.model.player.get(name);
     return x && x.cards[0] && x.cards[0].teams[0] || '';
   }
-  const label = () => METRICS.find(([k]) => k === metric())[1];
+  const label = () => View.SORTS.find(([k]) => k === metric())[1];
   function others(full) {
     const parts = { autos: `${int(full.autos)} auto${Math.round(full.autos) === 1 ? '' : 's'}`, hits: `${int(full.hits)} Case Hit/SSP`,
       live: `${int(full.ones.live)} of ${int(full.ones.all)} 1/1s live`, cards: `${int(full.cards)} card${Math.round(full.cards) === 1 ? '' : 's'}` };
-    // Points show only as the Value ranking's own number, never in a subline.
-    return METRICS.filter(([k]) => k !== metric() && k !== 'value').map(([k]) => parts[k]).join(' · ');
+    // Points show only as Value %, never in a subline.
+    return ['cards', 'autos', 'hits', 'live'].filter((k) => k !== metric()).map((k) => parts[k]).join(' · ');
   }
-  // The ranked number and its share bar (middle tick = an even share, full at twice that).
+  // The row's number and its share bar (middle tick = an even share, full at twice that).
   function valCell(r) {
     // Value shows as its share of the set's value (points mean nothing to a visitor), so it has no second number.
     // On the Break tab with a price, the share becomes the spot's cost, with the share beside it.
@@ -284,21 +309,18 @@
   }
   const chart = (team, player, on) => `<button class="gstats" data-flip="${esc(team)}"${player ? ` data-player="${esc(player)}"` : ''} aria-pressed="${on}" aria-label="${on ? 'Back to the list' : 'Show stats'} for ${esc(player || team)}" title="${on ? 'Back to the list' : 'Stats'}">${STATS_ICON}</button>`;
 
-  // A row's number for screen readers: the cost on the Break tab with a price, else the ranked number.
+  // A row's number for screen readers: the cost on the Break tab with a price, else the shown number.
   const said = (r) => brk() && S.price != null ? `cost ${money(r.share * S.price)}, ${pct1(r.share)} of the set's value` : `${label()} ${metric() === 'value' ? pct1(r.share) : int(r.value)}`;
 
   // ---------- break price ----------
-  // Products with a name, each a line: box price (from the doc, editable here; not saved), a count, the line's total.
+  // Products with a name, each a line: box price (from the doc, editable here), a count, the line's total. The break
+  // is saved in this browser (lib/breaks.js).
   const priced = () => D.products.filter((p) => String(p.Product ?? '').trim());
   const fmtPrice = (n) => n == null ? '' : n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
   function renderBreakbar() {
-    for (const p of priced()) {
-      const b = S.boxes.get(p.id) || { qty: 0, price: null, edited: false };
-      if (!b.edited) b.price = parsePrice(p.Box_Price ?? '');
-      S.boxes.set(p.id, b);
-    }
+    if (!window.Breaks || !D.mounted) return;
     const lines = priced().map((p) => {
-      const b = S.boxes.get(p.id), name = esc(String(p.Product).trim()), autos = Number(p.Autos_Per_Box);
+      const b = Breaks.line(p.id), name = esc(String(p.Product).trim()), autos = Number(p.Autos_Per_Box);
       return `<div class="bline" data-prod="${p.id}">
         <span class="bname"><strong>${name}</strong>${autos > 0 ? `<small>${autos} auto${autos === 1 ? '' : 's'} per box</small>` : ''}</span>
         <span class="money"><span aria-hidden="true">$</span><input type="text" class="bprice" inputmode="decimal" autocomplete="off" placeholder="Box price" aria-label="${name} box price" value="${esc(fmtPrice(b.price))}"></span>
@@ -307,43 +329,48 @@
     }).join('');
     $('#breakbar').innerHTML = `<div class="bhead"><h3 id="bhead">Break price</h3><b id="btotal"></b></div>${lines}
       <div class="bline other"><span class="bname"><strong>${lines ? 'Other' : 'Price'}</strong></span>
-        <span class="money"><span aria-hidden="true">$</span><input type="text" id="price" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="${lines ? 'Other costs' : 'Break price'}" value="${esc(fmtPrice(S.other))}"></span><span></span><span></span></div>`;
+        <span class="money"><span aria-hidden="true">$</span><input type="text" id="price" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="${lines ? 'Other costs' : 'Break price'}" value="${esc(fmtPrice(Breaks.other()))}"></span><span></span><span></span></div>`;
     updatePrice();
   }
-  // Recount the lines and the total from S (the inputs aren't redrawn, so typing keeps focus).
+  // Recount the lines and the total (the inputs aren't redrawn, so typing keeps focus).
   function updatePrice() {
-    let total = 0, boxes = 0;
+    if (!window.Breaks || !D.mounted) return;
     for (const line of document.querySelectorAll('#breakbar .bline[data-prod]')) {
-      const b = S.boxes.get(Number(line.dataset.prod)); if (!b) continue;
+      const b = Breaks.line(Number(line.dataset.prod));
       line.querySelector('output').textContent = b.qty;
       line.querySelector('[data-step="-1"]').disabled = !b.qty;
       const sum = line.querySelector('.bsum');
       sum.classList.toggle('need', !!b.qty && b.price == null);
       sum.textContent = !b.qty ? '' : b.price == null ? '$—' : money(b.qty * b.price);
-      if (b.qty && b.price != null) { total += b.qty * b.price; boxes += b.qty; }
     }
-    if (S.other != null) total += S.other;
-    S.price = total > 0 ? total : null; S.boxCount = boxes;
-    const t = $('#btotal'); if (t) t.textContent = S.price != null ? money(S.price) : '—';
+    const t = Breaks.total();
+    S.price = t.price; S.boxCount = t.boxes;
+    const el = $('#btotal'); if (el) el.textContent = S.price != null ? money(S.price) : '—';
   }
 
   function renderControls() {
     // No Break tab (no weights, or not the owner): no tabs.
-    const t = $('#tab-break'), on = breakOn();
-    $('.tabbar').hidden = !on;
-    $('#tab-default').setAttribute('aria-selected', !brk()); t.setAttribute('aria-selected', brk());
+    $('.tabbar').hidden = !breakOn();
+    $('#tab-default').setAttribute('aria-selected', !brk()); $('#tab-break').setAttribute('aria-selected', brk());
     $('#breakbar').hidden = !brk();
-    $('#rankwrap').hidden = brk(); $('#groupwrap').hidden = !brk();
-    $('#rankby').innerHTML = METRICS.map(([k, l]) => `<button data-metric="${k}" aria-pressed="${S.metric === k}">${l}</button>`).join('');
-    for (const b of document.querySelectorAll('#groupby [data-group-by]')) b.setAttribute('aria-pressed', b.dataset.groupBy === S.groupBy);
+    $('#viewbar').innerHTML = View.controls({ groups: GROUPS, sorts: sorts() });
   }
 
+  let updateScroll = () => {};
   function render() {
+    Nav.closeMenu();
     MyTeams.render(true);
     renderControls(); renderChips(); renderSuggest();
-    if (brk() && S.groupBy === 'player') return renderPlayers();
-    const teams = SetStats.rankRows(D.model, 'team', metric());
-    const players = SetStats.rankRows(D.model, 'player', metric());
+    if (groupBy() === 'player') renderPlayers(); else renderTeams();
+    updateScroll();
+  }
+  const priceNote = () => !brk() ? '' : S.price != null ? ` · ${money(S.price)} break${S.boxCount ? ` (${S.boxCount} box${S.boxCount === 1 ? '' : 'es'}${Breaks.other() != null ? ' + other' : ''})` : ''}` : '';
+  const counted = (n, all, what) => (n === all ? `${all} ${what}` : `${n} of ${all} ${what}`) + priceNote();
+  const noMatch = () => { $('#list').classList.remove('focus'); $('#list').innerHTML = `<div class="empty">0 results for “${esc(S.q.trim())}”</div>`; };
+
+  // Grouped by team: one card per team, opening to its players, in the same order.
+  function renderTeams() {
+    const teams = ordered('team'), players = ordered('player');
     const byTeam = new Map();
     for (const p of players) { const t = homeOf(p.name); if (!byTeam.has(t)) byTeam.set(t, []); byTeam.get(t).push(p); }
     // Pinned players: only their teams, open, with only them. Typing: teams whose name matches (as they are), plus
@@ -359,12 +386,18 @@
     }
     if (S.flip && !shown.some((x) => x.t.name === S.flip.team)) S.flip = null;
     $('#list').classList.toggle('focus', !!S.flip);
-    $('#summary').textContent = (shown.length === teams.length ? `${teams.length} teams` : `${shown.length} of ${teams.length} teams`) + priceNote();
-    if (!shown.length) { $('#list').innerHTML = `<div class="empty">0 results for “${esc(S.q.trim())}”</div>`; return; }
+    $('#count').textContent = counted(shown.length, teams.length, 'teams');
+    // Expand all / Collapse all: the teams the visitor can open (search and pins open theirs).
+    const free = shown.filter((x) => !x.forced);
+    const btn = $('#allgroups'), anyClosed = free.some((x) => !x.open);
+    btn.hidden = !free.length; btn.dataset.action = anyClosed ? 'expand' : 'collapse'; btn.textContent = anyClosed ? 'Expand all' : 'Collapse all';
+    S.groupKeys = free.map((x) => x.t.name);
+    if (!shown.length) return noMatch();
+    const n = (kind) => kind === 'team' ? teams.length : players.length;
     $('#list').innerHTML = shown.map(({ t, list, open, forced }) => {
       const f = S.flip && S.flip.team === t.name ? S.flip : null;
       const head = `<div class="ghwrap" style="${fillOf([t.name]) ? `background:${fillOf([t.name])}` : ''}">
-          <button class="rowmain" data-toggle="${esc(t.name)}" aria-expanded="${open && !f}"${f || forced ? ' aria-disabled="true"' : ''} aria-label="${esc(t.name)}: ${said(t)}, rank ${t.rank} of ${teams.length} teams">
+          <button class="rowmain" data-toggle="${esc(t.name)}" aria-expanded="${open && !f}"${f || forced ? ' aria-disabled="true"' : ''} aria-label="${esc(t.name)}: ${said(t)}, rank ${t.rank} of ${n('team')} teams">
             <span class="chev">${CHEV}</span><span class="rk">${t.rank}</span>
             <span class="who"><strong>${esc(t.name)}</strong><small>${esc(others(t.full))}</small></span>${valCell(t)}
           </button>${chart(t.name, '', !!(f && !f.player))}</div>`;
@@ -374,25 +407,25 @@
           SetStats.panel(D.model, f.player ? 'player' : 'team', f.player || t.name, { footer: `<button class="btn ghost" data-flip="${esc(t.name)}">Back to the list</button>` });
       } else if (open) {
         body = list.map((p) => `<div class="prow">
-            <div class="pmain"><span></span><span class="rk" title="Rank among ${players.length} players">${p.rank}</span>
+            <div class="pmain"><span></span><span class="rk" title="Rank among ${n('player')} players">${p.rank}</span>
               <span class="who"><strong>${esc(p.name)}</strong><small>${esc(others(p.full))}</small></span>${valCell(p)}</div>
             ${chart(t.name, p.name, false)}</div>`).join('') || '<div class="prow"><div class="pmain"><span></span><span></span><span class="who"><small>0 players</small></span></div></div>';
       }
       return `<section class="group${f ? ' flipped' : ''}" data-group="${esc(t.name)}"${S.flip && !f ? ' inert' : ''}>${head}${body}</section>`;
     }).join('');
   }
-  const priceNote = () => !brk() ? '' : S.price != null ? ` · ${money(S.price)} break${S.boxCount ? ` (${S.boxCount} box${S.boxCount === 1 ? '' : 'es'}${S.other != null ? ' + other' : ''})` : ''}` : '';
 
-  // Break tab, grouped by player: one card per player, ranked by value across the set and tinted with her team. Search
-  // matches player or team names; pinned players show only them. The chart button flips the card to her stats.
+  // Grouped by player: one card per player, tinted with her team. Search matches player or team names; pinned players
+  // show only them. The chart button flips the card to her stats.
   function renderPlayers() {
-    const players = SetStats.rankRows(D.model, 'player', 'value');
+    const players = ordered('player');
     const q = MyTeams.norm(S.q);
     const shown = players.filter((p) => S.pins.size ? S.pins.has(p.name) : !q || MyTeams.norm(p.name).includes(q) || MyTeams.norm(homeOf(p.name)).includes(q));
     if (S.flip && !shown.some((p) => p.name === S.flip.team)) S.flip = null;
     $('#list').classList.toggle('focus', !!S.flip);
-    $('#summary').textContent = (shown.length === players.length ? `${players.length} players` : `${shown.length} of ${players.length} players`) + priceNote();
-    if (!shown.length) { $('#list').innerHTML = `<div class="empty">0 results for “${esc(S.q.trim())}”</div>`; return; }
+    $('#count').textContent = counted(shown.length, players.length, 'players');
+    $('#allgroups').hidden = true; S.groupKeys = [];
+    if (!shown.length) return noMatch();
     $('#list').innerHTML = shown.map((p) => {
       const f = S.flip && S.flip.team === p.name ? S.flip : null, home = homeOf(p.name), fill = fillOf([home]);
       const head = `<div class="ghwrap" style="${fill ? `background:${fill}` : ''}">
@@ -405,12 +438,10 @@
     }).join('');
   }
 
-  // Pinned players show as chips under the search box; typing offers matching players to pin.
+  // Pinned players show as chips under the search box, with Clear all (which also clears the search).
   function renderChips() {
-    const box = $('#chips');
-    box.hidden = !S.pins.size;
-    box.innerHTML = [...S.pins].map((n) => `<button class="chip" data-unpin="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}${XICON}</button>`).join('') +
-      (S.pins.size > 1 ? '<button class="link" data-unpin="*">Clear all</button>' : '');
+    $('#activebar').hidden = !(S.pins.size || S.q.trim());
+    $('#chips').innerHTML = [...S.pins].map((n) => `<button class="chip" data-player="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}<span aria-hidden="true">${XICON}</span></button>`).join('');
   }
   function renderSuggest() {
     const box = $('#suggest'), q = $('#q'), n = MyTeams.norm(S.q);
@@ -435,7 +466,7 @@
       S.flip = next; render();
       const sec = secOf(); if (!sec) return null;
       sec.querySelector('.ghwrap .gstats')?.focus({ preventScroll: true });
-      if (next) { const r = sec.getBoundingClientRect(); if (r.top < 0 || r.top > innerHeight * 0.6) sec.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' }); }
+      if (next) { const r = sec.getBoundingClientRect(), top = $('#toolbar').getBoundingClientRect().bottom; if (r.top < top || r.top > innerHeight * 0.6) sec.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' }); }
       return sec;
     };
     const sec = secOf();
@@ -463,28 +494,32 @@
     $('#suggest').onmousedown = (e) => e.preventDefault();
     $('#suggest').onclick = (e) => { const li = e.target.closest('[data-pin]'); if (li) pin(li.dataset.pin); };
     document.addEventListener('click', (e) => { if (!e.target.closest('.search')) { $('#suggest').hidden = true; q.setAttribute('aria-expanded', 'false'); } });
-    $('#chips').onclick = (e) => { const b = e.target.closest('[data-unpin]'); if (!b) return; if (b.dataset.unpin === '*') S.pins.clear(); else S.pins.delete(b.dataset.unpin); render(); };
-    $('#rankby').onclick = (e) => { const b = e.target.closest('[data-metric]'); if (b) { S.metric = b.dataset.metric; S.picked = true; render(); } };
-    $('#groupby').onclick = (e) => { const b = e.target.closest('[data-group-by]'); if (b && b.dataset.groupBy !== S.groupBy) { S.groupBy = b.dataset.groupBy; S.flip = null; render(); } };
-    const setTab = (t) => { if (t === S.tab || (t === 'break' && !breakOn())) return; S.tab = t; S.flip = null; render(); };
+    $('#chips').onclick = (e) => { const b = e.target.closest('[data-player]'); if (b) { S.pins.delete(b.dataset.player); render(); } };
+    $('#clear').onclick = () => { S.pins.clear(); S.q = ''; q.value = ''; render(); };
+    View.bind($('#viewbar'), () => { S.flip = null; render(); });
+    View.onChange(() => render());
+    $('#allgroups').onclick = () => {
+      const open = $('#allgroups').dataset.action === 'expand';
+      for (const k of S.groupKeys || []) open ? S.open.add(k) : S.open.delete(k);
+      render();
+    };
+    const setTab = (t) => { if (t === S.tab || (t === 'break' && !breakOn())) return; S.tab = t; store.set('breakdownTab', t); S.flip = null; render(); };
     $('#tab-default').onclick = () => setTab('default');
     $('#tab-break').onclick = () => setTab('break');
     // Box counts, box prices and Other update the list as they change; the inputs are never redrawn, so they keep focus.
-    const bar = $('#breakbar'), boxOf = (el) => { const l = el.closest('[data-prod]'); return l && S.boxes.get(Number(l.dataset.prod)); };
+    const bar = $('#breakbar'), prodOf = (el) => { const l = el.closest('[data-prod]'); return l && Number(l.dataset.prod); };
     bar.addEventListener('input', (e) => {
-      if (e.target.id === 'price') S.other = parsePrice(e.target.value);
-      else if (e.target.classList.contains('bprice')) { const b = boxOf(e.target); if (!b) return; b.price = parsePrice(e.target.value); b.edited = true; }
-      else return;
-      updatePrice(); render();
+      if (e.target.id === 'price') Breaks.setOther(parsePrice(e.target.value));
+      else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) Breaks.setPrice(id, parsePrice(e.target.value)); }
     });
     bar.addEventListener('click', (e) => {
-      const st = e.target.closest('[data-step]'), b = st && boxOf(st); if (!b) return;
-      b.qty = Math.max(0, Math.min(99, b.qty + Number(st.dataset.step)));
-      updatePrice(); render();
+      const st = e.target.closest('[data-step]'), id = st && prodOf(st); if (id == null || !st) return;
+      Breaks.setQty(id, Breaks.line(id).qty + Number(st.dataset.step));
     });
+    // Leaving a box shows what's kept: the typed price, or the doc's when it was cleared.
     bar.addEventListener('focusout', (e) => {
-      if (e.target.id === 'price') e.target.value = fmtPrice(S.other);
-      else if (e.target.classList.contains('bprice')) { const b = boxOf(e.target); if (b) e.target.value = fmtPrice(b.price); }
+      if (e.target.id === 'price') e.target.value = fmtPrice(Breaks.other());
+      else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) e.target.value = fmtPrice(Breaks.line(id).price); }
     });
     $('#list').addEventListener('click', (e) => {
       const f = e.target.closest('[data-flip]');
@@ -498,22 +533,24 @@
       const t = e.target.closest('[data-toggle]');
       if (t && t.getAttribute('aria-disabled') !== 'true') { const n = t.dataset.toggle; S.open.has(n) ? S.open.delete(n) : S.open.add(n); render(); document.querySelector(`[data-toggle="${CSS.escape(n)}"]`)?.focus(); }
     });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.flip && !MyTeams.isOpen()) { e.preventDefault(); flipTo(null); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.flip && !MyTeams.isOpen() && !Nav.menuOpen()) { e.preventDefault(); flipTo(null); } });
+    updateScroll = View.mountScroll({ toolbar: $('#toolbar'), foot: $('#foot'), fab: $('#fab'),
+      top: () => [...document.querySelectorAll('.tab[aria-selected="true"]')].find((t) => t.offsetParent) || $('#q') });
   }
 
   let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2600); }
   const fail = () => { $('#list').innerHTML = '<div class="empty">This widget needs full document access (widget settings).</div>'; };
 
   // ---------- boot ----------
-  if (!window.SetStats || !window.MyTeams || !window.Nav) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
-  if (demo) { loadAll().catch(fail); Nav.mount({ view: 'breakdown', demo, inGrist }); document.addEventListener('visibilitychange', checkPulls); }
+  if (!window.SetStats || !window.MyTeams || !window.Nav || !window.View || !window.Breaks) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  if (demo) { navReady = Nav.mount({ view: 'breakdown', demo, inGrist }); loadAll().catch(fail); document.addEventListener('visibilitychange', checkPulls); }
   else if (inGrist) {
     grist.ready({ requiredAccess: 'full' });
+    navReady = Nav.mount({ view: 'breakdown', demo, inGrist });
     // Read-only. It reloads when its own table changes, e.g. a pull logged or a team color edited.
     let booted = false;
     grist.onRecords(() => { if (booted) loadAll().catch(fail); });
     loadAll().then(() => { booted = true; }).catch(fail);
-    Nav.mount({ view: 'breakdown', demo, inGrist });
     // A pull logged in the checklist shows here within 20 seconds, or as soon as this page is shown again.
     setInterval(checkPulls, 20000);
     document.addEventListener('visibilitychange', checkPulls);

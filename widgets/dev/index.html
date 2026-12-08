@@ -11,6 +11,8 @@
 <script src="lib/stats.js"></script>
 <script src="lib/teams.js"></script>
 <script src="lib/nav.js"></script>
+<script src="lib/view.js"></script>
+<script src="lib/breaks.js"></script>
 <style>
   :root {
     --bg: #E9EDF1;
@@ -37,20 +39,12 @@
   /* Tabs (scroll away with the page) */
   .tabbar { padding: 10px 0 6px; }
 
-  /* Toolbar (sticky): the search box, the Filters button with its chips, and the filters panel stay in view while
-     everything else scrolls. It spans the .wrap padding so rows don't show at its sides; a shadow appears once it sticks.
-     An open filters panel scrolls on its own when it's taller than the room left on screen. */
-  .toolbar { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -12px; padding: 6px 12px 8px; transition: box-shadow .15s; }
-  .toolbar.stuck { box-shadow: 0 8px 12px -10px rgba(20, 33, 46, .35); }
+  /* Toolbar (sticky, lib/view.js): the search box, the Filters button with its chips, and the filters panel stay in view
+     while everything else scrolls. An open filters panel scrolls on its own when it's taller than the room left on screen. */
   .summary button, .summary a, #list .card, #list button, .foot button { scroll-margin-top: var(--stick-h, 0px); }
   .toolbar .fpanel { max-height: calc(100vh - 130px); overflow-y: auto; overscroll-behavior: contain; }
 
-  /* Back to top: a footer at the end of the list, and a floating button once the page has scrolled a screen or so. */
-  .foot { display: flex; justify-content: center; padding: 20px 0 4px; }
-  .fab { position: fixed; right: 16px; bottom: 16px; z-index: 8; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; padding: 9px 14px 9px 12px; font-size: 14px; font-weight: 500; cursor: pointer; box-shadow: 0 6px 18px rgba(20, 33, 46, .25); opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .15s, transform .15s, visibility .15s; }
-  .fab.show { opacity: 1; visibility: visible; transform: none; }
-  .fab .ico, .foot .ico { width: 15px; height: 15px; }
-  @media (max-width: 600px) { .fab { padding: 11px; } .fab span { display: none; } }
+  /* Back to top (lib/view.js): a footer at the end of the list, and a floating button once the page has scrolled a screen or so. */
   .tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); padding: 4px; }
   .tab { flex: 1; border: 0; background: transparent; padding: 8px 6px; border-radius: var(--radius-s); font-family: var(--cond); font-weight: 600; font-size: 17px; letter-spacing: .01em; color: var(--muted); cursor: pointer; white-space: nowrap; }
   .tab[aria-selected="true"] { background: var(--ink); color: #fff; }
@@ -73,12 +67,7 @@
   .chip { display: inline-flex; align-items: center; gap: 6px; background: var(--ink); color: #fff; border: 0; border-radius: 999px; padding: 4px 6px 4px 11px; font-size: 14px; cursor: pointer; }
   .chip span { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: rgba(255,255,255,.18); font-size: 12px; }
   .link { border: 0; background: none; color: var(--focus); padding: 4px 2px; cursor: pointer; font-size: 14px; }
-  .summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 14px 2px 6px; color: var(--muted); font-size: 14px; }
-  .summary { flex-wrap: wrap; }
-  .summary .left { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
-  #download { margin-left: auto; }
-  @media (max-width: 600px) { .summary .left { flex-basis: 100%; } #download { margin-left: 0; } #viewbar .seglabel { display: none; } #viewbar { margin-left: auto; } }
-  #viewbar { margin-left: 4px; }
+  /* The summary row (count, Expand all; CSV, Group by, Sort by) is laid out by lib/view.js, the same on both pages. */
   .btn { border: 1px solid var(--ink); background: var(--surface); border-radius: var(--radius-s); padding: 6px 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .btn:hover { background: var(--ink); color: #fff; }
 
@@ -146,12 +135,6 @@
   .card > button, .card > .pars, .card > .slotrow { position: relative; z-index: 1; }
   .card[style*="--blk"]::before { content: ""; position: absolute; z-index: 0; left: 6px; top: 6px; bottom: 6px; width: calc(var(--blkw) - 10px); border-radius: 8px; background: var(--blk); }
   @media (max-width: 600px) { .card { --blkw: 76px; } }
-
-  /* Group by switch */
-  .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
-  .seg button { border: 0; background: none; border-radius: 999px; padding: 4px 12px; font-size: 14px; cursor: pointer; color: var(--muted); }
-  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
-  .seglabel { font-family: var(--cond); font-weight: 600; font-size: 15px; color: var(--muted); margin-right: 6px; }
 
   /* Group header as a button */
   .ghead { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; padding: 10px 12px; display: grid; grid-template-columns: 16px 1fr auto; gap: 2px 8px; align-items: center; }
@@ -232,10 +215,10 @@
   </div>
   <div class="fpanel" id="filters" hidden></div>
   </div>
-  <div class="summary">
+  <div class="summary" id="summary">
     <span class="left"><span id="count"></span><button class="link" id="allgroups"></button></span>
-    <button class="btn ghost" id="download"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7.5m0 0L5 7m3 3 3-3M3 12.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>CSV</button>
-    <span id="viewbar"></span>
+    <span class="right"><button class="btn ghost" id="download"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7.5m0 0L5 7m3 3 3-3M3 12.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>CSV</button>
+    <span id="viewbar"></span></span>
   </div>
   <main id="list" aria-live="polite"></main>
   <footer class="foot" id="foot" hidden><button class="btn ghost totop" id="totop"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to top</button></footer>
@@ -248,7 +231,11 @@
   const TYPES = ['Base', 'Insert', 'SSP', 'Autograph', 'Memorabilia'];
   // How a type reads on screen and in downloads; SSP subsets are the set's case hits.
   const typeLabel = (t) => ({ SSP: 'Case Hit/SSP' })[t] || t;
-  const GROUPINGS = [['subset', 'Subset'], ['team', 'Team'], ['player', 'Player']];
+  // Group by and Sort by are one choice shared by every tab and both pages (lib/view.js).
+  const GROUPS = ['subset', 'team', 'player'];
+  const by = () => View.group(GROUPS);
+  const sorts = () => View.SORTS.map(([k]) => k).filter((k) => k !== 'value' || D.hasValue);
+  const sortBy = () => View.sort(sorts());
   const ICON = {
     chev: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     x: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.6 3.6l4.8 4.8m0-4.8-4.8 4.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
@@ -290,7 +277,6 @@
     players: new Set(),
     panelOpen: false,                               // filters panel
     sug: [], sugIdx: -1,                            // player suggestions under the search box
-    groupBy: store.get('groupBy', { checklist: 'team', ones: 'team' }),
     taps: { checklist: new Map(), ones: new Map() }, // groups the visitor opened/closed, per view
     cardsOpen: new Set(),
     flip: null,                                     // key of the group flipped to its stats ('t…' team, 'p…' player), one at a time
@@ -329,6 +315,8 @@
       c.baseTeams = [...new Set(c.baseTeam.split(' / ').map((t) => t.trim()).filter(Boolean))];
     }
     D.cards.sort((a, b) => (a.Subset - b.Subset) || (a.Card_Number - b.Card_Number));
+    D.hasValue = D.cards.some((c) => c.weights.some((w) => Number(w) > 0));
+    D.canBreak = Object.prototype.hasOwnProperty.call(prod || {}, 'Box_Price');
     D.totalOnes = D.cards.reduce((n, c) => n + c.ones.length, 0);
     D.players = [...new Set(D.cards.flatMap((c) => c.playerNames))].sort();
     D.baseTeamNames = new Set(D.cards.flatMap((c) => c.baseTeams));
@@ -340,7 +328,15 @@
     if (window.SetStats) SetStats.injectStyles();
     bind();
     render();
+    // The Customize drawer's Break section (lib/breaks.js): the owner's saved break for this set, here as on the
+    // Breakdown. It needs the doc's id, which the header finds.
+    if (window.Breaks) {
+      try { await navReady; } catch (e) {}
+      Breaks.mount({ doc: () => Nav.docId(), title: () => Nav.title(), enabled: () => D.canBreak && D.hasValue, toast, changed: () => {},
+        products: () => D.products.filter((p) => String(p.Product ?? '').trim()).map((p) => ({ id: p.id, name: String(p.Product).trim(), docPrice: p.Box_Price })) });
+    }
   }
+  let navReady = Promise.resolve();
   // Off_Market and Reported_At were added to Pulls later; docs without them just don't offer Off market or dates.
   function setPulls(pulls) {
     D.hasOffMarket = 'Off_Market' in pulls;
@@ -417,8 +413,10 @@
     player: (c) => (c.playerNames.length ? c.playerNames : ['—']).map((n) => ['p' + n, n]),
   };
   const groupSort = { subset: (a, b) => a.first.Subset - b.first.Subset, team: (a, b) => (D.customNames.has(b.name) - D.customNames.has(a.name)) || a.name.localeCompare(b.name), player: (a, b) => a.name.localeCompare(b.name) };
+  // Groups without a team or player go last.
+  const isRest = (g) => /^\((No team|No player)\)$/.test(g.name) || g.key === 'p—';
   function groupCards(cards) {
-    const by = S.groupBy[S.tab];
+    const by = View.group(GROUPS);
     const m = new Map();
     // A shared card lands in every team's (or player's) group, but when teams are filtered or players pinned,
     // only the chosen teams' (or players') groups are shown.
@@ -427,7 +425,30 @@
     for (const c of cards) for (const [k, name] of groupsOf[by](c)) { if (!keep(name)) continue; if (!m.has(k)) m.set(k, { key: k, name, first: c, cards: [] }); m.get(k).cards.push(c); }
     const gs = [...m.values()].sort(groupSort[by]);
     for (const g of gs) g.cards.sort((a, b) => (a.Subset - b.Subset) || (a.Card_Number - b.Card_Number));
-    return gs;
+    return sortGroups(gs, by);
+  }
+  // Sort by: A–Z (Set order for subsets) as above, or by a number from the set's stats (the same numbers as the
+  // Breakdown and the stats card: whole set, following the Product filter), highest first. g.row is the group's stats row.
+  function sortGroups(gs, by) {
+    const s = sortBy();
+    if (s === 'name') return gs;
+    const M = statsModel();
+    const list = by === 'subset'
+      ? SetStats.rankGroups(M, D.subsets.map((x) => ({ name: 's' + x.id, cards: D.cards.filter((c) => c.Subset === x.id) })), s)
+      : SetStats.rankRows(M, by, s).map((r) => ({ ...r, name: (by === 'team' ? 't' : 'p') + r.name }));
+    const pos = new Map(list.map((r, i) => [r.name, i]));
+    for (const g of gs) g.row = list[pos.get(g.key)] || null;
+    return gs.map((g, i) => [g, i]).sort(([a, i], [b, j]) => (isRest(a) - isRest(b)) || ((pos.get(a.key) ?? 1e9) - (pos.get(b.key) ?? 1e9)) || i - j).map(([g]) => g);
+  }
+  // The sorted number beside a group's count, so the order can be read: "22.7% of value · 12 cards".
+  const pct1 = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
+  const num = (n) => Math.round(n).toLocaleString('en-US');
+  function sortFigure(g) {
+    const s = sortBy(), r = g.row;
+    if (!r || s === 'name' || (s === 'cards' && S.tab === 'checklist')) return '';
+    const t = r.full;
+    return ({ value: `${pct1(r.share)} of value`, cards: `${num(t.cards)} card${Math.round(t.cards) === 1 ? '' : 's'}`, autos: `${num(t.autos)} auto${Math.round(t.autos) === 1 ? '' : 's'}`,
+      hits: `${num(t.hits)} Case Hit/SSP`, live: `${num(t.ones.live)} 1/1${Math.round(t.ones.live) === 1 ? '' : 's'} live` })[s] + ' · ';
   }
   // Groups start closed and open or close only when the visitor clicks them (or Expand/Collapse all).
   // Filter changes never open or close a group.
@@ -464,11 +485,7 @@
     $('#clear').hidden = !(chips.length || S.q);
   }
   const chip = (attrs, label) => `<button class="chip" ${attrs} aria-label="Remove ${esc(label)}">${esc(label)}<span aria-hidden="true">${ICON.x}</span></button>`;
-  function renderViewbar() {
-    const by = S.groupBy[S.tab];
-    $('#viewbar').innerHTML = `<span class="seglabel">Group by</span><span class="seg" role="group" aria-label="Group by">` +
-      GROUPINGS.map(([v, t]) => `<button data-group="${v}" aria-pressed="${by === v}">${t}</button>`).join('') + `</span>`;
-  }
+  function renderViewbar() { $('#viewbar').innerHTML = View.controls({ groups: GROUPS, sorts: sorts() }); }
   function bind() {
     document.querySelectorAll('.tab').forEach((b) => b.onclick = () => { S.tab = b.dataset.tab; S.flip = null; store.set('tab', S.tab); render(); });
     $('#q').oninput = (e) => { S.q = e.target.value.trim().toLowerCase(); S.sugIdx = -1; render(); };
@@ -493,10 +510,8 @@
     $('#suggest').onmousedown = (e) => e.preventDefault(); // keep focus in the search box
     $('#suggest').onclick = (e) => { const li = e.target.closest('[data-add]'); if (li) pinPlayer(li.dataset.add); };
     document.addEventListener('click', (e) => { if (!e.target.closest('.search')) hideSuggest(); });
-    $('#viewbar').onclick = (e) => {
-      const g = e.target.closest('[data-group]');
-      if (g) { S.groupBy[S.tab] = g.dataset.group; S.flip = null; store.set('groupBy', S.groupBy); render(); }
-    };
+    View.bind($('#viewbar'), () => { S.flip = null; render(); });
+    View.onChange(() => render());
     const clearAll = () => { Object.values(S.f).forEach((s) => s.clear()); S.players.clear(); S.q = ''; $('#q').value = ''; render(); };
     $('#clear').onclick = clearAll;
     $('#list').addEventListener('click', (e) => { if (e.target.closest('[data-clear-filters]')) clearAll(); });
@@ -508,32 +523,11 @@
     $('#download').onclick = download;
     $('#list').addEventListener('click', onListClick);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.flip && !(window.MyTeams && MyTeams.isOpen()) && !Nav.menuOpen()) { e.preventDefault(); flipStats(null); } });
-    document.querySelectorAll('.totop').forEach((b) => b.onclick = backToTop);
-    let ticking = false;
-    const onScroll = () => { if (!ticking) { ticking = true; requestAnimationFrame(() => { ticking = false; updateScrollUi(); }); } };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    // Rows reached with Tab (or scrolled into view) stop below the sticky toolbar instead of behind it.
-    // (A margin on the rows, not scroll-padding on the page: padding would also scroll when a toolbar control is focused.)
-    if (window.ResizeObserver) new ResizeObserver(() => { document.documentElement.style.setProperty('--stick-h', $('#toolbar').offsetHeight + 8 + 'px'); }).observe($('#toolbar'));
+    // Sticky toolbar and Back to top (lib/view.js); keyboard users who go back to top land on the selected tab.
+    updateScrollUi = View.mountScroll({ toolbar: $('#toolbar'), foot: $('#foot'), fab: $('#fab'), top: () => document.querySelector('.tab[aria-selected="true"]') });
   }
 
-  // ---------- sticky toolbar and back to top ----------
-  // The toolbar gets a shadow once it's stuck. The footer shows when the page is taller than the screen; the floating
-  // button shows after about a screen of scrolling, until the footer comes into view.
-  function updateScrollUi() {
-    const y = window.scrollY, vh = window.innerHeight, foot = $('#foot');
-    $('#toolbar').classList.toggle('stuck', y > 0 && $('#toolbar').getBoundingClientRect().top <= 0);
-    foot.hidden = document.documentElement.scrollHeight - (foot.hidden ? 0 : foot.offsetHeight) <= vh + 4;
-    const footInView = !foot.hidden && foot.getBoundingClientRect().top < vh;
-    $('#fab').classList.toggle('show', y > vh * 0.75 && !footInView);
-  }
-  function backToTop(e) {
-    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
-    // Keyboard users land at the top of the page too: focus moves to the selected tab.
-    if (e && e.detail === 0) document.querySelector('.tab[aria-selected="true"]')?.focus({ preventScroll: true });
-  }
+  let updateScrollUi = () => {};
 
   // ---------- rendering ----------
   function render() {
@@ -588,10 +582,10 @@
     return a === b ? `linear-gradient(${a}, ${a})` : `linear-gradient(90deg, ${a}, ${b})`;
   }
   const rowShade = (c) => { const f = teamFill(c.Team); return f ? `--blk:${f};` : ''; };
-  const headShade = (g) => { const f = S.groupBy[S.tab] === 'team' ? teamFill(g.name) : ''; return f ? `background:${f};` : ''; };
+  const headShade = (g) => { const f = by() === 'team' ? teamFill(g.name) : ''; return f ? `background:${f};` : ''; };
   // Team and player groups get a stats button at the right end of the header; it flips the group to its stats.
   const STATS_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
-  const hasStats = () => window.SetStats && S.tab === 'checklist' && ['team', 'player'].includes(S.groupBy[S.tab]);
+  const hasStats = () => window.SetStats && S.tab === 'checklist' && ['team', 'player'].includes(by());
   const statsable = (g) => hasStats() && !/^\((No team|No player)\)$/.test(g.name);
   function ghead(g, open, meta, bar, flipped) {
     const head = `<button class="ghead" data-gkey="${esc(g.key)}" aria-expanded="${open}" style="${headShade(g)}"${flipped ? ' disabled' : ''}><span class="chev">${ICON.chev}</span><span class="gname">${esc(g.name)}</span><span class="gmeta">${meta}</span>${bar || ''}</button>`;
@@ -638,15 +632,16 @@
   }
   // The stats model is rebuilt only when what it counts changes: custom teams, pulls, or the product filter.
   // One product chosen in Filters → that product's parallels; otherwise every product.
-  function statsPanel(g, footer) {
+  function statsModel() {
     const product = S.f.product.size === 1 ? +[...S.f.product][0] : null;
     const key = D.statsVersion + ':' + product;
     if (!D.stats || D.statsKey !== key) {
       D.stats = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product });
       D.statsKey = key;
     }
-    return SetStats.panel(D.stats, S.groupBy[S.tab] === 'team' ? 'team' : 'player', g.name, { footer });
+    return D.stats;
   }
+  const statsPanel = (g, footer) => SetStats.panel(statsModel(), by() === 'team' ? 'team' : 'player', g.name, { footer });
   const progress = (got, total) => `<span class="bar"><i style="width:${total ? Math.round(100 * got / total) : 0}%"></i></span>`;
 
   function renderChecklist() {
@@ -657,7 +652,7 @@
     setGroupControls(groups);
     keepFlip(groups);
     if (!cards.length) return empty('', true);
-    $('#list').innerHTML = groups.map((g) => groupSection(g, isOpen(g), `${g.cards.length} card${g.cards.length === 1 ? '' : 's'}`, '', () => g.cards.map(cardRow).join(''))).join('');
+    $('#list').innerHTML = groups.map((g) => groupSection(g, isOpen(g), `${sortFigure(g)}${g.cards.length} card${g.cards.length === 1 ? '' : 's'}`, '', () => g.cards.map(cardRow).join(''))).join('');
   }
   // Row: number, player (or card name) with a chevron, and what the grouping doesn't show beneath (subset, or team
   // when grouped by subset) plus any custom print runs. The pill counts the card's parallels. Clicking the row lists them.
@@ -673,7 +668,7 @@
   }
   function cardRow(c) {
     const open = S.cardsOpen.has(c.id);
-    const by = S.groupBy[S.tab];
+    const by = View.group(GROUPS);
     // The group header already names the player when grouped by player, so the subset leads and the card name follows.
     const [title, detail] = by === 'player' ? [c.sub.Subset, c.name] : [c.name, by === 'subset' ? c.Team : c.sub.Subset];
     const pars = cardParallels(c);
@@ -700,16 +695,16 @@
     $('#list').innerHTML = groups.map((g) => {
       let got = 0, all = 0;
       for (const c of g.all) for (const p of productOnes(c)) { all++; if (pullOf(c, p)) got++; }
-      return groupSection(g, isOpen(g), `${got} of ${all} pulled`, progress(got, all), () => g.cards.flatMap((c) => visibleOnes(c).map((p) => slotRow(c, p))).join(''));
+      return groupSection(g, isOpen(g), `${sortFigure(g)}${got} of ${all} pulled`, progress(got, all), () => g.cards.flatMap((c) => visibleOnes(c).map((p) => slotRow(c, p))).join(''));
     }).join('');
   }
   const canEdit = () => inGrist || !!demo;
   // A 1/1 slot uses the card row layout: team tile with the card number, name and detail line, and the status pill
   // where the parallel count sits on the Checklist tab. The pill looks like the Checklist's 1/1 chips and opens a
   // menu of the three states.
-  const slotTitle = (c, p) => S.groupBy[S.tab] === 'player'
+  const slotTitle = (c, p) => by() === 'player'
     ? [c.sub.Subset, `${p.Parallel} · ${c.name}`]
-    : [c.name, `${p.Parallel} · ${S.groupBy[S.tab] === 'subset' ? c.Team : c.sub.Subset}`];
+    : [c.name, `${p.Parallel} · ${by() === 'subset' ? c.Team : c.sub.Subset}`];
   function slotRow(c, p) {
     const st = slotState(c, p), [title, detail] = slotTitle(c, p);
     const pill = `<button class="par one status ${st}" data-status="${c.id}:${p.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Status: ${STATES[st][0]}. Change status for ${esc(c.name)}, ${esc(p.Parallel)}" ${canEdit() ? '' : 'disabled'}>` +
@@ -749,7 +744,7 @@
     S.players = new Set(c.playerNames);
     S.q = ''; $('#q').value = '';
     S.tab = 'ones'; store.set('tab', S.tab);
-    for (const [k] of groupsOf[S.groupBy.ones](c)) S.taps.ones.set(k, true);
+    for (const [k] of groupsOf[by()](c)) S.taps.ones.set(k, true);
     render();
     const row = document.querySelector(`[data-slotrow="${key}"]`);
     if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('flash'); row.querySelector('.par.status')?.focus({ preventScroll: true }); }
@@ -843,10 +838,10 @@
     grist.ready({ requiredAccess: 'full' });
     let booted = false;
     grist.onRecords(() => { if (booted) reloadPulls(); });
+    navReady = Nav.mount({ view: 'checklist', demo, inGrist });
     loadAll().then(() => { booted = true; }).catch(() => empty('This widget needs full document access (widget settings).'));
-    Nav.mount({ view: 'checklist', demo, inGrist });
   } else if (demo) {
-    loadAll(); Nav.mount({ view: 'checklist', demo, inGrist });
+    navReady = Nav.mount({ view: 'checklist', demo, inGrist }); loadAll();
   } else {
     empty('Opens inside a Grist document');
   }
