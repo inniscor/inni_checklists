@@ -542,7 +542,8 @@
   const fail = () => { $('#list').innerHTML = '<div class="empty">This widget needs full document access (widget settings).</div>'; };
 
   // ---------- boot ----------
-  if (!window.SetStats || !window.MyTeams || !window.Nav || !window.View || !window.Breaks) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  // The shared files must match this page (a browser can keep earlier copies for a few minutes after a publish).
+  if (!window.SetStats || !window.MyTeams || !window.Nav || !window.View || !window.Breaks || !Nav.docId || !MyTeams.addSection || !SetStats.rankGroups) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
   if (demo) { navReady = Nav.mount({ view: 'breakdown', demo, inGrist }); loadAll().catch(fail); document.addEventListener('visibilitychange', checkPulls); }
   else if (inGrist) {
     grist.ready({ requiredAccess: 'full' });
