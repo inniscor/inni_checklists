@@ -41,16 +41,18 @@ def check(name, cond):
 PAGES = [{"id": 10, "name": "Checklist"}, {"id": 12, "name": "Breakdown"}]
 
 
-def demo_page(browser, tab="checklist", by="subset", w=760, h=900, demo=None, sets=SETS,
-              doc="pCMKPajFwTiuzyVLySNiMT", name="2026 Panini Prizm Black NWSL", custom=None, pages=PAGES, url_id=""):
+def demo_page(browser, tab="checklist", by="subset", w=760, h=900, demo=None, sets=SETS, sort="name",
+              doc="pCMKPajFwTiuzyVLySNiMT", name="2026 Panini Prizm Black NWSL", custom=None, pages=PAGES, url_id="", storage=None):
     """The widget in demo mode: data, set list and doc identity come from window globals instead of Grist."""
     js = ("localStorage.clear();"
           f"localStorage.setItem('cl:tab',{json.dumps(json.dumps(tab))});"
-          f"localStorage.setItem('cl:groupBy',{json.dumps(json.dumps({'checklist': by, 'ones': by}))});"
+          f"localStorage.setItem('cl:view',{json.dumps(json.dumps({'groupBy': by, 'sortBy': sort}))});"
           f"window.DEMO_DATA={json.dumps(demo or DEMO)};window.DEMO_SETS={json.dumps(sets)};"
           f"window.DEMO_DOC_ID={json.dumps(doc)};window.DEMO_DOC_NAME={json.dumps(name)};window.DEMO_PAGES={json.dumps(pages)};window.DEMO_URL_ID={json.dumps(url_id)};")
     if custom is not None:
         js += f"localStorage.setItem('cl:customTeams',{json.dumps(json.dumps(custom))});"
+    for k, v in (storage or {}).items():
+        js += f"localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});"
     f = TMP / f"demo_{tab}_{w}.html"
     # The page is written to a temp folder, so files beside the widget (lib/) are loaded from the widget folder itself.
     f.write_text(WIDGET.read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/'))
@@ -65,13 +67,15 @@ def demo_page(browser, tab="checklist", by="subset", w=760, h=900, demo=None, se
 DASH = WIDGET.parent / "breakdown.html"
 
 
-def dash_page(browser, w=760, h=900, demo=None, custom=None, doc="pCMKPajFwTiuzyVLySNiMT", sets=SETS, pages=PAGES):
+def dash_page(browser, w=760, h=900, demo=None, custom=None, doc="pCMKPajFwTiuzyVLySNiMT", sets=SETS, pages=PAGES, storage=None):
     """The Breakdown (breakdown.html beside the widget) in demo mode, like demo_page."""
     js = ("localStorage.clear();"
           f"window.DEMO_DATA={json.dumps(demo or DEMO)};window.DEMO_SETS={json.dumps(sets)};"
           f"window.DEMO_DOC_ID={json.dumps(doc)};window.DEMO_DOC_NAME='Checklist Sandbox';window.DEMO_PAGES={json.dumps(pages)};")
     if custom is not None:
         js += f"localStorage.setItem('cl:customTeams',{json.dumps(json.dumps(custom))});"
+    for k, v in (storage or {}).items():
+        js += f"localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});"
     f = TMP / f"dash_{w}.html"
     f.write_text(DASH.read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/'))
     pg = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
@@ -106,6 +110,21 @@ def dash_back(pg, how="escape"):
     pg.wait_for_function("() => !document.querySelector('.group.flipped') && !document.querySelector('.flip-out, .flip-in')")
 
 
+def sort_by(pg, key):
+    """Pick a Sort by option from the sort menu (shared by both pages, lib/view.js)."""
+    pg.click("#sortbtn")
+    pg.click(f'.menu [data-sort="{key}"], .sheet [data-sort="{key}"]')
+    pg.wait_for_function("(k) => document.querySelector('#sortbtn')?.dataset.sortCurrent === k", arg=key)
+
+
+def sort_options(pg):
+    pg.click("#sortbtn")
+    pg.wait_for_selector(".menu [data-sort], .sheet [data-sort]")
+    out = pg.evaluate("() => [...document.querySelectorAll('.menu [data-sort], .sheet [data-sort]')].map((b) => b.innerText.trim())")
+    pg.keyboard.press("Escape")
+    return out
+
+
 def test_dashboard(browser):
     if not DASH.exists():
         return
@@ -114,16 +133,17 @@ def test_dashboard(browser):
           pg.inner_text("#setbtn").strip() == "Prizm Black" and pg.inner_text("#viewbtn").strip() == "Breakdown")
     check("dashboard: no player weights, no tabs (Break needs value)",
           pg.is_hidden(".tabbar") and pg.get_attribute("#tab-default", "aria-selected") == "true")
-    check("dashboard: no filters, and no Group by on the Default tab, just search and Rank by",
-          pg.query_selector("#fbtn, #filters") is None and pg.is_hidden("#groupby") and pg.is_visible("#q") and pg.is_visible("#rankby"))
-    check("dashboard: Cards is the first Rank by option and the default",
-          pg.evaluate("() => [...document.querySelectorAll('#rankby button')].map((b) => b.textContent)") == ["Cards", "Autos", "Case Hit/SSP", "1/1s live"]
-          and pg.get_attribute('#rankby [data-metric="cards"]', "aria-pressed") == "true")
+    check("dashboard: no filters; search, Group by (Team, Player) and Sort by, like the checklist",
+          pg.query_selector("#fbtn, #filters") is None and pg.is_visible("#q") and pg.is_visible("#sortbtn")
+          and pg.evaluate("() => [...document.querySelectorAll('#groupby button')].map((b) => b.textContent)") == ["Team", "Player"]
+          and pg.get_attribute('#groupby [data-group="team"]', "aria-pressed") == "true")
+    check("dashboard: Sort by offers A–Z and the stats; without weights it sorts by Cards",
+          sort_options(pg) == ["A–Z", "Cards", "Autos", "Case Hit/SSP", "1/1s live"] and pg.get_attribute("#sortbtn", "data-sort-current") == "cards")
     check("dashboard: by default teams are ranked by cards (shared cards count half; ties by numbered copies, then name)",
           [r["name"] for r in dash_rows(pg)] == ["Gotham FC", "Kansas City Current", "Angel City FC", "Washington Spirit", "Houston Dash", "Portland Thorns FC"])
-    pg.click('#rankby [data-metric="autos"]')
+    sort_by(pg, "autos")
     rows = dash_rows(pg)
-    check("dashboard: Rank by Autos reorders (ties broken by numbered copies, then name)",
+    check("dashboard: Sort by Autos reorders (ties broken by numbered copies, then name)",
           [r["name"] for r in rows] == ["Kansas City Current", "Angel City FC", "Washington Spirit", "Gotham FC", "Houston Dash", "Portland Thorns FC"])
     check("dashboard: each team shows its rank and the ranked number, closed", rows[0]["rank"] == "1" and rows[0]["value"] == "1" and not any(r["open"] for r in rows))
     check("dashboard: team cards are tinted with their color", "#D5F1F1" in (pg.get_attribute('.group[data-group="Kansas City Current"] .ghwrap', "style") or "").upper())
@@ -164,7 +184,7 @@ def test_dashboard(browser):
     pg.fill("#q", "esth")
     check("dashboard: typing offers players to pin", pg.query_selector('#suggest [data-pin="Esther Gonzalez"]') is not None)
     pg.click('#suggest [data-pin="Esther Gonzalez"]')
-    check("dashboard: a pinned player shows as a chip and clears the search", pg.query_selector('#chips [data-unpin="Esther Gonzalez"]') is not None and pg.input_value("#q") == "")
+    check("dashboard: a pinned player shows as a chip and clears the search", pg.query_selector('#chips [data-player="Esther Gonzalez"]') is not None and pg.input_value("#q") == "")
     check("dashboard: pinned: only her team, open, with only her",
           [r["name"] for r in dash_rows(pg)] == ["Gotham FC"] and [p["name"] for p in dash_players(pg, "Gotham FC")] == ["Esther Gonzalez"])
     pg.fill("#q", "temwa")
@@ -172,13 +192,13 @@ def test_dashboard(browser):
     pg.press("#q", "Enter")
     check("dashboard: pin a second player from the keyboard; both teams show",
           [r["name"] for r in dash_rows(pg)] == ["Kansas City Current", "Gotham FC"] and [p["name"] for p in dash_players(pg, "Kansas City Current")] == ["Temwa Chawinga"])
-    pg.click('#chips [data-unpin="*"]')
-    check("dashboard: Clear all brings every team back", len(dash_rows(pg)) == 6 and pg.is_hidden("#chips"))
+    pg.click("#clear")
+    check("dashboard: Clear all brings every team back", len(dash_rows(pg)) == 6 and pg.is_hidden("#activebar"))
     pg.close()
 
     team = {"on": True, "teams": [{"id": "t1", "name": "Trinity Squared", "color": "#7048E8", "players": ["Trinity Rodman", "Temwa Chawinga"]}]}
     pg = dash_page(browser, custom=team)
-    pg.click('#rankby [data-metric="autos"]')
+    sort_by(pg, "autos")
     rows = dash_rows(pg)
     check("dashboard: custom teams apply (Trinity Squared leads on autos, Washington is gone)",
           rows[0]["name"] == "Trinity Squared" and rows[0]["value"] == "2" and "Washington Spirit" not in [r["name"] for r in rows])
@@ -219,15 +239,14 @@ def test_value(browser):
         return
     # Without weights: no Value option, no Value row.
     pg = dash_page(browser)
-    check("value: no player weights, no Value in Rank by", pg.query_selector('#rankby [data-metric="value"]') is None)
+    check("value: no player weights, no Value % in Sort by", "Value %" not in sort_options(pg))
     dash_flip(pg, "Gotham FC")
     check("value: no player weights, no Value row on the stats card", pg.query_selector('.group.flipped .ss-row[data-metric="value"]') is None)
     pg.close()
 
     pg = dash_page(browser, demo=valued_demo())
-    check("value: with weights, Value is offered first and is the default ranking",
-          pg.evaluate("() => [...document.querySelectorAll('#rankby button')].map((b) => b.textContent)") == ["Value %", "Cards", "Autos", "Case Hit/SSP", "1/1s live"]
-          and pg.get_attribute('#rankby [data-metric="value"]', "aria-pressed") == "true")
+    check("value: with weights, Value % follows A–Z in Sort by and is the default",
+          sort_options(pg) == ["A–Z", "Value %", "Cards", "Autos", "Case Hit/SSP", "1/1s live"] and pg.get_attribute("#sortbtn", "data-sort-current") == "value")
     sub = lambda: pg.evaluate("() => document.querySelector('#list .group .ghwrap .who small').textContent")
     check("value: ranking by Value, the subline lists cards, autos, Case Hit/SSP and 1/1s, no points",
           "pts" not in sub() and "card" in sub() and "auto" in sub())
@@ -249,10 +268,9 @@ def test_value(browser):
           pg.evaluate("() => document.querySelector('.group.flipped .ss-row').dataset.metric") == "value"
           and "value %" in t.lower() and "18.8%" in t and "#2 of 9 players" in t and "of the set's value" in t and "points" not in t)
     dash_back(pg)
-    pg.click('#rankby [data-metric="cards"]')
-    check("value: picking Cards ranks by card count and sticks",
-          pg.get_attribute('#rankby [data-metric="cards"]', "aria-pressed") == "true"
-          and pg.get_attribute('#rankby [data-metric="value"]', "aria-pressed") == "false")
+    sort_by(pg, "cards")
+    check("value: picking Cards sorts by card count and is saved",
+          pg.inner_text("#sortbtn").strip() == "Cards" and pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view')).sortBy") == "cards")
     check("value: ranking by Cards, the subline still shows no points",
           "pts" not in sub() and "auto" in sub())
     pg.close()
@@ -269,7 +287,6 @@ def test_value(browser):
 
     team = {"on": True, "teams": [{"id": "t1", "name": "Temwa Fan Club", "color": "#7048E8", "players": ["Temwa Chawinga"]}]}
     pg = dash_page(browser, demo=valued_demo(), custom=team)
-    pg.click('#rankby [data-metric="value"]')
     vals = {r["name"]: r["value"].split()[0] for r in dash_rows(pg)}
     check("value: a custom team takes its players' points from shared cards; the other club keeps its own player's",
           vals["Temwa Fan Club"] == "18.8%" and vals["Kansas City Current"] == "3.9%" and vals["Gotham FC"] == "18.8%")
@@ -293,31 +310,31 @@ def test_break(browser):
     pv = dash_page(browser, demo=v)
     check("break: hidden from anyone who can't read Products.Box_Price (owner-only)", pv.is_hidden(".tabbar") and pv.is_hidden("#breakbar"))
     pv.close()
-    check("break: price box and Group by hidden on the Default tab", pg.is_hidden("#breakbar") and pg.is_hidden("#groupwrap") and pg.is_visible("#rankwrap"))
+    check("break: price box hidden on the Default tab", pg.is_hidden("#breakbar") and pg.is_visible("#sortbtn"))
     pg.click("#tab-break")
-    check("break: tab selected; price box and Group by (Team) shown in place of Rank by",
-          pg.get_attribute("#tab-break", "aria-selected") == "true" and pg.is_visible("#breakbar") and pg.is_hidden("#rankwrap")
-          and pg.get_attribute('#groupby [data-group-by="team"]', "aria-pressed") == "true")
+    check("break: tab selected; price box shown, with the same Group by and Sort by",
+          pg.get_attribute("#tab-break", "aria-selected") == "true" and pg.is_visible("#breakbar") and pg.is_visible("#sortbtn")
+          and pg.get_attribute('#groupby [data-group="team"]', "aria-pressed") == "true")
     check("break: without a price, teams show their share of the value; the summary just counts teams",
-          vals()[0] == ("Washington Spirit", "34.4%") and pg.inner_text("#summary").strip() == "6 teams" and pg.is_visible(".tabbar"))
+          vals()[0] == ("Washington Spirit", "34.4%") and pg.inner_text("#count").strip() == "6 teams" and pg.is_visible(".tabbar"))
     pg.fill("#price", "1,000")
     rows = vals()
     check("break: a price turns each team's share into its cost, ranked by value",
           rows[:3] == [("Washington Spirit", "$344"), ("Kansas City Current", "$227"), ("Gotham FC", "$188")] and small() == "34.4%")
     check("break: team costs add up to the break price",
           abs(sum(float(v.replace("$", "").replace(",", "")) for _, v in rows) - 1000) < 3)
-    check("break: the summary names the price", "$1,000 break" in pg.inner_text("#summary"))
+    check("break: the summary names the price", "$1,000 break" in pg.inner_text("#count"))
     check("break: the price box keeps focus while typing", pg.evaluate("() => document.activeElement.id") == "price")
     pg.fill("#price", "$80")
     check("break: costs under $100 show cents", vals()[-1] == ("Houston Dash", "$1.88"))
     pg.click('.group[data-group="Kansas City Current"] .rowmain')
     costs = pg.evaluate("() => [...document.querySelectorAll('.group[data-group=\"Kansas City Current\"] .prow .val b')].map((b) => b.textContent)")
     check("break: a team opens to its players' costs", costs == ["$15.00", "$3.13"])
-    pg.click('#groupby [data-group-by="player"]')
+    pg.click('#groupby [data-group="player"]')
     rows = vals()
     check("break: Group by Player lists every player, ranked by value, with her cost",
           len(rows) == 9 and rows[0] == ("Trinity Rodman", "$27.50") and rows[1] == ("Temwa Chawinga", "$15.00")
-          and pg.inner_text("#summary").startswith("9 players"))
+          and pg.inner_text("#count").startswith("9 players"))
     check("break: a player's subline names her team",
           pg.evaluate("() => document.querySelector('#list .group .who small').textContent").startswith("Washington Spirit"))
     pg.fill("#q", "gotham")
@@ -329,8 +346,8 @@ def test_break(browser):
     pg.fill("#price", "abc")
     check("break: a price that isn't a number counts as none", vals()[0] == ("Trinity Rodman", "34.4%"))
     pg.click("#tab-default")
-    check("break: back on Default, Rank by returns and values are shares again",
-          pg.is_visible("#rankwrap") and pg.is_hidden("#breakbar") and vals()[0] == ("Washington Spirit", "34.4%"))
+    check("break: back on Default, the grouping carries over (by Player) and values are shares again",
+          pg.is_hidden("#breakbar") and pg.get_attribute('#groupby [data-group="player"]', "aria-pressed") == "true" and vals()[0] == ("Trinity Rodman", "34.4%"))
     pg.close()
 
     # Boxes from the doc's Products: a count and a box price each (Box_Price prefilled), plus Other.
@@ -348,9 +365,9 @@ def test_break(browser):
     pg.click(line(1) + ' [data-step="1"]'); pg.click(line(1) + ' [data-step="1"]')
     check("boxes: two Hobby boxes make a $300 break and price the spots",
           pg.inner_text(line(1) + " .bsum") == "$300" and pg.inner_text("#btotal") == "$300"
-          and vals()[0] == ("Washington Spirit", "$103") and "$300 break (2 boxes)" in pg.inner_text("#summary"))
+          and vals()[0] == ("Washington Spirit", "$103") and "$300 break (2 boxes)" in pg.inner_text("#count"))
     pg.fill("#price", "50")
-    check("boxes: Other adds to the boxes", pg.inner_text("#btotal") == "$350" and "(2 boxes + other)" in pg.inner_text("#summary"))
+    check("boxes: Other adds to the boxes", pg.inner_text("#btotal") == "$350" and "(2 boxes + other)" in pg.inner_text("#count"))
     pg.click(line(2) + ' [data-step="1"]')
     check("boxes: a box with no price says so and adds nothing", pg.inner_text(line(2) + " .bsum") == "$—" and pg.inner_text("#btotal") == "$350")
     pg.fill(line(2) + " .bprice", "200")
@@ -366,9 +383,136 @@ def test_break(browser):
     pg.click("#tab-break"); pg.click(line(1) + ' [data-step="1"]'); pg.fill("#price", "2350")
     check("break: box lines and costs fit on a phone",
           pg.evaluate("() => [...document.querySelectorAll('#breakbar, #breakbar .bline > *, .group')].every((g) => g.getBoundingClientRect().right <= innerWidth)"))
-    pg.click('#groupby [data-group-by="player"]')
+    pg.click('#groupby [data-group="player"]')
     check("break: player cards fit on a phone", pg.evaluate("() => [...document.querySelectorAll('.group')].every((g) => g.getBoundingClientRect().right <= innerWidth)"))
     pg.screenshot(path=str(TMP / "break_390.png"), full_page=True)
+    pg.close()
+
+
+def boxes_demo():
+    d = valued_demo()
+    d["Products"] = {"id": [1, 2], "Product": ["Hobby", "Hobby FOTL"], "Box_Price": [150, None], "Autos_Per_Box": [2, 3]}
+    return d
+
+
+def test_saved_break(browser):
+    """Break prices stick: boxes, typed prices and Other are saved per set in this browser, with a share code."""
+    if not DASH.exists():
+        return
+    line = lambda pid: f'#breakbar .bline[data-prod="{pid}"]'
+    stored = lambda pg: pg.evaluate("() => JSON.parse(localStorage.getItem('cl:breaks') || 'null')")
+    pg = dash_page(browser, demo=boxes_demo())
+    pg.click("#tab-break")
+    pg.click(line(1) + ' [data-step="1"]'); pg.click(line(1) + ' [data-step="1"]'); pg.click(line(2) + ' [data-step="1"]')
+    pg.fill(line(2) + " .bprice", "200"); pg.fill("#price", "50")
+    saved = stored(pg)
+    s = (saved or {}).get("sets", {}).get("pCMKPajFwTiuzyVLySNiMT", {})
+    check("saved break: boxes, the typed price and Other are saved under this doc, with the set's name",
+          s.get("boxes") == {"hobby": {"qty": 2}, "hobby fotl": {"qty": 1, "price": 200}} and s.get("other") == 50 and s.get("name") == "Prizm Black")
+    check("saved break: the Break tab is remembered", pg.evaluate("() => JSON.parse(localStorage.getItem('cl:breakdownTab'))") == "break")
+    pg.close()
+
+    pg = dash_page(browser, demo=boxes_demo(), storage={"cl:breaks": saved, "cl:breakdownTab": "break"})
+    check("saved break: on the next visit the Break tab opens with the break as it was left",
+          pg.get_attribute("#tab-break", "aria-selected") == "true" and pg.inner_text(line(1) + " output") == "2"
+          and pg.input_value(line(2) + " .bprice") == "200" and pg.input_value("#price") == "50" and pg.inner_text("#btotal") == "$550"
+          and "$550 break (3 boxes + other)" in pg.inner_text("#count"))
+    pg.fill(line(1) + " .bprice", "175")
+    pg.fill(line(1) + " .bprice", "")
+    pg.click("#q")
+    check("saved break: clearing a typed box price goes back to the doc's",
+          pg.input_value(line(1) + " .bprice") == "150" and "price" not in stored(pg)["sets"]["pCMKPajFwTiuzyVLySNiMT"]["boxes"]["hobby"])
+    pg.click("#custbtn")
+    sec = pg.inner_text("#bksec")
+    check("saved break: the Customize drawer has a Break section after My teams, with this set's break",
+          pg.evaluate("() => [...document.querySelectorAll('#ctpanel > .ctsection')].map((x) => x.id)") == ["ctteams", "bksec"]
+          and "Prizm Black" in sec and "$550" in sec and "2 × Hobby" in sec and "1 × Hobby FOTL" in sec and "Other" in sec and "3 boxes" in sec)
+    pg.click("#bksharebtn")
+    code = pg.input_value("#bkcode")
+    check("saved break: Share/import gives a BK1 code", code.startswith("BK1:"))
+    pg.click("#bkreset")
+    check("saved break: Reset asks once more", pg.inner_text("#bkreset").strip() == "Reset break?" and pg.inner_text("#btotal") == "$550")
+    pg.click("#bkreset")
+    check("saved break: Reset clears this set's break (back to the doc's prices, no boxes)",
+          pg.inner_text("#btotal") == "—" and pg.inner_text(line(1) + " output") == "0" and pg.input_value(line(1) + " .bprice") == "150"
+          and pg.input_value("#price") == "" and stored(pg)["sets"] == {} and pg.query_selector("#bkreset") is None)
+    pg.fill("#bkimport", code); pg.click("#bkdoimport")
+    check("saved break: importing the code brings it back", pg.inner_text("#btotal") == "$550" and pg.inner_text(line(1) + " output") == "2")
+    pg.click("#bksharebtn"); pg.fill("#bkimport", "CT1:abc"); pg.click("#bkdoimport")
+    check("saved break: a code that isn't a break code is refused", pg.inner_text("#toast") == "Unrecognized code" and pg.inner_text("#btotal") == "$550")
+    pg.close()
+
+    pg = dash_page(browser, demo=boxes_demo(), doc="9Abbfx43q1qk", storage={"cl:breaks": saved})
+    pg.click("#tab-break")
+    pg.click("#custbtn")
+    check("saved break: each set keeps its own break; another set starts empty and counts the saved one",
+          pg.inner_text("#btotal") == "—" and "1 other set saved" in pg.inner_text("#bksec"))
+    pg.close()
+
+    v = boxes_demo(); del v["Products"]["Box_Price"]
+    pg = dash_page(browser, demo=v, storage={"cl:breaks": saved})
+    pg.click("#custbtn")
+    check("saved break: no Break section for anyone who can't read box prices", pg.query_selector("#bksec") is None)
+    pg.close()
+
+    pg = demo_page(browser, "checklist", by="team", demo=boxes_demo(), storage={"cl:breaks": saved})
+    pg.click("#custbtn")
+    check("saved break: the checklist's Customize drawer shows the same Break section",
+          pg.query_selector("#bksec") is not None and "$550" in pg.inner_text("#bksec"))
+    pg.close()
+
+
+def group_names(pg):
+    return pg.evaluate("() => [...document.querySelectorAll('#list .group')].map((g) => g.querySelector('.gname, .who strong').textContent)")
+
+
+def test_shared_view(browser):
+    """Group by and Sort by: the same controls on every tab and page, one saved choice."""
+    AUTOS = ["Kansas City Current", "Angel City FC", "Washington Spirit", "Gotham FC", "Houston Dash", "Portland Thorns FC"]
+    pg = demo_page(browser, "checklist", by="team", sort="name")
+    check("view: the checklist has the same Group by and Sort by controls as the Breakdown",
+          pg.evaluate("() => [...document.querySelectorAll('#groupby button')].map((b) => b.textContent)") == ["Subset", "Team", "Player"]
+          and sort_options(pg) == ["A–Z", "Cards", "Autos", "Case Hit/SSP", "1/1s live"])
+    sort_by(pg, "autos")
+    check("view: Sort by Autos orders the checklist's teams like the Breakdown", [n for n in group_names(pg) if n in AUTOS] == AUTOS)
+    check("view: the sorted number shows in each team's header", pg.inner_text('.group[data-group="tKansas City Current"] .gmeta').startswith("1 auto ·"))
+    pg.click('.tab[data-tab="ones"]')
+    check("view: the 1/1s tab keeps the grouping and the order", pg.get_attribute('#groupby [data-group="team"]', "aria-pressed") == "true"
+          and pg.get_attribute("#sortbtn", "data-sort-current") == "autos" and [n for n in group_names(pg) if n in AUTOS][0] == "Kansas City Current")
+    pg.click('#groupby [data-group="player"]')
+    view = pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view'))")
+    check("view: one saved choice for every tab", view == {"groupBy": "player", "sortBy": "autos"})
+    pg.click('.tab[data-tab="checklist"]')
+    check("view: back on the Checklist tab, it's by Player too", pg.get_attribute('#groupby [data-group="player"]', "aria-pressed") == "true")
+    pg.click('#groupby [data-group="subset"]')
+    sort_by(pg, "name")
+    check("view: grouped by Subset, A–Z reads Set order and keeps the set's order",
+          pg.inner_text("#sortbtn").strip() == "Set order" and group_names(pg)[0] == "Base")
+    pg.close()
+
+    pg = dash_page(browser, storage={"cl:view": {"groupBy": "player", "sortBy": "autos"}})
+    check("view: the Breakdown opens with the checklist's choice (by Player, sorted by Autos)",
+          pg.get_attribute('#groupby [data-group="player"]', "aria-pressed") == "true" and pg.inner_text("#sortbtn").strip() == "Autos"
+          and pg.inner_text("#count").startswith("9 players"))
+    pg.close()
+
+    pg = dash_page(browser, storage={"cl:view": {"groupBy": "subset", "sortBy": "name"}})
+    names = [r["name"] for r in dash_rows(pg)]
+    check("view: Subset isn't on the Breakdown, so it groups by Team and keeps the saved choice",
+          pg.get_attribute('#groupby [data-group="team"]', "aria-pressed") == "true"
+          and pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view')).groupBy") == "subset")
+    rows = {r["name"]: r for r in dash_rows(pg)}
+    check("view: sorted A–Z, the Breakdown lists teams by name and still shows and ranks by Cards",
+          names == sorted(names) and rows["Gotham FC"]["rank"] == "1" and rows["Angel City FC"]["rank"] == "3")
+    pg.click("#allgroups")
+    check("view: Expand all opens every team on the Breakdown", all(r["open"] for r in dash_rows(pg)) and pg.inner_text("#allgroups") == "Collapse all")
+    check("view: the Breakdown's search bar sticks to the top like the checklist's",
+          pg.evaluate("() => getComputedStyle(document.querySelector('#toolbar')).position") == "sticky" and pg.query_selector("#fab") is not None)
+    pg.close()
+
+    js_old = {"cl:groupBy": {"checklist": "player", "ones": "team"}}
+    pg = dash_page(browser, storage=js_old)
+    check("view: a grouping saved before cl:view (the Checklist tab's) carries over", pg.get_attribute('#groupby [data-group="player"]', "aria-pressed") == "true")
     pg.close()
 
 
@@ -1129,6 +1273,8 @@ def main():
             ("dashboard", test_dashboard, ()),
             ("player value", test_value, ()),
             ("break tab", test_break, ()),
+            ("saved break", test_saved_break, ()),
+            ("shared view", test_shared_view, ()),
             ("1/1 bonus", test_one_of_one_bonus, ()),
             ("site text", test_text, ()),
             ("navigation", test_navigation, ()),

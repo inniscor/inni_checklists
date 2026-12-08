@@ -3,6 +3,7 @@
 //
 //   Nav.mount({ view, demo, inGrist })   once; view is 'checklist' or 'breakdown'. Fills <header id="sethead">.
 //   Nav.openMenu / closeMenu / placeMenu / menuOpen   the popup, for other menus on the page
+//   Nav.docId() / Nav.title()   this doc's id and the set's name, once mount()'s promise has resolved
 //
 // The header: a view button (Checklist ▾ / Breakdown ▾) that switches between this doc's two pages, then the set's
 // name, which opens the set menu. Switching sets keeps the view: from Breakdown you land on the other set's Breakdown.
@@ -137,7 +138,7 @@
     const featured = byOrder(N.all.filter((x) => x.featured === true), true).slice(0, FEATURED_MAX);
     N.sections = (featured.length ? [{ key: 'featured', title: 'Featured', sets: featured }] : []).concat(years);
     N.current = N.all.find((x) => docId && x.doc === docId) || null;
-    N.docName = docName;
+    N.docName = docName; N.docId = docId;
     // This doc's two pages: found by name in its page list; else the current set's sets.json links.
     // The doc's address: a listed set's own link (exact), else Grist's urlId and a slug of the doc's name.
     const base = N.current && N.current.url ? N.current.url.replace(/\/p\/\d+.*$/, '')
@@ -260,5 +261,7 @@
     const s = document.createElement('style'); s.id = 'nav-styles'; s.textContent = STYLES; document.head.appendChild(s);
   }
 
-  window.Nav = { mount, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, injectStyles };
+  // This doc's id and the set's name (sets.json's, else the doc's title), once mount() has finished.
+  const docId = () => N.docId || '', title = () => (N.current && N.current.name) || N.docName || '';
+  window.Nav = { mount, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, injectStyles, docId, title };
 })();

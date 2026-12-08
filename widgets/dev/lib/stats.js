@@ -105,6 +105,14 @@
     const map = kind === 'team' ? M.team : M.player, get = METRICS[metric], tot = get(M.total), even = map.size ? 1 / map.size : 0;
     return ranked(map, metric).map((x, i) => ({ name: x.name, rank: i + 1, value: get(x.full), share: share(get(x.fair), tot), even, full: x.full }));
   }
+  // The same rows for groups that don't share cards (e.g. subsets): groups = [{ name, cards }], each card counted in full.
+  // Ties keep the groups' own order.
+  function rankGroups(M, groups, metric) {
+    const get = METRICS[metric], tot = get(M.total), even = groups.length ? 1 / groups.length : 0;
+    return groups.map((g, i) => ({ g, i, full: tally(M.I, g.cards, null, M.product) }))
+      .sort((a, b) => (get(b.full) - get(a.full)) || (b.full.num.all - a.full.num.all) || a.i - b.i)
+      .map((x, i) => ({ name: x.g.name, rank: i + 1, value: get(x.full), share: share(get(x.full), tot), even, full: x.full }));
+  }
 
   // The panel: one row per top-line number. Left: the number and its rank. Right: its share of the set as a bar whose
   // middle tick is an even share (1 of n teams or players), so a fill past the middle is more than an even share; the
@@ -185,5 +193,5 @@
     const s = document.createElement('style'); s.id = 'ss-styles'; s.textContent = STYLES; document.head.appendChild(s);
   }
 
-  window.SetStats = { model, panel, injectStyles, tally, rankOf, rankRows, cardValue, points };
+  window.SetStats = { model, panel, injectStyles, tally, rankOf, rankRows, rankGroups, cardValue, points };
 })();
