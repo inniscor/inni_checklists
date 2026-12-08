@@ -4,6 +4,16 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Fixed (UX review quick wins, Dec 8)
+- **A counted box without a price holds the break price at "$—"**, so spot costs never leave a box out. Its price box is outlined in red (and marked invalid for screen readers), and the summary leaves out the break until every counted box has a price. `Breaks.total()` counts every box and reports `missing`.
+- **Ranks follow the list.** Sorted by a number, a row's rank is its place in that order, with equal numbers sharing a rank (1, 2, 2, 4). Sorted A–Z, rows have no rank. The Break tab offers only A–Z and Value %, so costs and ranks always agree; a saved Autos or Cards sort shows there as Value % and is still used on the Default tab and the checklist.
+- A count on the Breakdown names its unit beside its share ("cards · 26.9%", "live · 31.8%").
+- Text: no break price reads "$—" (the Break tab and Customize). Customize's Break card shows only once this set has a saved break, and its Share code and Copy code show only when there's a break to share (Import stays). An Off market 1/1's pill reads "Off market".
+- One empty state on both pages: the count ("0 cards", "0 of 6 teams") and a **Clear all** button in the list. CSV hides when there's nothing to download.
+- Screen readers: the count is the live region (`aria-live` came off the list, which re-announced everything on each keystroke).
+- Focus stays on the Group by choice just made and goes back to a 1/1's status pill after marking it.
+- Phones: Group by, Sort by, Expand all, CSV, Filters, the set name and Back to top are at least 40px tall; break steppers 44×40 and taller price boxes. The floating Back to top sits at the bottom middle, clear of the stats buttons. Customize has its own pencil icon (Filters keeps the sliders) and keeps its label, so both pages' headers put the set name under the view button.
+
 ### Added
 - **Saved breaks**: the Break tab's box counts, typed box prices and Other are saved per set in this browser (`cl:breaks`, never in the doc), so a break comes back as it was left after a reload or a trip to the checklist. A box price that's never typed over follows `Products.Box_Price`; clearing a typed price goes back to the doc's.
 - **Break section in Customize** (both pages, wherever the Break tab is available): this set's saved break (boxes, prices, Other, total), **Reset** (with a second click to confirm), and **Share/import** with a `BK1:` code holding every set's saved break, as a backup. The section follows My teams; `lib/teams.js` gained `addSection` for it.

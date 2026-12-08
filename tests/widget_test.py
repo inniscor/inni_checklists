@@ -180,7 +180,8 @@ def test_dashboard(browser):
     pg.fill("#q", "gotham")
     check("dashboard: typing a team's name shows the team as it is", [r["name"] for r in dash_rows(pg)] == ["Gotham FC"] and not dash_rows(pg)[0]["open"])
     pg.fill("#q", "zzz")
-    check("dashboard: no match shows 0 results", pg.inner_text("#list").strip() == "0 results for “zzz”")
+    check("dashboard: no match shows 0 in the count and Clear all in the list, like the checklist",
+          pg.inner_text("#count").startswith("0 of 6 teams") and pg.inner_text("#list").strip() == "Clear all")
     pg.fill("#q", "esth")
     check("dashboard: typing offers players to pin", pg.query_selector('#suggest [data-pin="Esther Gonzalez"]') is not None)
     pg.click('#suggest [data-pin="Esther Gonzalez"]')
@@ -361,7 +362,7 @@ def test_break(browser):
           and pg.input_value(line(1) + " .bprice") == "150" and pg.input_value(line(2) + " .bprice") == ""
           and pg.inner_text(line(1) + " output") == "0" and pg.is_disabled(line(1) + ' [data-step="-1"]')
           and "2 autos per box" in pg.inner_text(line(1)))
-    check("boxes: no boxes, no price", pg.inner_text("#btotal") == "—" and vals()[0] == ("Washington Spirit", "34.4%"))
+    check("boxes: no boxes, no price", pg.inner_text("#btotal") == "$—" and vals()[0] == ("Washington Spirit", "34.4%"))
     pg.click(line(1) + ' [data-step="1"]'); pg.click(line(1) + ' [data-step="1"]')
     check("boxes: two Hobby boxes make a $300 break and price the spots",
           pg.inner_text(line(1) + " .bsum") == "$300" and pg.inner_text("#btotal") == "$300"
@@ -369,7 +370,9 @@ def test_break(browser):
     pg.fill("#price", "50")
     check("boxes: Other adds to the boxes", pg.inner_text("#btotal") == "$350" and "(2 boxes + other)" in pg.inner_text("#count"))
     pg.click(line(2) + ' [data-step="1"]')
-    check("boxes: a box with no price says so and adds nothing", pg.inner_text(line(2) + " .bsum") == "$—" and pg.inner_text("#btotal") == "$350")
+    check("boxes: a counted box without a price holds the break price at $— (no spot costs) and marks its price box",
+          pg.inner_text(line(2) + " .bsum") == "$—" and pg.inner_text("#btotal") == "$—" and vals()[0] == ("Washington Spirit", "34.4%")
+          and pg.get_attribute(line(2) + " .bprice", "aria-invalid") == "true" and "break" not in pg.inner_text("#count"))
     pg.fill(line(2) + " .bprice", "200")
     check("boxes: typing a box price adds the box", pg.inner_text(line(2) + " .bsum") == "$200" and pg.inner_text("#btotal") == "$550"
           and pg.evaluate("() => document.activeElement.classList.contains('bprice')"))
@@ -434,7 +437,7 @@ def test_saved_break(browser):
     check("saved break: Reset asks once more", pg.inner_text("#bkreset").strip() == "Reset break?" and pg.inner_text("#btotal") == "$550")
     pg.click("#bkreset")
     check("saved break: Reset clears this set's break (back to the doc's prices, no boxes)",
-          pg.inner_text("#btotal") == "—" and pg.inner_text(line(1) + " output") == "0" and pg.input_value(line(1) + " .bprice") == "150"
+          pg.inner_text("#btotal") == "$—" and pg.inner_text(line(1) + " output") == "0" and pg.input_value(line(1) + " .bprice") == "150"
           and pg.input_value("#price") == "" and stored(pg)["sets"] == {} and pg.query_selector("#bkreset") is None)
     pg.fill("#bkimport", code); pg.click("#bkdoimport")
     check("saved break: importing the code brings it back", pg.inner_text("#btotal") == "$550" and pg.inner_text(line(1) + " output") == "2")
@@ -445,8 +448,10 @@ def test_saved_break(browser):
     pg = dash_page(browser, demo=boxes_demo(), doc="9Abbfx43q1qk", storage={"cl:breaks": saved})
     pg.click("#tab-break")
     pg.click("#custbtn")
-    check("saved break: each set keeps its own break; another set starts empty and counts the saved one",
-          pg.inner_text("#btotal") == "—" and "1 other set saved" in pg.inner_text("#bksec"))
+    check("saved break: each set keeps its own break; another set starts empty (no card in Customize)",
+          pg.inner_text("#btotal") == "$—" and pg.query_selector("#bksec .bkcard") is None)
+    pg.click("#bksharebtn")
+    check("saved break: Share/import still offers the other set's code", pg.input_value("#bkcode").startswith("BK1:"))
     pg.close()
 
     v = boxes_demo(); del v["Products"]["Box_Price"]
@@ -502,8 +507,8 @@ def test_shared_view(browser):
           pg.get_attribute('#groupby [data-group="team"]', "aria-pressed") == "true"
           and pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view')).groupBy") == "subset")
     rows = {r["name"]: r for r in dash_rows(pg)}
-    check("view: sorted A–Z, the Breakdown lists teams by name and still shows and ranks by Cards",
-          names == sorted(names) and rows["Gotham FC"]["rank"] == "1" and rows["Angel City FC"]["rank"] == "3")
+    check("view: sorted A–Z, the Breakdown lists teams by name, shows Cards, and has no ranks",
+          names == sorted(names) and all(r["rank"] == "" for r in rows.values()) and rows["Gotham FC"]["value"] == "4")
     pg.click("#allgroups")
     check("view: Expand all opens every team on the Breakdown", all(r["open"] for r in dash_rows(pg)) and pg.inner_text("#allgroups") == "Collapse all")
     check("view: the Breakdown's search bar sticks to the top like the checklist's",
@@ -513,6 +518,47 @@ def test_shared_view(browser):
     js_old = {"cl:groupBy": {"checklist": "player", "ones": "team"}}
     pg = dash_page(browser, storage=js_old)
     check("view: a grouping saved before cl:view (the Checklist tab's) carries over", pg.get_attribute('#groupby [data-group="player"]', "aria-pressed") == "true")
+    pg.close()
+
+
+def test_quick_wins(browser):
+    """UX review quick wins (Dec 8): ranks follow the sort, units, focus, live region, phone tap sizes."""
+    pg = dash_page(browser)
+    sort_by(pg, "live")
+    rows = dash_rows(pg)
+    live = {r["name"]: r["rank"] for r in rows}
+    check("ranks: sorted by 1/1s live, equal numbers share a rank and ranks follow the order",
+          [int(r["rank"]) for r in rows] == sorted(int(r["rank"]) for r in rows) and live["Angel City FC"] == live["Washington Spirit"])
+    sort_by(pg, "cards")
+    check("units: a count names its unit beside its share", pg.inner_text("#list .group .val small").startswith("cards ·"))
+    check("aria: the count is the live region, not the list",
+          pg.get_attribute("#count", "aria-live") == "polite" and pg.get_attribute("#list", "aria-live") is None)
+    pg.focus('#groupby [data-group="player"]'); pg.keyboard.press("Enter")
+    check("focus: choosing a grouping with the keyboard keeps focus on it",
+          pg.evaluate("() => document.activeElement.matches('#groupby [data-group=\"player\"]')"))
+    pg.close()
+
+    pg = dash_page(browser, demo=boxes_demo(), storage={"cl:view": {"groupBy": "team", "sortBy": "autos"}, "cl:breakdownTab": "break"})
+    check("break: Sort by offers A–Z and Value % only, so a saved Autos sort shows as Value % (and stays saved)",
+          sort_options(pg) == ["A–Z", "Value %"] and pg.get_attribute("#sortbtn", "data-sort-current") == "value"
+          and pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view')).sortBy") == "autos")
+    pg.click("#tab-default")
+    check("break: back on Default, the saved Autos sort is used", pg.get_attribute("#sortbtn", "data-sort-current") == "autos")
+    pg.close()
+
+    pg = dash_page(browser, demo=boxes_demo(), w=390, storage={"cl:breakdownTab": "break"})
+    small = pg.evaluate("""() => [...document.querySelectorAll('#groupby button, #sortbtn, #allgroups, .step button')]
+        .filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().height).filter((h) => h < 40)""")
+    check(f"phone: Group by, Sort by, Expand all and the box steppers are at least 40px tall ({small})", small == [])
+    pg.close()
+
+    pg = demo_page(browser, "ones", by="subset")
+    if pg.inner_text("#allgroups") == "Expand all":
+        pg.click("#allgroups")
+    pg.click(".par.status.live >> nth=0")
+    pg.click('.menu [data-set="pulled"], .sheet [data-set="pulled"]')
+    pg.wait_for_timeout(300)
+    check("focus: after marking a 1/1, focus is back on its status pill", pg.evaluate("() => document.activeElement.matches('.par.status')"))
     pg.close()
 
 
@@ -551,8 +597,8 @@ def test_text(browser):
     pg = demo_page(browser, "checklist", by="subset")
     pg.fill("#q", "zzzz")
     pg.wait_for_selector("#list [data-clear-filters]")
-    check("text: no matching cards → 0 cards and a Clear filters button, no sentence",
-          pg.inner_text("#count") == "0 cards" and pg.inner_text("#list .empty").strip() == "Clear filters")
+    check("text: no matching cards → 0 cards and a Clear all button, no sentence; no CSV",
+          pg.inner_text("#count") == "0 cards" and pg.inner_text("#list .empty").strip() == "Clear all" and pg.is_hidden("#download"))
     pg.click("#list [data-clear-filters]")
     check("text: Clear filters brings the cards back", pg.inner_text("#count") != "0 cards" and pg.input_value("#q") == "")
     pg.close()
@@ -609,7 +655,7 @@ def test_checklist_and_ones(browser, w):
     check(f"[{w}] 1/1 number centered the same way as the checklist",
           all(abs(o["dx"]) < 1.5 and abs(o["dy"]) < 1.5 for o in ones_off) and abs(ones_off[0]["dx"] - off[0]["dx"]) < 1)
     labels = [x.inner_text().strip() for x in pg.query_selector_all(".par.status")][:3]
-    check(f"[{w}] status pills read {labels}", labels == ["Pulled", "Pulled", "Live"])
+    check(f"[{w}] status pills read {labels}", labels == ["Off market", "Pulled", "Live"])
 
     pg.click('[data-status="3:9"]')
     if w > 600:
@@ -1145,7 +1191,9 @@ def test_navigation(browser):
     pg.close()
 
     pg = demo_page(browser, w=390, h=760)
-    check("[phone] view button and set name share a line", pg.evaluate("() => Math.abs(document.querySelector('#viewbtn').getBoundingClientRect().top - document.querySelector('#setbtn').getBoundingClientRect().top) < 12"))
+    check("[phone] the set name sits under the view button, as on the Breakdown, with Customize labelled",
+          pg.evaluate("() => document.querySelector('#setbtn').getBoundingClientRect().top - document.querySelector('#viewbtn').getBoundingClientRect().bottom > 0")
+          and pg.is_visible("#custbtn .lab"))
     pg.click("#viewbtn")
     check("[phone] the view menu opens as a bottom sheet", pg.query_selector(".sheet.viewmenu") is not None)
     pg.close()
@@ -1275,6 +1323,7 @@ def main():
             ("break tab", test_break, ()),
             ("saved break", test_saved_break, ()),
             ("shared view", test_shared_view, ()),
+            ("quick wins", test_quick_wins, ()),
             ("1/1 bonus", test_one_of_one_bonus, ()),
             ("site text", test_text, ()),
             ("navigation", test_navigation, ()),

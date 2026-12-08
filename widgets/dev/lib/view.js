@@ -70,7 +70,8 @@
   function bind(el, changed) {
     el.addEventListener('click', (e) => {
       const g = e.target.closest('[data-group]');
-      if (g) { if (g.getAttribute('aria-pressed') !== 'true') { set({ groupBy: g.dataset.group }); changed(); } return; }
+      // The pill is redrawn, so focus goes back to the choice just made.
+      if (g) { if (g.getAttribute('aria-pressed') !== 'true') { set({ groupBy: g.dataset.group }); changed(); document.querySelector(`#groupby [data-group="${g.dataset.group}"]`)?.focus(); } return; }
       const btn = e.target.closest('#sortbtn');
       if (!btn || !window.Nav) return;
       const by = group(offer.groups), cur = sort(offer.sorts);
@@ -132,7 +133,14 @@
   .sortbtn:hover, .sortbtn[aria-expanded="true"] { border-color: var(--ink); }
   .sortbtn .car { display: inline-grid; color: var(--muted); } .sortbtn .car .ico { width: 12px; height: 12px; display: block; }
   .menu.sortmenu { width: 200px; }
-  @media (max-width: 600px) { .summary .left { flex-basis: 100%; } .summary .right { margin-left: 0; justify-content: flex-start; } }`;
+  @media (max-width: 600px) { .summary .left { flex-basis: 100%; } .summary .right { margin-left: 0; justify-content: flex-start; } }
+  /* Phones: controls are at least 40px tall, and the floating Back to top sits at the bottom middle, clear of the
+     stats buttons along the right edge. */
+  @media (max-width: 600px) {
+    .seg button, .sortbtn, .summary .link, .btn.ghost, .fbtn, .setbtn { min-height: 40px; }
+    .seg button { padding: 4px 14px; }
+    .fab { right: auto; left: 50%; transform: translate(-50%, 8px); } .fab.show { transform: translate(-50%, 0); }
+  }`;
   function injectStyles() {
     if (document.getElementById('view-styles')) return;
     const s = document.createElement('style'); s.id = 'view-styles'; s.textContent = STYLES; document.head.appendChild(s);
