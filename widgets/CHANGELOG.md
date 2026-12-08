@@ -12,6 +12,7 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 - The Breakdown gets the checklist's **sticky search bar**, **Expand all / Collapse all**, **Back to top**, and the same chip row with **Clear all** for pinned players.
 
 ### Changed
+- **Publishing fingerprints the shared files** (`scripts/build-site.sh`): pages ask for `lib/<name>.js?v=<content hash>`, so a browser holding the previous publish's shared files (Pages caches them 10 minutes) can't pair them with a new page. That pairing showed "This widget needs full document access" right after PR #52 published. If the shared files still don't match, the pages now say "Reload the page to finish loading".
 - **Group by and Sort by are one saved choice** (`cl:view`) for every tab and both pages: grouping the 1/1s tab by Player also groups the Checklist tab and the Breakdown by Player. Where a choice isn't offered (Subset on the Breakdown, Value % without weights) the page uses Team or Cards and keeps the saved choice. Until the visitor picks, lists sort by Value % (Cards without weights). The checklist's earlier per-tab grouping (`cl:groupBy`) carries over from its Checklist tab.
 - Sorted A–Z, the Breakdown lists teams by name (custom teams first) and keeps showing and ranking by Value % (Cards without weights); on the Break tab rows always show cost and rank by value, whatever the sort.
 - The Breakdown remembers its tab (Default or Break).

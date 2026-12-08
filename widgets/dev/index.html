@@ -834,7 +834,9 @@
   let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2600); }
 
   // ---------- boot ----------
-  if (inGrist) {
+  // The shared files must match this page (a browser can keep earlier copies for a few minutes after a publish).
+  if (!window.SetStats || !window.MyTeams || !window.Nav || !window.View || !window.Breaks || !Nav.docId || !MyTeams.addSection || !SetStats.rankGroups) empty('Reload the page to finish loading');
+  else if (inGrist) {
     grist.ready({ requiredAccess: 'full' });
     let booted = false;
     grist.onRecords(() => { if (booted) reloadPulls(); });
