@@ -160,7 +160,7 @@
       if (r.key === 'value') {
         const l = `<b class="ss-big">${pct1(s)}</b><small class="ss-rank">${rank}</small>`;
         const rt = !tot ? '' :
-          `<span class="ss-share"><b>${r.of}</b></span>` + bar;
+          `<span class="ss-share"><b>${pct1(s)} ${r.of}</b></span>` + bar;
         return `<div class="ss-row" data-metric="${r.key}"><div class="ss-left"><span class="ss-lab">${r.label}</span>${l}</div><div class="ss-right">${rt}</div></div>`;
       }
       const left = r.key === 'pulled'
