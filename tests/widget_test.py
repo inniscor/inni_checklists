@@ -691,6 +691,35 @@ def test_row_and_sheet(browser):
     pg.close()
 
 
+def sequence_demo():
+    """The Dec 11 Cards layout: Sequence (whole number, unique, the order) and Card_Number as printed text, which can
+    repeat. Signatures get coded numbers; two Base cards are both printed #6."""
+    d = json.loads((ROOT / "tests" / "fixtures" / "demo.json").read_text())
+    c = d["Cards"]
+    c["Sequence"] = list(c["Card_Number"])
+    codes = {7: "SG-TR", 8: "SG-TC", 15: "SG-GT"}
+    c["Card_Number"] = [codes.get(n, "6" if n in (1, 9) else str(n)) if sub == 3 or n in (1, 9) else str(n)
+                        for sub, n in zip(c["Subset"], c["Sequence"])]
+    return d
+
+
+def test_sequence(browser):
+    """Card numbers as printed text (Card_Number), ordered by Sequence; the old whole-number layout still works."""
+    nums = lambda pg, sub: pg.evaluate("(s) => [...document.querySelectorAll(`#list .group[data-group=\"s${s}\"] .card .num`)].map((n) => n.textContent)", sub)
+    pg = demo_page(browser, "checklist", by="subset", demo=sequence_demo())
+    expand_all(pg)
+    check(f"sequence: coded numbers show as printed, with # ({nums(pg, 3)})", nums(pg, 3) == ["#SG-TR", "#SG-TC", "#SG-GT"])
+    check(f"sequence: cards keep the Sequence order, and a repeated printed number shows twice ({nums(pg, 1)[:3]})", nums(pg, 1)[:3] == ["#6", "#6", "#55"])
+    rows = [r for r in csv_rows(pg) if r.get("Subset") == "Signatures"]
+    check(f"sequence: CSV has the printed number ({[r.get('Number') or r.get('Card Number') for r in rows]})",
+          [r.get("Number") or r.get("Card Number") for r in rows] == ["SG-TR", "SG-TC", "SG-GT"])
+    pg.close()
+    pg = demo_page(browser, "checklist", by="subset")
+    expand_all(pg)
+    check("sequence: a doc with the old whole-number Card_Number shows and orders as before", nums(pg, 1)[:3] == ["#1", "#9", "#55"])
+    pg.close()
+
+
 def test_one_of_one_bonus(browser):
     """Live 1/1s: a card's points × (1 + One_Of_One_Bonus × its live 1/1s); a pulled 1/1 takes its bonus away."""
     if not DASH.exists():
@@ -1466,6 +1495,7 @@ def main():
             ("quick wins", test_quick_wins, ()),
             ("remaining review fixes", test_remaining, ()),
             ("row style and View sheet", test_row_and_sheet, ()),
+            ("card sequence", test_sequence, ()),
             ("1/1 bonus", test_one_of_one_bonus, ()),
             ("site text", test_text, ()),
             ("navigation", test_navigation, ()),

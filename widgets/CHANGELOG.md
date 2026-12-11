@@ -4,6 +4,14 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Changed (Dec 11): card numbers as printed text
+- **Cards have a Sequence and a text Card Number.**
+  - `Cards.Sequence` (whole number, unique in its subset) orders the cards, and Card Key is built from it ("Base #6").
+  - `Cards.Card_Number` is now text: the number as printed, like "12" or "SG-TB". It can repeat, as with a checklist's colliding #6s; blank shows the Sequence.
+- The widgets order cards by Sequence, then by printed number in natural order. They show "#" plus the printed number ("#SG-TB") on rows, in the 1/1 menu and in both CSVs.
+- Docs still on the old layout (a whole-number `Card_Number` and no `Sequence`) show and order as before, so the docs can move over after the release.
+- Doc change: in Cards, `Card_Number` was renamed to `Sequence` (Grist carried Card Key's formula over), and a new text `Card_Number` was added with each card's Sequence copied in. Done in the Checklist Sandbox on Dec 11; the live docs follow once this is released.
+
 ### Changed (owner's picks, Dec 11)
 - **One row style on all four tabs** (UX review #3, option B; `View.head`, `View.edge`, `View.figure` in `lib/view.js`). Every group header on the Checklist, 1/1s, Default and Break tabs, and every player row, shows:
   - the rank in its own narrow column at a fixed distance from the name (tabular figures, right-aligned, in the name's typeface), only when sorted by a number;
