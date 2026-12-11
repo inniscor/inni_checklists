@@ -4,6 +4,7 @@
 //   Nav.mount({ view, demo, inGrist })   once; view is 'checklist' or 'breakdown'. Fills <header id="sethead">.
 //   Nav.openMenu / closeMenu / placeMenu / menuOpen   the popup, for other menus on the page
 //   Nav.docId() / Nav.title()   this doc's id and the set's name, once mount()'s promise has resolved
+//   Nav.access()   the visitor's access to the doc: 'owners', 'editors', 'viewers', or null when unknown
 //
 // The header: a view button (Checklist ▾ / Breakdown ▾) that switches between this doc's two pages, then the set's
 // name, which opens the set menu. Switching sets keeps the view: from Breakdown you land on the other set's Breakdown.
@@ -112,7 +113,7 @@
       if (demo) data = window.DEMO_SETS || null;
       else { const r = await fetch(new URL('../../sets.json', location.href)); if (r.ok) data = await r.json(); }
     } catch (e) {}
-    if (demo) { docId = window.DEMO_DOC_ID || ''; docName = window.DEMO_DOC_NAME || ''; origin = 'https://docs.getgrist.com'; pages = window.DEMO_PAGES || []; urlId = window.DEMO_URL_ID || ''; }
+    if (demo) { N.access = window.DEMO_ACCESS || null; docId = window.DEMO_DOC_ID || ''; docName = window.DEMO_DOC_NAME || ''; origin = 'https://docs.getgrist.com'; pages = window.DEMO_PAGES || []; urlId = window.DEMO_URL_ID || ''; }
     else if (inGrist) {
       // getDocName() returns the doc's ID rather than its title, so the title comes from the REST API (GET /api/docs/:id)
       // using the widget's read-only access token. If that fails the title falls back to a generic one, never the ID.
@@ -122,6 +123,13 @@
         origin = new URL(t.baseUrl).origin;
         const r = await fetch(`${t.baseUrl}?auth=${encodeURIComponent(t.token)}`);
         if (r.ok) { const j = await r.json(), n = String(j.name || '').trim(); if (n && n !== docId) docName = n; urlId = String(j.urlId || ''); }
+      } catch (e) {}
+      // The visitor's access to the doc (owners, editors or viewers), from the same lookup with a token that isn't
+      // limited to reading, so it shows the visitor's own access. Pages hide editing from viewers; null if unknown.
+      try {
+        const t = await grist.docApi.getAccessToken({ readOnly: false });
+        const r = await fetch(`${t.baseUrl}?auth=${encodeURIComponent(t.token)}`);
+        if (r.ok) { const a = (await r.json()).access; if (['owners', 'editors', 'viewers'].includes(a)) N.access = a; }
       } catch (e) {}
       if (!docId) try { docId = await grist.docApi.getDocName(); } catch (e) {}
       // This doc's pages, to link Checklist and Breakdown by name (full access lets a widget read the page list).
@@ -262,6 +270,6 @@
   }
 
   // This doc's id and the set's name (sets.json's, else the doc's title), once mount() has finished.
-  const docId = () => N.docId || '', title = () => (N.current && N.current.name) || N.docName || '';
-  window.Nav = { mount, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, injectStyles, docId, title };
+  const docId = () => N.docId || '', title = () => (N.current && N.current.name) || N.docName || '', access = () => N.access || null;
+  window.Nav = { mount, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, injectStyles, docId, title, access };
 })();

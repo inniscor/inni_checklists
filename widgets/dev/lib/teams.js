@@ -230,8 +230,9 @@
         <div class="ctmetarow"><span class="ctmeta">${meta}</span><span><button class="ctlink ctdel${confirming ? ' confirm' : ''}" data-ctdel>${confirming ? 'Delete team?' : 'Delete team'}</button>${confirming ? '<button class="ctlink" data-ctkeep>Keep</button>' : ''}</span></div>
       </div>`;
     }).join('');
-    // Redrawing replaces the controls; keep keyboard focus on the same one (by id) when it had it.
-    const keep = panel.contains(document.activeElement) ? document.activeElement.id : '';
+    // Redrawing replaces the controls; keep keyboard focus on the same one when it had it: by id, or by its team and its
+    // data-ct… attribute (e.g. the next field after Tab out of a renamed team's name, which redraws the drawer).
+    const keep = focusKey(document.activeElement);
     panel.innerHTML = `<section class="ctsection${CT.on ? '' : ' alloff'}" id="ctteams" aria-labelledby="ctsech"><div class="cthead"><span class="ctsec"><label class="switch"><input type="checkbox" id="cton" ${CT.on ? 'checked' : ''} aria-labelledby="ctsech"></label><h3 id="ctsech">My teams</h3></span>
         <button class="ctlink" id="ctsharebtn" aria-expanded="${ui.share}">Share/import</button></div>
       ${ui.share ? `<div class="ctshare"><label class="ctlabel" for="ctcode">Share code</label><textarea id="ctcode" readonly>${esc(CT.teams.length ? exportCode() : '')}</textarea>
@@ -244,8 +245,16 @@
       const f = ui.focus; ui.focus = null;
       const el = panel.querySelector(`[data-ct="${CSS.escape(f.id)}"] [data-ct${f.field}]`);
       if (el) { el.focus(); if (f.field === 'name') el.select(); }
-    } else if (keep) panel.querySelector('#' + CSS.escape(keep))?.focus();
+    } else if (keep) panel.querySelector(keep)?.focus();
     if (!drawer.contains(document.activeElement)) $('#ctclose').focus();
+  }
+  function focusKey(el) {
+    const panel = $('#ctpanel');
+    if (!el || !panel || !panel.contains(el)) return '';
+    if (el.id) return '#' + CSS.escape(el.id);
+    const team = el.closest('[data-ct]'), a = [...el.attributes].find((x) => x.name.startsWith('data-ct') && x.name !== 'data-ct');
+    if (!team || !a) return '';
+    return `[data-ct="${CSS.escape(team.dataset.ct)}"] [${a.name}${a.value ? `="${CSS.escape(a.value)}"` : ''}]`;
   }
   function openDrawer() {
     ui.open = true; ui.confirm = null; ui.dirty = true;
@@ -392,12 +401,26 @@
       const team = CT.teams.find((x) => x.id === id); if (!team) return;
       if (t.matches('[data-cton]')) { team.on = t.checked; return changed(); }
       if (t.matches('[data-ctcolor]')) { team.color = t.value; return changed(); }
-      if (t.matches('[data-ctname]')) return renameTeam(id, t.value);
+      // (Already saved, e.g. by Tab: nothing to do, and no redraw while the field is being removed.)
+      if (t.matches('[data-ctname]')) return t.value.trim() === team.name ? undefined : renameTeam(id, t.value);
       // Picking a name from the list (or leaving the box) claims the player, if it's an exact match.
       if (t.matches('[data-ctadd]') && t.value.trim() && host.players().some((p) => norm(p) === norm(t.value))) return claimPlayer(id, t.value);
     });
     panel.addEventListener('keydown', (e) => {
       const t = e.target;
+      // Tab out of a changed team name: the rename redraws the drawer, so focus is moved here, to the field after (or
+      // before) the name in the redrawn team, instead of being lost.
+      if (e.key === 'Tab' && t.matches('[data-ctname]')) {
+        const id = teamOf(t), team = CT.teams.find((x) => x.id === id);
+        if (!team || t.value.trim() === team.name) return;
+        e.preventDefault();
+        renameTeam(id, t.value);
+        const card = panel.querySelector(`[data-ct="${CSS.escape(id)}"]`); if (!card) return;
+        const f = [...card.querySelectorAll('input, button, select, textarea')].filter((x) => !x.disabled && x.offsetParent);
+        const i = f.findIndex((x) => x.matches('[data-ctname]'));
+        (f[i + (e.shiftKey ? -1 : 1)] || f[i])?.focus();
+        return;
+      }
       if (e.key !== 'Enter') return;
       if (t.matches('[data-ctadd]')) { e.preventDefault(); claimPlayer(teamOf(t), t.value); }
       else if (t.matches('[data-ctname]')) { e.preventDefault(); t.blur(); }

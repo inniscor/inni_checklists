@@ -10,11 +10,13 @@
 //   excByKey:      Map "cardId:parallelId" → { Print_Run, Not_Available }
 //   pulls:         Map "cardId:parallelId" → { Off_Market }
 //   products:      [{ id, Product, Autos_Per_Box, Numbered_Per_Box, Boxes_Per_Case }]
-//   product:       a product id to count only its parallels, or null for every product
+//   product:       a product id (or a list or Set of ids) to count only the cards, parallels and 1/1s in those products
+//                  (a card counts when its subset has a version in one of them); null for every product
 //
 // Math (see the Dashboard Prototype note): numbered copies add up effective print runs (a card's exception, else the
 // parallel's run; Not_Available skipped; unnumbered versions add nothing). A card with two teams (or players) counts
 // in full in each one's counts and lists, but half in shares, ranks and per-box estimates, so shares add up to 100%.
+// With products picked (the Break tab's boxes, the checklist's Product filter), only cards with a version in them count.
 // Per-box estimates are left out until the stats mature (the products' box configuration is still passed in).
 //
 // Value (the owner's market-based weighting): each player on a card adds (her Weight + 1) × the subset's Multiplier
@@ -33,8 +35,10 @@
   const plural = (n, one, many) => `${int(n)} ${Math.round(n) === 1 ? one : (many || one + 's')}`;
   const share = (part, whole) => whole ? part / whole : 0;
 
+  // product: null, or a Set of product ids.
+  const inProducts = (p, product) => product == null || [...p.products].some((x) => product.has(x));
   function versions(I, c, product) {
-    return (I.parsBySubset.get(c.Subset) || []).filter((p) => product == null || p.products.has(product)).map((p) => {
+    return (I.parsBySubset.get(c.Subset) || []).filter((p) => inProducts(p, product)).map((p) => {
       const e = I.excByKey.get(c.id + ':' + p.id);
       if (e) return { p, run: e.Not_Available ? null : e.Print_Run, na: !!e.Not_Available };
       return { p, run: p.Print_Run, na: false };
@@ -76,24 +80,37 @@
     return t;
   }
 
+  const productSet = (x) => {
+    if (x == null) return null;
+    const s = new Set(x instanceof Set || Array.isArray(x) ? [...x] : [x]);
+    return s.size ? s : null;
+  };
   function model(I) {
-    const product = I.product == null ? null : I.product;
+    const product = productSet(I.product);
+    // With products picked, a card counts only when its subset has a version in one of them (a subset with no
+    // parallels listed counts, so incomplete data doesn't hide cards).
+    const avail = (c) => { if (!product) return true; const ps = I.parsBySubset.get(c.Subset) || []; return !ps.length || versions(I, c, product).some((v) => !v.na); };
     for (const c of I.cards) c.liveOnes = liveOnes(I, c, product);
-    const total = tally(I, I.cards, null, product);
-    const build = (field) => {
-      const names = [...new Set(I.cards.flatMap((c) => c[field]))];
+    const cards = I.cards.filter(avail);
+    const total = tally(I, cards, null, product);
+    // Groups: teams and players (a shared card counts half in shares), and subsets (one per card).
+    const build = (keys, val) => {
+      const names = [...new Set(cards.flatMap(keys))];
       return new Map(names.map((n) => {
-        const mine = I.cards.filter((c) => c[field].includes(n));
-        const w = (c) => c[field].includes(n) ? 1 / c[field].length : 0;
-        const val = field === 'teams' ? (c) => teamValue(c, n) : (c) => playerValue(c, n);
-        return [n, { name: n, cards: mine, w, full: tally(I, mine, null, product, val), fair: tally(I, mine, (c) => 1 / c[field].length, product, val) }];
+        const mine = cards.filter((c) => keys(c).includes(n));
+        const w = (c) => keys(c).includes(n) ? 1 / keys(c).length : 0;
+        const v = val ? (c) => val(c, n) : null;
+        return [n, { name: n, cards: mine, w, full: tally(I, mine, null, product, v), fair: tally(I, mine, (c) => 1 / keys(c).length, product, v) }];
       }));
     };
     const hasValue = I.cards.some((c) => (c.weights || []).some((x) => wt(x) > 0));
-    return { I, product, total, hasValue, team: build('teams'), player: build('playerNames') };
+    return { I, product, avail, cards, total, hasValue,
+      team: build((c) => c.teams, teamValue), player: build((c) => c.playerNames, playerValue), subset: build((c) => [c.sub.Subset]) };
   }
 
-  const METRICS = { value: (t) => t.value, autos: (t) => t.autos, hits: (t) => t.hits, live: (t) => t.ones.live, cards: (t) => t.cards };
+  // 1/1s count as pulled (logged in Pulls, pulled or off market): the checklist's 1/1s tab records pulls.
+  const METRICS = { value: (t) => t.value, autos: (t) => t.autos, hits: (t) => t.hits, pulled: (t) => t.ones.pulled + t.ones.off, cards: (t) => t.cards };
+  const mapOf = (M, kind) => kind === 'team' ? M.team : kind === 'subset' ? M.subset : M.player;
   // Teams (or players) in rank order for a metric: by share (half credit for shared cards), then numbered copies, then name.
   function ranked(map, metric) {
     const get = METRICS[metric];
@@ -102,14 +119,14 @@
   const rankOf = (map, metric, name) => ranked(map, metric).findIndex((x) => x.name === name) + 1;
   // One row of a ranked list: the count, its share of the set, and the even share (1 of the teams or players).
   function rankRows(M, kind, metric) {
-    const map = kind === 'team' ? M.team : M.player, get = METRICS[metric], tot = get(M.total), even = map.size ? 1 / map.size : 0;
+    const map = mapOf(M, kind), get = METRICS[metric], tot = get(M.total), even = map.size ? 1 / map.size : 0;
     return ranked(map, metric).map((x, i) => ({ name: x.name, rank: i + 1, value: get(x.full), share: share(get(x.fair), tot), even, full: x.full }));
   }
   // The same rows for groups that don't share cards (e.g. subsets): groups = [{ name, cards }], each card counted in full.
   // Ties keep the groups' own order.
   function rankGroups(M, groups, metric) {
     const get = METRICS[metric], tot = get(M.total), even = groups.length ? 1 / groups.length : 0;
-    return groups.map((g, i) => ({ g, i, full: tally(M.I, g.cards, null, M.product) }))
+    return groups.map((g, i) => ({ g, i, full: tally(M.I, g.cards.filter(M.avail), null, M.product) }))
       .sort((a, b) => (get(b.full) - get(a.full)) || (b.full.num.all - a.full.num.all) || a.i - b.i)
       .map((x, i) => ({ name: x.g.name, rank: i + 1, value: get(x.full), share: share(get(x.full), tot), even, full: x.full }));
   }
@@ -121,22 +138,22 @@
     { key: 'value', label: 'Value %', get: (t) => t.value, of: "of the set's value", unit: 'points', needs: 'hasValue' },
     { key: 'autos', label: 'Autos', get: (t) => t.autos, of: "of the set's autos", unit: 'auto cards' },
     { key: 'hits', label: 'Case Hit/SSP', get: (t) => t.hits, of: "of the set's Case Hit/SSP cards", unit: 'cards' },
-    { key: 'live', label: '<span class="ss-nocase">1/1s</span> live', get: (t) => t.ones.live, of: 'of the live 1/1s', unit: 'live' },
+    { key: 'pulled', label: '<span class="ss-nocase">1/1s</span> pulled', get: (t) => t.ones.pulled + t.ones.off, of: 'of the pulled 1/1s', unit: 'pulled' },
     { key: 'cards', label: 'Cards', get: (t) => t.cards, of: 'of the checklist', unit: 'cards' },
   ];
   const pct1 = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
 
   // opts.footer: HTML for the right end of the panel's footer (the page's Back to cards button).
   function panel(M, kind, name, opts = {}) {
-    const map = kind === 'team' ? M.team : M.player;
+    const map = mapOf(M, kind);
     const x = map.get(name);
     if (!x) return `<div class="ss-panel"><p class="ss-note">0 cards for ${esc(name)}</p></div>`;
-    const T = M.total, n = map.size, even = 1 / n, who = kind === 'team' ? 'teams' : 'players';
+    const T = M.total, n = map.size, even = 1 / n, who = { team: 'teams', subset: 'subsets' }[kind] || 'players';
     const rows = ROWS.filter((r) => !r.needs || M[r.needs]).map((r) => {
       const v = r.get(x.full), tot = r.get(T), s = share(r.get(x.fair), tot);
       // No rank when the set has none of it (every team would tie).
       const rank = tot ? `#${rankOf(map, r.key, name)} of ${n} ${who}` : '';
-      const pulled = x.full.ones.pulled + x.full.ones.off;
+      const off = x.full.ones.off;
       // Value shows only as a share: points mean nothing to a visitor.
       if (r.key === 'value') {
         const l = `<b class="ss-big">${pct1(s)}</b><small class="ss-rank">${rank}</small>`;
@@ -145,8 +162,8 @@
           `<span class="ss-meter" role="img" aria-label="${pct1(s)}, an even share is ${pct1(even)}"><i style="width:${Math.min(100, 50 * s / even)}%"></i><span class="ss-even"></span></span>`;
         return `<div class="ss-row" data-metric="${r.key}"><div class="ss-left"><span class="ss-lab">${r.label}</span>${l}</div><div class="ss-right">${rt}</div></div>`;
       }
-      const left = r.key === 'live'
-        ? `<b class="ss-big">${int(v)}<em> of ${int(x.full.ones.all)}</em></b><small class="ss-rank">${[pulled ? `${int(pulled)} reported pulled` : '', rank].filter(Boolean).join(' · ')}</small>`
+      const left = r.key === 'pulled'
+        ? `<b class="ss-big">${int(v)}<em> of ${int(x.full.ones.all)}</em></b><small class="ss-rank">${[off ? `${int(off)} off market` : '', rank].filter(Boolean).join(' · ')}</small>`
         : `<b class="ss-big">${int(v)}</b><small class="ss-rank">${rank}</small>`;
       const right = !tot ? '' :
         `<span class="ss-share"><b>${pct1(s)} ${r.of}</b><span class="ss-x">${s ? `${(s / even).toFixed(1)}× even` : ''}</span></span>` +
@@ -155,7 +172,7 @@
       return `<div class="ss-row" data-metric="${r.key}"><div class="ss-left"><span class="ss-lab">${r.label}</span>${left}</div><div class="ss-right">${right}</div></div>`;
     }).join('');
     // Only a product filter changes what the numbers mean, so only then does the footer say so.
-    const scope = M.product == null ? '' : `${esc((M.I.products.find((p) => p.id === M.product) || {}).Product || 'One product')} only`;
+    const scope = M.product == null ? '' : `${[...M.product].map((id) => esc((M.I.products.find((p) => p.id === id) || {}).Product || '')).filter(Boolean).join(' + ') || 'One product'} only`;
     return `<div class="ss-panel"><div class="ss-head"><h4>Share of the set</h4></div>${rows}
       <div class="ss-foot"><span class="ss-note">${scope}</span>${opts.footer || ''}</div></div>`;
   }
