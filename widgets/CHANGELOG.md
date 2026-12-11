@@ -4,6 +4,24 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Changed (owner's picks, Dec 11)
+- **One row style on all four tabs** (UX review #3, option B; `View.head`, `View.edge`, `View.figure` in `lib/view.js`). Every group header on the Checklist, 1/1s, Default and Break tabs, and every player row, shows:
+  - the rank in its own narrow column at a fixed distance from the name (tabular figures, right-aligned, in the name's typeface), only when sorted by a number;
+  - the name;
+  - on the right, the shown number with one line under it;
+  - the share as a thin bar along the bottom edge, full for the leader.
+
+  The number is the sorted one or, sorted A–Z, Value % (Cards without weights), with its unit ("4 cards", "2 of 4 pulled"). The line under it:
+  - Checklist: cards shown.
+  - 1/1s: pulled.
+  - Default, by Value %: cards and autos.
+  - Break with a price: the spot's cost on top, with its share under it.
+  - Otherwise: the share of the set.
+
+  The Breakdown's long sublines, the even-share tick and the 1/1s tab's progress bar are gone. In Group by Player, the player's team sits under her name.
+- **Phones get a View button** (UX review #6, option B; `View.sheetButton`). Group by, Sort by, Expand all and CSV fold into one "View: Team · Value %" button in the sticky toolbar. It opens a bottom sheet: picking a grouping or a sort applies at once and the sheet stays open until Done. Wider screens keep the inline controls.
+- **Adding a player to a custom team is guided** (UX review #10). A full name in this set, or text that only one player in this set contains ("tri"), adds her at once. Any other name asks first, under the box: "No player named “Tri” in this set. Add anyway?" Enter (or Add) again adds it as a player from another set, and editing the text drops the question.
+
 ### Changed (UX review, owner's decisions Dec 10)
 - **A break is valued on what's in its boxes.** On the Break tab, once a box is counted, only cards with a version in the counted products count, along with those products' parallels and 1/1s (`SetStats.model` takes a set of products; a card counts when its subset has a version in one). A Hobby-only break leaves out FOTL-only cards. Until a box is counted, and on the Default tab, it's the whole set. The checklist's Product filter does the same with any number of products picked (before: only with exactly one).
 - **Spot costs are whole dollars that add up to the break price** (rounded to the dollar): each spot's share rounded down, and the dollars left over go one each to the biggest spots. Teams and players are each rounded this way.

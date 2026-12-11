@@ -17,6 +17,10 @@
 //   View.bind(el, changed)         clicks in that element: picks a grouping, or opens the sort menu; then changed()
 //   View.onChange(fn)              another page (or set) in this browser changed the view
 //   View.mountScroll({ toolbar, foot, fab, top })   sticky toolbar shadow and Back to top; returns update()
+//   View.head({ rank, name, sub, big, small }) / View.edge(fraction)   one row style for every group header (below)
+//   View.figure(metric, …)          the shown number for a stats row ("34.4%", "4 cards", "2 of 4 pulled")
+//   View.sheetButton(el, { offered, actions, onAction, changed })   phones: one View button for Group by, Sort by and
+//                                   the page's actions (Expand all, CSV), in a bottom sheet
 (function () {
   const KEY = 'cl:view';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -84,6 +88,66 @@
         if (it.dataset.sort !== cur) { set({ sortBy: it.dataset.sort }); changed(); document.querySelector('#sortbtn')?.focus(); }
       };
     });
+  }
+
+  // ---------- one row style (UX review #3, option B) ----------
+  // Every group header on both pages: the rank (only when sorted by a number) in its own narrow column, the name (and
+  // an optional line under it), the shown number on the right with one line under it, and the share as a thin bar
+  // along the bottom edge. Names and lines come in escaped; numbers are plain text.
+  const head = ({ rank = '', name, sub = '', big, small = '' }) =>
+    `<span class="vrk">${rank}</span><span class="vname"><span>${name}</span>${sub ? `<small>${sub}</small>` : ''}</span>` +
+    `<span class="vfig"><b>${big}</b>${small ? `<small>${small}</small>` : ''}</span>`;
+  // frac: this row's share as a fraction of the biggest share listed (the leader's bar is full).
+  const edge = (frac) => `<span class="vedge" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, frac * 100)).toFixed(1)}%"></i></span>`;
+  const int = (n) => Math.round(n).toLocaleString('en-US');
+  const pct1 = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
+  const plural = (n, one, many) => `${int(n)}<small> ${Math.round(n) === 1 ? one : many}</small>`;
+  // The shown number for a stats row (lib/stats.js): Value % as the share, counts with their unit.
+  function figure(metric, r) {
+    const t = r.full;
+    if (metric === 'value') return pct1(r.share);
+    if (metric === 'cards') return plural(t.cards, 'card', 'cards');
+    if (metric === 'autos') return plural(t.autos, 'auto', 'autos');
+    if (metric === 'hits') return `${int(t.hits)}<small> Case Hit/SSP</small>`;
+    return `${int(t.ones.pulled + t.ones.off)}<small> of ${int(t.ones.all)} pulled</small>`;
+  }
+
+  // ---------- the View sheet (phones; UX review #6, option B) ----------
+  // On a phone the Group by pill, Sort by button, Expand all and CSV fold into one View button in the sticky toolbar
+  // ("View: Team · Value %"). It opens a bottom sheet (Nav's menu) with the groupings, the sorts and the page's actions;
+  // picking a grouping or a sort applies at once and keeps the sheet open, Done or a tap outside closes it.
+  //   offered(): { groups, sorts } this page and tab offer; actions(): [{ id, label }]; onAction(id); changed()
+  function sheetButton(btn, { offered, actions, onAction, changed }) {
+    const label = () => { const o = offered(), by = group(o.groups); return `View: ${GROUPS.find(([k]) => k === by)[1]} · ${sortLabel(sort(o.sorts), by)}`; };
+    const items = () => {
+      const o = offered(), by = group(o.groups), s = sort(o.sorts);
+      const g = o.groups.length > 1 ? `<p class="vsh-l">Group by</p><div class="vsh-seg" role="group" aria-label="Group by">` +
+        GROUPS.filter(([k]) => o.groups.includes(k)).map(([k, l]) => `<button class="mi" role="menuitemradio" aria-checked="${k === by}" data-group="${k}">${l}</button>`).join('') + '</div>' : '';
+      const so = `<p class="vsh-l">Sort by</p>` + o.sorts.map((k) => `<button class="mi" role="menuitemradio" aria-checked="${k === s}" data-sort="${k}"><span class="mic"></span><span><b>${esc(sortLabel(k, by))}</b></span>${k === s ? `<span class="mic">${ICON.check}</span>` : '<span></span>'}</button>`).join('');
+      const acts = actions();
+      return g + so + (acts.length ? `<div class="vsh-acts">${acts.map((a) => `<button class="mi" role="menuitem" data-act="${a.id}">${esc(a.label)}</button>`).join('')}</div>` : '');
+    };
+    const update = () => { btn.querySelector('.vsh-lab').textContent = label(); };
+    btn.addEventListener('click', () => {
+      if (!window.Nav) return;
+      const box = Nav.openMenu(btn, { label: 'View', items: items(), cls: 'viewsheet', align: 'left',
+        sheetHead: '<div class="sh vsh-head"><strong>View</strong><button class="mi vsh-done" data-done>Done</button></div>' });
+      if (!box) return;
+      const body = document.createElement('div'); body.className = 'vsh-body';
+      box.querySelectorAll(':scope > p, :scope > div:not(.grab):not(.sh), :scope > button').forEach((n) => body.appendChild(n));
+      box.appendChild(body);
+      box.onclick = (ev) => {
+        const t = ev.target.closest('[data-group], [data-sort], [data-act], [data-done]'); if (!t) return;
+        if (t.dataset.done != null) { Nav.closeMenu(true); return; }
+        if (t.dataset.act) { Nav.closeMenu(true); onAction(t.dataset.act); return; }
+        if (t.dataset.group) set({ groupBy: t.dataset.group }); else set({ sortBy: t.dataset.sort });
+        changed(); update();
+        const key = t.dataset.group ? `[data-group="${t.dataset.group}"]` : `[data-sort="${t.dataset.sort}"]`;
+        body.innerHTML = items(); body.querySelector(key)?.focus();
+      };
+    });
+    update();
+    return update;
   }
 
   // ---------- tabs ----------
@@ -157,6 +221,31 @@
   .sortbtn:hover, .sortbtn[aria-expanded="true"] { border-color: var(--ink); }
   .sortbtn .car { display: inline-grid; color: var(--muted); } .sortbtn .car .ico { width: 12px; height: 12px; display: block; }
   .menu.sortmenu { width: 200px; }
+  .vrow { display: grid; grid-template-columns: 16px auto minmax(0, 1fr) auto; column-gap: 8px; align-items: center; }
+  .vrk { font: 600 17px/1 var(--cond); color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; min-width: 1.3em; padding-right: 2px; }
+  .vrk:empty { min-width: 0; padding: 0; }
+  .vname { min-width: 0; font: 700 20px/1.1 var(--cond); color: var(--ink); }
+  .vname > span { display: block; overflow-wrap: anywhere; }
+  .vname small { display: block; margin-top: 1px; font: 400 13px/1.3 var(--body); color: var(--muted); }
+  .vfig { text-align: right; white-space: nowrap; padding-left: 6px; }
+  .vfig b { display: block; font: 700 20px/1.05 var(--cond); font-variant-numeric: tabular-nums; color: var(--ink); }
+  .vfig b small { font: 500 13px var(--body); color: var(--muted); }
+  .vfig > small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+  .vedge { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(20, 33, 46, .1); pointer-events: none; }
+  .vedge i { display: block; height: 100%; background: var(--pitch); }
+  .vsheetbtn { display: none; }
+  @media (max-width: 600px) {
+    .vsheetbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; border: 1px solid var(--ink); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 0 12px; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .summary .right, #allgroups { display: none !important; }
+  }
+  .sheet.viewsheet .vsh-head { display: flex; justify-content: space-between; align-items: center; }
+  .sheet.viewsheet .vsh-done { width: auto; min-height: 40px; padding: 0 18px; border-radius: 999px; background: var(--bg); font-weight: 600; display: inline-flex; align-items: center; }
+  .vsh-l { margin: 12px 4px 6px; font: 600 14px var(--cond); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .vsh-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--bg); border-radius: 999px; padding: 3px; }
+  .vsh-seg .mi { justify-content: center; text-align: center; min-height: 40px; border-radius: 999px; display: flex; align-items: center; }
+  .vsh-seg .mi[aria-checked="true"] { background: var(--ink); color: #fff; }
+  .vsh-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .vsh-acts .mi { justify-content: center; text-align: center; min-height: 44px; border: 1px solid var(--line); border-radius: 999px; display: flex; align-items: center; }
   @media (max-width: 600px) { .summary .left { flex-basis: 100%; } .summary .right { margin-left: 0; justify-content: flex-start; } }
   /* Phones: controls are at least 40px tall, and the floating Back to top sits at the bottom middle, clear of the
      stats buttons along the right edge. */
@@ -171,5 +260,5 @@
   }
   injectStyles();
 
-  window.View = { tabs, group, sort, set, get: () => ({ ...V }), sortLabel, controls, bind, onChange: (f) => listeners.push(f), mountScroll, injectStyles, SORTS };
+  window.View = { head, edge, figure, sheetButton, tabs, group, sort, set, get: () => ({ ...V }), sortLabel, controls, bind, onChange: (f) => listeners.push(f), mountScroll, injectStyles, SORTS };
 })();
