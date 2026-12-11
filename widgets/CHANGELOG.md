@@ -4,6 +4,9 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Changed (Dec 11): no even-share marks
+- The stats card's bars lose their middle "even share" tick and the "2.0× even" note. Each bar is now full for the leader in that number, like the rows' edge bars. No bar on either page shows an even share any more.
+
 ### Changed (owner's picks, Dec 11)
 - **One row style on all four tabs** (UX review #3, option B; `View.head`, `View.edge`, `View.figure` in `lib/view.js`). Every group header on the Checklist, 1/1s, Default and Break tabs, and every player row, shows:
   - the rank in its own narrow column at a fixed distance from the name (tabular figures, right-aligned, in the name's typeface), only when sorted by a number;

@@ -117,23 +117,23 @@
     return [...map.values()].sort((a, b) => (get(b.fair) - get(a.fair)) || (b.full.num.all - a.full.num.all) || a.name.localeCompare(b.name));
   }
   const rankOf = (map, metric, name) => ranked(map, metric).findIndex((x) => x.name === name) + 1;
-  // One row of a ranked list: the count, its share of the set, and the even share (1 of the teams or players).
+  // One row of a ranked list: the count and its share of the set.
   function rankRows(M, kind, metric) {
-    const map = mapOf(M, kind), get = METRICS[metric], tot = get(M.total), even = map.size ? 1 / map.size : 0;
-    return ranked(map, metric).map((x, i) => ({ name: x.name, rank: i + 1, value: get(x.full), share: share(get(x.fair), tot), even, full: x.full }));
+    const map = mapOf(M, kind), get = METRICS[metric], tot = get(M.total);
+    return ranked(map, metric).map((x, i) => ({ name: x.name, rank: i + 1, value: get(x.full), share: share(get(x.fair), tot), full: x.full }));
   }
   // The same rows for groups that don't share cards (e.g. subsets): groups = [{ name, cards }], each card counted in full.
   // Ties keep the groups' own order.
   function rankGroups(M, groups, metric) {
-    const get = METRICS[metric], tot = get(M.total), even = groups.length ? 1 / groups.length : 0;
+    const get = METRICS[metric], tot = get(M.total);
     return groups.map((g, i) => ({ g, i, full: tally(M.I, g.cards.filter(M.avail), null, M.product) }))
       .sort((a, b) => (get(b.full) - get(a.full)) || (b.full.num.all - a.full.num.all) || a.i - b.i)
-      .map((x, i) => ({ name: x.g.name, rank: i + 1, value: get(x.full), share: share(get(x.full), tot), even, full: x.full }));
+      .map((x, i) => ({ name: x.g.name, rank: i + 1, value: get(x.full), share: share(get(x.full), tot), full: x.full }));
   }
 
-  // The panel: one row per top-line number. Left: the number and its rank. Right: its share of the set as a bar whose
-  // middle tick is an even share (1 of n teams or players), so a fill past the middle is more than an even share; the
-  // bar is full at twice an even share. Shares use half credit for shared cards; the numbers count them in full.
+  // The panel: one row per top-line number. Left: the number and its rank. Right: its share of the set and a bar, full
+  // for the leader in that number (as the rows' edge bars are). Shares use half credit for shared cards; the numbers
+  // count them in full.
   const ROWS = [
     { key: 'value', label: 'Value %', get: (t) => t.value, of: "of the set's value", unit: 'points', needs: 'hasValue' },
     { key: 'autos', label: 'Autos', get: (t) => t.autos, of: "of the set's autos", unit: 'auto cards' },
@@ -148,9 +148,11 @@
     const map = mapOf(M, kind);
     const x = map.get(name);
     if (!x) return `<div class="ss-panel"><p class="ss-note">0 cards for ${esc(name)}</p></div>`;
-    const T = M.total, n = map.size, even = 1 / n, who = { team: 'teams', subset: 'subsets' }[kind] || 'players';
+    const T = M.total, n = map.size, who = { team: 'teams', subset: 'subsets' }[kind] || 'players';
     const rows = ROWS.filter((r) => !r.needs || M[r.needs]).map((r) => {
       const v = r.get(x.full), tot = r.get(T), s = share(r.get(x.fair), tot);
+      const lead = Math.max(0, ...[...map.values()].map((y) => share(r.get(y.fair), tot)));
+      const bar = `<span class="ss-meter" aria-hidden="true"><i style="width:${lead ? Math.min(100, 100 * s / lead) : 0}%"></i></span>`;
       // No rank when the set has none of it (every team would tie).
       const rank = tot ? `#${rankOf(map, r.key, name)} of ${n} ${who}` : '';
       const off = x.full.ones.off;
@@ -158,16 +160,14 @@
       if (r.key === 'value') {
         const l = `<b class="ss-big">${pct1(s)}</b><small class="ss-rank">${rank}</small>`;
         const rt = !tot ? '' :
-          `<span class="ss-share"><b>${r.of}</b><span class="ss-x">${s ? `${(s / even).toFixed(1)}× even` : ''}</span></span>` +
-          `<span class="ss-meter" role="img" aria-label="${pct1(s)}, an even share is ${pct1(even)}"><i style="width:${Math.min(100, 50 * s / even)}%"></i><span class="ss-even"></span></span>`;
+          `<span class="ss-share"><b>${r.of}</b></span>` + bar;
         return `<div class="ss-row" data-metric="${r.key}"><div class="ss-left"><span class="ss-lab">${r.label}</span>${l}</div><div class="ss-right">${rt}</div></div>`;
       }
       const left = r.key === 'pulled'
         ? `<b class="ss-big">${int(v)}<em> of ${int(x.full.ones.all)}</em></b><small class="ss-rank">${[off ? `${int(off)} off market` : '', rank].filter(Boolean).join(' · ')}</small>`
         : `<b class="ss-big">${int(v)}</b><small class="ss-rank">${rank}</small>`;
       const right = !tot ? '' :
-        `<span class="ss-share"><b>${pct1(s)} ${r.of}</b><span class="ss-x">${s ? `${(s / even).toFixed(1)}× even` : ''}</span></span>` +
-        `<span class="ss-meter" role="img" aria-label="${pct1(s)}, an even share is ${pct1(even)}"><i style="width:${Math.min(100, 50 * s / even)}%"></i><span class="ss-even"></span></span>` +
+        `<span class="ss-share"><b>${pct1(s)} ${r.of}</b></span>` + bar +
         `<small class="ss-count">${int(v)} of ${int(tot)} ${r.unit}</small>`;
       return `<div class="ss-row" data-metric="${r.key}"><div class="ss-left"><span class="ss-lab">${r.label}</span>${left}</div><div class="ss-right">${right}</div></div>`;
     }).join('');
@@ -191,10 +191,9 @@
   .ss-big em { font-style: normal; font-size: 18px; font-weight: 600; color: var(--muted, #5E6B78); }
   .ss-rank, .ss-count { color: var(--muted, #5E6B78); font-size: 12.5px; line-height: 1.3; }
   .ss-share { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
-  .ss-share b { font-weight: 600; } .ss-x { flex: none; font-size: 12.5px; color: var(--muted, #5E6B78); }
+  .ss-share b { font-weight: 600; }
   .ss-meter { position: relative; display: block; height: 8px; margin: 6px 0 5px; background: var(--bg, #E9EDF1); border-radius: 4px; }
   .ss-meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--pitch, #0F7A55); }
-  .ss-even { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink, #14212E); border-radius: 1px; box-shadow: 0 0 0 1px var(--surface, #fff); }
   .ss-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 16px 14px; border-top: 1px solid var(--line, #D3DAE1); }
   .ss-note { color: var(--muted, #5E6B78); font-size: 12.5px; }
   .ss-note:empty { display: none; }
