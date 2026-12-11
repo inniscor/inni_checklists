@@ -200,8 +200,8 @@
   </div>
   <div class="tabbar">
     <div class="tabs" role="tablist">
-      <button class="tab" role="tab" data-tab="checklist">Checklist<span class="n" id="n-checklist"></span></button>
-      <button class="tab" role="tab" data-tab="ones">1/1s<span class="n" id="n-ones"></span></button>
+      <button class="tab" role="tab" id="tab-checklist" data-tab="checklist">Checklist<span class="n" id="n-checklist"></span></button>
+      <button class="tab" role="tab" id="tab-ones" data-tab="ones">1/1s<span class="n" id="n-ones"></span></button>
     </div>
   </div>
   <div class="toolbar" id="toolbar">
@@ -445,10 +445,11 @@
   const num = (n) => Math.round(n).toLocaleString('en-US');
   function sortFigure(g) {
     const s = sortBy(), r = g.row;
-    if (!r || s === 'name' || (s === 'cards' && S.tab === 'checklist')) return '';
+    // Cards on the Checklist tab and 1/1s pulled on the 1/1s tab are already in the header.
+    if (!r || s === 'name' || (s === 'cards' && S.tab === 'checklist') || (s === 'pulled' && S.tab === 'ones')) return '';
     const t = r.full;
     return ({ value: `${pct1(r.share)} of value`, cards: `${num(t.cards)} card${Math.round(t.cards) === 1 ? '' : 's'}`, autos: `${num(t.autos)} auto${Math.round(t.autos) === 1 ? '' : 's'}`,
-      hits: `${num(t.hits)} Case Hit/SSP`, live: `${num(t.ones.live)} 1/1${Math.round(t.ones.live) === 1 ? '' : 's'} live` })[s] + ' · ';
+      hits: `${num(t.hits)} Case Hit/SSP`, pulled: `${num(t.ones.pulled + t.ones.off)} 1/1${Math.round(t.ones.pulled + t.ones.off) === 1 ? '' : 's'} pulled` })[s] + ' · ';
   }
   // Groups start closed and open or close only when the visitor clicks them (or Expand/Collapse all).
   // Filter changes never open or close a group.
@@ -511,6 +512,7 @@
     $('#suggest').onclick = (e) => { const li = e.target.closest('[data-add]'); if (li) pinPlayer(li.dataset.add); };
     document.addEventListener('click', (e) => { if (!e.target.closest('.search')) hideSuggest(); });
     View.bind($('#viewbar'), () => { S.flip = null; render(); });
+    View.tabs(document.querySelector('.tabs[role="tablist"]'), $('#list'));
     View.onChange(() => render());
     const clearAll = () => { Object.values(S.f).forEach((s) => s.clear()); S.players.clear(); S.q = ''; $('#q').value = ''; render(); };
     $('#clear').onclick = clearAll;
@@ -583,9 +585,10 @@
   }
   const rowShade = (c) => { const f = teamFill(c.Team); return f ? `--blk:${f};` : ''; };
   const headShade = (g) => { const f = by() === 'team' ? teamFill(g.name) : ''; return f ? `background:${f};` : ''; };
-  // Team and player groups get a stats button at the right end of the header; it flips the group to its stats.
+  // Every group with a subset, team or player (on both tabs) gets a stats button at the right end of the header; it
+  // flips the group to its stats.
   const STATS_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
-  const hasStats = () => window.SetStats && S.tab === 'checklist' && ['team', 'player'].includes(by());
+  const hasStats = () => !!window.SetStats;
   const statsable = (g) => hasStats() && !/^\((No team|No player)\)$/.test(g.name);
   function ghead(g, open, meta, bar, flipped) {
     const head = `<button class="ghead" data-gkey="${esc(g.key)}" aria-expanded="${open}" style="${headShade(g)}"${flipped ? ' disabled' : ''}><span class="chev">${ICON.chev}</span><span class="gname">${esc(g.name)}</span><span class="gmeta">${meta}</span>${bar || ''}</button>`;
@@ -633,15 +636,16 @@
   // The stats model is rebuilt only when what it counts changes: custom teams, pulls, or the product filter.
   // One product chosen in Filters → that product's parallels; otherwise every product.
   function statsModel() {
-    const product = S.f.product.size === 1 ? +[...S.f.product][0] : null;
-    const key = D.statsVersion + ':' + product;
+    // The Product filter's products (any number), so the numbers count only what's in them.
+    const product = S.f.product.size ? new Set([...S.f.product].map(Number)) : null;
+    const key = D.statsVersion + ':' + (product ? [...product].sort().join(',') : '');
     if (!D.stats || D.statsKey !== key) {
       D.stats = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product });
       D.statsKey = key;
     }
     return D.stats;
   }
-  const statsPanel = (g, footer) => SetStats.panel(statsModel(), by() === 'team' ? 'team' : 'player', g.name, { footer });
+  const statsPanel = (g, footer) => SetStats.panel(statsModel(), by(), g.name, { footer });
   const progress = (got, total) => `<span class="bar"><i style="width:${total ? Math.round(100 * got / total) : 0}%"></i></span>`;
 
   function renderChecklist() {
@@ -700,7 +704,9 @@
       return groupSection(g, isOpen(g), `${sortFigure(g)}${got} of ${all} pulled`, progress(got, all), () => g.cards.flatMap((c) => visibleOnes(c).map((p) => slotRow(c, p))).join(''));
     }).join('');
   }
-  const canEdit = () => inGrist || !!demo;
+  // Viewers (from the doc's access, lib/nav.js) see each 1/1's status as a label; so does anyone whose save was refused
+  // for access. Unknown access keeps the menus, and a refused save then turns them into labels.
+  const canEdit = () => (inGrist || !!demo) && !D.readOnly && Nav.access() !== 'viewers';
   // A 1/1 slot uses the card row layout: team tile with the card number, name and detail line, and the status pill
   // where the parallel count sits on the Checklist tab. The pill looks like the Checklist's 1/1 chips and opens a
   // menu of the three states.
@@ -786,7 +792,7 @@
     const refocus = () => { if (!document.activeElement || document.activeElement === document.body) document.querySelector(`[data-status="${key}"]`)?.focus({ preventScroll: true }); };
     render(); refocus();
     try { await source.act([action]); toast(`Marked ${STATES[next][0].toLowerCase()}`); }
-    catch (err) { toast(writeError(err)); }
+    catch (err) { toast(writeError(err)); if (/access|permission|denied|blocked/i.test(String(err && err.message || err))) D.readOnly = true; }
     await reloadPulls(); refocus();
   }
   function writeError(err) {
@@ -839,15 +845,19 @@
 
   // ---------- boot ----------
   // The shared files must match this page (a browser can keep earlier copies for a few minutes after a publish).
-  if (!window.SetStats || !window.MyTeams || !window.Nav || !window.View || !window.Breaks || !Nav.docId || !MyTeams.addSection || !SetStats.rankGroups) empty('Reload the page to finish loading');
+  if (!window.SetStats || !window.MyTeams || !window.Nav || !window.View || !window.Breaks || !Nav.docId || !Nav.access || !MyTeams.addSection || !SetStats.rankGroups) empty('Reload the page to finish loading');
   else if (inGrist) {
     grist.ready({ requiredAccess: 'full' });
     let booted = false;
     grist.onRecords(() => { if (booted) reloadPulls(); });
     navReady = Nav.mount({ view: 'checklist', demo, inGrist });
-    loadAll().then(() => { booted = true; }).catch(() => empty('This widget needs full document access (widget settings).'));
+    const loaded = loadAll().then(() => { booted = true; });
+    loaded.catch(() => empty('This widget needs full document access (widget settings).'));
+    // The visitor's access arrives with the header; a viewer's list is redrawn with status labels.
+    Promise.all([navReady, loaded]).then(() => { if (Nav.access() === 'viewers') render(); }).catch(() => {});
   } else if (demo) {
-    navReady = Nav.mount({ view: 'checklist', demo, inGrist }); loadAll();
+    navReady = Nav.mount({ view: 'checklist', demo, inGrist });
+    Promise.all([navReady, loadAll()]).then(() => { if (Nav.access() === 'viewers') render(); }).catch(() => {});
   } else {
     empty('Opens inside a Grist document');
   }

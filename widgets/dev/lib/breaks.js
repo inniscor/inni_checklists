@@ -118,7 +118,8 @@
     const lines = host.products().map((p) => ({ p, l: line(p.id) })).filter(({ l }) => l.qty || l.edited);
     // This set's card shows once it has a saved break; Share/import stays for importing one.
     const t = total(), o = other(), others = Object.keys(B.sets).filter((d) => d !== docKey()).length, any = !empty(clean(cur()));
-    const rows = lines.map(({ p, l }) => `<div class="bkline"><span>${l.qty} × ${esc(p.name)}</span><span>${l.price == null ? '$—' : money(l.price)}</span></div>`).join('') +
+    // Each line: count × box, and the line's total ($— until the box has a price).
+    const rows = lines.map(({ p, l }) => `<div class="bkline"><span>${l.qty} × ${esc(p.name)}</span><span>${l.price == null || !l.qty ? '$—' : money(l.qty * l.price)}</span></div>`).join('') +
       (o ? `<div class="bkline"><span>Other</span><span>${money(o)}</span></div>` : '');
     return `<section class="ctsection" id="bksec" aria-labelledby="bkh">
       <div class="cthead"><span class="ctsec"><h3 id="bkh">Break</h3></span><button class="ctlink" id="bksharebtn" aria-expanded="${ui.share}">Share/import</button></div>

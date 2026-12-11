@@ -4,6 +4,20 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Changed (UX review, owner's decisions Dec 10)
+- **A break is valued on what's in its boxes.** On the Break tab, once a box is counted, only cards with a version in the counted products count, along with those products' parallels and 1/1s (`SetStats.model` takes a set of products; a card counts when its subset has a version in one). A Hobby-only break leaves out FOTL-only cards. Until a box is counted, and on the Default tab, it's the whole set. The checklist's Product filter does the same with any number of products picked (before: only with exactly one).
+- **Spot costs are whole dollars that add up to the break price** (rounded to the dollar): each spot's share rounded down, and the dollars left over go one each to the biggest spots. Teams and players are each rounded this way.
+- **1/1s count as pulled everywhere**, as the 1/1s tab records them: Sort by "1/1s pulled" (a saved "1/1s live" sort carries over), "2 of 4 1/1s pulled" in Breakdown sublines, the stats card's "1/1s pulled" row (with "1 off market" beside the rank when there is one), and the checklist's sorted figure. Value still counts live 1/1s (the 1/1 bonus).
+- The Break tab's sublines leave out 1/1s.
+- Box lines read price × count = total on phones too (the total had moved to the left). Customize's Break card lists each line's total.
+
+### Fixed (UX review)
+- **Stats on every group**: the 1/1s tab's groups and Subset groups get the stats button. A subset's stats rank it among the set's subsets.
+- A player's stats on the Breakdown are headed by her own row (rank, number, team), not her team's.
+- **Viewers see each 1/1's status as a label**, with no menu: the header reads the visitor's access from the doc (`Nav.access()`, from `GET /api/docs/:id`). If the access is unknown, the menus stay, and a save refused for access turns them into labels.
+- Tab out of a renamed custom team's name moves on to the next field (it went to the drawer's Close). The drawer keeps focus on the same control across redraws.
+- Tabs work with the arrow keys (and Home/End); only the selected tab is in the Tab order, and the list is its tab panel.
+
 ### Fixed (UX review quick wins, Dec 8)
 - **A counted box without a price holds the break price at "$—"**, so spot costs never leave a box out. Its price box is outlined in red (and marked invalid for screen readers), and the summary leaves out the break until every counted box has a price. `Breaks.total()` counts every box and reports `missing`.
 - **Ranks follow the list.** Sorted by a number, a row's rank is its place in that order, with equal numbers sharing a rank (1, 2, 2, 4). Sorted A–Z, rows have no rank. The Break tab offers only A–Z and Value %, so costs and ranks always agree; a saved Autos or Cards sort shows there as Value % and is still used on the Default tab and the checklist.

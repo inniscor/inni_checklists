@@ -2,7 +2,7 @@
 // toolbar and Back to top). Shared so the Checklist, 1/1s, Default and Break tabs all work the same way.
 //
 //   Group by: Subset, Team, Player. Each page offers what applies (the Breakdown has no Subset).
-//   Sort by:  A–Z (Set order when grouped by Subset), Value %, Cards, Autos, Case Hit/SSP, 1/1s live. The numbers are
+//   Sort by:  A–Z (Set order when grouped by Subset), Value %, Cards, Autos, Case Hit/SSP, 1/1s pulled. The numbers are
 //             the set's stats (lib/stats.js), so a team sorts the same on every tab and page.
 //
 // It's one choice for every tab and page, saved in this browser (localStorage "cl:view"), so switching tabs, pages or
@@ -21,7 +21,7 @@
   const KEY = 'cl:view';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const GROUPS = [['subset', 'Subset'], ['team', 'Team'], ['player', 'Player']];
-  const SORTS = [['name', 'A–Z'], ['value', 'Value %'], ['cards', 'Cards'], ['autos', 'Autos'], ['hits', 'Case Hit/SSP'], ['live', '1/1s live']];
+  const SORTS = [['name', 'A–Z'], ['value', 'Value %'], ['cards', 'Cards'], ['autos', 'Autos'], ['hits', 'Case Hit/SSP'], ['pulled', '1/1s pulled']];
   const ICON = {
     caret: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     check: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.4 6.3 4.9 8.7 9.7 3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -36,6 +36,7 @@
       v = {};
       try { const old = JSON.parse(localStorage.getItem('cl:groupBy') || 'null'); if (old && old.checklist) v.groupBy = old.checklist; } catch (e) {}
     }
+    if (v.sortBy === 'live') v.sortBy = 'pulled';  // 1/1s were counted live before Dec 10
     return {
       groupBy: GROUPS.some(([k]) => k === v.groupBy) ? v.groupBy : null,
       sortBy: SORTS.some(([k]) => k === v.sortBy) ? v.sortBy : null,
@@ -82,6 +83,29 @@
         Nav.closeMenu(true);
         if (it.dataset.sort !== cur) { set({ sortBy: it.dataset.sort }); changed(); document.querySelector('#sortbtn')?.focus(); }
       };
+    });
+  }
+
+  // ---------- tabs ----------
+  // Keyboard tabs: Left/Right (and Home/End) move between the visible tabs and select them; only the selected tab is
+  // in the Tab order, and the list (the tab panel) is labelled by it.
+  function tabs(list, panel) {
+    const sync = () => {
+      const all = [...list.querySelectorAll('[role="tab"]')];
+      for (const t of all) { t.tabIndex = t.getAttribute('aria-selected') === 'true' ? 0 : -1; t.setAttribute('aria-controls', panel.id); }
+      const cur = all.find((t) => t.getAttribute('aria-selected') === 'true');
+      if (cur && cur.id) panel.setAttribute('aria-labelledby', cur.id);
+    };
+    panel.setAttribute('role', 'tabpanel');
+    new MutationObserver(sync).observe(list, { attributes: true, subtree: true, attributeFilter: ['aria-selected', 'hidden'] });
+    sync();
+    list.addEventListener('keydown', (e) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      const all = [...list.querySelectorAll('[role="tab"]')].filter((t) => !t.hidden && t.offsetParent);
+      const i = all.indexOf(document.activeElement); if (i < 0) return;
+      e.preventDefault();
+      const n = all.length, j = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n;
+      all[j].click(); all[j].focus();
     });
   }
 
@@ -147,5 +171,5 @@
   }
   injectStyles();
 
-  window.View = { group, sort, set, get: () => ({ ...V }), sortLabel, controls, bind, onChange: (f) => listeners.push(f), mountScroll, injectStyles, SORTS };
+  window.View = { tabs, group, sort, set, get: () => ({ ...V }), sortLabel, controls, bind, onChange: (f) => listeners.push(f), mountScroll, injectStyles, SORTS };
 })();
