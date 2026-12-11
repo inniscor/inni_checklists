@@ -286,7 +286,7 @@ def test_value(browser):
     t = pg.inner_text(".group.flipped .ss-row[data-metric='value']").replace("\n", " ")
     check("value: the stats card leads with Value % (share and rank, no points)",
           pg.evaluate("() => document.querySelector('.group.flipped .ss-row').dataset.metric") == "value"
-          and "value %" in t.lower() and "18.8%" in t and "#2 of 9 players" in t and "of the set's value" in t and "points" not in t)
+          and "value %" in t.lower() and "18.8%" in t and "#2 of 9 players" in t and "18.8% of the set's value" in t and "points" not in t)
     dash_back(pg)
     sort_by(pg, "cards")
     check("value: picking Cards sorts by card count and is saved",
