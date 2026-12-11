@@ -111,7 +111,7 @@
         "type": "Text",
         "kind": "formula",
         "label": "Card Key",
-        "formula": "\"%s #%s\" % ($Subset.Subset, $Card_Number)"
+        "formula": "\"%s #%s\" % ($Subset.Subset, $Sequence)"
       },
       {
         "id": "Subset",
@@ -124,10 +124,10 @@
         }
       },
       {
-        "id": "Card_Number",
+        "id": "Sequence",
         "type": "Int",
         "kind": "data",
-        "label": "Card Number",
+        "description": "The card's place in its subset: a whole number, unique in the subset. Card Key is built from it.",
         "widget_options": {
           "widget": "TextBox",
           "alignment": "right",
@@ -176,6 +176,16 @@
         "label": "One of Ones",
         "formula": "result = []\nfor p in Parallels.lookupRecords(Subset=$Subset):\n    exc = PrintRunExceptions.lookupOne(Card_Key=$id, Parallel_Key=p.id)\n    run = (None if exc.Not_Available else exc.Print_Run) if exc else p.Print_Run\n    if run == 1:\n        result.append(p.id)\nreturn result",
         "show_column": "Parallel"
+      },
+      {
+        "id": "Card_Number",
+        "type": "Text",
+        "kind": "data",
+        "label": "Card Number",
+        "description": "The number as printed on the card, e.g. 12 or SG-TB. It can repeat (a checklist error); Sequence is the unique one. Blank shows the Sequence.",
+        "widget_options": {
+          "alignment": "right"
+        }
       }
     ],
     "Parallels": [

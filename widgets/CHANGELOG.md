@@ -4,6 +4,10 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+## v10 — 2026-12-11
+
+**Doc change for this release:** Cards gets `Sequence` (the old whole-number `Card_Number`, renamed) and a new text `Card_Number`. The widgets also read docs that haven't changed yet.
+
 ### Changed (Dec 11): no even-share marks
 - The stats card's bars lose their middle "even share" tick and the "2.0× even" note. Each bar is now full for the leader in that number, like the rows' edge bars. No bar on either page shows an even share any more.
 - The stats card's Value % row reads "0.1% of the set's value" beside its bar, like the other rows; without the even note, the phrase stood alone.
