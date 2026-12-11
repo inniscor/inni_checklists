@@ -1182,10 +1182,10 @@ def test_stats(browser):
     check("no per-box estimates or other tiers", "Per box" not in text and "Numbered" not in text)
     au = metric(pg, key, "autos")
     check("Autos: number and rank on the left", au["big"] == "1" and au["rank"] == "#1 of 6 teams")
-    check("Autos: share on the right (shared cards count half)", au["share"] == "33.3% of the set's autos" and au["x"] == "2.0× even" and au["count"] == "1 of 3 auto cards")
-    check("the even-share tick sits in the middle and the bar is full at twice an even share", au["tick"] == 50 and au["fill"] == 100)
+    check("Autos: share on the right (shared cards count half)", au["share"] == "33.3% of the set's autos" and au["x"] is None and au["count"] == "1 of 3 auto cards")
+    check("no even-share tick; the bar is full for the leader (rank #1)", au["tick"] is None and au["fill"] == 100)
     ca = metric(pg, key, "cards")
-    check("Cards: shared cards count in full on the left, half in the share", ca["big"] == "4" and ca["share"] == "26.9% of the checklist" and ca["fill"] == 81)
+    check("Cards: shared cards count in full on the left, half in the share", ca["big"] == "4" and ca["share"] == "26.9% of the checklist" and ca["fill"] == 100 and ca["tick"] is None)
     li = metric(pg, key, "pulled")
     check("the label keeps “1/1s” in lower case and counts pulled", pg.evaluate("() => document.querySelector('.group.flipped [data-metric=pulled] .ss-lab').innerText").startswith("1/1s ")
           and pg.evaluate("() => document.querySelector('.group.flipped [data-metric=pulled] .ss-lab').textContent") == "1/1s pulled")
@@ -1222,7 +1222,7 @@ def test_stats(browser):
     pg.click('.gstats[data-gstats="pTemwa Chawinga"]')
     check("with reduced motion the card changes without the flip", pg.query_selector(".flip-out, .flip-in") is None and pg.query_selector(".group.flipped") is not None)
     tc = metric(pg, "pTemwa Chawinga", "autos")
-    check("grouped by player: ranks and even share are among players", tc["rank"].endswith("of 9 players") and "× even" in tc["x"])
+    check("grouped by player: ranks are among players, and nothing compares to an even share", tc["rank"].endswith("of 9 players") and tc["x"] is None and tc["tick"] is None)
     pg.close()
 
     team = {"on": True, "teams": [{"id": "t1", "name": "Trinity Squared", "color": "#7048E8", "players": ["Trinity Rodman", "Temwa Chawinga"]}]}

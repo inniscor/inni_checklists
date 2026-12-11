@@ -4,6 +4,9 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Changed (Dec 11): no even-share marks
+- The stats card's bars lose their middle "even share" tick and the "2.0× even" note. Each bar is now full for the leader in that number, like the rows' edge bars. No bar on either page shows an even share any more.
+
 ### Changed (Dec 11): card numbers as printed text
 - **Cards have a Sequence and a text Card Number.**
   - `Cards.Sequence` (whole number, unique in its subset) orders the cards, and Card Key is built from it ("Base #6").
