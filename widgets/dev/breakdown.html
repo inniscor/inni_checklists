@@ -53,6 +53,9 @@
   .link { border: 0; background: none; color: var(--focus); padding: 4px 2px; cursor: pointer; font-size: 14px; }
   #q { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 16px; }
   #list .group, #list button { scroll-margin-top: var(--stick-h, 0px); }
+  /* Phones: the toolbar's second row always shows, for the View button. */
+  #activebar.bare { display: none; }
+  @media (max-width: 600px) { #activebar.bare { display: flex; } }
   /* Break tab: the price of the break, split over the teams (or players) by their share of the set's value. */
   /* The price is the boxes (the doc's Products, each with a count and a box price) plus an Other amount. */
   .breakbar { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
@@ -77,31 +80,17 @@
   @media (max-width: 600px) { .bline { grid-template-columns: 112px auto minmax(0, 1fr); } .bline .bname { grid-column: 1 / -1; } .bline.other > span:empty { display: none; } }
   .solo .rowmain { cursor: default; }
 
-  /* Ranked team cards: a team-tinted header with the rank, the name and the other numbers, then the ranked number with
-     its share bar (middle tick = an even share, full at twice that), then the chart button. Clicking the header opens
-     the team's players, ranked the same way, each with its own chart button. A chart button flips the whole team card
-     to the stats panel (lib/stats.js), for the team or for that player; the rest of the list dims and can't be used
-     until it flips back. */
+  /* Team and player cards: the header is lib/view.js's row (rank, name, the shown number with one line under it, the
+     share along the bottom edge), then the chart button. Clicking a team's header opens its players, in the same row. */
   .group { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-top: 10px; overflow: hidden; transition: opacity .2s, filter .2s, box-shadow .2s; }
-  .ghwrap { display: flex; align-items: stretch; }
-  .rowmain { flex: 1; min-width: 0; border: 0; background: none; text-align: left; cursor: pointer; padding: 10px 12px; display: grid; grid-template-columns: 16px 34px minmax(0, 1fr) minmax(120px, 32%); gap: 12px; align-items: center; }
+  .ghwrap { position: relative; display: flex; align-items: stretch; }
+  .rowmain { flex: 1; min-width: 0; border: 0; background: none; text-align: left; cursor: pointer; padding: 10px 12px 12px; color: inherit; font: inherit; }
   .rowmain .chev { color: var(--muted); transition: transform .15s; } .rowmain[aria-expanded="true"] .chev { transform: rotate(90deg); }
-  .prow { display: flex; align-items: stretch; border-top: 1px solid var(--line); }
-  .pmain { flex: 1; min-width: 0; padding: 9px 12px; display: grid; grid-template-columns: 16px 34px minmax(0, 1fr) minmax(120px, 32%); gap: 12px; align-items: center; }
-  .pmain .who strong { font-family: var(--body); font-weight: 600; font-size: 15px; }
-  .prow .meter { background: var(--bg); }
+  .prow { position: relative; display: flex; align-items: stretch; border-top: 1px solid var(--line); }
+  .pmain { flex: 1; min-width: 0; padding: 9px 12px 11px; }
+  .pmain .vname { font: 600 15px/1.25 var(--body); }
+  .pmain .vfig b { font-size: 18px; }
   .prow .gstats { border-left-color: var(--line); }
-  .rk { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--muted); text-align: center; }
-  .who { min-width: 0; }
-  .who strong { display: block; font-family: var(--cond); font-weight: 700; font-size: 20px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .who small { display: block; color: var(--muted); font-size: 13px; }
-  .val { display: grid; gap: 5px; }
-  .val .num { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .val b { font-family: var(--cond); font-weight: 700; font-size: 22px; line-height: 1; font-variant-numeric: tabular-nums; }
-  .val small { color: var(--muted); font-size: 12.5px; }
-  .meter { position: relative; display: block; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .7); }
-  .meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--pitch); }
-  .meter .even { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; box-shadow: 0 0 0 1px var(--surface); }
   .gstats { flex: none; width: 46px; border: 0; border-left: 1px solid rgba(20, 33, 46, .1); background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
   .gstats .ico { width: 18px; height: 18px; }
   .gstats:hover { color: var(--ink); background: rgba(255, 255, 255, .45); }
@@ -120,10 +109,6 @@
   .empty { text-align: center; color: var(--muted); padding: 32px 12px; }
   .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 14px; border-radius: 6px; font-size: 14px; max-width: 92vw; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 40; }
   .toast.show { opacity: 1; }
-  @media (max-width: 600px) {
-    .rowmain, .pmain { grid-template-columns: 12px 22px minmax(0, 1fr) 92px; gap: 8px; }
-    .who strong { font-size: 18px; white-space: normal; }
-  }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -145,7 +130,7 @@
     <input type="search" id="q" placeholder="Search players or teams" aria-label="Search players or teams" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" autocomplete="off">
     <ul class="suggest" id="suggest" role="listbox" aria-label="Pin a player" hidden></ul>
   </div>
-  <div class="row" id="activebar" hidden><span class="row" id="chips" style="margin:0"></span><button class="link" id="clear">Clear all</button></div>
+  <div class="row bare" id="activebar"><button class="vsheetbtn" id="viewsheet" aria-haspopup="menu" aria-expanded="false"><span class="vsh-lab">View</span><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" style="width:12px;height:12px"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="row" id="chips" style="margin:0"></span><button class="link" id="clear">Clear all</button></div>
   </div>
   <div class="summary" id="summary">
     <span class="left"><span id="count" aria-live="polite"></span><button class="link" id="allgroups" hidden></button></span>
@@ -320,23 +305,17 @@
     return x && x.cards[0] && x.cards[0].teams[0] || '';
   }
   const label = () => View.SORTS.find(([k]) => k === metric())[1];
-  function others(full) {
-    const parts = { autos: `${int(full.autos)} auto${Math.round(full.autos) === 1 ? '' : 's'}`, hits: `${int(full.hits)} Case Hit/SSP`,
-      pulled: `${int(full.ones.pulled + full.ones.off)} of ${int(full.ones.all)} 1/1s pulled`, cards: `${int(full.cards)} card${Math.round(full.cards) === 1 ? '' : 's'}` };
-    // Points show only as Value %, never in a subline; the Break tab leaves out 1/1s.
-    return ['cards', 'autos', 'hits', 'pulled'].filter((k) => k !== metric() && !(k === 'pulled' && brk())).map((k) => parts[k]).join(' · ');
+  // A row (lib/view.js's row style, shared with the checklist): rank, name, the shown number with one line under it,
+  // and the share as a bar along the bottom edge. On the Break tab with a price, the number is the spot's cost (whole
+  // dollars) with its share under it; Value % has the card and auto counts under it; a count has its share.
+  function rowHead(r, kind, sub = '') {
+    const m = metric(), t = r.full;
+    if (brk() && S.price != null) return View.head({ rank: r.rank, name: esc(r.name), sub, big: dollars(S.costs[kind].get(r.name) || 0), small: pct1(r.share) });
+    const small = m === 'value' ? `${int(t.cards)} card${Math.round(t.cards) === 1 ? '' : 's'} · ${int(t.autos)} auto${Math.round(t.autos) === 1 ? '' : 's'}` : `${pct1(r.share)} of the set`;
+    return View.head({ rank: r.rank, name: esc(r.name), sub, big: View.figure(m, r), small });
   }
-  // The row's number and its share bar (middle tick = an even share, full at twice that).
-  function valCell(r, kind) {
-    // Value shows as its share of the set's value (points mean nothing to a visitor), so it has no second number.
-    // On the Break tab with a price, the share becomes the spot's cost (whole dollars), with the share beside it.
-    // A count names its unit beside its share ("cards · 26.9%").
-    const m = metric(), cost = brk() && S.price != null;
-    const v = cost ? dollars(S.costs[kind].get(r.name) || 0) : m === 'value' ? pct1(r.share) : m === 'pulled' ? `${int(r.value)}<small> of ${int(r.full.ones.all)}</small>` : int(r.value);
-    const unit = { cards: Math.round(r.value) === 1 ? 'card' : 'cards', autos: Math.round(r.value) === 1 ? 'auto' : 'autos', hits: 'Case Hit/SSP', pulled: 'pulled' }[m];
-    return `<span class="val"><span class="num"><b>${v}</b><small>${cost ? pct1(r.share) : m === 'value' ? '' : `${unit} · ${pct1(r.share)}`}</small></span>
-      <span class="meter" role="img" aria-label="${pct1(r.share)} of the set, an even share is ${pct1(r.even)}"><i style="width:${Math.min(100, r.even ? 50 * r.share / r.even : 0)}%"></i><span class="even"></span></span></span>`;
-  }
+  // The edge bar: the row's share against the biggest share of its kind (the leader's bar is full).
+  const edgeOf = (r, kind) => { const max = S.maxShare[kind]; return View.edge(max ? r.share / max : 0); };
   const chart = (team, player, on) => `<button class="gstats" data-flip="${esc(team)}"${player ? ` data-player="${esc(player)}"` : ''} aria-pressed="${on}" aria-label="${on ? 'Back to the list' : 'Show stats'} for ${esc(player || team)}" title="${on ? 'Back to the list' : 'Stats'}">${STATS_ICON}</button>`;
 
   // A row's number for screen readers: the cost on the Break tab with a price, else the shown number.
@@ -385,14 +364,17 @@
     $('#tab-default').setAttribute('aria-selected', !brk()); $('#tab-break').setAttribute('aria-selected', brk());
     $('#breakbar').hidden = !brk();
     $('#viewbar').innerHTML = View.controls({ groups: GROUPS, sorts: sorts() });
+    updateViewBtn();
   }
 
-  let updateScroll = () => {};
+  let updateScroll = () => {}, updateViewBtn = () => {};
   function render() {
-    Nav.closeMenu();
+    // An open View sheet stays open while its picks redraw the list.
+    if (!document.querySelector('#viewsheet[aria-expanded="true"]')) Nav.closeMenu();
     MyTeams.render(true);
     renderControls(); renderChips(); renderSuggest();
     S.costs = brk() && S.price != null ? { team: spotCosts('team'), player: spotCosts('player') } : null;
+    S.maxShare = Object.fromEntries(['team', 'player'].map((k) => [k, Math.max(0, ...SetStats.rankRows(M(), k, metric()).map((r) => r.share))]));
     if (groupBy() === 'player') renderPlayers(); else renderTeams();
     updateScroll();
   }
@@ -432,22 +414,19 @@
       // A player's stats show under her own row (rank, number, team in the subline), in her team's colors.
       const pr = f && f.player ? players.find((x) => x.name === f.player) : null;
       const head = pr ? `<div class="ghwrap" style="${fillOf([t.name]) ? `background:${fillOf([t.name])}` : ''}">
-          <div class="rowmain" role="group" aria-label="${esc(pr.name)}: ${said(pr, 'player')}${rankSaid(pr, n('player'), 'players')}">
-            <span></span><span class="rk">${pr.rank}</span>
-            <span class="who"><strong>${esc(pr.name)}</strong><small>${esc([t.name, others(pr.full)].filter(Boolean).join(' · '))}</small></span>${valCell(pr, 'player')}
-          </div>${chart(t.name, pr.name, true)}</div>` : `<div class="ghwrap" style="${fillOf([t.name]) ? `background:${fillOf([t.name])}` : ''}">
-          <button class="rowmain" data-toggle="${esc(t.name)}" aria-expanded="${open && !f}"${f || forced ? ' aria-disabled="true"' : ''} aria-label="${esc(t.name)}: ${said(t, 'team')}${rankSaid(t, n('team'), 'teams')}">
-            <span class="chev">${CHEV}</span><span class="rk">${t.rank}</span>
-            <span class="who"><strong>${esc(t.name)}</strong><small>${esc(others(t.full))}</small></span>${valCell(t, 'team')}
-          </button>${chart(t.name, '', !!(f && !f.player))}</div>`;
+          <div class="rowmain vrow" role="group" aria-label="${esc(pr.name)}: ${said(pr, 'player')}${rankSaid(pr, n('player'), 'players')}">
+            <span></span>${rowHead(pr, 'player', esc(t.name))}
+          </div>${edgeOf(pr, 'player')}${chart(t.name, pr.name, true)}</div>` : `<div class="ghwrap" style="${fillOf([t.name]) ? `background:${fillOf([t.name])}` : ''}">
+          <button class="rowmain vrow" data-toggle="${esc(t.name)}" aria-expanded="${open && !f}"${f || forced ? ' aria-disabled="true"' : ''} aria-label="${esc(t.name)}: ${said(t, 'team')}${rankSaid(t, n('team'), 'teams')}">
+            <span class="chev">${CHEV}</span>${rowHead(t, 'team')}
+          </button>${edgeOf(t, 'team')}${chart(t.name, '', !!(f && !f.player))}</div>`;
       let body = '';
       if (f) {
         body = SetStats.panel(M(), f.player ? 'player' : 'team', f.player || t.name, { footer: `<button class="btn ghost" data-flip="${esc(t.name)}">Back to the list</button>` });
       } else if (open) {
         body = list.map((p) => `<div class="prow">
-            <div class="pmain"><span></span><span class="rk"${p.rank === '' ? '' : ` title="Rank among ${n('player')} players"`}>${p.rank}</span>
-              <span class="who"><strong>${esc(p.name)}</strong><small>${esc(others(p.full))}</small></span>${valCell(p, 'player')}</div>
-            ${chart(t.name, p.name, false)}</div>`).join('') || '<div class="prow"><div class="pmain"><span></span><span></span><span class="who"><small>0 players</small></span></div></div>';
+            <div class="pmain vrow" role="group" aria-label="${esc(p.name)}: ${said(p, 'player')}${rankSaid(p, n('player'), 'players')}"><span></span>${rowHead(p, 'player')}</div>
+            ${edgeOf(p, 'player')}${chart(t.name, p.name, false)}</div>`).join('') || '<div class="prow"><div class="pmain vrow"><span></span><span class="vrk"></span><span class="vname"><small>0 players</small></span></div></div>';
       }
       return `<section class="group${f ? ' flipped' : ''}" data-group="${esc(t.name)}"${S.flip && !f ? ' inert' : ''}>${head}${body}</section>`;
     }).join('');
@@ -467,10 +446,9 @@
     $('#list').innerHTML = shown.map((p) => {
       const f = S.flip && S.flip.team === p.name ? S.flip : null, home = homeOf(p.name), fill = fillOf([home]);
       const head = `<div class="ghwrap" style="${fill ? `background:${fill}` : ''}">
-          <div class="rowmain" role="group" aria-label="${esc(p.name)}: ${said(p, 'player')}${rankSaid(p, players.length, 'players')}">
-            <span></span><span class="rk">${p.rank}</span>
-            <span class="who"><strong>${esc(p.name)}</strong><small>${esc([home, others(p.full)].filter(Boolean).join(' · '))}</small></span>${valCell(p, 'player')}
-          </div>${chart(p.name, p.name, !!f)}</div>`;
+          <div class="rowmain vrow" role="group" aria-label="${esc(p.name)}: ${said(p, 'player')}${rankSaid(p, players.length, 'players')}">
+            <span></span>${rowHead(p, 'player', esc(home))}
+          </div>${edgeOf(p, 'player')}${chart(p.name, p.name, !!f)}</div>`;
       const body = f ? SetStats.panel(M(), 'player', p.name, { footer: `<button class="btn ghost" data-flip="${esc(p.name)}">Back to the list</button>` }) : '';
       return `<section class="group solo${f ? ' flipped' : ''}" data-group="${esc(p.name)}"${S.flip && !f ? ' inert' : ''}>${head}${body}</section>`;
     }).join('');
@@ -478,7 +456,9 @@
 
   // Pinned players show as chips under the search box, with Clear all (which also clears the search).
   function renderChips() {
-    $('#activebar').hidden = !(S.pins.size || S.q.trim());
+    const none = !(S.pins.size || S.q.trim());
+    $('#activebar').classList.toggle('bare', none);
+    $('#clear').hidden = none;
     $('#chips').innerHTML = [...S.pins].map((n) => `<button class="chip" data-player="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}<span aria-hidden="true">${XICON}</span></button>`).join('');
   }
   function renderSuggest() {
@@ -535,6 +515,12 @@
     $('#chips').onclick = (e) => { const b = e.target.closest('[data-player]'); if (b) { S.pins.delete(b.dataset.player); render(); } };
     $('#clear').onclick = () => { S.pins.clear(); S.q = ''; q.value = ''; render(); };
     View.bind($('#viewbar'), () => { S.flip = null; render(); });
+    // Phones: Group by, Sort by and Expand all in one View sheet (lib/view.js).
+    updateViewBtn = View.sheetButton($('#viewsheet'), {
+      offered: () => ({ groups: GROUPS, sorts: sorts() }), changed: () => { S.flip = null; render(); },
+      actions: () => !$('#allgroups').hidden && $('#allgroups').textContent ? [{ id: 'all', label: $('#allgroups').textContent }] : [],
+      onAction: () => $('#allgroups').click(),
+    });
     View.tabs(document.querySelector('.tabs[role="tablist"]'), $('#list'));
     View.onChange(() => render());
     $('#allgroups').onclick = () => {

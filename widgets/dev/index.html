@@ -81,10 +81,6 @@
 
   /* Groups */
   .group { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); margin-top: 10px; overflow: hidden; }
-  .gname { font-family: var(--cond); font-weight: 700; font-size: 20px; line-height: 1.1; }
-  .gmeta { color: var(--muted); font-size: 14px; text-align: right; }
-  .bar { grid-column: 1 / -1; height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; margin-top: 4px; }
-  .bar i { display: block; height: 100%; background: var(--pitch); }
 
   /* Card rows */
   .card { border-top: 1px solid var(--line); }
@@ -137,15 +133,14 @@
   @media (max-width: 600px) { .card { --blkw: 76px; } }
 
   /* Group header as a button */
-  .ghead { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; padding: 10px 12px; display: grid; grid-template-columns: 16px 1fr auto; gap: 2px 8px; align-items: center; }
+  .ghead { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; padding: 10px 12px 12px; color: inherit; font: inherit; }
   .ghead .chev { font-size: 11px; color: var(--muted); transition: transform .15s; }
   .ghead[aria-expanded="true"] .chev { transform: rotate(90deg); }
-  .ghead .bar { grid-column: 2 / -1; }
   /* Stats (Checklist tab): a chart button at the right end of each team and player group header flips that group's card over to show
      the shared stats panel (lib/stats.js) where its cards were. While a card is flipped the rest of the list is dimmed
      and inert, and the flipped group can't be collapsed; the chart button, Back to cards, Escape or a click on the
      dimmed list flips it back. The header's tint runs under the button too. */
-  .ghwrap { display: flex; align-items: stretch; }
+  .ghwrap { position: relative; display: flex; align-items: stretch; }
   .ghwrap .ghead { flex: 1; min-width: 0; }
   .gstats { flex: none; width: 46px; border: 0; border-left: 1px solid rgba(20, 33, 46, .1); background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
   .gstats .ico { width: 18px; height: 18px; }
@@ -211,6 +206,7 @@
   </div>
   <div class="row" id="activebar">
     <button class="fbtn" id="fbtn" aria-expanded="false" aria-controls="filters"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h7m3 0h1M2.5 11.5h2m3 0h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="11" cy="4.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="6" cy="11.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Filters<b id="fcount"></b><span class="chev" aria-hidden="true"><svg class="ico" viewBox="0 0 12 12"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+    <button class="vsheetbtn" id="viewsheet" aria-haspopup="menu" aria-expanded="false"><span class="vsh-lab">View</span><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" style="width:12px;height:12px"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <span class="row" id="chips" style="margin:0"></span><button class="link" id="clear" hidden>Clear all</button>
   </div>
   <div class="fpanel" id="filters" hidden></div>
@@ -429,28 +425,24 @@
   }
   // Sort by: A–Z (Set order for subsets) as above, or by a number from the set's stats (the same numbers as the
   // Breakdown and the stats card: whole set, following the Product filter), highest first. g.row is the group's stats row.
+  // Every group header shows a number from the set's stats (the same as the Breakdown's: whole set, following the
+  // Product filter): the sorted one, or sorted A–Z, Value % (Cards without weights). Sorted by a number, groups go in
+  // that order (highest first) with a rank, equal numbers sharing it; sorted A–Z, they keep the order above and have no
+  // rank. g.row: the group's stats row; g.rank; g.frac: its share against the biggest listed (the edge bar).
+  const shownMetric = () => sortBy() !== 'name' ? sortBy() : D.hasValue ? 'value' : 'cards';
   function sortGroups(gs, by) {
-    const s = sortBy();
-    if (s === 'name') return gs;
-    const M = statsModel();
+    const s = sortBy(), m = shownMetric(), M = statsModel();
     const list = by === 'subset'
-      ? SetStats.rankGroups(M, D.subsets.map((x) => ({ name: 's' + x.id, cards: D.cards.filter((c) => c.Subset === x.id) })), s)
-      : SetStats.rankRows(M, by, s).map((r) => ({ ...r, name: (by === 'team' ? 't' : 'p') + r.name }));
-    const pos = new Map(list.map((r, i) => [r.name, i]));
-    for (const g of gs) g.row = list[pos.get(g.key)] || null;
+      ? SetStats.rankGroups(M, D.subsets.map((x) => ({ name: 's' + x.id, cards: D.cards.filter((c) => c.Subset === x.id) })), m)
+      : SetStats.rankRows(M, by, m).map((r) => ({ ...r, name: (by === 'team' ? 't' : 'p') + r.name }));
+    let prev = null;
+    for (const [i, r] of list.entries()) { r.rk = prev && Math.abs(prev.share - r.share) < 1e-9 && prev.value === r.value ? prev.rk : i + 1; prev = r; }
+    const pos = new Map(list.map((r, i) => [r.name, i])), max = Math.max(0, ...list.map((r) => r.share));
+    for (const g of gs) { g.row = list[pos.get(g.key)] || null; g.rank = s === 'name' || !g.row ? '' : g.row.rk; g.frac = g.row && max ? g.row.share / max : 0; }
+    if (s === 'name') return gs;
     return gs.map((g, i) => [g, i]).sort(([a, i], [b, j]) => (isRest(a) - isRest(b)) || ((pos.get(a.key) ?? 1e9) - (pos.get(b.key) ?? 1e9)) || i - j).map(([g]) => g);
   }
-  // The sorted number beside a group's count, so the order can be read: "22.7% of value · 12 cards".
   const pct1 = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
-  const num = (n) => Math.round(n).toLocaleString('en-US');
-  function sortFigure(g) {
-    const s = sortBy(), r = g.row;
-    // Cards on the Checklist tab and 1/1s pulled on the 1/1s tab are already in the header.
-    if (!r || s === 'name' || (s === 'cards' && S.tab === 'checklist') || (s === 'pulled' && S.tab === 'ones')) return '';
-    const t = r.full;
-    return ({ value: `${pct1(r.share)} of value`, cards: `${num(t.cards)} card${Math.round(t.cards) === 1 ? '' : 's'}`, autos: `${num(t.autos)} auto${Math.round(t.autos) === 1 ? '' : 's'}`,
-      hits: `${num(t.hits)} Case Hit/SSP`, pulled: `${num(t.ones.pulled + t.ones.off)} 1/1${Math.round(t.ones.pulled + t.ones.off) === 1 ? '' : 's'} pulled` })[s] + ' · ';
-  }
   // Groups start closed and open or close only when the visitor clicks them (or Expand/Collapse all).
   // Filter changes never open or close a group.
   const taps = () => S.taps[S.tab];
@@ -486,7 +478,7 @@
     $('#clear').hidden = !(chips.length || S.q);
   }
   const chip = (attrs, label) => `<button class="chip" ${attrs} aria-label="Remove ${esc(label)}">${esc(label)}<span aria-hidden="true">${ICON.x}</span></button>`;
-  function renderViewbar() { $('#viewbar').innerHTML = View.controls({ groups: GROUPS, sorts: sorts() }); }
+  function renderViewbar() { $('#viewbar').innerHTML = View.controls({ groups: GROUPS, sorts: sorts() }); updateViewBtn(); }
   function bind() {
     document.querySelectorAll('.tab').forEach((b) => b.onclick = () => { S.tab = b.dataset.tab; S.flip = null; store.set('tab', S.tab); render(); });
     $('#q').oninput = (e) => { S.q = e.target.value.trim().toLowerCase(); S.sugIdx = -1; render(); };
@@ -512,6 +504,12 @@
     $('#suggest').onclick = (e) => { const li = e.target.closest('[data-add]'); if (li) pinPlayer(li.dataset.add); };
     document.addEventListener('click', (e) => { if (!e.target.closest('.search')) hideSuggest(); });
     View.bind($('#viewbar'), () => { S.flip = null; render(); });
+    // Phones: Group by, Sort by, Expand all and CSV in one View sheet (lib/view.js).
+    updateViewBtn = View.sheetButton($('#viewsheet'), {
+      offered: () => ({ groups: GROUPS, sorts: sorts() }), changed: () => { S.flip = null; render(); },
+      actions: () => [...(!$('#allgroups').hidden && $('#allgroups').textContent ? [{ id: 'all', label: $('#allgroups').textContent }] : []), ...(!$('#download').hidden ? [{ id: 'csv', label: 'Download CSV' }] : [])],
+      onAction: (id) => (id === 'all' ? $('#allgroups') : $('#download')).click(),
+    });
     View.tabs(document.querySelector('.tabs[role="tablist"]'), $('#list'));
     View.onChange(() => render());
     const clearAll = () => { Object.values(S.f).forEach((s) => s.clear()); S.players.clear(); S.q = ''; $('#q').value = ''; render(); };
@@ -529,11 +527,12 @@
     updateScrollUi = View.mountScroll({ toolbar: $('#toolbar'), foot: $('#foot'), fab: $('#fab'), top: () => document.querySelector('.tab[aria-selected="true"]') });
   }
 
-  let updateScrollUi = () => {};
+  let updateScrollUi = () => {}, updateViewBtn = () => {};
 
   // ---------- rendering ----------
   function render() {
-    closeMenu();
+    // An open View sheet stays open while its picks redraw the list.
+    if (!document.querySelector('#viewsheet[aria-expanded="true"]')) closeMenu();
     document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === S.tab));
     renderFilters(); if (window.MyTeams) MyTeams.render(true); renderViewbar(); renderSuggest();
     $('#n-ones').textContent = `${D.pulls.size}/${D.totalOnes}`;
@@ -590,16 +589,23 @@
   const STATS_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
   const hasStats = () => !!window.SetStats;
   const statsable = (g) => hasStats() && !/^\((No team|No player)\)$/.test(g.name);
-  function ghead(g, open, meta, bar, flipped) {
-    const head = `<button class="ghead" data-gkey="${esc(g.key)}" aria-expanded="${open}" style="${headShade(g)}"${flipped ? ' disabled' : ''}><span class="chev">${ICON.chev}</span><span class="gname">${esc(g.name)}</span><span class="gmeta">${meta}</span>${bar || ''}</button>`;
-    if (!statsable(g)) return head;
-    return `<div class="ghwrap" style="${headShade(g)}">${head}<button class="gstats" data-gstats="${esc(g.key)}" aria-pressed="${!!flipped}" aria-label="${flipped ? 'Back to cards' : 'Show stats'} for ${esc(g.name)}" title="${flipped ? 'Back to cards' : 'Stats'}">${STATS_ICON}</button></div>`;
+  // The header (lib/view.js's row): rank, name, the shown number with this tab's line under it (small), the share edge.
+  function ghead(g, open, small, flipped) {
+    const big = g.row ? View.figure(shownMetric(), g.row) : '';
+    const head = `<button class="ghead vrow" data-gkey="${esc(g.key)}" aria-expanded="${open}" style="${headShade(g)}"${flipped ? ' disabled' : ''}><span class="chev">${ICON.chev}</span>` +
+      View.head({ rank: g.rank, name: esc(g.name), big, small }) + '</button>';
+    const edge = g.row ? View.edge(g.frac) : '';
+    if (!statsable(g)) return `<div class="ghwrap" style="${headShade(g)}">${head}${edge}</div>`;
+    return `<div class="ghwrap" style="${headShade(g)}">${head}${edge}<button class="gstats" data-gstats="${esc(g.key)}" aria-pressed="${!!flipped}" aria-label="${flipped ? 'Back to cards' : 'Show stats'} for ${esc(g.name)}" title="${flipped ? 'Back to cards' : 'Stats'}">${STATS_ICON}</button></div>`;
   }
+  // The line under a group's number: this tab's count (cards shown, or 1/1s pulled), or the share when the number is
+  // that count already.
+  const smallLine = (g, count, metric) => shownMetric() === metric && g.row ? `${pct1(g.row.share)} of the set` : count;
   // A group's card: its header, then its cards (when open) or, flipped, its stats. body() builds the cards on demand.
-  function groupSection(g, open, meta, bar, body) {
+  function groupSection(g, open, small, body) {
     const flipped = S.flip === g.key;
     const inner = flipped ? statsPanel(g, `<button class="btn ghost" data-gstats="${esc(g.key)}">Back to cards</button>`) : open ? body() : '';
-    return `<section class="group${flipped ? ' flipped' : ''}" data-group="${esc(g.key)}"${S.flip && !flipped ? ' inert' : ''}>${ghead(g, open, meta, bar, flipped)}${inner}</section>`;
+    return `<section class="group${flipped ? ' flipped' : ''}" data-group="${esc(g.key)}"${S.flip && !flipped ? ' inert' : ''}>${ghead(g, open, small, flipped)}${inner}</section>`;
   }
   // A flipped group that's no longer listed (filtered out, regrouped) drops the flip; the list dims only while one shows.
   function keepFlip(groups) {
@@ -646,7 +652,6 @@
     return D.stats;
   }
   const statsPanel = (g, footer) => SetStats.panel(statsModel(), by(), g.name, { footer });
-  const progress = (got, total) => `<span class="bar"><i style="width:${total ? Math.round(100 * got / total) : 0}%"></i></span>`;
 
   function renderChecklist() {
     const cards = D.cards.filter(cardMatches);
@@ -657,7 +662,7 @@
     setGroupControls(groups);
     keepFlip(groups);
     if (!cards.length) return empty('', true);
-    $('#list').innerHTML = groups.map((g) => groupSection(g, isOpen(g), `${sortFigure(g)}${g.cards.length} card${g.cards.length === 1 ? '' : 's'}`, '', () => g.cards.map(cardRow).join(''))).join('');
+    $('#list').innerHTML = groups.map((g) => groupSection(g, isOpen(g), smallLine(g, `${g.cards.length} card${g.cards.length === 1 ? '' : 's'}`, 'cards'), () => g.cards.map(cardRow).join(''))).join('');
   }
   // Row: number, player (or card name) with a chevron, and what the grouping doesn't show beneath (subset, or team
   // when grouped by subset) plus any custom print runs. The pill counts the card's parallels. Clicking the row lists them.
@@ -701,7 +706,7 @@
     $('#list').innerHTML = groups.map((g) => {
       let got = 0, all = 0;
       for (const c of g.all) for (const p of productOnes(c)) { all++; if (pullOf(c, p)) got++; }
-      return groupSection(g, isOpen(g), `${sortFigure(g)}${got} of ${all} pulled`, progress(got, all), () => g.cards.flatMap((c) => visibleOnes(c).map((p) => slotRow(c, p))).join(''));
+      return groupSection(g, isOpen(g), smallLine(g, `${got} of ${all} pulled`, 'pulled'), () => g.cards.flatMap((c) => visibleOnes(c).map((p) => slotRow(c, p))).join(''));
     }).join('');
   }
   // Viewers (from the doc's access, lib/nav.js) see each 1/1's status as a label; so does anyone whose save was refused

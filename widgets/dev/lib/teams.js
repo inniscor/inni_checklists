@@ -110,7 +110,7 @@
   // ---------- editing ----------
   let host = null;
   const sections = [];
-  const ui = { open: false, share: false, confirm: null, focus: null, exp: new Map(), dirty: false };
+  const ui = { open: false, share: false, confirm: null, ask: null, focus: null, exp: new Map(), dirty: false };
   function changed() { ui.dirty = true; save(); host.changed(); }
   const nameTaken = (name, exceptId) => {
     const k = norm(name);
@@ -141,6 +141,22 @@
     ui.focus = { id: t.id, field: 'add' };
     changed();
     host.toast((from ? `Moved ${name} from ${from.name} to ${t.name}` : `${name} added to ${t.name}`) + (match ? '' : ' (from another set)'));
+  }
+  // Adding a typed name (Enter or Add): a player in this set by her full name, or the one player in this set whose name
+  // contains the text, is added at once. Anything else asks first, under the box ("No player named “Tri” in this set.
+  // Add anyway?"); Enter again (or Add) adds it as a player from another set, and editing the text drops the question.
+  function addTyped(teamId, input) {
+    const typed = String(input || '').replace(/\s+/g, ' ').trim().slice(0, 80), k = norm(typed);
+    if (!k) return;
+    const players = host.players(), team = CT.teams.find((x) => x.id === teamId);
+    // A player in this set by her full name, or one already on this team (which says so): no question.
+    if (players.some((p) => norm(p) === k) || (team && team.players.some((p) => norm(p) === k))) { ui.ask = null; return claimPlayer(teamId, typed); }
+    const hits = players.filter((p) => norm(p).includes(k));
+    if (hits.length === 1) { ui.ask = null; return claimPlayer(teamId, hits[0]); }
+    if (ui.ask && ui.ask.id === teamId && ui.ask.k === k) { ui.ask = null; return claimPlayer(teamId, typed); }
+    ui.ask = { id: teamId, k, text: typed };
+    ui.focus = { id: teamId, field: 'add' };
+    ui.dirty = true; render();
   }
   function renameTeam(teamId, value) {
     const t = CT.teams.find((x) => x.id === teamId); if (!t) return;
@@ -221,12 +237,13 @@
         <button class="ctopen" data-cttoggle aria-expanded="false"><strong>${esc(t.name)}</strong><small>${meta}</small></button>${chev}</div></div>`;
       const chips = t.players.map((p) => { const away = !inSet.has(norm(p));
         return `<button class="ctp${away ? ' away' : ''}" style="--blk:${tint}" data-ctrm="${esc(p)}" aria-label="Remove ${esc(p)} from ${esc(t.name)}"${away ? ' title="From another set"' : ''}>${esc(p)}<span aria-hidden="true">${ICON.x}</span></button>`; }).join('');
-      const confirming = ui.confirm === t.id;
+      const confirming = ui.confirm === t.id, asking = !!ui.ask && ui.ask.id === t.id;
       return `<div class="ctteam${t.on ? '' : ' off'}" data-ct="${esc(t.id)}">
         <div class="ctrow">${sw}<input type="color" value="${esc(t.color)}" data-ctcolor aria-label="Color for ${esc(t.name)}">
           <input class="ctname" value="${esc(t.name)}" data-ctname aria-label="Team name" maxlength="40">${chev}</div>
         ${chips ? `<div class="ctplayers">${chips}</div>` : ''}
-        <div class="ctadd"><input list="ctplayers" placeholder="Add a player" aria-label="Add a player to ${esc(t.name)}" data-ctadd autocomplete="off"><button class="ctbtn" data-ctaddbtn>Add</button></div>
+        <div class="ctadd"><input list="ctplayers" placeholder="Add a player" aria-label="Add a player to ${esc(t.name)}" data-ctadd autocomplete="off"${asking ? ` value="${esc(ui.ask.text)}" aria-describedby="ctask-${esc(t.id)}"` : ''}><button class="ctbtn" data-ctaddbtn>Add</button></div>
+        ${asking ? `<p class="ctask" id="ctask-${esc(t.id)}" role="status">No player named “${esc(ui.ask.text)}” in this set. Add anyway?</p>` : ''}
         <div class="ctmetarow"><span class="ctmeta">${meta}</span><span><button class="ctlink ctdel${confirming ? ' confirm' : ''}" data-ctdel>${confirming ? 'Delete team?' : 'Delete team'}</button>${confirming ? '<button class="ctlink" data-ctkeep>Keep</button>' : ''}</span></div>
       </div>`;
     }).join('');
@@ -342,6 +359,7 @@
   .ctshare { margin-top: 10px; display: grid; gap: 6px; }
   .ctshare textarea { width: 100%; box-sizing: border-box; min-height: 56px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: 12.5px/1.4 ui-monospace, monospace; resize: vertical; }
   .ctsection.alloff .ctteam { opacity: .6; }
+  .ctask { margin: 6px 2px 0; font-size: 13.5px; color: var(--ink); }
   .ctsection + .ctsection { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }`;
 
   function mount(h) {
@@ -386,7 +404,7 @@
       if (tg) { const open = tg.getAttribute('aria-expanded') !== 'true'; ui.exp.set(id, open); ui.confirm = null; ui.focus = { id, field: 'toggle' }; return render(); }
       const rm = t.closest('[data-ctrm]');
       if (rm) { team.players = team.players.filter((p) => p !== rm.dataset.ctrm); ui.focus = { id, field: 'add' }; return changed(); }
-      if (t.closest('[data-ctaddbtn]')) return claimPlayer(id, t.closest('[data-ct]').querySelector('[data-ctadd]').value);
+      if (t.closest('[data-ctaddbtn]')) return addTyped(id, t.closest('[data-ct]').querySelector('[data-ctadd]').value);
       if (t.closest('[data-ctkeep]')) { ui.confirm = null; return render(); }
       if (t.closest('[data-ctdel]')) {
         if (ui.confirm !== id) { ui.confirm = id; return render(); }
@@ -406,6 +424,12 @@
       // Picking a name from the list (or leaving the box) claims the player, if it's an exact match.
       if (t.matches('[data-ctadd]') && t.value.trim() && host.players().some((p) => norm(p) === norm(t.value))) return claimPlayer(id, t.value);
     });
+    // Editing the typed name drops the question under it.
+    panel.addEventListener('input', (e) => {
+      const t = e.target;
+      if (!t.matches('[data-ctadd]') || !ui.ask || ui.ask.id !== teamOf(t) || norm(t.value) === ui.ask.k) return;
+      ui.ask = null; t.removeAttribute('aria-describedby'); t.closest('[data-ct]').querySelector('.ctask')?.remove();
+    });
     panel.addEventListener('keydown', (e) => {
       const t = e.target;
       // Tab out of a changed team name: the rename redraws the drawer, so focus is moved here, to the field after (or
@@ -422,7 +446,7 @@
         return;
       }
       if (e.key !== 'Enter') return;
-      if (t.matches('[data-ctadd]')) { e.preventDefault(); claimPlayer(teamOf(t), t.value); }
+      if (t.matches('[data-ctadd]')) { e.preventDefault(); addTyped(teamOf(t), t.value); }
       else if (t.matches('[data-ctname]')) { e.preventDefault(); t.blur(); }
     });
   }
