@@ -309,8 +309,13 @@
       // baseTeam(s) is what the doc says; c.Team and c.teams are what the views use, after custom teams (see below).
       c.baseTeam = String(c.Team || '');
       c.baseTeams = [...new Set(c.baseTeam.split(' / ').map((t) => t.trim()).filter(Boolean))];
+      // Order and number: Sequence places the card in its subset; Card_Number is its number as printed, text like "12"
+      // or "SG-TB" (blank: the sequence). Docs from before Dec 11, 2026 have a whole-number Card_Number and no Sequence.
+      const seq = Number(c.Sequence ?? c.Card_Number), printed = c.Card_Number == null ? '' : String(c.Card_Number).trim();
+      c.seq = c.Sequence == null && !/^\d+$/.test(printed) ? Infinity : Number.isFinite(seq) ? seq : Infinity;
+      c.num = printed || (c.Sequence != null ? String(c.Sequence) : '');
     }
-    D.cards.sort((a, b) => (a.Subset - b.Subset) || (a.Card_Number - b.Card_Number));
+    D.cards.sort(cardOrder);
     D.hasValue = D.cards.some((c) => c.weights.some((w) => Number(w) > 0));
     D.canBreak = Object.prototype.hasOwnProperty.call(prod || {}, 'Box_Price');
     D.totalOnes = D.cards.reduce((n, c) => n + c.ones.length, 0);
@@ -408,6 +413,8 @@
     team: (c) => (c.teams.length ? c.teams : ['(No team)']).map((t) => ['t' + t, t]),
     player: (c) => (c.playerNames.length ? c.playerNames : ['—']).map((n) => ['p' + n, n]),
   };
+  // Cards: by subset, then Sequence, then printed number (natural order, so "SG-2" comes before "SG-10").
+  const cardOrder = (a, b) => (a.Subset - b.Subset) || (a.seq - b.seq) || a.num.localeCompare(b.num, undefined, { numeric: true });
   const groupSort = { subset: (a, b) => a.first.Subset - b.first.Subset, team: (a, b) => (D.customNames.has(b.name) - D.customNames.has(a.name)) || a.name.localeCompare(b.name), player: (a, b) => a.name.localeCompare(b.name) };
   // Groups without a team or player go last.
   const isRest = (g) => /^\((No team|No player)\)$/.test(g.name) || g.key === 'p—';
@@ -420,7 +427,7 @@
       : by === 'player' && S.players.size ? (name) => S.players.has(name) : () => true;
     for (const c of cards) for (const [k, name] of groupsOf[by](c)) { if (!keep(name)) continue; if (!m.has(k)) m.set(k, { key: k, name, first: c, cards: [] }); m.get(k).cards.push(c); }
     const gs = [...m.values()].sort(groupSort[by]);
-    for (const g of gs) g.cards.sort((a, b) => (a.Subset - b.Subset) || (a.Card_Number - b.Card_Number));
+    for (const g of gs) g.cards.sort(cardOrder);
     return sortGroups(gs, by);
   }
   // Sort by: A–Z (Set order for subsets) as above, or by a number from the set's stats (the same numbers as the
@@ -688,7 +695,7 @@
     const body = open ? `<div class="pars">` + pars.map((x) => x.run === 1 && !x.na ? oneChip(c, x) :
       `<span class="${x.na ? 'par na' : x.exc ? 'par exc' : 'par'}">${parLabel(x.label)}</span>`).join('') + `</div>` : '';
     return `<div class="card" style="${rowShade(c)}"><button data-card="${c.id}" aria-expanded="${open}">
-      <span class="num"><i>#</i>${c.Card_Number}</span>
+      <span class="num"><i>#</i>${esc(c.num)}</span>
       <span class="who"><strong>${esc(title)}<span class="chev" aria-hidden="true">${ICON.chev}</span></strong><small>${esc(sub)}</small></span>
       <span class="tags"><span class="badge pcount" role="img" aria-label="${n} parallel${n === 1 ? '' : 's'}">${n}${PARALLEL_GLYPH}</span></span></button>${body}</div>`;
   }
@@ -723,7 +730,7 @@
     const pill = `<button class="par one status ${st}" data-status="${c.id}:${p.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Status: ${STATES[st][0]}. Change status for ${esc(c.name)}, ${esc(p.Parallel)}" ${canEdit() ? '' : 'disabled'}>` +
       `${stateIcon(st)}${STATES[st][0]}${canEdit() ? `<span class="car">${ICON.caret}</span>` : ''}</button>`;
     return `<div class="card slot" data-slotrow="${c.id}:${p.id}" style="${rowShade(c)}"><div class="slotrow">
-      <span class="num"><i>#</i>${c.Card_Number}</span>
+      <span class="num"><i>#</i>${esc(c.num)}</span>
       <span class="who"><strong>${esc(title)}</strong><small>${esc(detail)}</small></span>
       <span class="acts">${pill}</span>
     </div></div>`;
@@ -775,7 +782,7 @@
     const dot = { live: '<span class="ldot"></span>', pulled: '<span class="gdot"></span>', off: ICON.lock };
     const items = stateKeys().map((k) => `<button class="mi" role="menuitemradio" aria-checked="${k === cur}" data-set="${k}"><span class="mic">${dot[k]}</span><span><b>${STATES[k][0]}</b></span>${k === cur ? `<span class="mic">${ICON.check}</span>` : ''}</button>`).join('');
     const box = openMenu(pill, { label: `Status for ${esc(c.name)}, ${esc(p.Parallel)}`, items,
-      sheetHead: `<div class="sh"><strong>#${c.Card_Number} ${esc(c.name)}</strong><small>${esc(p.Parallel)} · ${esc(c.sub.Subset)} · ${esc(c.Team)}</small></div>` });
+      sheetHead: `<div class="sh"><strong>#${esc(c.num)} ${esc(c.name)}</strong><small>${esc(p.Parallel)} · ${esc(c.sub.Subset)} · ${esc(c.Team)}</small></div>` });
     if (box) box.onclick = (e) => { const b = e.target.closest('[data-set]'); if (b) { closeMenu(true); setStatus(key, b.dataset.set); } };
   }
 
@@ -815,14 +822,14 @@
       if (D.hasReported) head.push('Reported');
       body = cur.items.map(({ c, p }) => {
         const pl = pullOf(c, p);
-        const r = [c.Team, c.name, c.playerNames.join('; '), c.sub.Subset, c.Card_Number, p.Parallel, pl ? 'Yes' : 'No'];
+        const r = [c.Team, c.name, c.playerNames.join('; '), c.sub.Subset, c.num, p.Parallel, pl ? 'Yes' : 'No'];
         if (D.hasOffMarket) r.push(pl ? (pl.Off_Market ? 'Yes' : 'No') : '');
         if (D.hasReported) r.push(pl && pl.Reported_At ? isoDate(pl.Reported_At) : '');
         return r;
       });
     } else {
       head = ['Subset', 'Card Number', 'Card Name', 'Players', 'Team', 'Position', 'Types', 'Parallels', '1/1s'];
-      body = cur.items.map((c) => [c.sub.Subset, c.Card_Number, c.name, c.playerNames.join('; '), c.Team, c.Position || '', TYPES.filter((t) => c.sub[t]).map(typeLabel).join('; '),
+      body = cur.items.map((c) => [c.sub.Subset, c.num, c.name, c.playerNames.join('; '), c.Team, c.Position || '', TYPES.filter((t) => c.sub[t]).map(typeLabel).join('; '),
         cardParallels(c).map((x) => x.label).join('; '), c.ones.map((p) => p.Parallel).join('; ')]);
     }
     const csv = [head].concat(body).map((r) => r.map(csvCell).join(',')).join('\r\n');
