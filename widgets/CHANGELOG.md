@@ -15,7 +15,7 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
   - Base versions of Base subsets (`Parallels.Base_Version`) are commons and aren't counted.
 - **Each counted line splits by its own box.** Count × box price is shared out by that product's box value, so box counts matter and a FOTL box's price follows its own contents. Other is split in the same proportions.
 - **Rows on the Break tab rank by cost,** with the share of the break under each cost.
-- **Each product line on the price list shows what its box holds,** e.g. "2 autos · 20 parallels · 10 inserts · case hits 0.1 (estimate)". A kind the box holds with no rate shows as "inserts —"; implied rates read "autos ≈ 0.25 (implied)".
+- **What each box holds is in a tooltip** on an info button beside the product's name (hover, focus or tap; a tap elsewhere or Escape closes it), e.g. "2 autos · 20 parallels · 10 inserts · case hits 0.1 (estimate)". A kind the box holds with no rate shows as "inserts —"; implied rates read "autos ≈ 0.25 (implied)". A product without Box_Facts shows the doc's autos per box there. (Dec 15: moved from a line under the name to keep the price list clean.)
 - **Products without Box_Facts split by card-point shares, as before,** now one line at a time. A doc without Box_Facts or Value_Settings works as it did.
 - **Requires** (done in the Checklist Sandbox on Dec 15):
   - a **Box_Facts** table: `Product` (Ref:Products), `Kind` (Choice), `Parallels` (RefList:Parallels), `Per_Box`, `Odds` (Numeric), `Basis` (Choice: Stated, Odds, Estimate), `Extra` (Bool), `Source` (Text);

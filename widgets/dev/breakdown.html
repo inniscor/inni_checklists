@@ -63,7 +63,13 @@
   .bhead h3 { margin: 0; font-family: var(--cond); font-weight: 600; font-size: 17px; }
   .bhead b { font-family: var(--cond); font-weight: 700; font-size: 26px; font-variant-numeric: tabular-nums; }
   .bline { display: grid; grid-template-columns: minmax(0, 1fr) 128px 112px 84px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
-  .bname { min-width: 0; } .bname strong { display: block; font-weight: 600; } .bname small { display: block; color: var(--muted); font-size: 12.5px; }
+  .bname { min-width: 0; position: relative; display: flex; align-items: center; gap: 2px; } .bname strong { font-weight: 600; min-width: 0; }
+  /* What a box holds: an info button beside the product's name, with the list in a tooltip (hover, focus or tap). */
+  .binfo { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; margin: -6px 0; border: 0; background: none; border-radius: 50%; color: var(--muted); cursor: pointer; }
+  .binfo .ico { width: 16px; height: 16px; }
+  .binfo:hover, .binfo[aria-expanded="true"] { color: var(--ink); }
+  .btip { position: absolute; left: 0; top: calc(100% + 6px); z-index: 20; width: max-content; max-width: min(340px, 86vw); padding: 7px 10px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 12.5px; line-height: 1.4; box-shadow: 0 6px 18px rgba(20, 33, 46, .2); visibility: hidden; opacity: 0; transition: opacity .12s; pointer-events: none; }
+  .binfo:hover:not([data-closed]) + .btip, .binfo:focus-visible:not([data-closed]) + .btip, .binfo[aria-expanded="true"] + .btip { visibility: visible; opacity: 1; }
   .money { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0 8px; }
   .money:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
   .money span { color: var(--muted); }
@@ -152,6 +158,7 @@
   const money = (x) => x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // A typed price: digits with an optional $, commas and cents; anything else (or zero) is no price.
   const parsePrice = (t) => { const s = String(t).replace(/[$,\s]/g, ''); if (!/^\d*\.?\d*$/.test(s)) return null; const n = parseFloat(s); return Number.isFinite(n) && n > 0 ? n : null; };
+  const INFO_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/></svg>';
   const STATS_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
   const store = {
     get(k, d) { try { const v = localStorage.getItem('cl:' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -368,10 +375,13 @@
   function renderBreakbar() {
     if (!window.Breaks || !D.mounted) return;
     const lines = priced().map((p) => {
-      const b = Breaks.line(p.id), name = esc(String(p.Product).trim()), autos = Number(p.Autos_Per_Box), note = SetStats.boxNote(boxOf(p.id));
-      // What the box holds and where each number came from (Box_Facts); else the doc's autos per box.
+      const b = Breaks.line(p.id), name = esc(String(p.Product).trim()), autos = Number(p.Autos_Per_Box);
+      // What the box holds and where each number came from (Box_Facts), else the doc's autos per box: in a tooltip on
+      // an info button beside the name.
+      const note = SetStats.boxNote(boxOf(p.id)) || (autos > 0 ? `${autos} auto${autos === 1 ? '' : 's'} per box` : '');
+      const info = note ? `<button type="button" class="binfo" aria-label="${name} box" aria-expanded="false" aria-describedby="btip-${p.id}">${INFO_ICON}</button><span class="btip" role="tooltip" id="btip-${p.id}">${esc(note)}</span>` : '';
       return `<div class="bline" data-prod="${p.id}">
-        <span class="bname"><strong>${name}</strong>${note ? `<small class="bnote">${esc(note)}</small>` : autos > 0 ? `<small>${autos} auto${autos === 1 ? '' : 's'} per box</small>` : ''}</span>
+        <span class="bname"><strong>${name}</strong>${info}</span>
         <span class="money"><span aria-hidden="true">$</span><input type="text" class="bprice" inputmode="decimal" autocomplete="off" placeholder="Box price" aria-label="${name} box price" value="${esc(fmtPrice(b.price))}"></span>
         <span class="step"><button type="button" data-step="-1" aria-label="One fewer ${name} box">−</button><output aria-label="${name} boxes">0</output><button type="button" data-step="1" aria-label="One more ${name} box">+</button></span>
         <span class="bsum"></span></div>`;
@@ -579,7 +589,15 @@
       if (e.target.id === 'price') Breaks.setOther(parsePrice(e.target.value));
       else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) Breaks.setPrice(id, parsePrice(e.target.value)); }
     });
+    // The info button opens its box's tooltip on a tap (hover and focus open it too); a tap elsewhere or Escape closes it.
+    // A closed tooltip stays closed while the pointer or focus is still on its button (data-closed).
+    const closeTips = (except) => { for (const b of bar.querySelectorAll('.binfo')) if (b !== except) { if (b.getAttribute('aria-expanded') === 'true' || b.matches(':hover, :focus')) b.dataset.closed = ''; b.setAttribute('aria-expanded', 'false'); } };
+    document.addEventListener('click', (e) => { if (!e.target.closest('.binfo')) closeTips(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTips(); });
+    for (const ev of ['mouseleave', 'focusout']) bar.addEventListener(ev, (e) => { if (e.target.classList && e.target.classList.contains('binfo') && !e.target.matches(':hover, :focus')) delete e.target.dataset.closed; }, true);
     bar.addEventListener('click', (e) => {
+      const tip = e.target.closest('.binfo');
+      if (tip) { closeTips(tip); const open = tip.getAttribute('aria-expanded') !== 'true'; tip.setAttribute('aria-expanded', open); if (open) delete tip.dataset.closed; else tip.dataset.closed = ''; return; }
       const st = e.target.closest('[data-step]'), id = st && prodOf(st); if (id == null || !st) return;
       Breaks.setQty(id, Breaks.line(id).qty + Number(st.dataset.step));
     });
