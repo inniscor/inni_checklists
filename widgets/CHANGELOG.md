@@ -4,6 +4,26 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Changed (Dec 15): the Break tab prices each box by what it holds
+- **A product with Box_Facts is priced by its box** (`SetStats.boxModel` in `lib/stats.js`; see the Break Value Model Spec):
+  - Each Box_Facts row is a line of the box listing: a kind (Autos, Relics, Hits, Numbered/Unnumbered parallels, Parallels, Inserts, Case hits) or Specific versions, with pulls per box.
+  - Within a kind, a version turns up in proportion to its copies:
+    - a numbered version's copies are its print run, exceptions included;
+    - an unnumbered version's copies are implied from the listing where the box count can be, else the Unnumbered copies setting (default 300).
+  - A pull is worth card points × Multiplier × rarity, where rarity = (150 ÷ print run)^0.7 and an unnumbered version counts as 1, times the kind's factor and the 1/1 bonus.
+  - Pulled 1/1s leave their pool.
+  - Base versions of Base subsets (`Parallels.Base_Version`) are commons and aren't counted.
+- **Each counted line splits by its own box.** Count × box price is shared out by that product's box value, so box counts matter and a FOTL box's price follows its own contents. Other is split in the same proportions.
+- **Rows on the Break tab rank by cost,** with the share of the break under each cost.
+- **Each product line on the price list shows what its box holds,** e.g. "2 autos · 20 parallels · 10 inserts · case hits 0.1 (estimate)". A kind the box holds with no rate shows as "inserts —"; implied rates read "autos ≈ 0.25 (implied)".
+- **Products without Box_Facts split by card-point shares, as before,** now one line at a time. A doc without Box_Facts or Value_Settings works as it did.
+- **Requires** (done in the Checklist Sandbox on Dec 15):
+  - a **Box_Facts** table: `Product` (Ref:Products), `Kind` (Choice), `Parallels` (RefList:Parallels), `Per_Box`, `Odds` (Numeric), `Basis` (Choice: Stated, Odds, Estimate), `Extra` (Bool), `Source` (Text);
+  - a **Value_Settings** table: `Setting` (Choice: Rarity exponent, Reference run, Unnumbered copies and one choice per kind), `Value` (Numeric), `Source` (Text), `As_Of` (Date);
+  - `Parallels.Base_Version` (Bool), with a trigger formula on new rows: `$Parallel == "Base" or $Parallel.endswith(" Base")`.
+
+  No new access rules: the doc-wide rule makes both tables readable by everyone and editable by owners only. The live docs need the same before release, then their own Box_Facts rows.
+
 ## v10 — 2026-12-11
 
 **Doc change for this release:** Cards gets `Sequence` (the old whole-number `Card_Number`, renamed) and a new text `Card_Number`. The widgets also read docs that haven't changed yet.

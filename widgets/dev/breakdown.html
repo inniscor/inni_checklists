@@ -195,6 +195,16 @@
       ['Subsets', 'Products', 'Cards', 'Parallels', 'PrintRunExceptions', 'Pulls', 'Players'].map(fetchTable));
     D.baseTint = new Map();
     try { for (const t of rows(await fetchTable('Teams'))) if (t.Team && t.Tint) D.baseTint.set(String(t.Team).trim(), String(t.Tint).trim()); } catch (e) {}
+    // The box listings (Box_Facts) and the value settings (Value_Settings), where the doc has them: they price a box
+    // from what it holds (lib/stats.js boxModel). Without them, a box splits by card-point shares, as before.
+    const optional = async (t) => { try { const x = await fetchTable(t); return x && x.id ? rows(x) : []; } catch (e) { return []; } };
+    const [facts, settings] = await Promise.all([optional('Box_Facts'), optional('Value_Settings')]);
+    D.facts = new Map();
+    for (const f of facts) { if (f.Product == null) continue; f.Parallels = refs(f.Parallels); if (!D.facts.has(f.Product)) D.facts.set(f.Product, []); D.facts.get(f.Product).push(f); }
+    const KEYS = { 'Rarity exponent': 'alpha', 'Reference run': 'refRun', 'Unnumbered copies': 'unnum' };
+    D.settings = { factor: {} };
+    for (const r of settings) { const k = String(r.Setting || ''), v = Number(r.Value); if (!k || !Number.isFinite(v) || r.Value == null || r.Value === '') continue; if (KEYS[k]) D.settings[KEYS[k]] = v; else D.settings.factor[k] = v; }
+    D.boxCache = new Map();
     const subById = new Map(rows(sub).map((s) => [s.id, s]));
     const playerName = new Map(rows(plyr).map((p) => [p.id, String(p.Player_Name ?? '').trim()]));
     const playerWeight = new Map(rows(plyr).map((p) => [p.id, p.Weight]));
@@ -264,10 +274,36 @@
     }
     return D.breakModel;
   }
-  // Spot costs in whole dollars that add up to the break price (rounded to the dollar): each spot's share of the price,
-  // rounded down, then the dollars left over one each to the biggest spots. kind: 'team' or 'player'.
-  function spotCosts(kind) {
-    const rows = SetStats.rankRows(M(), kind, 'value'), total = Math.round(S.price);
+  // What one box of a product holds for each team and player (lib/stats.js boxModel), or null without Box_Facts.
+  function boxOf(pid) {
+    const key = D.modelVersion + ':' + pid;
+    if (!D.boxCache.has(key)) D.boxCache.set(key, SetStats.boxModel({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products }, pid, D.facts.get(pid), D.settings));
+    return D.boxCache.get(key);
+  }
+  // A product's own shares: its box (Box_Facts), else the card-point shares of the cards in that product.
+  function productShares(pid, kind) {
+    const bm = boxOf(pid);
+    if (bm) return new Map([...bm[kind]].map(([n, v]) => [n, v / bm.total]));
+    const m = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product: new Set([pid]) });
+    return new Map(SetStats.rankRows(m, kind, 'value').map((r) => [r.name, r.share]));
+  }
+  // Each spot's exact cost when some counted box has Box_Facts: each line (count × box price) splits by its own box,
+  // and Other by the same proportions. Null otherwise: the break then splits by the value shares of all its cards.
+  function exactCosts(kind) {
+    if (!brk() || S.price == null) return null;
+    const lines = priced().map((p) => ({ p, b: Breaks.line(p.id) })).filter((x) => x.b.qty > 0);
+    if (!lines.some((x) => boxOf(x.p.id))) return null;
+    const out = new Map();
+    for (const { p, b } of lines) for (const [n, s] of productShares(p.id, kind)) out.set(n, (out.get(n) || 0) + s * b.qty * b.price);
+    const boxes = [...out.values()].reduce((a, v) => a + v, 0), other = S.price - boxes;
+    if (other > 0 && boxes > 0) for (const [n, v] of out) out.set(n, v + other * v / boxes);
+    return out;
+  }
+  // Spot costs in whole dollars that add up to the break price (rounded to the dollar): each spot's exact cost (its
+  // share of the price), rounded down, then the dollars left over one each to the biggest spots. kind: 'team' or 'player'.
+  function spotCosts(kind, exact) {
+    const rows = exact ? [...exact].map(([name, v]) => ({ name, share: v / S.price })).sort((a, b) => b.share - a.share || a.name.localeCompare(b.name))
+      : SetStats.rankRows(M(), kind, 'value'), total = Math.round(S.price);
     const out = new Map(rows.map((r) => [r.name, Math.floor(r.share * S.price)]));
     let left = total - [...out.values()].reduce((a, b) => a + b, 0);
     for (let i = 0; left > 0 && rows.length; i = (i + 1) % rows.length, left--) out.set(rows[i].name, out.get(rows[i].name) + 1);
@@ -281,7 +317,10 @@
   // ranked by it, with equal numbers sharing a rank (1, 2, 2, 4). Sorted A–Z: custom teams first, then by name, with no
   // rank (rank = '').
   function ordered(kind) {
-    const list = SetStats.rankRows(M(), kind, metric());
+    let list = SetStats.rankRows(M(), kind, metric());
+    // Priced from Box_Facts: each row's share is its share of the break's cost, and the rows follow it.
+    const ex = S.exact && S.exact[kind];
+    if (ex) list = list.map((r) => ({ ...r, share: (ex.get(r.name) || 0) / S.price })).sort((a, b) => b.share - a.share || a.name.localeCompare(b.name));
     if (sortBy() === 'name') return list.map((r) => ({ ...r, rank: '' })).sort(kind === 'team' ? teamAZ : (a, b) => a.name.localeCompare(b.name));
     const same = (a, b) => Math.abs(a.share - b.share) < 1e-9 && a.value === b.value;
     let prev = null;
@@ -329,9 +368,10 @@
   function renderBreakbar() {
     if (!window.Breaks || !D.mounted) return;
     const lines = priced().map((p) => {
-      const b = Breaks.line(p.id), name = esc(String(p.Product).trim()), autos = Number(p.Autos_Per_Box);
+      const b = Breaks.line(p.id), name = esc(String(p.Product).trim()), autos = Number(p.Autos_Per_Box), note = SetStats.boxNote(boxOf(p.id));
+      // What the box holds and where each number came from (Box_Facts); else the doc's autos per box.
       return `<div class="bline" data-prod="${p.id}">
-        <span class="bname"><strong>${name}</strong>${autos > 0 ? `<small>${autos} auto${autos === 1 ? '' : 's'} per box</small>` : ''}</span>
+        <span class="bname"><strong>${name}</strong>${note ? `<small class="bnote">${esc(note)}</small>` : autos > 0 ? `<small>${autos} auto${autos === 1 ? '' : 's'} per box</small>` : ''}</span>
         <span class="money"><span aria-hidden="true">$</span><input type="text" class="bprice" inputmode="decimal" autocomplete="off" placeholder="Box price" aria-label="${name} box price" value="${esc(fmtPrice(b.price))}"></span>
         <span class="step"><button type="button" data-step="-1" aria-label="One fewer ${name} box">−</button><output aria-label="${name} boxes">0</output><button type="button" data-step="1" aria-label="One more ${name} box">+</button></span>
         <span class="bsum"></span></div>`;
@@ -373,8 +413,10 @@
     if (!document.querySelector('#viewsheet[aria-expanded="true"]')) Nav.closeMenu();
     MyTeams.render(true);
     renderControls(); renderChips(); renderSuggest();
-    S.costs = brk() && S.price != null ? { team: spotCosts('team'), player: spotCosts('player') } : null;
-    S.maxShare = Object.fromEntries(['team', 'player'].map((k) => [k, Math.max(0, ...SetStats.rankRows(M(), k, metric()).map((r) => r.share))]));
+    const ex = brk() && S.price != null ? { team: exactCosts('team'), player: exactCosts('player') } : null;
+    S.exact = ex && ex.team ? ex : null;
+    S.costs = brk() && S.price != null ? { team: spotCosts('team', S.exact && S.exact.team), player: spotCosts('player', S.exact && S.exact.player) } : null;
+    S.maxShare = Object.fromEntries(['team', 'player'].map((k) => [k, Math.max(0, ...(S.exact ? [...S.exact[k].values()].map((v) => v / S.price) : SetStats.rankRows(M(), k, metric()).map((r) => r.share)))]));
     if (groupBy() === 'player') renderPlayers(); else renderTeams();
     updateScroll();
   }
@@ -569,7 +611,7 @@
 
   // ---------- boot ----------
   // The shared files must match this page (a browser can keep earlier copies for a few minutes after a publish).
-  if (!window.SetStats || !window.MyTeams || !window.Nav || !window.View || !window.Breaks || !Nav.docId || !MyTeams.addSection || !SetStats.rankGroups) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  if (!window.SetStats || !window.MyTeams || !window.Nav || !window.View || !window.Breaks || !Nav.docId || !MyTeams.addSection || !SetStats.rankGroups || !SetStats.boxModel) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
   if (demo) { navReady = Nav.mount({ view: 'breakdown', demo, inGrist }); loadAll().catch(fail); document.addEventListener('visibilitychange', checkPulls); }
   else if (inGrist) {
     grist.ready({ requiredAccess: 'full' });
