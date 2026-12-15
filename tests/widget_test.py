@@ -593,6 +593,134 @@ def fotl_demo():
     return d
 
 
+def box_demo(facts=None, settings=None, extra_pulls=()):
+    """valued_demo with two products (Hobby $150, Hobby FOTL $350), a FOTL-only Lotus Flower /2 auto parallel and
+    Box_Facts: Hobby 1 auto, 6 parallels, 3 inserts; FOTL the same with its one auto a Lotus Flower."""
+    d = valued_demo()
+    d["Products"] = {"id": [1, 2], "Product": ["Hobby", "Hobby FOTL"], "Box_Price": [150, 350]}
+    P = d["Parallels"]
+    P["ParallelProducts_Product"] = [["L", 1, 2] for _ in P["id"]]
+    for k, v in {"id": 22, "Subset": 3, "Parallel": "Prizms Lotus Flower FOTL", "Print_Run": 2, "ParallelProducts_Product": ["L", 2]}.items():
+        P[k].append(v)
+    rows = facts if facts is not None else [
+        (1, "Autos", None, 1, "Stated", False), (1, "Parallels", None, 6, "Stated", False), (1, "Inserts", None, 3, "Estimate", False),
+        (2, "Autos", None, 1, "Stated", False), (2, "Parallels", None, 6, "Stated", False), (2, "Inserts", None, 3, "Estimate", False),
+        (2, "Specific", ["L", 22], 1, "Stated", False)]
+    d["Box_Facts"] = {"id": list(range(1, len(rows) + 1)), "Product": [r[0] for r in rows], "Kind": [r[1] for r in rows], "Parallels": [r[2] for r in rows],
+                      "Per_Box": [r[3] for r in rows], "Basis": [r[4] for r in rows], "Extra": [r[5] for r in rows]}
+    s = settings or {}
+    d["Value_Settings"] = {"id": list(range(1, len(s) + 1)), "Setting": list(s), "Value": list(s.values())}
+    for card, par in extra_pulls:
+        Pu = d["Pulls"]; Pu["id"].append(max(Pu["id"]) + 1); Pu["Card_Key"].append(card); Pu["Parallel_Key"].append(par); Pu["Off_Market"].append(False); Pu["Reported_At"].append(None)
+    return d
+
+
+def hobby_box_shares(d, factors=None):
+    """The spec's box value, worked out here independently for the Hobby box of box_demo (1 auto, 6 parallels,
+    3 inserts; unnumbered copies 300, rarity (150 / run)^0.7, no 1/1 bonus in the fixture): team → share."""
+    factors = factors or {}
+    name = dict(zip(d["Players"]["id"], d["Players"]["Player_Name"]))
+    weight = dict(zip(d["Players"]["Player_Name"], d["Players"]["Weight"]))
+    sub = {i: {k: d["Subsets"][k][n] for k in d["Subsets"]} for n, i in enumerate(d["Subsets"]["id"])}
+    pars = [{k: d["Parallels"][k][n] for k in d["Parallels"]} for n in range(len(d["Parallels"]["id"]))]
+    exc = {(c, p): r for c, p, r in zip(d["PrintRunExceptions"]["Card_Key"], d["PrintRunExceptions"]["Parallel_Key"], d["PrintRunExceptions"]["Print_Run"])}
+    pulled = set(zip(d["Pulls"]["Card_Key"], d["Pulls"]["Parallel_Key"]))
+    home = {"Esther Gonzalez": "Gotham FC", "Temwa Chawinga": "Kansas City Current"}  # the dual card's players
+    C = d["Cards"]
+    pools = {"Autos": [], "Parallels": [], "Inserts": []}
+    for n, cid in enumerate(C["id"]):
+        s = sub[C["Subset"][n]]
+        kind = "Autos" if s["Autograph"] else "Inserts" if s["Insert"] else "Parallels"
+        for p in pars:
+            if p["Subset"] != C["Subset"][n] or 1 not in p["ParallelProducts_Product"][1:] or (cid, p["id"]) in pulled:
+                continue
+            if kind == "Parallels" and p["Parallel"] == "Base":
+                continue
+            run = exc.get((cid, p["id"]), p["Print_Run"])
+            pools[kind].append((n, run))
+    per_box = {"Autos": 1, "Parallels": 6, "Inserts": 3}
+    team = {}
+    for kind, vs in pools.items():
+        tot = sum(r or 300 for _, r in vs)
+        for n, run in vs:
+            s = sub[C["Subset"][n]]
+            w = (run or 300) / tot * per_box[kind] * factors.get(kind, 1) * ((150 / run) ** 0.7 if run else 1) * (3 if s["Autograph"] else 1)
+            players = [name[i] for i in C["Players"][n][1:]]
+            for pl in players:
+                teams = [t.strip() for t in C["Team"][n].split(" / ")]
+                t = home.get(pl, teams[0]) if len(teams) > 1 else teams[0]
+                team[t] = team.get(t, 0) + w * (weight[pl] + 1)
+    total = sum(team.values())
+    return {t: v / total for t, v in team.items()}
+
+
+def test_box_facts(browser):
+    """Box_Facts: each counted box splits its price by what it holds (kinds, copies, rarity), Other follows."""
+    line = lambda pid: f'#breakbar .bline[data-prod="{pid}"]'
+    costs = lambda pg: {r["name"]: int(r["value"].replace("$", "").replace(",", "")) for r in dash_rows(pg)}
+    d = box_demo()
+    pg = dash_page(browser, demo=d, storage={"cl:breakdownTab": "break"})
+    check("box facts: each product line says what its box holds, estimates marked",
+          pg.inner_text(line(1) + " .bnote") == "1 auto · 6 parallels · 3 inserts (estimate)"
+          and pg.inner_text(line(2) + " .bnote") == "6 parallels · 3 inserts (estimate) · 1 Prizms Lotus Flower FOTL")
+    pg.click(line(1) + ' [data-step="1"]'); pg.click(line(1) + ' [data-step="1"]')
+    got, want = costs(pg), {t: 300 * s for t, s in hobby_box_shares(d).items()}
+    check(f"box facts: two Hobby boxes split $300 by the box's value, as the spec works it out ({got})",
+          sum(got.values()) == 300 and all(abs(got.get(t, 0) - v) <= 1 for t, v in want.items()))
+    rows = dash_rows(pg)
+    check("box facts: rows rank by cost, with the share of the break under each cost",
+          [r["name"] for r in rows] == sorted(got, key=lambda t: -got[t]) and abs(float(rows[0]["small"].rstrip("%")) - 100 * got[rows[0]["name"]] / 300) < 0.4)
+    hobby = got
+    pg.click(line(2) + ' [data-step="1"]')
+    one = costs(pg)
+    pg.click(line(2) + ' [data-step="1"]'); pg.click(line(2) + ' [data-step="1"]')
+    three = costs(pg)
+    share = lambda c, t: c.get(t, 0) / sum(c.values())
+    check(f"box facts: box counts matter: more FOTL boxes shift the shares toward the FOTL autos' teams ({one} → {three})",
+          sum(one.values()) == 650 and sum(three.values()) == 1350 and share(three, "Washington Spirit") > share(one, "Washington Spirit") > share(hobby, "Washington Spirit"))
+    pg.fill("#price", "100")
+    other = costs(pg)
+    check("box facts: Other is split in the same proportions as the boxes",
+          sum(other.values()) == 1450 and all(abs(other[t] - three[t] * 1450 / 1350) <= 1 for t in three))
+    pg.close()
+
+    # A pulled 1/1 lowers that card's team: the copy leaves its pool (and its 1/1 bonus, where the doc has one, ends).
+    pulled = box_demo(extra_pulls=[(3, 9)])  # Rodman's base Gold Vinyl
+    for dd, lab in [(d, "before"), (pulled, "after")]:
+        pg = dash_page(browser, demo=dd, storage={"cl:breakdownTab": "break"})
+        pg.click(line(1) + ' [data-step="1"]'); pg.fill("#price", "850")
+        if lab == "before":
+            before = costs(pg)
+        else:
+            after = costs(pg)
+        pg.close()
+    check(f"box facts: a pulled 1/1 lowers its team's cost ({before['Washington Spirit']} → {after['Washington Spirit']})",
+          after["Washington Spirit"] < before["Washington Spirit"] and sum(after.values()) == 1000)
+
+    # Value_Settings: a factor on a kind scales its pulls; the model follows the doc's settings.
+    f = box_demo(settings={"Autos": 3})
+    pg = dash_page(browser, demo=f, storage={"cl:breakdownTab": "break"})
+    pg.click(line(1) + ' [data-step="1"]')
+    got, want = costs(pg), {t: 150 * s for t, s in hobby_box_shares(f, {"Autos": 3}).items()}
+    check(f"box facts: an Autos factor of 3 weighs autos three times as much ({got})", all(abs(got.get(t, 0) - v) <= 1 for t, v in want.items())
+          and got["Washington Spirit"] > hobby["Washington Spirit"] / 2)
+    pg.close()
+
+    # A kind the listing leaves out is named as a gap; a product without facts falls back to card-point shares.
+    g = box_demo(facts=[(1, "Autos", None, 1, "Stated", False), (1, "Parallels", None, 6, "Stated", False)])
+    pg = dash_page(browser, demo=g, storage={"cl:breakdownTab": "break"})
+    check("box facts: a kind with no rate is named", pg.inner_text(line(1) + " .bnote") == "1 auto · 6 parallels · inserts —")
+    check("box facts: a product without facts shows no box note", pg.query_selector(line(2) + " .bnote") is None)
+    pg.click(line(2) + ' [data-step="1"]')
+    plain = costs(pg)
+    pg.close()
+    v = box_demo(facts=[])
+    pg = dash_page(browser, demo=v, storage={"cl:breakdownTab": "break"})
+    pg.click(line(2) + ' [data-step="1"]')
+    check("box facts: without facts, a box splits by card-point shares as before", costs(pg) == plain)
+    pg.close()
+
+
 def test_remaining(browser):
     """UX review, Dec 10: break by product, pulled counts, viewers, focus, keyboard tabs, phone box lines."""
     line = lambda pid: f'#breakbar .bline[data-prod="{pid}"]'
@@ -1497,6 +1625,7 @@ def main():
             ("row style and View sheet", test_row_and_sheet, ()),
             ("card sequence", test_sequence, ()),
             ("1/1 bonus", test_one_of_one_bonus, ()),
+            ("box facts", test_box_facts, ()),
             ("site text", test_text, ()),
             ("navigation", test_navigation, ()),
             ("set switcher", test_set_switcher, ())] + [

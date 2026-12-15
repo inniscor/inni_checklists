@@ -209,5 +209,141 @@
     const s = document.createElement('style'); s.id = 'ss-styles'; s.textContent = STYLES; document.head.appendChild(s);
   }
 
-  window.SetStats = { model, panel, injectStyles, tally, rankOf, rankRows, rankGroups, cardValue, points };
+  // ---------- box value (the Break tab) ----------
+  // SetStats.boxModel(input, productId, facts, settings) → what one box of a product is worth to each team and player,
+  // from the doc's Box_Facts (see the Break Value Model Spec). input: { cards, parsBySubset, excByKey, pulls, products }
+  // as for model(); parallels may carry Base_Version. facts: that product's Box_Facts rows ({ Kind, Parallels: [ids],
+  // Per_Box, Odds, Basis, Extra }). settings: { alpha, refRun, unnum, factor: { kind: n } } (blank = the defaults).
+  // Returns { team: Map, player: Map, total, lines: [{ label, n, basis }], gaps: [kind] } or null when the product has
+  // no usable facts (the page then falls back to the card-point shares).
+  //
+  // A pull of one version is worth card points × Multiplier × rarity × the kind's factor × (1 + 1/1 bonus × the card's
+  // live 1/1s), with rarity = (reference run ÷ print run)^alpha (unnumbered versions: 1). Within a kind, a version's
+  // chance is its copies over the kind's copies: a numbered version's copies are its print run (exceptions included);
+  // an unnumbered version's are implied from the listing where the box count can be (implied boxes = numbered base
+  // parallel copies ÷ the stated numbered count), else the Unnumbered copies setting. Pulled 1/1s leave the pool.
+  const KINDS = ['Autos', 'Relics', 'Case hits', 'Inserts', 'Numbered parallels', 'Unnumbered parallels'];
+  const PARENTS = { Hits: ['Autos', 'Relics'], Parallels: ['Numbered parallels', 'Unnumbered parallels'] };
+  const PARENT_OF = { Autos: 'Hits', Relics: 'Hits', 'Numbered parallels': 'Parallels', 'Unnumbered parallels': 'Parallels' };
+  const isBaseVersion = (p) => typeof p.Base_Version === 'boolean' ? p.Base_Version : (p.Parallel === 'Base' || / Base$/.test(String(p.Parallel || '')));
+  function baseKind(c, p, run) {
+    const s = c.sub || {};
+    if (s.Autograph) return 'Autos';
+    if (s.Memorabilia) return 'Relics';
+    if (s.SSP) return 'Case hits';
+    if (s.Insert) return 'Inserts';
+    if (s.Base) return isBaseVersion(p) ? null : run ? 'Numbered parallels' : 'Unnumbered parallels';
+    return null;
+  }
+  function boxModel(I, productId, facts, settings = {}) {
+    if (!facts || !facts.length) return null;
+    const num = (x, d) => { const n = Number(x); return Number.isFinite(n) && n > 0 ? n : d; };
+    const alpha = num(settings.alpha, 0.7), R0 = num(settings.refRun, 150), Udef = num(settings.unnum, 300), F = settings.factor || {};
+    const prod = (I.products || []).find((p) => p.id === productId) || {};
+    const packs = num(prod.Packs_Per_Box, null);
+    const rateOf = (f) => num(f.Per_Box, null) != null ? { n: Number(f.Per_Box), basis: f.Basis || 'Stated' }
+      : num(f.Odds, null) != null && packs ? { n: packs / Number(f.Odds), basis: 'Odds' } : null;
+    const specific = facts.filter((f) => f.Kind === 'Specific' && (f.Parallels || []).length && rateOf(f));
+    const specOf = new Map(); specific.forEach((f, i) => f.Parallels.forEach((id) => specOf.set(id, i)));
+
+    // The product's versions, by pool: a base kind, or one Specific row ('S0', 'S1', …).
+    const pools = new Map(), live = new Map(), specKind = [];
+    for (const c of I.cards) {
+      for (const p of I.parsBySubset.get(c.Subset) || []) {
+        if (!p.products.has(productId)) continue;
+        const e = I.excByKey.get(c.id + ':' + p.id);
+        if (e && e.Not_Available) continue;
+        const r = Number(e ? e.Print_Run : p.Print_Run), run = Number.isFinite(r) && r > 0 ? r : null;
+        if (I.pulls.has(c.id + ':' + p.id)) continue;
+        if (run === 1) live.set(c, (live.get(c) || 0) + 1);
+        const s = specOf.get(p.id), key = s != null ? 'S' + s : baseKind(c, p, run);
+        if (s != null && !specKind[s]) specKind[s] = baseKind(c, p, run);
+        if (!key) continue;
+        if (!pools.has(key)) pools.set(key, []);
+        pools.get(key).push({ c, p, run });
+      }
+    }
+
+    // Pulls per box, by group of pools. Stated kinds first; a parent (Hits, Parallels) covers its unstated children.
+    const stated = {};
+    for (const f of facts) { const r = f.Kind !== 'Specific' && rateOf(f); if (r) stated[f.Kind] = { n: (stated[f.Kind] ? stated[f.Kind].n : 0) + r.n, basis: r.basis }; }
+    const groups = [], covered = new Set();
+    for (const [par, kids] of Object.entries(PARENTS)) {
+      if (!stated[par]) continue;
+      let left = stated[par].n;
+      for (const k of kids) if (stated[k]) { groups.push({ label: k, kinds: [k], ...stated[k] }); left -= stated[k].n; covered.add(k); }
+      const rest = kids.filter((k) => !stated[k]);
+      if (rest.length && left > 0) groups.push({ label: rest.length === kids.length ? par : rest[0], kinds: rest, n: left, basis: stated[par].basis });
+      rest.forEach((k) => covered.add(k));
+    }
+    for (const k of KINDS) if (stated[k] && !covered.has(k)) { groups.push({ label: k, kinds: [k], ...stated[k] }); covered.add(k); }
+    specific.forEach((f, i) => {
+      const r = rateOf(f), g = { label: 'S' + i, kinds: ['S' + i], n: r.n, basis: r.basis, specific: f, base: specKind[i] };
+      groups.push(g);
+      // One of the listing's other pulls (Extra off): it comes out of its kind's count.
+      if (!f.Extra && g.base) { const from = groups.find((x) => !x.specific && x.kinds.includes(g.base)); if (from) from.n = Math.max(0, from.n - r.n); }
+    });
+
+    const vs = (kinds) => kinds.flatMap((k) => pools.get(k) || []);
+    const copiesOf = (kinds) => vs(kinds).reduce((a, v) => a + (v.run || 0), 0);
+    const allNumbered = (kinds) => vs(kinds).length > 0 && vs(kinds).every((v) => v.run);
+    const numG = groups.find((g) => g.kinds.length === 1 && g.kinds[0] === 'Numbered parallels');
+    const boxes = numG && numG.n > 0 && allNumbered(numG.kinds) ? copiesOf(numG.kinds) / numG.n : null;
+    const gaps = [];
+    for (const k of KINDS) {
+      if (covered.has(k) || !(pools.get(k) || []).length) continue;
+      if (boxes && allNumbered([k])) groups.push({ label: k, kinds: [k], n: copiesOf([k]) / boxes, basis: 'Implied' });
+      else gaps.push(k);
+    }
+
+    const factorOf = (g) => {
+      const tryK = (k) => k && Number.isFinite(Number(F[k])) && Number(F[k]) > 0 ? Number(F[k]) : null;
+      if (g.specific) return tryK('Specific') ?? tryK(g.base) ?? tryK(PARENT_OF[g.base]) ?? 1;
+      return tryK(g.label) ?? tryK(PARENT_OF[g.label]) ?? 1;
+    };
+    const team = new Map(), player = new Map();
+    const add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
+    let total = 0;
+    for (const g of groups) {
+      const list = vs(g.kinds);
+      if (!list.length || !(g.n > 0)) continue;
+      const unnum = list.filter((v) => !v.run).length, numbered = copiesOf(g.kinds);
+      let U = boxes && unnum ? (g.n * boxes - numbered) / unnum : null;
+      if (!(U > 0)) U = Udef;
+      const pool = numbered + U * unnum, f = factorOf(g);
+      for (const v of list) {
+        const c = v.c, b = Number(c.sub.One_Of_One_Bonus), bonus = Number.isFinite(b) && b > 0 ? 1 + b * (live.get(c) || 0) : 1;
+        const w = (v.run || U) / pool * g.n * f * (v.run ? Math.pow(R0 / v.run, alpha) : 1) * bonus * mult(c);
+        const names = c.playerNames || [], ws = c.weights || [];
+        if (!names.length) { const ts = c.teams || []; for (const t of ts) add(team, t, w / ts.length); total += w; continue; }
+        names.forEach((n, i) => {
+          const x = w * (wt(ws[i]) + 1);
+          add(player, n, x); total += x;
+          const ts = c.playerTeams && c.playerTeams.length === names.length ? (c.playerTeams[i] || []) : c.teams || [];
+          for (const t of ts) add(team, t, x / ts.length);
+        });
+      }
+    }
+    if (!(total > 0)) return null;
+    // In the listing's order (the first Box_Facts row behind each line); implied rates last.
+    const at = (g) => { const i = g.specific ? facts.indexOf(g.specific) : facts.findIndex((f) => f.Kind === g.label || g.kinds.includes(f.Kind) || PARENT_OF[g.kinds[0]] === f.Kind); return i < 0 ? Infinity : i; };
+    const lines = groups.filter((g) => g.n > 0 && vs(g.kinds).length).sort((a, b) => (at(a) - at(b)) || 0).map((g) => ({
+      label: g.specific ? [...new Set(vs(g.kinds).map((v) => v.p.Parallel))].join(' / ') : g.label, n: g.n, basis: g.basis, specific: !!g.specific, extra: !!(g.specific && g.specific.Extra) }));
+    return { team, player, total, lines, gaps, boxes };
+  }
+  // A product's box, for the price list: "2 autos · 20 parallels · case hits 0.1 (estimate) · autos ≈ 0.25 (implied)";
+  // a kind the box holds with no rate at all shows as "inserts —" (Site Text Guidelines: no negatives).
+  function boxNote(bm) {
+    if (!bm) return '';
+    const n = (x) => String(Math.round(x * 100) / 100);
+    const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+    const parts = bm.lines.map((l) => {
+      const kind = l.n === 1 ? lower(l.label).replace(/s$/, '') : lower(l.label);
+      const what = l.specific ? (l.extra ? '+' : '') + n(l.n) + ' ' + l.label : l.n >= 1 && l.basis !== 'Implied' ? n(l.n) + ' ' + kind : lower(l.label) + (l.basis === 'Implied' ? ' ≈ ' : ' ') + n(l.n);
+      return what + (l.basis === 'Estimate' ? ' (estimate)' : l.basis === 'Implied' ? ' (implied)' : l.basis === 'Odds' ? ' (odds)' : '');
+    });
+    return parts.concat(bm.gaps.map((k) => lower(k) + ' —')).join(' · ');
+  }
+
+  window.SetStats = { model, panel, injectStyles, tally, rankOf, rankRows, rankGroups, cardValue, points, boxModel, boxNote };
 })();
