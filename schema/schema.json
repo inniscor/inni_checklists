@@ -228,6 +228,17 @@
         "kind": "formula",
         "formula": "ParallelProducts.lookupRecords(Parallel_Key=$id).Product",
         "show_column": "Product"
+      },
+      {
+        "id": "Base_Version",
+        "type": "Bool",
+        "kind": "trigger",
+        "label": "Base Version",
+        "formula": "$Parallel == \"Base\" or $Parallel.endswith(\" Base\")",
+        "recalc": {
+          "when": "new_records"
+        },
+        "description": "Base card, not a parallel. Only matters in Base subsets: the base version is a common and isn't valued in break costs; the other versions are its parallels. Filled from the name when a row is added; change it by hand where the name is wrong."
       }
     ],
     "ParallelProducts": [
@@ -447,6 +458,126 @@
         "label": "Tint Override",
         "description": "Optional hex value that replaces the calculated Tint, e.g. to separate two teams whose tints look alike."
       }
+    ],
+    "Box_Facts": [
+      {
+        "id": "Product",
+        "type": "Ref:Products",
+        "kind": "data",
+        "show_column": "Product",
+        "description": "The box this line of the listing describes."
+      },
+      {
+        "id": "Kind",
+        "type": "Choice",
+        "kind": "data",
+        "description": "What kind of pull the line counts. Hits = autographs or memorabilia. Parallels = versions of Base subsets other than the base card. Specific = the exact versions listed under Parallels.",
+        "widget_options": {
+          "choices": [
+            "Autos",
+            "Relics",
+            "Hits",
+            "Numbered parallels",
+            "Unnumbered parallels",
+            "Parallels",
+            "Inserts",
+            "Case hits",
+            "Specific"
+          ]
+        }
+      },
+      {
+        "id": "Parallels",
+        "type": "RefList:Parallels",
+        "kind": "data",
+        "show_column": "Parallel_Key",
+        "description": "Specific only: the versions this line guarantees, e.g. the FOTL-only parallels."
+      },
+      {
+        "id": "Per_Box",
+        "type": "Numeric",
+        "kind": "data",
+        "label": "Per Box",
+        "description": "Pulls of this kind per box. Fractions are fine: one per 10-box case = 0.1."
+      },
+      {
+        "id": "Odds",
+        "type": "Numeric",
+        "kind": "data",
+        "description": "Published odds as 1 in N packs, where a manufacturer gives them. Needs Products.Packs_Per_Box."
+      },
+      {
+        "id": "Basis",
+        "type": "Choice",
+        "kind": "data",
+        "description": "Stated = from a box listing; Odds = from published odds; Estimate = the owner's estimate.",
+        "widget_options": {
+          "choices": [
+            "Stated",
+            "Odds",
+            "Estimate"
+          ]
+        }
+      },
+      {
+        "id": "Extra",
+        "type": "Bool",
+        "kind": "data",
+        "description": "On when the line is on top of the listing's other counts (\"plus 1 bonus parallel\"). Off when it's one of them (\"2 autos, 1 of them FOTL\")."
+      },
+      {
+        "id": "Source",
+        "type": "Text",
+        "kind": "data",
+        "description": "Where the line came from."
+      }
+    ],
+    "Value_Settings": [
+      {
+        "id": "Setting",
+        "type": "Choice",
+        "kind": "data",
+        "description": "Rarity exponent (default 0.7) and Reference run (default 150) set rarity = (reference run / print run)^exponent. Unnumbered copies (default 300) stands in for an unnumbered version's copy count where the listing doesn't imply one. A kind's row is a value factor (default 1).",
+        "widget_options": {
+          "choices": [
+            "Rarity exponent",
+            "Reference run",
+            "Unnumbered copies",
+            "Autos",
+            "Relics",
+            "Hits",
+            "Numbered parallels",
+            "Unnumbered parallels",
+            "Parallels",
+            "Inserts",
+            "Case hits",
+            "Specific"
+          ]
+        }
+      },
+      {
+        "id": "Value",
+        "type": "Numeric",
+        "kind": "data",
+        "description": "Blank or no row = the default."
+      },
+      {
+        "id": "Source",
+        "type": "Text",
+        "kind": "data",
+        "description": "Where the value came from, e.g. a market check."
+      },
+      {
+        "id": "As_Of",
+        "type": "Date",
+        "kind": "data",
+        "label": "As Of",
+        "description": "When the check behind the value was run.",
+        "widget_options": {
+          "dateFormat": "YYYY-MM-DD",
+          "isCustomDateFormat": false
+        }
+      }
     ]
   },
   "access_rules": [
@@ -613,6 +744,24 @@
         {
           "type": "record",
           "table": "Teams"
+        }
+      ]
+    },
+    {
+      "name": "Box_Facts",
+      "widgets": [
+        {
+          "type": "record",
+          "table": "Box_Facts"
+        }
+      ]
+    },
+    {
+      "name": "Value_Settings",
+      "widgets": [
+        {
+          "type": "record",
+          "table": "Value_Settings"
         }
       ]
     }

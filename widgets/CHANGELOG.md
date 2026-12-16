@@ -4,6 +4,10 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+## v11 — 2026-12-15
+
+**Doc change for this release:** every live doc has the Box_Facts and Value_Settings tables and `Parallels.Base_Version` (added Dec 15, existing rows ticked from the name rule). Prizm Black and Donruss Optic have their Box_Facts rows; Crown Royale and CONCACAF have none yet, so they split by card-point shares as before. Value_Settings is empty everywhere, so every setting is at its default. Also on Dec 15: CONCACAF's 0 print runs and box settings were cleared to blank, and Crown Royale got an unnumbered "Base" version in Base, Coat of Arms, Monarch Memorabilia and Royalty Kits.
+
 ### Changed (Dec 15): the Break tab prices each box by what it holds
 - **A product with Box_Facts is priced by its box** (`SetStats.boxModel` in `lib/stats.js`; see the Break Value Model Spec):
   - Each Box_Facts row is a line of the box listing: a kind (Autos, Relics, Hits, Numbered/Unnumbered parallels, Parallels, Inserts, Case hits) or Specific versions, with pulls per box.
@@ -22,7 +26,7 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
   - a **Value_Settings** table: `Setting` (Choice: Rarity exponent, Reference run, Unnumbered copies and one choice per kind), `Value` (Numeric), `Source` (Text), `As_Of` (Date);
   - `Parallels.Base_Version` (Bool), with a trigger formula on new rows: `$Parallel == "Base" or $Parallel.endswith(" Base")`.
 
-  No new access rules: the doc-wide rule makes both tables readable by everyone and editable by owners only. The live docs need the same before release, then their own Box_Facts rows.
+  No new access rules: the doc-wide rule makes both tables readable by everyone and editable by owners only.
 
 ## v10 — 2026-12-11
 
