@@ -382,7 +382,7 @@ def test_break(browser):
           pg.evaluate("() => [...document.querySelectorAll('#breakbar .bline[data-prod] .bname strong')].map((x) => x.textContent)") == ["Hobby", "Hobby FOTL"]
           and pg.input_value(line(1) + " .bprice") == "150" and pg.input_value(line(2) + " .bprice") == ""
           and pg.inner_text(line(1) + " output") == "0" and pg.is_disabled(line(1) + ' [data-step="-1"]')
-          and "2 autos per box" in pg.inner_text(line(1)))
+          and pg.text_content(line(1) + " .btip") == "2 autos per box" and pg.is_hidden(line(1) + " .btip"))
     check("boxes: no boxes, no price", pg.inner_text("#btotal") == "$—" and vals()[0] == ("Washington Spirit", "34.4%"))
     pg.click(line(1) + ' [data-step="1"]'); pg.click(line(1) + ' [data-step="1"]')
     check("boxes: two Hobby boxes make a $300 break and price the spots",
@@ -661,8 +661,16 @@ def test_box_facts(browser):
     d = box_demo()
     pg = dash_page(browser, demo=d, storage={"cl:breakdownTab": "break"})
     check("box facts: each product line says what its box holds, estimates marked",
-          pg.inner_text(line(1) + " .bnote") == "1 auto · 6 parallels · 3 inserts (estimate)"
-          and pg.inner_text(line(2) + " .bnote") == "6 parallels · 3 inserts (estimate) · 1 Prizms Lotus Flower FOTL")
+          pg.text_content(line(1) + " .btip") == "1 auto · 6 parallels · 3 inserts (estimate)"
+          and pg.text_content(line(2) + " .btip") == "6 parallels · 3 inserts (estimate) · 1 Prizms Lotus Flower FOTL")
+    check("box facts: the box list is a tooltip, hidden until its info button is tapped, hovered or focused",
+          pg.is_hidden(line(1) + " .btip") and pg.get_attribute(line(1) + " .binfo", "aria-describedby") == "btip-1")
+    pg.click(line(1) + " .binfo")
+    check("box facts: tapping the info button shows the box list", pg.is_visible(line(1) + " .btip") and pg.get_attribute(line(1) + " .binfo", "aria-expanded") == "true")
+    pg.click(line(2) + " .binfo")
+    check("box facts: opening another box's list closes the first", pg.is_hidden(line(1) + " .btip") and pg.is_visible(line(2) + " .btip"))
+    pg.keyboard.press("Escape")
+    check("box facts: Escape closes it", pg.is_hidden(line(2) + " .btip"))
     pg.click(line(1) + ' [data-step="1"]'); pg.click(line(1) + ' [data-step="1"]')
     got, want = costs(pg), {t: 300 * s for t, s in hobby_box_shares(d).items()}
     check(f"box facts: two Hobby boxes split $300 by the box's value, as the spec works it out ({got})",
@@ -709,8 +717,8 @@ def test_box_facts(browser):
     # A kind the listing leaves out is named as a gap; a product without facts falls back to card-point shares.
     g = box_demo(facts=[(1, "Autos", None, 1, "Stated", False), (1, "Parallels", None, 6, "Stated", False)])
     pg = dash_page(browser, demo=g, storage={"cl:breakdownTab": "break"})
-    check("box facts: a kind with no rate is named", pg.inner_text(line(1) + " .bnote") == "1 auto · 6 parallels · inserts —")
-    check("box facts: a product without facts shows no box note", pg.query_selector(line(2) + " .bnote") is None)
+    check("box facts: a kind with no rate is named", pg.text_content(line(1) + " .btip") == "1 auto · 6 parallels · inserts —")
+    check("box facts: a product without facts or autos per box has no info button", pg.query_selector(line(2) + " .binfo") is None)
     pg.click(line(2) + ' [data-step="1"]')
     plain = costs(pg)
     pg.close()
