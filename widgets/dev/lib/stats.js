@@ -92,7 +92,13 @@
     const avail = (c) => { if (!product) return true; const ps = I.parsBySubset.get(c.Subset) || []; return !ps.length || versions(I, c, product).some((v) => !v.na); };
     for (const c of I.cards) c.liveOnes = liveOnes(I, c, product);
     const cards = I.cards.filter(avail);
-    const total = tally(I, cards, null, product);
+    // Value: what each card adds to one box of each product counted (boxValues), when the doc's Box_Facts cover them;
+    // otherwise card points ((Weight + 1) × Multiplier × the 1/1 bonus), as before.
+    const bv = boxValues(I, product);
+    const cv = bv ? (c) => { const e = bv.card.get(c); return e ? e.total : 0; } : cardValue;
+    const tv = bv ? (c, t) => { const e = bv.card.get(c); return e ? e.teams.get(t) || 0 : 0; } : teamValue;
+    const pv = bv ? (c, n) => { const e = bv.card.get(c); return e ? (c.playerNames || []).reduce((sum, x, i) => x === n ? sum + (e.players[i] || 0) : sum, 0) : 0; } : playerValue;
+    const total = tally(I, cards, null, product, cv);
     // Groups: teams and players (a shared card counts half in shares), and subsets (one per card).
     const build = (keys, val) => {
       const names = [...new Set(cards.flatMap(keys))];
@@ -104,8 +110,8 @@
       }));
     };
     const hasValue = I.cards.some((c) => (c.weights || []).some((x) => wt(x) > 0));
-    return { I, product, avail, cards, total, hasValue,
-      team: build((c) => c.teams, teamValue), player: build((c) => c.playerNames, playerValue), subset: build((c) => [c.sub.Subset]) };
+    return { I, product, avail, cards, total, hasValue, val: cv, valueFrom: bv ? 'boxes' : 'points', valueProducts: bv ? bv.products : null,
+      team: build((c) => c.teams, tv), player: build((c) => c.playerNames, pv), subset: build((c) => [c.sub.Subset], (c) => cv(c)) };
   }
 
   // 1/1s count as pulled (logged in Pulls, pulled or off market): the checklist's 1/1s tab records pulls.
@@ -126,7 +132,7 @@
   // Ties keep the groups' own order.
   function rankGroups(M, groups, metric) {
     const get = METRICS[metric], tot = get(M.total);
-    return groups.map((g, i) => ({ g, i, full: tally(M.I, g.cards.filter(M.avail), null, M.product) }))
+    return groups.map((g, i) => ({ g, i, full: tally(M.I, g.cards.filter(M.avail), null, M.product, M.val) }))
       .sort((a, b) => (get(b.full) - get(a.full)) || (b.full.num.all - a.full.num.all) || a.i - b.i)
       .map((x, i) => ({ name: x.g.name, rank: i + 1, value: get(x.full), share: share(get(x.full), tot), full: x.full }));
   }
@@ -301,7 +307,9 @@
       if (g.specific) return tryK('Specific') ?? tryK(g.base) ?? tryK(PARENT_OF[g.base]) ?? 1;
       return tryK(g.label) ?? tryK(PARENT_OF[g.label]) ?? 1;
     };
-    const team = new Map(), player = new Map();
+    const team = new Map(), player = new Map(), card = new Map();
+    // What each card adds to the box, for Value % (model()): its total, each player's part and each team's part.
+    const cardOf = (c) => { let e = card.get(c); if (!e) card.set(c, e = { total: 0, players: [], teams: new Map() }); return e; };
     const add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
     let total = 0;
     for (const g of groups) {
@@ -315,35 +323,74 @@
         const c = v.c, b = Number(c.sub.One_Of_One_Bonus), bonus = Number.isFinite(b) && b > 0 ? 1 + b * (live.get(c) || 0) : 1;
         const w = (v.run || U) / pool * g.n * f * (v.run ? Math.pow(R0 / v.run, alpha) : 1) * bonus * mult(c);
         const names = c.playerNames || [], ws = c.weights || [];
-        if (!names.length) { const ts = c.teams || []; for (const t of ts) add(team, t, w / ts.length); total += w; continue; }
+        if (!names.length) { const ts = c.teams || [], e = cardOf(c); for (const t of ts) { add(team, t, w / ts.length); add(e.teams, t, w / ts.length); } total += w; e.total += w; continue; }
         names.forEach((n, i) => {
           const x = w * (wt(ws[i]) + 1);
           add(player, n, x); total += x;
+          const e = cardOf(c); e.total += x; e.players[i] = (e.players[i] || 0) + x;
           const ts = c.playerTeams && c.playerTeams.length === names.length ? (c.playerTeams[i] || []) : c.teams || [];
-          for (const t of ts) add(team, t, x / ts.length);
+          for (const t of ts) { add(team, t, x / ts.length); add(e.teams, t, x / ts.length); }
         });
       }
     }
     if (!(total > 0)) return null;
     // In the listing's order (the first Box_Facts row behind each line); implied rates last.
     const at = (g) => { const i = g.specific ? facts.indexOf(g.specific) : facts.findIndex((f) => f.Kind === g.label || g.kinds.includes(f.Kind) || PARENT_OF[g.kinds[0]] === f.Kind); return i < 0 ? Infinity : i; };
+    // A Specific line is named by its versions ("Prizms Lotus Flower FOTL"), or by its subsets when each version is its
+    // subset's base version or only version in this product (Manga's "Base", Crown Jewels' "Base SP").
+    const onlyIn = (v) => (I.parsBySubset.get(v.c.Subset) || []).filter((p) => p.products.has(productId)).length === 1;
+    const specLabel = (g) => { const list = vs(g.kinds), bySub = list.every((v) => isBaseVersion(v.p) || onlyIn(v)); return [...new Set(list.map((v) => bySub ? String(v.c.sub.Subset || v.p.Parallel) : v.p.Parallel))].join(' / '); };
     const lines = groups.filter((g) => g.n > 0 && vs(g.kinds).length).sort((a, b) => (at(a) - at(b)) || 0).map((g) => ({
-      label: g.specific ? [...new Set(vs(g.kinds).map((v) => v.p.Parallel))].join(' / ') : g.label, n: g.n, basis: g.basis, specific: !!g.specific, extra: !!(g.specific && g.specific.Extra) }));
-    return { team, player, total, lines, gaps, boxes };
+      label: g.specific ? specLabel(g) : g.label, n: g.n, basis: g.basis, specific: !!g.specific, extra: !!(g.specific && g.specific.Extra) }));
+    return { team, player, total, lines, gaps, boxes, card };
   }
-  // A product's box, for the price list: "2 autos · 20 parallels · case hits 0.1 (estimate) · autos ≈ 0.25 (implied)";
-  // a kind the box holds with no rate at all shows as "inserts —" (Site Text Guidelines: no negatives).
+  // Value % from the boxes (owner, Dec 17): one box of each product (or of each product in the Product filter), each card
+  // credited with what it adds to those boxes. A box's value already follows its price (the rates were set that way), so
+  // dearer boxes count for more. Used only when every product counted has Box_Facts with a rate for every kind it holds;
+  // otherwise null, and Value % falls back to card points.
+  function boxValues(I, product) {
+    if (!(I.facts instanceof Map) || !I.facts.size) return null;
+    const ids = product ? [...product] : (I.products || []).map((p) => p.id);
+    if (!ids.length) return null;
+    const card = new Map();
+    for (const id of ids) {
+      const bm = boxModel(I, id, I.facts.get(id), I.settings || {});
+      if (!bm || bm.gaps.length) return null;
+      for (const [c, e] of bm.card) {
+        let t = card.get(c); if (!t) card.set(c, t = { total: 0, players: [], teams: new Map() });
+        t.total += e.total;
+        e.players.forEach((x, i) => { t.players[i] = (t.players[i] || 0) + (x || 0); });
+        for (const [k, v] of e.teams) t.teams.set(k, (t.teams.get(k) || 0) + v);
+      }
+    }
+    return { card, products: ids };
+  }
+  // The doc's Box_Facts and Value_Settings rows (as plain row objects) → boxModel's inputs: facts as a Map of product id
+  // → rows (Parallels as a list of ids), settings as { alpha, refRun, unnum, factor: { kind: n } }.
+  function boxInputs(factRows, settingRows) {
+    const ids = (v) => Array.isArray(v) ? (v[0] === 'L' ? v.slice(1) : v) : (typeof v === 'string' && v.startsWith('[') ? JSON.parse(v) : []);
+    const facts = new Map();
+    for (const f of factRows || []) { if (f.Product == null) continue; const r = { ...f, Parallels: ids(f.Parallels) }; if (!facts.has(r.Product)) facts.set(r.Product, []); facts.get(r.Product).push(r); }
+    const KEYS = { 'Rarity exponent': 'alpha', 'Reference run': 'refRun', 'Unnumbered copies': 'unnum' };
+    const settings = { factor: {} };
+    for (const r of settingRows || []) { const k = String(r.Setting || ''), v = Number(r.Value); if (!k || r.Value == null || r.Value === '' || !Number.isFinite(v)) continue; if (KEYS[k]) settings[KEYS[k]] = v; else settings.factor[k] = v; }
+    return { facts, settings };
+  }
+
+  // A product's box, for the price list: "2 autos · 20 parallels · case hits 1 in 10 (estimate) · autos ≈ 1 in 4 (implied)";
+  // a kind the box holds with no rate at all shows as "inserts —" (Site Text Guidelines: no negatives). Rates under one
+  // in two read as odds ("1 in 12", "1 in 2.4"), so small rates aren't rounded away; others to two decimals.
   function boxNote(bm) {
     if (!bm) return '';
-    const n = (x) => String(Math.round(x * 100) / 100);
+    const n = (x) => { if (x > 0 && x < 0.5) { const k = 1 / x; return '1 in ' + String(k >= 10 ? Math.round(k) : Math.round(k * 10) / 10); } return String(Math.round(x * 100) / 100); };
     const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
     const parts = bm.lines.map((l) => {
       const kind = l.n === 1 ? lower(l.label).replace(/s$/, '') : lower(l.label);
-      const what = l.specific ? (l.extra ? '+' : '') + n(l.n) + ' ' + l.label : l.n >= 1 && l.basis !== 'Implied' ? n(l.n) + ' ' + kind : lower(l.label) + (l.basis === 'Implied' ? ' ≈ ' : ' ') + n(l.n);
+      const what = l.specific ? (l.n < 0.5 ? l.label + ' ' + n(l.n) : (l.extra ? '+' : '') + n(l.n) + ' ' + l.label) : l.n >= 1 && l.basis !== 'Implied' ? n(l.n) + ' ' + kind : lower(l.label) + (l.basis === 'Implied' ? ' ≈ ' : ' ') + n(l.n);
       return what + (l.basis === 'Estimate' ? ' (estimate)' : l.basis === 'Implied' ? ' (implied)' : l.basis === 'Odds' ? ' (odds)' : '');
     });
     return parts.concat(bm.gaps.map((k) => lower(k) + ' —')).join(' · ');
   }
 
-  window.SetStats = { model, panel, injectStyles, tally, rankOf, rankRows, rankGroups, cardValue, points, boxModel, boxNote };
+  window.SetStats = { model, panel, injectStyles, tally, rankOf, rankRows, rankGroups, cardValue, points, boxModel, boxNote, boxValues, boxInputs };
 })();

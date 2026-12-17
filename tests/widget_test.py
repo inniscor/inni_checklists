@@ -729,6 +729,50 @@ def test_box_facts(browser):
     pg.close()
 
 
+def hobby_only_demo(facts=None):
+    """box_demo with only the Hobby product, so Value % from the boxes is the Hobby box's shares (hobby_box_shares)."""
+    d = box_demo(facts=facts if facts is not None else [
+        (1, "Autos", None, 1, "Stated", False), (1, "Parallels", None, 6, "Stated", False), (1, "Inserts", None, 3, "Estimate", False)])
+    d["Products"] = {"id": [1], "Product": ["Hobby"], "Box_Price": [150]}
+    return d
+
+
+def test_value_from_boxes(browser):
+    """Value % from the boxes (owner, Dec 17), with card points as the fallback; box list odds and set names."""
+    pct = lambda s: float(s.rstrip("%"))
+    d = hobby_only_demo()
+    want = {t: 100 * s for t, s in hobby_box_shares(d).items()}
+
+    pg = demo_page(browser, "checklist", by="team", sort="value", demo=d)
+    got = {t: pct(pg.inner_text(f'.group[data-group="t{t}"] .vfig b')) for t in want}
+    check(f"value from boxes: Checklist Value % is each team's share of the box, as the spec works it out ({got})",
+          all(abs(got[t] - want[t]) < 0.06 for t in want))
+    pg.close()
+
+    pg = dash_page(browser, demo=d)
+    rows = {r["name"]: pct(r["value"]) for r in dash_rows(pg)}
+    check(f"value from boxes: the Breakdown's Default tab shows the same Value % ({rows})", all(abs(rows[t] - want[t]) < 0.06 for t in want))
+    pg.close()
+
+    # Not enough facts (a kind the box holds has no rate), or none: Value % is card points, as before.
+    shares = {}
+    for lab, facts in [("gap", [(1, "Autos", None, 1, "Stated", False), (1, "Parallels", None, 6, "Stated", False)]), ("none", [])]:
+        pg = demo_page(browser, "checklist", by="team", sort="value", demo=hobby_only_demo(facts))
+        shares[lab] = {t: pg.inner_text(f'.group[data-group="t{t}"] .vfig b') for t in want}
+        pg.close()
+    check(f"value from boxes: with a gap in the box facts, Value % falls back to card points ({shares['gap']})",
+          shares["gap"] == shares["none"] and any(abs(pct(shares["none"][t]) - want[t]) > 0.5 for t in want))
+
+    # The box list: rates under one in two read as odds, and a single-version line is named by its set.
+    o = hobby_only_demo([(1, "Autos", None, 1, "Stated", False), (1, "Parallels", None, 6, "Stated", False),
+                         (1, "Inserts", None, 0.25, "Estimate", False), (1, "Specific", ["L", 10], 0.1, "Estimate", True)])
+    pg = dash_page(browser, demo=o, storage={"cl:breakdownTab": "break"})
+    note = pg.text_content('#breakbar .bline[data-prod="1"] .btip')
+    check(f"box list: small rates read as odds and a base-version line is named by its set ({note})",
+          note == "1 auto · 6 parallels · inserts 1 in 4 (estimate) · Connections 1 in 10 (estimate)")
+    pg.close()
+
+
 def test_remaining(browser):
     """UX review, Dec 10: break by product, pulled counts, viewers, focus, keyboard tabs, phone box lines."""
     line = lambda pid: f'#breakbar .bline[data-prod="{pid}"]'
@@ -1634,6 +1678,7 @@ def main():
             ("card sequence", test_sequence, ()),
             ("1/1 bonus", test_one_of_one_bonus, ()),
             ("box facts", test_box_facts, ()),
+            ("value from boxes", test_value_from_boxes, ()),
             ("site text", test_text, ()),
             ("navigation", test_navigation, ()),
             ("set switcher", test_set_switcher, ())] + [

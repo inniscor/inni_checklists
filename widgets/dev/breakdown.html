@@ -206,11 +206,7 @@
     // from what it holds (lib/stats.js boxModel). Without them, a box splits by card-point shares, as before.
     const optional = async (t) => { try { const x = await fetchTable(t); return x && x.id ? rows(x) : []; } catch (e) { return []; } };
     const [facts, settings] = await Promise.all([optional('Box_Facts'), optional('Value_Settings')]);
-    D.facts = new Map();
-    for (const f of facts) { if (f.Product == null) continue; f.Parallels = refs(f.Parallels); if (!D.facts.has(f.Product)) D.facts.set(f.Product, []); D.facts.get(f.Product).push(f); }
-    const KEYS = { 'Rarity exponent': 'alpha', 'Reference run': 'refRun', 'Unnumbered copies': 'unnum' };
-    D.settings = { factor: {} };
-    for (const r of settings) { const k = String(r.Setting || ''), v = Number(r.Value); if (!k || !Number.isFinite(v) || r.Value == null || r.Value === '') continue; if (KEYS[k]) D.settings[KEYS[k]] = v; else D.settings.factor[k] = v; }
+    ({ facts: D.facts, settings: D.settings } = SetStats.boxInputs(facts, settings));
     D.boxCache = new Map();
     const subById = new Map(rows(sub).map((s) => [s.id, s]));
     const playerName = new Map(rows(plyr).map((p) => [p.id, String(p.Player_Name ?? '').trim()]));
@@ -265,7 +261,8 @@
   // Custom teams (lib/teams.js) set each card's teams; the stats model is rebuilt from them.
   function applyTeams() {
     Object.assign(D, MyTeams.apply({ cards: D.cards, basePlayerTeam: D.basePlayerTeam, baseTint: D.baseTint, players: D.players }));
-    D.model = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product: null });
+    // Value % (the Default tab) comes from the boxes where the doc's Box_Facts cover every product (lib/stats.js boxValues).
+    D.model = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product: null, facts: D.facts, settings: D.settings });
     D.modelVersion = (D.modelVersion || 0) + 1;
   }
   // The numbers in use: on the Break tab, only the cards, parallels and 1/1s in the products with a box counted (the
@@ -629,7 +626,7 @@
 
   // ---------- boot ----------
   // The shared files must match this page (a browser can keep earlier copies for a few minutes after a publish).
-  if (!window.SetStats || !window.MyTeams || !window.Nav || !window.View || !window.Breaks || !Nav.docId || !MyTeams.addSection || !SetStats.rankGroups || !SetStats.boxModel) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  if (!window.SetStats || !window.MyTeams || !window.Nav || !window.View || !window.Breaks || !Nav.docId || !MyTeams.addSection || !SetStats.rankGroups || !SetStats.boxModel || !SetStats.boxInputs) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
   if (demo) { navReady = Nav.mount({ view: 'breakdown', demo, inGrist }); loadAll().catch(fail); document.addEventListener('visibilitychange', checkPulls); }
   else if (inGrist) {
     grist.ready({ requiredAccess: 'full' });

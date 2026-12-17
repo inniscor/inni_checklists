@@ -289,6 +289,11 @@
     const playerName = new Map(rows(plyr).map((p) => [p.id, String(p.Player_Name ?? '').trim()]));
     const playerWeight = new Map(rows(plyr).map((p) => [p.id, p.Weight]));
     D.subsets = rows(sub); D.products = rows(prod); D.cards = rows(cards); D.parallels = rows(pars); D.exc = rows(exc);
+    // Box_Facts and Value_Settings, where the doc has them: Value % then comes from what each card adds to the boxes
+    // (lib/stats.js boxValues), else from card points as before.
+    const optional = async (t) => { try { const x = await source.fetch(t); return x && x.id ? rows(x) : []; } catch (e) { return []; } };
+    const [facts, settings] = await Promise.all([optional('Box_Facts'), optional('Value_Settings')]);
+    ({ facts: D.facts, settings: D.settings } = window.SetStats && SetStats.boxInputs ? SetStats.boxInputs(facts, settings) : { facts: new Map(), settings: {} });
     D.subsetById = new Map(D.subsets.map((s) => [s.id, s]));
     D.parById = new Map(D.parallels.map((p) => { p.products = new Set(refs(p.ParallelProducts_Product)); return [p.id, p]; }));
     D.parsBySubset = new Map();
@@ -653,7 +658,7 @@
     const product = S.f.product.size ? new Set([...S.f.product].map(Number)) : null;
     const key = D.statsVersion + ':' + (product ? [...product].sort().join(',') : '');
     if (!D.stats || D.statsKey !== key) {
-      D.stats = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product });
+      D.stats = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product, facts: D.facts, settings: D.settings });
       D.statsKey = key;
     }
     return D.stats;
