@@ -4,6 +4,10 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+## v12 — 2026-12-17
+
+**Doc change for this release:** none beyond what's done. `Products.Autos_Per_Box` and `Numbered_Per_Box` became Numeric in the Sandbox and every live doc on Dec 17; the template is refreshed here to match. Every live doc has complete Box_Facts, so all four switch Value % to the boxes.
+
 ### Changed (Dec 17): Value % comes from the boxes
 - **Value % is each team's (or player's) share of what the set's boxes hold** (`SetStats.boxValues` in `lib/stats.js`; owner's choice, Dec 17). The model adds up one box of each product, or of each product in the Checklist's Product filter. Each card is credited with what it adds to those boxes: its kind's pulls per box, its copies, rarity, the kind's value factor and the 1/1 bonus, as on the Break tab. Box values follow their prices (the rates were set that way), so dearer boxes count for more.
 - **Fallback:** Value % uses the box values only when every product counted has Box_Facts with a rate for every kind it holds. Otherwise it's card points ((Weight + 1) × Multiplier × the 1/1 bonus), as before. A doc without Box_Facts works as it did.
@@ -12,7 +16,7 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 ### Changed (Dec 17): the box list reads better
 - **Small rates read as odds:** "case hits 1 in 12", "autos ≈ 1 in 4 (implied)", "1 in 2.4" for 0.42. Before, they were rounded to two decimals, so 0.005 showed as "0.01".
 - **A single-version line is named by its set:** a Specific line whose versions are each their set's base version, or only version in the product, reads "Manga 1 in 50 (estimate)", not "+0.02 Base (estimate)".
-- **Requires** (doc change, done Dec 17 in the Sandbox and every live doc): `Products.Autos_Per_Box` and `Numbered_Per_Box` are Numeric, not Int, so rates like 0.1 per box keep their decimals. The template catches up at release.
+- **Requires** (doc change, done Dec 17 in the Sandbox and every live doc): `Products.Autos_Per_Box` and `Numbered_Per_Box` are Numeric, not Int, so rates like 0.1 per box keep their decimals. The template is refreshed in v12.
 
 ## v11 — 2026-12-15
 

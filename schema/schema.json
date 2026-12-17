@@ -29,17 +29,17 @@
       },
       {
         "id": "Autos_Per_Box",
-        "type": "Int",
+        "type": "Numeric",
         "kind": "data",
         "label": "Autos Per Box",
-        "description": "Autographs guaranteed per box, as advertised. Leave blank if not stated."
+        "description": "Autographs per box, as advertised. Fractions are fine: 1 per 10 boxes = 0.1. Leave blank if not stated."
       },
       {
         "id": "Numbered_Per_Box",
-        "type": "Int",
+        "type": "Numeric",
         "kind": "data",
         "label": "Numbered Per Box",
-        "description": "Numbered cards guaranteed per box, as advertised. Leave blank if not stated."
+        "description": "Numbered cards per box, as advertised. Fractions are fine: 1 per 4 boxes = 0.25. Leave blank if not stated."
       },
       {
         "id": "Config_Source",
