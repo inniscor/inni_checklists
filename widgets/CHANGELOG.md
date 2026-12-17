@@ -4,6 +4,16 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Changed (Dec 17): Value % comes from the boxes
+- **Value % is each team's (or player's) share of what the set's boxes hold** (`SetStats.boxValues` in `lib/stats.js`; owner's choice, Dec 17). The model adds up one box of each product, or of each product in the Checklist's Product filter. Each card is credited with what it adds to those boxes: its kind's pulls per box, its copies, rarity, the kind's value factor and the 1/1 bonus, as on the Break tab. Box values follow their prices (the rates were set that way), so dearer boxes count for more.
+- **Fallback:** Value % uses the box values only when every product counted has Box_Facts with a rate for every kind it holds. Otherwise it's card points ((Weight + 1) × Multiplier × the 1/1 bonus), as before. A doc without Box_Facts works as it did.
+- **Same numbers everywhere:** the Checklist and the Breakdown's Default tab show the same Value %. The Checklist now reads Box_Facts and Value_Settings too, and `SetStats.boxInputs` reads them for both pages. Break costs are unchanged.
+
+### Changed (Dec 17): the box list reads better
+- **Small rates read as odds:** "case hits 1 in 12", "autos ≈ 1 in 4 (implied)", "1 in 2.4" for 0.42. Before, they were rounded to two decimals, so 0.005 showed as "0.01".
+- **A single-version line is named by its set:** a Specific line whose versions are each their set's base version, or only version in the product, reads "Manga 1 in 50 (estimate)", not "+0.02 Base (estimate)".
+- **Requires** (doc change, done Dec 17 in the Sandbox and every live doc): `Products.Autos_Per_Box` and `Numbered_Per_Box` are Numeric, not Int, so rates like 0.1 per box keep their decimals. The template catches up at release.
+
 ## v11 — 2026-12-15
 
 **Doc change for this release:** every live doc has the Box_Facts and Value_Settings tables and `Parallels.Base_Version` (added Dec 15, existing rows ticked from the name rule). Prizm Black and Donruss Optic have their Box_Facts rows; Crown Royale and CONCACAF have none yet, so they split by card-point shares as before. Value_Settings is empty everywhere, so every setting is at its default. Also on Dec 15: CONCACAF's 0 print runs and box settings were cleared to blank, and Crown Royale got an unnumbered "Base" version in Base, Coat of Arms, Monarch Memorabilia and Royalty Kits.
