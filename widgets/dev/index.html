@@ -775,12 +775,14 @@
   // a custom run shows beside the subset's, struck through; a 1/1 that's gone gets the red slash, left of its run.
   const SLASH = { pulled: '<svg class="slash" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="#C62828" stroke-width="2"/><path d="M3.4 12.6 12.6 3.4" stroke="#C62828" stroke-width="2"/></svg>',
     off: '<svg class="slash" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#C62828"/><path d="M3.9 12.1 12.1 3.9" stroke="#fff" stroke-width="2"/></svg>' };
+  // The number box takes the card's team color (a blend for a card with two teams), replacing the team dot.
+  const numFill = (c) => { const tints = [...new Set(c.teams)].map((t) => D.teamTint.get(t)).filter(Boolean); if (!tints.length) return ''; const a = tints[0], b = tints[tints.length - 1]; return `background:${a === b ? a : `linear-gradient(90deg, ${a}, ${b})`}`; };
   function cardRow(c, g) {
     const open = S.cardsOpen.has(c.id), b = by();
     const pars = cardParallels(c), excs = pars.filter((x) => x.exc).length;
     const others = b === 'player' ? c.playerNames.filter((n) => n !== g.name) : [];
     const title = b === 'player' ? esc(c.sub.Subset) + tagsOf(c.sub) : esc(c.name) + (S.players.size && c.playerNames.some((n) => S.players.has(n)) ? `<span class="pinmark" title="Pinned">${PIN}</span>` : '');
-    const detail = b === 'subset' ? c.teams.map((t) => `${dotOf(t)}${esc(t)}`).join(' · ')
+    const detail = b === 'subset' ? c.teams.map((t) => esc(t)).join(' · ')
       : b === 'team' ? esc(c.sub.Subset) + tagsOf(c.sub) : others.length ? `with ${esc(others.join(' / '))}` : '';
     const body = open ? `<div class="cpanel" role="region" aria-label="${esc(c.num)} ${esc(c.name)} parallels"><div class="cph"><b>${esc(c.num)}</b> ${esc(c.name)}<span> · ${esc(c.sub.Subset)}</span></div><div class="cpars">${pars.map((x) => {
       const st = x.run === 1 && !x.na ? slotState(c, x.p) : null, gone = st && st !== 'live';
@@ -791,7 +793,7 @@
       return st ? `<button class="cpar${x.na ? ' na' : ''}" data-one="${c.id}:${x.p.id}" title="Show in the 1/1s tab">${inner}</button>` : `<div class="cpar${x.na ? ' na' : ''}">${inner}</div>`;
     }).join('')}</div></div>` : '';
     return `<div class="card${open ? ' open' : ''}"><button class="crow" data-card="${c.id}" aria-expanded="${open}">
-      <span class="num">${esc(c.num)}</span><span class="who"><strong>${title}</strong>${detail ? `<small>${detail}</small>` : ''}</span>
+      <span class="num" style="${numFill(c)}">${esc(c.num)}</span><span class="who"><strong>${title}</strong>${detail ? `<small>${detail}</small>` : ''}</span>
       ${excs ? '<span class="cnote">custom print runs</span>' : ''}</button></div>${body}`;
   }
   // ---------- 1/1s ----------
