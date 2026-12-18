@@ -184,7 +184,7 @@
   @media (max-width: 600px) {
     .tgrid { grid-template-columns: 1fr; gap: 8px; } .ttop .tp:nth-child(n+2), .tfoot { display: none; } .tfig b { font-size: 28px; } .tpl { columns: 1; }
     .bsummary { flex-wrap: wrap; } .bchips { order: 3; flex-basis: 100%; }
-    .bcols { display: none; } .beditor { padding: 12px 14px; } .beditor .bline { grid-template-columns: 1fr 1fr 32px; } .beditor .bline .bname { grid-column: 1 / -1; } .beditor .bline .bsum { display: none; } .beditor .step, .beditor .money { height: 44px; }
+    .bcols { display: none; } .beditor { padding: 12px 14px; } .beditor .bline .bname { grid-column: 1 / -1; } .beditor .bline .bsum { display: none; } .beditor .step, .beditor .money { height: 44px; } .beditor .bline { grid-template-columns: 1fr 1fr 44px; } .brm { width: 44px; height: 44px; } #badd { height: 44px; font-size: 16px; } .baddlist { top: 48px; } #bedit { min-height: 44px; }
     .baddw { width: 100%; } .bact { margin-left: 0; width: 100%; justify-content: flex-end; }
   }
 </style>
@@ -713,9 +713,10 @@
       }
     });
     bar.addEventListener('focusin', (e) => { if (e.target.id === 'badd') { S.addOpen = true; addList(); } });
+    bar.addEventListener('focusout', (e) => { if (e.target.id === 'badd') setTimeout(() => { if (document.activeElement !== $('#badd') && S.addOpen) { S.addOpen = false; addList(); } }, 0); });
     bar.addEventListener('mousedown', (e) => { if (e.target.closest('#baddlist')) e.preventDefault(); });
     const closeTips = (except) => { for (const b of bar.querySelectorAll('.binfo')) if (b !== except) { if (b.getAttribute('aria-expanded') === 'true' || b.matches(':hover, :focus')) b.dataset.closed = ''; b.setAttribute('aria-expanded', 'false'); } };
-    document.addEventListener('click', (e) => { if (!e.target.closest('.binfo')) closeTips(); if (!e.target.closest('.baddw') && S.addOpen) { S.addOpen = false; addList(); } });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.binfo')) closeTips(); if (!e.target.closest('.baddw') && S.addOpen && document.activeElement !== $('#badd')) { S.addOpen = false; addList(); } });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTips(); });
     for (const ev of ['mouseleave', 'focusout']) bar.addEventListener(ev, (e) => { if (e.target.classList && e.target.classList.contains('binfo') && !e.target.matches(':hover, :focus')) delete e.target.dataset.closed; }, true);
     bar.addEventListener('click', (e) => {

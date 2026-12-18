@@ -201,6 +201,9 @@
   }
 
   const STYLES = `
+  /* Phones flash a tinted box over whatever a tap lands in; with the list listening for clicks (to close an opened card
+     or team), that box covered a whole section. Taps show no flash; keyboard focus keeps its outline. */
+  html { -webkit-tap-highlight-color: transparent; }
   .toolbar { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -12px; padding: 6px 12px 8px; transition: box-shadow .15s; }
   .toolbar.stuck { box-shadow: 0 8px 12px -10px rgba(20, 33, 46, .35); }
   .foot { display: flex; justify-content: center; padding: 20px 0 4px; }
@@ -208,6 +211,8 @@
   .fab.show { opacity: 1; visibility: visible; transform: none; }
   .fab .ico, .foot .ico { width: 15px; height: 15px; }
   @media (max-width: 600px) { .fab { padding: 11px; } .fab span { display: none; } }
+  /* Under an open sheet or drawer, Back to top steps aside so it never covers the sheet's buttons. */
+  body:has(.sheet, .scrim, #filters:not([hidden])) .fab.show { opacity: 0; visibility: hidden; }
   .summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 14px 2px 6px; color: var(--muted); font-size: 14px; }
   .summary .left { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
   .summary .right { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: flex-end; margin-left: auto; }

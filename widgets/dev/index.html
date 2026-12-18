@@ -144,6 +144,7 @@
 
   .empty { text-align: center; color: var(--muted); padding: 32px 12px; }
   .empty p { margin: 0 0 12px; } .empty p:only-child { margin: 0; }
+  body:has(.sheet) .toast, body:has(#filters:not([hidden])) .toast { opacity: 0 !important; pointer-events: none !important; }
   .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 40; background: var(--olive); color: #fff; padding: 10px 14px; border-radius: var(--radius-s); font-size: 14px; max-width: 92vw; opacity: 0; pointer-events: none; transition: opacity .2s; }
   .toast.show { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { *, .chev { transition: none !important; } }
@@ -943,10 +944,11 @@
     S.players = new Set(c.playerNames);
     S.q = ''; $('#q').value = '';
     S.tab = 'ones'; store.set('tab', S.tab);
-    for (const [k] of groupsOf[by()](c)) S.taps.ones.set(k, true);
+    const pid = key.split(':')[1];
+    for (const [k] of groupsOf[by()](c)) { S.taps.ones.set(k, true); S.taps.ones.set(k + ':' + pid, true); }
     render();
     const row = document.querySelector(`[data-slotrow="${key}"]`);
-    if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('flash'); row.querySelector('.par.status')?.focus({ preventScroll: true }); }
+    if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('flash'); row.querySelector('.stat')?.focus({ preventScroll: true }); }
   }
   // ---------- menus ----------
   // The popup (dropdown, or bottom sheet on phones) and the header's view and set menus live in lib/nav.js.
