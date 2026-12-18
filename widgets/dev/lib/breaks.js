@@ -3,8 +3,9 @@
 // after a reload. A box price that's never typed over follows the doc's Products.Box_Price; clearing a typed price
 // goes back to the doc's. Products are matched by name (case and accents ignored).
 //
-// The Customize drawer (lib/teams.js) gets a Break section: this set's saved break, Reset, and Share/import with a
-// BK1: code that holds every set's saved break (a backup, since Safari and private windows may clear storage).
+// The Customize drawer (lib/teams.js) gets a Break section: this set's saved break total and Export, which copies a
+// BK1: code that holds every set's saved break (a backup, since Safari and private windows may clear storage). The
+// drawer's Import box takes the code back.
 // It shows only where the Break tab is available (the owner, in a doc with player weights).
 //
 // A page uses it like this:
@@ -109,50 +110,38 @@
     }
     return out;
   }
-  // Importing asks first when the code would replace breaks already saved here (decided Dec 17).
+  // Importing a break code (from the Customize drawer's Import box, lib/teams.js): returns { ask: n } when it would
+  // replace n breaks saved here and isn't confirmed yet (decided Dec 17), { done: true } once imported.
   function importCode(code, confirmed) {
     const list = parseCode(code);
-    if (!list) { host.toast('Unrecognized code'); return; }
-    if (!list.length) { host.toast('Empty code'); return; }
+    if (!list) { host.toast('Unrecognized code'); return null; }
+    if (!list.length) { host.toast('Empty code'); return null; }
     const replacing = list.filter(([d]) => B.sets[d]).length;
-    if (replacing && !confirmed) { ui.ask = { code, n: replacing }; redraw(); document.querySelector('#bkreplace')?.focus(); return; }
+    if (replacing && !confirmed) return { ask: replacing };
     for (const [d, c] of list) B.sets[d] = c;
-    save(); ui.mode = null; ui.ask = null; ui.dirty = true; host.changed(); redraw();
+    save(); ui.dirty = true; host.changed(); redraw();
     host.toast(`Imported ${list.length} break${list.length === 1 ? '' : 's'}`);
+    return { done: true };
   }
 
-  // ---------- the Customize section ----------
-  // Only sharing lives here (decided Dec 17): Share code shows this browser's saved breaks as a code to copy; Import a
-  // code takes one. The break's lines, total and Clear are in the Break tab's box editor.
-  const ui = { mode: null, ask: null, dirty: false };
+  // ---------- the Customize section (owner, Dec 18) ----------
+  // This set's saved break, as its total ($0 when there's none), and Export, which copies a code holding every set's
+  // saved break (shown only when there's one to export). Importing is the drawer's Import box. The break's lines and
+  // Clear are in the Break tab's box editor.
+  const ui = { dirty: false };
   const redraw = () => window.MyTeams && MyTeams.redraw && MyTeams.redraw();
   function html() {
     if (!host || !host.enabled()) return '';
-    const n = Object.keys(B.sets).length;
-    const share = ui.mode === 'share' ? `<div class="ctshare">${n ? `<textarea id="bkcode" readonly aria-label="Share code">${esc(exportCode())}</textarea>
-        <span><button class="ctbtn" id="bkcopy">Copy code</button></span>` : '<p class="ctmeta">0 saved breaks</p>'}</div>` : '';
-    const imp = ui.mode === 'import' ? `<div class="ctshare"><textarea id="bkimport" placeholder="BK1:…" aria-label="Break code"></textarea>
-        ${ui.ask ? `<p class="ctask" role="status">Replace ${ui.ask.n} saved break${ui.ask.n === 1 ? '' : 's'}?</p><span class="bkact"><button class="ctlink" id="bkcancel">Cancel</button><button class="ctbtn dark" id="bkreplace">Replace</button></span>`
-          : `<span class="bkact"><button class="ctlink" id="bkcancel">Cancel</button><button class="ctbtn dark" id="bkdoimport">Import</button></span>`}</div>` : '';
+    const n = Object.keys(B.sets).length, t = total();
     return `<section class="ctsection" id="bksec" aria-labelledby="bkh">
-      <div class="cthead"><span class="ctsec"><h3 id="bkh">Break</h3></span></div>
-      <div class="bkbtns"><button class="ctbtn" id="bkshare" aria-expanded="${ui.mode === 'share'}">Share code</button><button class="ctbtn" id="bkimp" aria-expanded="${ui.mode === 'import'}">Import a code</button></div>
-      ${share}${imp}
+      <div class="cthead"><span class="ctsec"><h3 id="bkh">Break</h3></span>${n ? '<button class="ctlink ctexport" id="bkexport">Export</button>' : ''}</div>
+      <div class="bkhead"><span class="ctmeta">${t.boxes ? `${t.boxes} box${t.boxes === 1 ? '' : 'es'}` : ''}</span><b id="bktotal">${t.price != null ? money(t.price) : '$0'}</b></div>
     </section>`;
   }
   function click(e) {
     const t = e.target;
     if (!t.closest('#bksec')) return false;
-    if (t.closest('#bkshare')) { ui.mode = ui.mode === 'share' ? null : 'share'; ui.ask = null; redraw(); }
-    else if (t.closest('#bkimp')) { ui.mode = ui.mode === 'import' ? null : 'import'; ui.ask = null; redraw(); document.querySelector('#bkimport')?.focus(); }
-    else if (t.closest('#bkcancel')) { ui.mode = null; ui.ask = null; redraw(); document.querySelector('#bkimp')?.focus(); }
-    else if (t.closest('#bkdoimport')) importCode(document.querySelector('#bkimport').value);
-    else if (t.closest('#bkreplace')) importCode(ui.ask.code, true);
-    else if (t.closest('#bkcopy')) {
-      const code = document.querySelector('#bkcode'); code.select();
-      const done = () => host.toast('Code copied');
-      (navigator.clipboard ? navigator.clipboard.writeText(code.value) : Promise.reject()).then(done, () => { try { document.execCommand('copy') ? done() : host.toast('Select the code and copy it'); } catch (err) { host.toast('Select the code and copy it'); } });
-    }
+    if (t.closest('#bkexport') && window.MyTeams && MyTeams.exportCopy) MyTeams.exportCopy(exportCode());
     return true;
   }
 
@@ -176,5 +165,5 @@
     window.addEventListener('storage', (e) => { if (e.key === KEY) { B = load(); ui.dirty = true; host.changed(); redraw(); } });
   }
 
-  window.Breaks = { mount, line, setQty, setPrice, setOther, other, total, reset, remove, exportCode, importCode };
+  window.Breaks = { mount, line, setQty, setPrice, setOther, other, total, reset, remove, exportCode, importCode, ready: () => !!host };
 })();

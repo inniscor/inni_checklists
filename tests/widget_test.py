@@ -443,6 +443,19 @@ def break_add(pg, text):
     pg.press("#badd", "Enter")
 
 
+def export_code(pg, link):
+    """Click an Export link with the clipboard stubbed; returns the copied code."""
+    pg.evaluate("() => { window.__clip = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (t) => { window.__clip = t; return Promise.resolve(); } } }); }")
+    pg.click(link); pg.wait_for_timeout(50)
+    return pg.evaluate("() => window.__clip")
+
+
+def import_code(pg, code):
+    """Paste a code into the Customize drawer's Import box and import it."""
+    if pg.get_attribute("#ctimpbtn", "aria-expanded") != "true": pg.click("#ctimpbtn")
+    pg.fill("#ctboxin", code); pg.click("#ctboxgo")
+
+
 def set_boxes(pg, pid, n):
     """Break editor: give a product n boxes (0 removes its line), adding the line from Add a box if needed."""
     if pg.get_attribute("#bedit", "aria-expanded") != "true": pg.click("#bedit")
@@ -599,32 +612,39 @@ def test_saved_break(browser):
           pg.input_value(line(1) + " .bprice") == "150" and "price" not in stored(pg)["sets"]["pCMKPajFwTiuzyVLySNiMT"]["boxes"]["hobby"])
     pg.click("#custbtn")
     sec = pg.inner_text("#bksec")
-    check("saved break: the Customize drawer has a Break section after My teams, with only Share code and Import a code",
+    check(f"saved break: the Customize drawer has a Break section after My teams, with this set's total and Export ({sec!r})",
           pg.evaluate("() => [...document.querySelectorAll('#ctpanel > .ctsection')].map((x) => x.id)") == ["ctteams", "bksec"]
-          and "Share code" in sec and "Import a code" in sec and "$550" not in sec)
-    pg.click("#bkshare")
-    code = pg.input_value("#bkcode")
-    check("saved break: Share code gives a BK1 code", code.startswith("BK1:"))
+          and pg.inner_text("#bktotal") == "$550" and pg.inner_text("#bkexport") == "Export" and pg.query_selector("#bksec textarea") is None)
+    code = export_code(pg, "#bkexport")
+    check("saved break: Export copies a BK1 code and says so", (code or "").startswith("BK1:") and pg.inner_text("#toast") == "Export code copied to clipboard"
+          and pg.query_selector("#ctboxin") is None)
     pg.keyboard.press("Escape")
     pg.click("#bclear")
     check("saved break: Clear asks first", "Clear break?" in pg.inner_text("#beditor") and pg.inner_text("#btotal") == "$550")
     pg.click("[data-clearyes]")
     check("saved break: Clear empties this set's break", pg.inner_text("#btotal") == "$0" and pg.query_selector("#breakbar .bline") is None and stored(pg)["sets"] == {})
-    pg.click("#custbtn"); pg.click("#bkimp"); pg.fill("#bkimport", code); pg.click("#bkdoimport")
-    check("saved break: importing the code brings it back", pg.inner_text("#btotal") == "$550")
-    pg.click("#bkimp"); pg.fill("#bkimport", code); pg.click("#bkdoimport")
-    check("saved break: importing over a saved break asks first", "Replace 1 saved break?" in pg.inner_text("#bksec"))
-    pg.click("#bkreplace")
-    check("saved break: Replace imports it", pg.inner_text("#btotal") == "$550" and pg.query_selector("#bkreplace") is None)
-    pg.click("#bkimp"); pg.fill("#bkimport", "CT1:abc"); pg.click("#bkdoimport")
-    check("saved break: a code that isn't a break code is refused", "Unrecognized code" in pg.inner_text("#toast") and pg.inner_text("#btotal") == "$550")
+    pg.click("#custbtn")
+    check("saved break: an empty Break section reads $0, with no Export", pg.inner_text("#bktotal") == "$0" and pg.query_selector("#bkexport") is None)
+    import_code(pg, code)
+    check("saved break: the drawer's Import takes the break code back", pg.inner_text("#btotal") == "$550" and pg.query_selector("#ctboxin") is None)
+    import_code(pg, code)
+    check("saved break: importing over a saved break asks first", "Replace 1 saved break?" in pg.inner_text("#ctbox"))
+    pg.click("#ctboxyes")
+    check("saved break: Replace imports it", pg.inner_text("#btotal") == "$550" and pg.query_selector("#ctboxyes") is None)
+    import_code(pg, "BK1:abc")
+    check("saved break: a broken code is refused", "Unrecognized code" in pg.inner_text("#toast") and pg.inner_text("#btotal") == "$550")
+    pg.click("#ctboxno")
+    pg.evaluate("() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('denied')) } })")
+    pg.click("#bkexport"); pg.wait_for_timeout(50)
+    check("saved break: where the browser won't copy, the code shows in the top box, selected",
+          pg.input_value("#ctboxin").startswith("BK1:") and pg.evaluate("() => document.activeElement.id === 'ctboxin' && document.activeElement.selectionEnd > 10"))
     pg.close()
 
     pg = dash_page(browser, demo=boxes_demo(), doc="9Abbfx43q1qk", storage={"cl:breaks": saved})
     pg.click("#tab-break")
     check("saved break: each set keeps its own break; another set starts empty", pg.inner_text("#btotal") == "$0")
-    pg.click("#custbtn"); pg.click("#bkshare")
-    check("saved break: Share code still offers the other set's break", pg.input_value("#bkcode").startswith("BK1:"))
+    pg.click("#custbtn")
+    check("saved break: Export still offers the other set's break", (export_code(pg, "#bkexport") or "").startswith("BK1:") and pg.inner_text("#bktotal") == "$0")
     pg.close()
 
     v = boxes_demo(); del v["Products"]["Box_Price"]
@@ -636,7 +656,7 @@ def test_saved_break(browser):
     pg = demo_page(browser, "checklist", by="team", demo=boxes_demo(), storage={"cl:breaks": saved})
     pg.click("#custbtn")
     check("saved break: the checklist's Customize drawer has the same Break section",
-          pg.query_selector("#bksec") is not None and "Share code" in pg.inner_text("#bksec"))
+          pg.query_selector("#bksec") is not None and pg.query_selector("#bkexport") is not None)
     pg.close()
 
 
@@ -1347,9 +1367,8 @@ def test_custom_teams(browser):
     st = stored_teams(pg)
     check("claiming a player for another custom team moves her", st["teams"][0]["players"] == [] and st["teams"][1]["players"] == ["Trinity Rodman"])
     check("the move is announced", "Moved Trinity Rodman" in pg.inner_text("#toast"))
-    pg.click("#ctsharebtn")
-    code = pg.input_value("#ctcode")
-    check("share code is offered", code.startswith("CT1:"))
+    code = export_code(pg, "#ctexport")
+    check("Export copies the teams' code", (code or "").startswith("CT1:") and pg.inner_text("#toast") == "Export code copied to clipboard")
     pg.keyboard.press("Escape")
     check("Escape closes the drawer", pg.is_hidden("#ctdrawer"))
     pg.click("#custbtn")
@@ -1362,9 +1381,8 @@ def test_custom_teams(browser):
 
     pg = demo_page(browser, "checklist", by="team", custom={"on": True, "teams": []})
     pg.click("#custbtn")
-    pg.click("#ctsharebtn")
-    pg.fill("#ctimport", code)
-    pg.click("#ctdoimport")
+    check("no teams: My teams has no Export", pg.query_selector("#ctexport") is None)
+    import_code(pg, code)
     st = stored_teams(pg)
     check("importing a code brings its teams", [t["players"] for t in st["teams"]] == [[], ["Trinity Rodman"]] and "Washington Spirit" not in group_names(pg))
     pg.close()
@@ -1376,7 +1394,8 @@ def test_custom_teams(browser):
     names = group_names(pg)
     check("a team that's switched off doesn't claim its players", "Chawingas" not in names and "Rodmans" in names and 4 in cards_in_group(pg, "Kansas City Current"))
     pg.click("#custbtn")
-    check("panel says Share/import", pg.inner_text("#ctsharebtn") == "Share/import")
+    check("the drawer has one Import button at the top, and My teams an Export link",
+          pg.inner_text("#ctimpbtn") == "Import" and pg.inner_text("#ctexport") == "Export" and pg.query_selector("#ctsharebtn") is None)
     check("My teams has no explanation line", pg.query_selector("#ctpanel .cthint") is None and "Claim players" not in pg.inner_text("#ctpanel"))
     pg.query_selector_all(".ctteam")[1].query_selector("[data-cton]").click()
     pg.keyboard.press("Escape")
@@ -1390,11 +1409,10 @@ def test_custom_teams(browser):
     check("the feature switch turns every team off", not any(n in group_names(pg) for n in ("Rodmans", "Chawingas")))
     pg.check("#cton")
     check("turning the feature back on restores each team's own setting", "Chawingas" in group_names(pg) and "Rodmans" not in group_names(pg))
-    pg.click("#ctsharebtn")
-    code = pg.input_value("#ctcode")
+    code = export_code(pg, "#ctexport")
     pg.close()
     pg = demo_page(browser, "checklist", by="team", custom={"on": True, "teams": []})
-    pg.click("#custbtn"); pg.click("#ctsharebtn"); pg.fill("#ctimport", code); pg.click("#ctdoimport")
+    pg.click("#custbtn"); import_code(pg, code)
     check("share codes keep each team's switch", [t["on"] for t in stored_teams(pg)["teams"]] == [False, True])
     pg.close()
 
