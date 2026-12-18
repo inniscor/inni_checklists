@@ -201,6 +201,9 @@
   }
 
   const STYLES = `
+  /* Phones flash a tinted box over whatever a tap lands in; with the list listening for clicks (to close an opened card
+     or team), that box covered a whole section. Taps show no flash; keyboard focus keeps its outline. */
+  html { -webkit-tap-highlight-color: transparent; }
   .toolbar { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -12px; padding: 6px 12px 8px; transition: box-shadow .15s; }
   .toolbar.stuck { box-shadow: 0 8px 12px -10px rgba(20, 33, 46, .35); }
   .foot { display: flex; justify-content: center; padding: 20px 0 4px; }
