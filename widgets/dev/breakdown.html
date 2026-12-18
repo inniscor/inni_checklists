@@ -144,6 +144,14 @@
   .tpanel { grid-column: 1 / -1; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 2px var(--accent); padding: 14px 18px 16px; }
   .tpanel h3 { margin: 0 0 6px; font: 800 18px var(--cond); text-transform: uppercase; letter-spacing: .04em; }
   .tpl { columns: 4; column-gap: 28px; } .tpl .tp { padding: 6px 0; border-bottom: 1px solid #EFEDE8; break-inside: avoid; } .tpl .tp b { font-weight: 600; }
+  /* Card-type badges under each player's name (decided Dec 18): number first, then a solid icon, in the type's color. */
+  .tpl .tp { align-items: center; } .tpn { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .tpl .tp > .tpn > .pname { font-weight: 700; font-size: 14px; white-space: normal; overflow: visible; }
+  .tbadges { display: flex; flex-wrap: wrap; gap: 5px; } .tbadges:empty { display: none; }
+  .tbadge { --kb: var(--accent); display: inline-flex; align-items: center; gap: 3px; height: 22px; box-sizing: border-box; padding: 0 5px 0 7px; border-radius: 4px; background: var(--kb); color: #fff; font-size: 13px; font-weight: 700; line-height: 1; }
+  .tbadge svg { width: 15px; height: 15px; flex: none; } .tbadge .cut { fill: none; stroke: var(--kb); }
+  .tbadge.k-relic { --kb: var(--pitch); } .tbadge.k-case { --kb: var(--mustard); color: var(--olive); } .tbadge.k-ones { --kb: var(--olive); }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
   .plist { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; overflow: hidden; margin-top: 6px; }
   .prow2.group { background: none; overflow: visible; box-shadow: none; }
   .prow2 { display: grid; grid-template-columns: 36px minmax(0, 1.3fr) minmax(0, 1fr) 160px 90px 130px; gap: 14px; align-items: center; padding: 9px 16px; border-bottom: 1px solid #EFEDE8; }
@@ -562,6 +570,23 @@
   const smallOf = (r, kind) => brk() && S.price != null ? pct1(r.share) : metric() === 'value' ? '' : `${pct1(r.share)}`;
   const statLine = (t) => `${int(t.cards)} card${Math.round(t.cards) === 1 ? '' : 's'} · ${int(t.autos)} auto${Math.round(t.autos) === 1 ? '' : 's'} · ${int(t.hits)} case hit${Math.round(t.hits) === 1 ? '' : 's'}<br>${int(t.ones.all - t.ones.pulled - t.ones.off)} of ${int(t.ones.all)} 1/1s live`;
 
+  // Card-type badges (decided Dec 18): autographs (pen nib), memorabilia (kit), case hits (gem), live 1/1s (a card marked 1).
+  // An auto-relic counts as both. Each badge reads "3 autographs" to screen readers and on hover.
+  const BADGE_ICONS = {
+    auto: '<path fill="currentColor" d="M12 2.5 6.5 9l1.8 8.5h7.4L17.5 9z"/><path class="cut" stroke-width="1.6" stroke-linecap="round" d="M12 12v5.5"/><circle cx="12" cy="10.2" r="1.5" style="fill:var(--kb)"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8.5 21h7"/>',
+    relic: '<path fill="currentColor" d="M8.6 3.5 4 6l1.8 3.7 2-1V20.5h8.4V8.7l2 1L20 6l-4.6-2.5c-.6 1.4-1.9 2.2-3.4 2.2s-2.8-.8-3.4-2.2z"/>',
+    case: '<path fill="currentColor" d="M7 4h10l4 5-9 11L3 9z"/><path class="cut" stroke-width="1.4" stroke-linejoin="round" d="M3 9h18M10 4 8.6 9 12 20l3.4-11L14 4"/>',
+    ones: '<rect fill="currentColor" x="5" y="3" width="14" height="18" rx="2.5"/><path class="cut" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M10 9.2 12.6 7.5v9.5M10.2 17h4.8"/>',
+  };
+  const BADGE_NAMES = { auto: ['autograph', 'autographs'], relic: ['memorabilia card', 'memorabilia cards'], case: ['case hit', 'case hits'], ones: ['live 1/1', 'live 1/1s'] };
+  function badgesOf(t) {
+    const n = { auto: Math.round(t.autos), relic: Math.round(t.mem), case: Math.round(t.hits), ones: Math.round(t.ones.all - t.ones.pulled - t.ones.off) };
+    return Object.keys(BADGE_ICONS).filter((k) => n[k] > 0).map((k) => {
+      const said = `${n[k]} ${BADGE_NAMES[k][n[k] === 1 ? 0 : 1]}`;
+      return `<span class="tbadge k-${k}" title="${said}"><span aria-hidden="true">${n[k]}</span><svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_ICONS[k]}</svg><span class="vh">${said}</span></span>`;
+    }).join('');
+  }
+
   // Grouped by team: a grid of team cards (decided Dec 17). Each card: rank, name, the number and a bar on one scale,
   // its top 3 players, a stats footer, and "N players", which opens a full-width panel of all its players under its row.
   function renderTeams() {
@@ -594,7 +619,7 @@
         <div class="ttop">${top}</div>
         <div class="tfoot">${statLine(t.full)}</div>
         <button class="tmore" data-toggle="${esc(t.name)}" aria-expanded="${open}"${forced ? ' aria-disabled="true"' : ''}>${all.length} player${all.length === 1 ? '' : 's'}<span class="chev">${CHEV}</span></button></article>`;
-      const panel = open ? `<section class="tpanel" aria-label="${esc(t.name)} players"><h3>${esc(t.name)} · ${list.length} player${list.length === 1 ? '' : 's'}</h3><div class="tpl">${list.map((p) => `<div class="tp"><span>${esc(p.name)}</span><b>${fig(p, 'player')}</b></div>`).join('') || '<div class="tp"><span>0 players</span></div>'}</div></section>` : '';
+      const panel = open ? `<section class="tpanel" aria-label="${esc(t.name)} players"><h3>${esc(t.name)} · ${list.length} player${list.length === 1 ? '' : 's'}</h3><div class="tpl">${list.map((p) => `<div class="tp"><div class="tpn"><span class="pname">${esc(p.name)}</span><span class="tbadges">${badgesOf(p.full)}</span></div><b>${fig(p, 'player')}</b></div>`).join('') || '<div class="tp"><span>0 players</span></div>'}</div></section>` : '';
       return card + panel;
     }).join('')}</div>`;
   }
