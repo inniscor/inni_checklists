@@ -289,11 +289,11 @@
   }
 
   const MARKUP = `<div class="dscrim" id="ctscrim" hidden></div>
-<aside class="drawer" id="ctdrawer" role="dialog" aria-modal="true" aria-labelledby="ctdtitle" hidden>
+<div class="drawer" id="ctdrawer" role="dialog" aria-modal="true" aria-labelledby="ctdtitle" hidden>
   <div class="dgrab" aria-hidden="true"></div>
-  <div class="dhead"><h2 id="ctdtitle">Customize</h2><button class="dclose" id="ctclose" aria-label="Close">${ICON.x}<span class="done">Done</span></button></div>
+  <div class="dhead"><h2 id="ctdtitle">Customize</h2><button class="dclose" id="ctclose">${ICON.x}<span class="dclab vh">Close</span><span class="done">Done</span></button></div>
   <div class="dbody ctpanel" id="ctpanel"></div>
-</aside>
+</div>
 <datalist id="ctplayers"></datalist>`;
 
   const STYLES = `
@@ -316,7 +316,7 @@
     .drawer { top: auto; left: 0; width: auto; max-height: 85vh; border-left: 0; border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(20, 33, 46, .18); }
     .dgrab { display: block; width: 40px; height: 4px; border-radius: 2px; background: #C9C4BA; margin: 0 auto; padding: 10px 40px 6px; background-clip: content-box; box-sizing: content-box; touch-action: none; cursor: grab; }
     .dhead { border-bottom: 0; padding: 8px 16px 4px; } .dbody { padding: 4px 16px 20px; }
-    .dclose { width: auto; padding: 8px 16px; border-radius: 999px; font-weight: 600; } .dclose .ico { display: none; } .dclose .done { display: inline; }
+    .dclose { width: auto; padding: 8px 16px; border-radius: 999px; font-weight: 600; } .dclose .ico, .dclose .dclab { display: none; } .dclose .done { display: inline; }
   }
   .ctbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 4px 12px; font-weight: 500; font-size: 14px; cursor: pointer; white-space: nowrap; }
   .ctbtn:hover { border-color: var(--ink); } .ctbtn:disabled { opacity: .5; cursor: default; }
@@ -339,6 +339,7 @@
   .switch input { appearance: none; width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; margin: 0; cursor: pointer; transition: background .15s; }
   .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(20,33,46,.3); }
   .switch input:checked { background: var(--accent, #2B5C8F); } .switch input:checked::after { transform: translateX(14px); }
+  @media (max-width: 820px) { .switch { min-height: 44px; min-width: 44px; justify-content: center; } #ctsharebtn { min-height: 44px; } }
   .switch.sm input { width: 28px; height: 16px; } .switch.sm input::after { width: 12px; height: 12px; } .switch.sm input:checked::after { transform: translateX(12px); }
   .ctteam { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px 10px; margin-top: 10px; }
   .ctteam.off .ctplayers, .ctteam.off .ctname, .ctteam.off input[type=color], .ctteam.off .ctsw, .ctteam.off .ctopen strong { opacity: .5; }

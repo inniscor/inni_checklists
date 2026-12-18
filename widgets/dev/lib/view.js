@@ -207,6 +207,7 @@
   .toolbar { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -12px; padding: 6px 12px 8px; transition: box-shadow .15s; }
   .toolbar.stuck { box-shadow: 0 8px 12px -10px rgba(20, 33, 46, .35); }
   .foot { display: flex; justify-content: center; padding: 20px 0 4px; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
   .fab { position: fixed; right: 16px; bottom: 16px; z-index: 8; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; background: var(--olive, #33301F); color: #fff; padding: 9px 14px 9px 12px; font-size: 14px; font-weight: 500; cursor: pointer; box-shadow: 0 6px 18px rgba(20, 33, 46, .25); opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .15s, transform .15s, visibility .15s; }
   .fab.show { opacity: 1; visibility: visible; transform: none; }
   .fab .ico, .foot .ico { width: 15px; height: 15px; }
