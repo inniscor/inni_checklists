@@ -271,7 +271,7 @@
   const GROUPS = ['team', 'player'];
   // The Break tab sorts by cost (Value %) or A–Z, so its ranks always follow its costs; a saved Autos or Cards sort
   // shows there as Value % and comes back on the Default tab and the checklist.
-  const sorts = () => brk() ? ['name', 'value'] : View.SORTS.map(([k]) => k).filter((k) => k !== 'value' || D.model.hasValue);
+  const sorts = () => brk() ? ['name', 'value'] : View.SORTS.map(([k]) => k).filter((k) => (k !== 'value' || D.model.hasValue) && (!D.kinds || !(k in D.kinds) || D.kinds[k]) && (k !== 'pulled' || !D.kinds || D.kinds.ones));
   const groupBy = () => View.group(GROUPS);
   const sortBy = () => View.sort(sorts());
 
@@ -334,6 +334,10 @@
       return c;
     });
     D.players = [...new Set(D.cards.flatMap((c) => c.playerNames))].sort();
+    // Which card types the set has at all (not what a filter or product leaves): a type it has none of gets no
+    // column in the player table and no Sort by option (owner, Dec 18).
+    D.kinds = { autos: D.cards.some((c) => c.sub.Autograph), mem: D.cards.some((c) => c.sub.Memorabilia),
+      hits: D.cards.some((c) => c.sub.SSP), ones: D.cards.some((c) => refs(c.One_of_Ones).length > 0) };
     D.baseTeamNames = new Set(D.cards.flatMap((c) => c.baseTeams));
     D.basePlayerTeam = new Map();
     for (const c of D.cards) for (const n of c.playerNames) if (!D.basePlayerTeam.has(n) && c.baseTeams.length === 1) D.basePlayerTeam.set(n, c.baseTeams[0]);
@@ -665,6 +669,7 @@
     $('#allgroups').hidden = true; S.groupKeys = [];
     if (!shown.length) return noMatch();
     const cur = sortBy(), ok = new Set(sorts()), cost = brk() && S.price != null;
+    const KCOLS = [['autos', 'auto', 'Autographs'], ['mem', 'relic', 'Memorabilia'], ['hits', 'case', 'Case hits'], ['ones', 'ones', 'Live 1/1s']].filter(([key]) => !D.kinds || D.kinds[key]);
     const th = (key, label, cls, aria) => {
       const on = cur === key, sortable = ok.has(key);
       const sort = on ? ` aria-sort="${key === 'name' ? 'ascending' : 'descending'}"` : '';
@@ -673,11 +678,11 @@
       return `<th scope="col" class="${cls}"${sort}>${inner}</th>`;
     };
     const head = th('', '#', 'c-rank') + th('name', 'Player', 'c-name') + th('', 'Team', 'c-team') + th('value', cost ? 'Cost' : 'Value<span class="lg"> %</span>', 'c-num c-val') + th('cards', 'Cards', 'c-num c-cards')
-      + [['autos', 'auto', 'Autographs'], ['mem', 'relic', 'Memorabilia'], ['hits', 'case', 'Case hits'], ['ones', 'ones', 'Live 1/1s']]
-        .map(([key, k, name]) => th(key, `<span class="ksq k-${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_ICONS[k]}</svg></span>`, `c-k k-${k}`, name)).join('');
+      + KCOLS.map(([key, k, name]) => th(key, `<span class="ksq k-${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_ICONS[k]}</svg></span>`, `c-k k-${k}`, name)).join('');
     const n = (v) => Math.round(v) || '';
+    const cell = { autos: (t) => n(t.autos), mem: (t) => n(t.mem), hits: (t) => n(t.hits), ones: (t) => n(t.ones.all - t.ones.pulled - t.ones.off) };
     $('#list').innerHTML = `<table class="ptable"><thead><tr>${head.replace('<th scope="col" class="c-rank">#</th>', '<th scope="col" class="c-rank"><span aria-hidden="true">#</span><span class="vh">Rank</span></th>')}</tr></thead><tbody>${shown.map((p) => {
-      const home = homeOf(p.name), t = p.full, live = t.ones.all - t.ones.pulled - t.ones.off;
+      const home = homeOf(p.name), t = p.full;
       const val = cost ? `${dollars(S.costs.player.get(p.name) || 0)} <small>${pct1(p.share)}</small>` : pct1(p.share);
       return `<tr class="prow2 group" data-group="${esc(p.name)}">
         <td class="c-rank trank">${p.rank}</td>
@@ -685,7 +690,7 @@
         <td class="c-team pt">${esc(home)}${gearOf(home)}</td>
         <td class="c-num c-val pf">${val}</td>
         <td class="c-num c-cards">${int(t.cards)}</td>
-        <td class="c-k k-auto">${n(t.autos)}</td><td class="c-k k-relic">${n(t.mem)}</td><td class="c-k k-case">${n(t.hits)}</td><td class="c-k k-ones">${n(live)}</td></tr>`;
+        ${KCOLS.map(([key, k]) => `<td class="c-k k-${k}">${cell[key](t)}</td>`).join('')}</tr>`;
     }).join('')}</tbody></table>`;
   }
 
