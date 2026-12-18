@@ -210,6 +210,11 @@
   .ptoggle[aria-expanded="true"] { background: #EFEDE8; } .ptoggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
   .plist { padding: 0 20px 10px; font-size: 14px; color: var(--muted); line-height: 1.7; } .plist b { color: var(--ink); font-weight: 600; } .plist i { font-style: normal; color: #B9B4AA; }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; column-gap: 32px; padding: 0 20px 8px; border-top: 2px solid var(--ink); }
+  /* Telling entries apart (Dec 17): a hairline down the middle splits the two columns, and each card number sits in a
+     small tinted box so every entry visibly starts there. An opened card's panel covers the line. */
+  .cards { background: linear-gradient(#E3DFD7, #E3DFD7) center top / 1px 100% no-repeat; }
+  .crow .num { width: 38px; height: 26px; display: grid; place-items: center; text-align: center; background: #EFEDE8; border-radius: 4px; color: var(--ink); font-weight: 600; font-size: 13px; }
+  .cpanel { position: relative; }
   .card { border-top: 0; break-inside: avoid; border-bottom: 1px solid #ECE8E1; }
   .crow { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 0; border: 0; background: none; text-align: left; cursor: pointer; }
   .crow .num, .slot .num, .slabel .num { flex: none; width: 34px; text-align: right; font: 500 14px var(--body); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -256,7 +261,7 @@
     #viewsheet { display: none; }
     .chip.fchip { display: inline-flex; }
     .fpanel:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; max-height: 88vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 8px 16px 12px; border: 0; box-shadow: 0 -8px 24px rgba(0,0,0,.18); }
-    .cards { grid-template-columns: 1fr; padding: 0 14px 6px; }
+    .cards { grid-template-columns: 1fr; padding: 0 14px 6px; background: none; }
     .slots { padding: 0 14px 6px; }
     .stat { height: 44px; }
     .cpars { grid-template-columns: 1fr 1fr; }
