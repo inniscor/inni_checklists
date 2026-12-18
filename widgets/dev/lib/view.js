@@ -204,7 +204,7 @@
   .toolbar { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -12px; padding: 6px 12px 8px; transition: box-shadow .15s; }
   .toolbar.stuck { box-shadow: 0 8px 12px -10px rgba(20, 33, 46, .35); }
   .foot { display: flex; justify-content: center; padding: 20px 0 4px; }
-  .fab { position: fixed; right: 16px; bottom: 16px; z-index: 8; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; padding: 9px 14px 9px 12px; font-size: 14px; font-weight: 500; cursor: pointer; box-shadow: 0 6px 18px rgba(20, 33, 46, .25); opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .15s, transform .15s, visibility .15s; }
+  .fab { position: fixed; right: 16px; bottom: 16px; z-index: 8; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; background: var(--olive, #33301F); color: #fff; padding: 9px 14px 9px 12px; font-size: 14px; font-weight: 500; cursor: pointer; box-shadow: 0 6px 18px rgba(20, 33, 46, .25); opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .15s, transform .15s, visibility .15s; }
   .fab.show { opacity: 1; visibility: visible; transform: none; }
   .fab .ico, .foot .ico { width: 15px; height: 15px; }
   @media (max-width: 600px) { .fab { padding: 11px; } .fab span { display: none; } }
@@ -216,7 +216,7 @@
   .seglabel { font-family: var(--cond); font-weight: 600; font-size: 15px; color: var(--muted); margin-right: 6px; }
   .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
   .seg button { border: 0; background: none; border-radius: 999px; padding: 4px 12px; font-size: 14px; cursor: pointer; color: var(--muted); }
-  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .seg button[aria-pressed="true"] { background: var(--accent, #2B5C8F); color: #fff; }
   .sortbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 5px 10px 5px 12px; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
   .sortbtn:hover, .sortbtn[aria-expanded="true"] { border-color: var(--ink); }
   .sortbtn .car { display: inline-grid; color: var(--muted); } .sortbtn .car .ico { width: 12px; height: 12px; display: block; }
@@ -231,7 +231,7 @@
   .vfig b { display: block; font: 700 20px/1.05 var(--cond); font-variant-numeric: tabular-nums; color: var(--ink); }
   .vfig b small { font: 500 13px var(--body); color: var(--muted); }
   .vfig > small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
-  .vedge { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(20, 33, 46, .1); pointer-events: none; }
+  .vedge { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #ECE9E3; pointer-events: none; }
   .vedge i { display: block; height: 100%; background: var(--pitch); }
   .vsheetbtn { display: none; }
   @media (max-width: 600px) {
@@ -243,7 +243,7 @@
   .vsh-l { margin: 12px 4px 6px; font: 600 14px var(--cond); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .vsh-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--bg); border-radius: 999px; padding: 3px; }
   .vsh-seg .mi { justify-content: center; text-align: center; min-height: 40px; border-radius: 999px; display: flex; align-items: center; }
-  .vsh-seg .mi[aria-checked="true"] { background: var(--ink); color: #fff; }
+  .vsh-seg .mi[aria-checked="true"] { background: var(--accent, #2B5C8F); color: #fff; }
   .vsh-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
   .vsh-acts .mi { justify-content: center; text-align: center; min-height: 44px; border: 1px solid var(--line); border-radius: 999px; display: flex; align-items: center; }
   @media (max-width: 600px) { .summary .left { flex-basis: 100%; } .summary .right { margin-left: 0; justify-content: flex-start; } }

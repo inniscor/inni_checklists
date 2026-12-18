@@ -167,33 +167,31 @@
 
   function render() {
     const head = $('#sethead'); if (!head) return;
-    const cur = N.current, label = VIEWS.find(([k]) => k === N.view)[1];
+    const cur = N.current;
     const title = cur ? cur.name : N.docName || (N.all.length ? 'Checklists' : '');
     const others = N.all.filter((x) => x !== cur).length;
     const sub = cur ? cur.sub || '' : '';
-    const canSwitch = VIEWS.some(([k]) => k !== N.view && N.viewUrls[k]);
     head.hidden = false;
-    head.innerHTML = `<div class="navrow">
-        <button class="viewbtn" id="viewbtn" aria-haspopup="menu" aria-expanded="false" aria-label="${label}. Switch view"${canSwitch ? '' : ' disabled'}>${ICON[N.view]}<span>${label}</span>${canSwitch ? `<span class="car">${ICON.caret}</span>` : ''}</button>
-        <div class="setblock">${title ? (others
-          ? `<button class="setbtn" id="setbtn" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(title)}. Switch checklist">${esc(title)}<span class="car">${ICON.caret}</span></button>`
-          : `<h1 class="setbtn">${esc(title)}</h1>`) : ''}${sub ? `<div class="setsub">${esc(sub)}</div>` : ''}</div>
-      </div>`;
-    if (canSwitch) $('#viewbtn').onclick = (e) => openViewMenu(e.currentTarget);
+    // The set's subtitle, then its name (the set menu when there are other sets).
+    head.innerHTML = `${sub ? `<div class="setsub">${esc(sub)}</div>` : ''}<div class="setblock">${title ? (others
+        ? `<button class="setbtn" id="setbtn" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(title)}. Switch checklist">${esc(title)}<span class="car">${ICON.caret}</span></button>`
+        : `<h1 class="setbtn">${esc(title)}</h1>`) : ''}</div>`;
     if (title && others) $('#setbtn').onclick = (e) => openSetMenu(e.currentTarget);
+    links();
   }
-
-  // The view menu: Checklist and Breakdown, the current one checked. A view this doc has no page for is dimmed.
-  function openViewMenu(btn) {
-    const items = VIEWS.map(([k, l]) => {
-      const cur = k === N.view, url = N.viewUrls[k];
-      const inner = `<span class="mic vic">${ICON[k]}</span><span><b>${l}</b></span>${cur ? `<span class="mic">${ICON.check}</span>` : ''}`;
-      if (cur) return `<a class="mi vi" role="menuitemradio" aria-checked="true" aria-current="page" href="${esc(url || '#')}" data-view="${k}">${inner}</a>`;
-      if (!url) return `<div class="mi vi soon" role="menuitemradio" aria-checked="false" aria-disabled="true" tabindex="-1" data-view="${k}">${inner}</div>`;
-      return `<a class="mi vi" role="menuitemradio" aria-checked="false" href="${esc(url)}" target="_top" data-view="${k}">${inner}</a>`;
-    }).join('');
-    const box = openMenu(btn, { label: 'View', items, align: 'left', cls: 'viewmenu' });
-    if (box) box.onclick = (e) => { const a = e.target.closest('a.mi'); if (a && a.hasAttribute('aria-current')) { e.preventDefault(); closeMenu(true); } };
+  // The header's tabs that open the other page (Breakdown and Break from the checklist; Checklist and 1/1s from the
+  // Breakdown): each links to that page and saves which tab it opens on. A tab whose page this doc lacks stays hidden;
+  // Break also needs the page's say-so (the owner, in a doc with player weights).
+  const TAB_KEYS = { checklist: 'cl:tab', breakdown: 'cl:breakdownTab' };
+  let linkOpts = { break: false };
+  function links(opts) {
+    if (opts) linkOpts = { ...linkOpts, ...opts };
+    for (const a of document.querySelectorAll('a.xtab[data-go]')) {
+      const url = N.viewUrls[a.dataset.go];
+      a.hidden = !url || (a.dataset.gotab === 'break' && !linkOpts.break);
+      if (url) a.href = url;
+      a.onclick = () => { try { localStorage.setItem(TAB_KEYS[a.dataset.go], JSON.stringify(a.dataset.gotab)); } catch (e) {} };
+    }
   }
 
   // Each section is a header button and its sets. Featured starts open, years start closed; opening one section closes
@@ -237,23 +235,27 @@
   .mi[aria-current="page"], .mi[aria-checked="true"] { background: var(--bg); }
   .mi:hover, .mi:focus-visible { background: var(--bg); outline: 2px solid var(--focus); outline-offset: -2px; }
   .mi.soon { cursor: default; color: var(--muted); } .mi.soon:hover { background: none; outline: 0; }
-  .mic { display: grid; place-items: center; color: #0B5A3F; } .mic .ico { width: 14px; height: 14px; display: block; }
+  .mic { display: grid; place-items: center; color: var(--ink); } .mic .ico { width: 14px; height: 14px; display: block; }
   .mic.vic { color: var(--ink); } .mic.vic .ico { width: 16px; height: 16px; }
   .mi.vi b { font-size: 15px; } .sheet .mi.vi b { font-size: 17px; }
   .menu.viewmenu { width: 220px; }
-  /* The header: view button, then the set's name (the set menu) with its subtitle. */
-  .sethead { padding: 12px 2px 0; min-width: 0; }
-  .navrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-  .viewbtn { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 5px 12px; min-height: 36px; font-family: var(--cond); font-weight: 600; font-size: 17px; cursor: pointer; }
-  .viewbtn .ico { width: 15px; height: 15px; display: block; }
-  .viewbtn .car { display: inline-grid; color: var(--muted); } .viewbtn .car .ico { width: 12px; height: 12px; }
-  .viewbtn:hover, .viewbtn[aria-expanded="true"] { border-color: var(--ink); }
-  .viewbtn:disabled { cursor: default; } .viewbtn:disabled:hover { border-color: var(--line); }
+  /* The header: an olive band with the set's subtitle and name (the set menu), the Customize gear, and one row of tabs. */
+  .band { background: var(--olive, #33301F); color: #fff; }
+  .bandin { max-width: 1100px; margin: 0 auto; padding: 16px 12px 0; }
+  .bandrow { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .sethead { min-width: 0; padding: 0; }
+  .setsub { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #BDB69A; }
   .setblock { min-width: 0; }
-  .setbtn { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 0 -4px; border: 0; background: none; padding: 2px 4px; border-radius: 8px; font-family: var(--cond); font-weight: 700; font-size: 24px; line-height: 1.15; color: var(--ink); text-align: left; }
-  button.setbtn { cursor: pointer; } button.setbtn:hover { background: var(--surface); }
-  .setbtn .car { display: inline-grid; color: var(--muted); } .setbtn .car .ico { width: 16px; height: 16px; display: block; }
-  .setsub { color: var(--muted); font-size: 13px; padding: 0 2px; }
+  .setbtn { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 0 -4px; border: 0; background: none; padding: 0 4px; border-radius: 6px; font-family: var(--cond); font-weight: 800; font-size: 40px; line-height: 1.05; text-transform: uppercase; color: #fff; text-align: left; }
+  button.setbtn { cursor: pointer; } button.setbtn:hover { background: rgba(255, 255, 255, .08); }
+  .setbtn .car { display: inline-grid; color: #A9A28A; } .setbtn .car .ico { width: 18px; height: 18px; display: block; }
+  .navtabs { display: flex; align-items: center; gap: 28px; margin-top: 8px; font-family: var(--cond); font-weight: 700; font-size: 17px; letter-spacing: .08em; text-transform: uppercase; }
+  .navtabs .tab { border: 0; background: none; color: #BDB69A; padding: 10px 0 12px; border-bottom: 3px solid transparent; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .navtabs .tab:hover { color: #fff; }
+  .navtabs .tab[aria-selected="true"] { color: #fff; border-bottom-color: var(--mustard, #E9B824); }
+  .navtabs .tsep { width: 1px; height: 18px; background: #5A5644; }
+  .navtabs .tsep:first-child, .navtabs .tsep:last-child { display: none; }
+  @media (max-width: 600px) { .bandin { padding: 12px 16px 0; } .setbtn { font-size: 30px; } .navtabs { gap: 14px; font-size: 14px; letter-spacing: .06em; } }
   .menu.setmenu { width: 300px; }
   .mi.msec { grid-template-columns: 1fr auto; padding: 9px 10px; }
   .mi.msec b { font-family: var(--cond); font-weight: 700; font-size: 18px; }
@@ -263,7 +265,7 @@
   .mi.si { grid-template-columns: 1fr auto; padding: 9px 10px; }
   .mi.si b { font-family: var(--cond); font-weight: 700; font-size: 18px; } .mi.si small { font-size: 12.5px; }
   .mi.soon b { font-weight: 600; }
-  @media (max-width: 600px) { .viewbtn { font-size: 16px; padding: 4px 10px; } .setbtn { font-size: 22px; } }`;
+`;
   function injectStyles() {
     if (document.getElementById('nav-styles')) return;
     const s = document.createElement('style'); s.id = 'nav-styles'; s.textContent = STYLES; document.head.appendChild(s);
@@ -271,5 +273,5 @@
 
   // This doc's id and the set's name (sets.json's, else the doc's title), once mount() has finished.
   const docId = () => N.docId || '', title = () => (N.current && N.current.name) || N.docName || '', access = () => N.access || null;
-  window.Nav = { mount, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, injectStyles, docId, title, access };
+  window.Nav = { links, mount, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, injectStyles, docId, title, access };
 })();
