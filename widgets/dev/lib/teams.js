@@ -103,7 +103,8 @@
     const playerTeam = new Map();
     for (const n of players) { const t = claims.get(norm(n)) || basePlayerTeam.get(n); if (t) playerTeam.set(n, t); }
     last = { customNames };
-    return { teamTint, customNames, playerTeam };
+    const customColor = new Map(live.map((x) => [x.name, x.color]));
+    return { teamTint, customNames, playerTeam, customColor };
   }
   const active = () => CT.on && last.customNames.size > 0;
 

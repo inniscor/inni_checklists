@@ -255,7 +255,7 @@
   .navtabs .tab[aria-selected="true"] { color: #fff; border-bottom-color: var(--mustard, #E9B824); }
   .navtabs .tsep { width: 1px; height: 18px; background: #5A5644; }
   .navtabs .tsep:first-child, .navtabs .tsep:last-child { display: none; }
-  @media (max-width: 600px) { .bandin { padding: 12px 16px 0; } .setbtn { font-size: 30px; } .navtabs { gap: 16px; font-size: 15px; } }
+  @media (max-width: 600px) { .bandin { padding: 12px 16px 0; } .setbtn { font-size: 30px; } .navtabs { gap: 14px; font-size: 14px; letter-spacing: .06em; } }
   .menu.setmenu { width: 300px; }
   .mi.msec { grid-template-columns: 1fr auto; padding: 9px 10px; }
   .mi.msec b { font-family: var(--cond); font-weight: 700; font-size: 18px; }
