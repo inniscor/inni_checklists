@@ -160,8 +160,8 @@ def test_dashboard(browser):
           pg.query_selector("#fbtn, #filters") is None and pg.is_visible("#q") and pg.is_visible("#sortbtn")
           and pg.evaluate("() => [...document.querySelectorAll('#groupby button')].map((b) => b.textContent)") == ["Team", "Player"]
           and pg.get_attribute('#groupby [data-group="team"]', "aria-pressed") == "true")
-    check("dashboard: Sort by offers A–Z and the stats; without weights it sorts by Cards",
-          sort_options(pg) == ["A–Z", "Cards", "Autos", "Memorabilia", "Case Hit/SSP", "Live 1/1s", "1/1s pulled"] and pg.get_attribute("#sortbtn", "data-sort-current") == "cards")
+    check("dashboard: Sort by offers A–Z and the stats the set has (no memorabilia or case hits here); without weights it sorts by Cards",
+          sort_options(pg) == ["A–Z", "Cards", "Autos", "Live 1/1s", "1/1s pulled"] and pg.get_attribute("#sortbtn", "data-sort-current") == "cards")
     check("dashboard: by default teams are ranked by cards (shared cards count half; ties by numbered copies, then name)",
           [r["name"] for r in dash_rows(pg)] == ["Gotham FC", "Kansas City Current", "Angel City FC", "Washington Spirit", "Houston Dash", "Portland Thorns FC"])
     sort_by(pg, "autos")
@@ -324,11 +324,16 @@ def test_player_table(browser):
     d = copy.deepcopy(DEMO); S = d["Subsets"]; n = len(S["id"])
     S["Autograph"] = [False, True, False][:n] + [False] * (n - 3)
     S["Memorabilia"] = [False, True, False][:n] + [False] * (n - 3)
+    S["SSP"] = [False, False, True][:n] + [False] * (n - 3)
     d["Players"]["Rookie"] = [i == 0 for i in range(len(d["Players"]["id"]))]
     pg = dash_page(browser, demo=d, w=1280, storage={"cl:view": {"groupBy": "player", "sortBy": "cards"}})
     heads = pg.evaluate("() => [...document.querySelectorAll('#list .ptable thead th')].map((t) => (t.querySelector('[aria-label]')?.getAttribute('aria-label') || t.textContent).trim())")
     check(f"player table: columns rank, player, team, value, cards and the four card types ({heads})",
           heads[1:3] == ["Player", "Team"] and heads[5:] == ["Autographs", "Memorabilia", "Case hits", "Live 1/1s"])
+    pg.fill("#q", "Croix")
+    kept = pg.evaluate("() => [...document.querySelectorAll('#list thead th.c-k')].length")
+    check(f"player table: searching keeps every column the set has ({kept})", kept == 4)
+    pg.fill("#q", "")
     check("player table: rows are table rows with a row header, and no share bar or Sort by menu",
           pg.query_selector("#list tbody tr.prow2 th[scope=row] .pn") is not None and pg.query_selector("#list .tbar") is None and not pg.is_visible("#sortbtn"))
     pg.click('#list [data-psort="mem"]')
@@ -341,6 +346,13 @@ def test_player_table(browser):
     first = pg.evaluate("() => { const r = document.querySelector('#list tbody tr'); return [r.querySelector('.pn').textContent, !!r.querySelector('.rc'), r.querySelector('.k-relic').textContent]; }")
     rookie = d["Players"]["Player_Name"][0]
     check(f"player table: rookies carry RC; zero counts stay blank ({first})", pg.query_selector(f'#list tr[data-group="{rookie}"] .rc') is not None)
+    pg.close()
+
+    plain = copy.deepcopy(DEMO)
+    pg = dash_page(browser, demo=plain, w=1280, storage={"cl:view": {"groupBy": "player", "sortBy": "hits"}})
+    cols = pg.evaluate("() => [...document.querySelectorAll('#list thead th.c-k')].map((t) => t.className.split(' ')[1])")
+    check(f"player table: a set with no memorabilia or case hits has no such columns or sorts ({cols})",
+          cols == ["k-auto", "k-ones"] and pg.get_attribute("#sortbtn", "data-sort-current") != "hits")
     pg.close()
 
     pg = dash_page(browser, demo=d, w=390, storage={"cl:view": {"groupBy": "player", "sortBy": "cards"}})
@@ -387,7 +399,7 @@ def test_value(browser):
 
     pg = dash_page(browser, demo=valued_demo())
     check("value: with weights, Value % follows A–Z in Sort by and is the default",
-          sort_options(pg) == ["A–Z", "Value %", "Cards", "Autos", "Memorabilia", "Case Hit/SSP", "Live 1/1s", "1/1s pulled"] and pg.get_attribute("#sortbtn", "data-sort-current") == "value")
+          sort_options(pg) == ["A–Z", "Value %", "Cards", "Autos", "Live 1/1s", "1/1s pulled"] and pg.get_attribute("#sortbtn", "data-sort-current") == "value")
     rows = dash_rows(pg)
     # Washington: Rodman base 11 + auto 33. KC: Temwa 4 + 12 (auto) + her half of Bethune/Temwa (4) + her part of the
     # Gotham/KC dual (4), Bethune 5. Gotham: Rose 6, Esther 3, Rose/Shaw 12, Esther's part of the dual 3.
