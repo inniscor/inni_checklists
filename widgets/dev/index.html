@@ -210,9 +210,11 @@
   .ptoggle[aria-expanded="true"] { background: #EFEDE8; } .ptoggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
   .plist { padding: 0 20px 10px; font-size: 14px; color: var(--muted); line-height: 1.7; } .plist b { color: var(--ink); font-weight: 600; } .plist i { font-style: normal; color: #B9B4AA; }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; column-gap: 32px; padding: 0 20px 8px; border-top: 2px solid var(--ink); }
-  /* Telling entries apart (Dec 17): a hairline down the middle splits the two columns, and each card number sits in a
-     small tinted box so every entry visibly starts there. An opened card's panel covers the line. */
-  .cards { background: linear-gradient(#E3DFD7, #E3DFD7) center top / 1px 100% no-repeat; }
+  /* Each card number sits in a small box in its team's color, so every entry visibly starts there. */
+  /* No dividing lines (decided Dec 18): the colored number boxes and the parallel icons mark where entries start and end. */
+  .cards { background: none; }
+  .cards .card { border-bottom: 0; }
+  .cards .crow { min-height: 48px; }
   .crow .num, .slot .num, .slabel .num { width: 38px; height: 26px; display: grid; place-items: center; text-align: center; background: #EFEDE8; border-radius: 4px; color: var(--ink); font-weight: 600; font-size: 13px; }
   .cpanel { position: relative; }
   .slot .num:empty { background: none; }
