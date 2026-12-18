@@ -134,7 +134,7 @@
   .tfig b { font: 800 34px/1 var(--cond); font-variant-numeric: tabular-nums; } .tfig b small { font: 500 14px var(--body); color: var(--muted); }
   .tfig > span { font-size: 14px; color: var(--muted); }
   .tbar { display: block; height: 4px; margin: 8px 14px 10px; background: #ECE9E3; border-radius: 2px; } .tbar i { display: block; height: 100%; background: var(--pitch); border-radius: 2px; }
-  .ttop { padding: 0 14px 10px; }
+  .ttop { padding: 10px 14px 10px; }
   .tp { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; line-height: 1.5; } .tp > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ttop .tp > span:last-child { color: var(--muted); }
   .tfoot { margin-top: auto; padding: 9px 14px 11px; border-top: 1px solid #EFEDE8; font-size: 12px; color: var(--muted); line-height: 1.5; }
   .tmore { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 14px; border: 0; border-top: 1px solid #EFEDE8; background: none; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -588,7 +588,7 @@
       const card = `<article class="tcard group${open ? ' open' : ''}" data-group="${esc(t.name)}" aria-label="${esc(t.name)}: ${said(t, 'team')}${rankSaid(t, teams.length, 'teams')}">
         <span class="trule" style="background:${esc(colorOf(t.name))}" aria-hidden="true"></span>
         <div class="thead">${t.rank !== '' ? `<span class="trank">${t.rank}</span>` : ''}<h3>${esc(t.name)}</h3>${gearOf(t.name)}</div>
-        <div class="tfig"><b>${bigOf(t, 'team')}</b>${side ? `<span>${side}</span>` : ''}</div>${bar(max ? t.share / max : 0)}
+        <div class="tfig"><b>${bigOf(t, 'team')}</b>${side ? `<span>${side}</span>` : ''}</div>
         <div class="ttop">${top}</div>
         <div class="tfoot">${statLine(t.full)}</div>
         <button class="tmore" data-toggle="${esc(t.name)}" aria-expanded="${open}"${forced ? ' aria-disabled="true"' : ''}>${all.length} player${all.length === 1 ? '' : 's'}<span class="chev">${CHEV}</span></button></article>`;
