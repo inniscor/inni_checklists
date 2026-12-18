@@ -241,7 +241,7 @@
   .menu.viewmenu { width: 220px; }
   /* The header: an olive band with the set's subtitle and name (the set menu), the Customize gear, and one row of tabs. */
   .band { background: var(--olive, #33301F); color: #fff; }
-  .bandin { max-width: 900px; margin: 0 auto; padding: 16px 12px 0; }
+  .bandin { max-width: 1100px; margin: 0 auto; padding: 16px 12px 0; }
   .bandrow { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
   .sethead { min-width: 0; padding: 0; }
   .setsub { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #BDB69A; }
