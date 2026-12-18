@@ -211,6 +211,8 @@
   .fab.show { opacity: 1; visibility: visible; transform: none; }
   .fab .ico, .foot .ico { width: 15px; height: 15px; }
   @media (max-width: 600px) { .fab { padding: 11px; } .fab span { display: none; } }
+  /* Under an open sheet or drawer, Back to top steps aside so it never covers the sheet's buttons. */
+  body:has(.sheet, .scrim, #filters:not([hidden])) .fab.show { opacity: 0; visibility: hidden; }
   .summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 14px 2px 6px; color: var(--muted); font-size: 14px; }
   .summary .left { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
   .summary .right { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: flex-end; margin-left: auto; }
