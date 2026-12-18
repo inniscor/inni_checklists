@@ -115,7 +115,7 @@
   }
 
   // 1/1s count as pulled (logged in Pulls, pulled or off market): the checklist's 1/1s tab records pulls.
-  const METRICS = { value: (t) => t.value, autos: (t) => t.autos, hits: (t) => t.hits, pulled: (t) => t.ones.pulled + t.ones.off, cards: (t) => t.cards };
+  const METRICS = { value: (t) => t.value, autos: (t) => t.autos, mem: (t) => t.mem, hits: (t) => t.hits, ones: (t) => t.ones.all - t.ones.pulled - t.ones.off, pulled: (t) => t.ones.pulled + t.ones.off, cards: (t) => t.cards };
   const mapOf = (M, kind) => kind === 'team' ? M.team : kind === 'subset' ? M.subset : M.player;
   // Teams (or players) in rank order for a metric: by share (half credit for shared cards), then numbered copies, then name.
   function ranked(map, metric) {
