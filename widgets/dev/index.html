@@ -213,8 +213,10 @@
   /* Telling entries apart (Dec 17): a hairline down the middle splits the two columns, and each card number sits in a
      small tinted box so every entry visibly starts there. An opened card's panel covers the line. */
   .cards { background: linear-gradient(#E3DFD7, #E3DFD7) center top / 1px 100% no-repeat; }
-  .crow .num { width: 38px; height: 26px; display: grid; place-items: center; text-align: center; background: #EFEDE8; border-radius: 4px; color: var(--ink); font-weight: 600; font-size: 13px; }
+  .crow .num, .slot .num, .slabel .num { width: 38px; height: 26px; display: grid; place-items: center; text-align: center; background: #EFEDE8; border-radius: 4px; color: var(--ink); font-weight: 600; font-size: 13px; }
   .cpanel { position: relative; }
+  .slot .num:empty { background: none; }
+  .slabel { align-items: center; }
   .card { border-top: 0; break-inside: avoid; border-bottom: 1px solid #ECE8E1; }
   .crow { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 0; border: 0; background: none; text-align: left; cursor: pointer; }
   .crow .num, .slot .num, .slabel .num { flex: none; width: 34px; text-align: right; font: 500 14px var(--body); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -599,7 +601,7 @@
     // Chips: pinned players everywhere; on phones, the filters too (the rail shows them on wider screens).
     const chips = [];
     for (const [key, , items] of groups) for (const [v, t] of items) if (v != null && S.f[key].has(v)) chips.push(chip(`data-f="${key}" data-v="${esc(v)}" class="fchip"`, t));
-    for (const p of S.players) chips.push(chip(`data-player="${esc(p)}"`, p, true));
+    for (const p of S.players) chips.push(chip(`data-player="${esc(p)}"`, p));
     $('#chips').innerHTML = chips.join('');
     $('#fcount').textContent = active ? ' ' + active : '';
     $('#fbtn').classList.toggle('on', !!active);
@@ -724,9 +726,9 @@
   function gheadHtml(g, open, count, extra = '', par = '') {
     const b = by();
     let lead = '', title = esc(g.name), sub = '';
-    if (b === 'team' && !isRest(g)) { lead = dotOf(g.name); title += gearOf(g.name); }
+    if (b === 'team' && !isRest(g)) title += gearOf(g.name);
     if (b === 'subset') title += tagsOf(g.first.sub) + par;
-    if (b === 'player' && !isRest(g)) { const t = playerTeamOf(g.name, g.cards); sub = `<small>${t && t !== 'Multiple teams' ? dotOf(t) : ''}${esc(t)}${t ? ' · ' : ''}${esc(count)}</small>`; }
+    if (b === 'player' && !isRest(g)) { const t = playerTeamOf(g.name, g.cards); sub = `<small>${esc(t)}${t ? ' · ' : ''}${esc(count)}</small>`; }
     return `<div class="ghwrap"><button class="ghead" data-gkey="${esc(g.key)}" aria-expanded="${open}"><span class="chev">${ICON.chev}</span>${lead}<span class="gname"><span class="gt">${title}</span>${sub}</span>${b === 'player' ? '' : `<span class="gcount">${esc(count)}</span>`}</button>${extra}</div>`;
   }
   const groupSection = (g, open, head, body) => `<section class="group" data-group="${esc(g.key)}">${head}${open ? body() : ''}</section>`;
@@ -781,7 +783,7 @@
     const open = S.cardsOpen.has(c.id), b = by();
     const pars = cardParallels(c), excs = pars.filter((x) => x.exc).length;
     const others = b === 'player' ? c.playerNames.filter((n) => n !== g.name) : [];
-    const title = b === 'player' ? esc(c.sub.Subset) + tagsOf(c.sub) : esc(c.name) + (S.players.size && c.playerNames.some((n) => S.players.has(n)) ? `<span class="pinmark" title="Pinned">${PIN}</span>` : '');
+    const title = b === 'player' ? esc(c.sub.Subset) + tagsOf(c.sub) : esc(c.name);
     const detail = b === 'subset' ? c.teams.map((t) => esc(t)).join(' · ')
       : b === 'team' ? esc(c.sub.Subset) + tagsOf(c.sub) : others.length ? `with ${esc(others.join(' / '))}` : '';
     const body = open ? `<div class="cpanel" role="region" aria-label="${esc(c.num)} ${esc(c.name)} parallels"><div class="cph"><b>${esc(c.num)}</b> ${esc(c.name)}<span> · ${esc(c.sub.Subset)}</span></div><div class="cpars">${pars.map((x) => {
@@ -839,13 +841,13 @@
     const b = by(), out = [];
     for (const c of g.cards) {
       const ps = visibleOnes(c).filter((p) => !g.par || p.id === g.par.id);
-      if (b === 'subset') { for (const p of ps) out.push(slotRow(c, p, `<span class="num">${esc(c.num)}</span><span class="who"><strong>${esc(c.name)}</strong><small>${c.teams.map((t) => dotOf(t) + esc(t)).join(' · ')}</small></span>`)); continue; }
+      if (b === 'subset') { for (const p of ps) out.push(slotRow(c, p, `<span class="num" style="${numFill(c)}">${esc(c.num)}</span><span class="who"><strong>${esc(c.name)}</strong><small>${c.teams.map((t) => esc(t)).join(' · ')}</small></span>`)); continue; }
       if (b === 'team') {
-        out.push(`<div class="slabel"><span class="num">${esc(c.num)}</span><strong>${esc(c.name)}</strong><small>${esc(c.sub.Subset)}</small></div>`);
+        out.push(`<div class="slabel"><span class="num" style="${numFill(c)}">${esc(c.num)}</span><strong>${esc(c.name)}</strong><small>${esc(c.sub.Subset)}</small></div>`);
         for (const p of ps) out.push(slotRow(c, p, `<span class="num"></span><span class="who"><span>${esc(p.Parallel)} 1/1</span></span>`, true));
         continue;
       }
-      ps.forEach((p, i) => out.push(slotRow(c, p, `<span class="num">${i ? '' : esc(c.num)}</span><span class="who"><span><b>${esc(c.sub.Subset)}</b><i> · </i>${esc(p.Parallel)} 1/1</span></span>`, i > 0)));
+      ps.forEach((p, i) => out.push(slotRow(c, p, `<span class="num" style="${i ? '' : numFill(c)}">${i ? '' : esc(c.num)}</span><span class="who"><span><b>${esc(c.sub.Subset)}</b><i> · </i>${esc(p.Parallel)} 1/1</span></span>`, i > 0)));
     }
     return out.join('');
   }
