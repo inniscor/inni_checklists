@@ -171,6 +171,9 @@ def test_dashboard(browser):
     check("dashboard: each team shows its rank and the ranked number, closed", rows[0]["rank"] == "1" and rows[0]["value"] == "1" and not any(r["open"] for r in rows))
     check("dashboard: each team card has its color as a rule along the top", "#D5F1F1" in (pg.get_attribute('.tcard[data-group="Kansas City Current"] .trule', "style") or "").upper())
     check("dashboard: team cards have no share bar (decided Dec 18)", pg.query_selector("#list .tcard .tbar") is None)
+    pg.click('#groupby [data-group="player"]') if pg.is_visible('#groupby') else view_pick(pg, group="player")
+    check("dashboard: the player list has no share bar either (owner, Dec 18)", pg.query_selector("#list .prow2") is not None and pg.query_selector("#list .tbar") is None)
+    pg.click('#groupby [data-group="team"]') if pg.is_visible('#groupby') else view_pick(pg, group="team")
     check("dashboard: each card lists its top players and a stats footer",
           pg.evaluate("() => [...document.querySelectorAll('.tcard[data-group=\"Kansas City Current\"] .ttop .tp > span:first-child')].map((x) => x.textContent)") == ["Temwa Chawinga", "Croix Bethune"]
           and "1/1s live" in pg.inner_text('.tcard[data-group="Kansas City Current"] .tfoot'))

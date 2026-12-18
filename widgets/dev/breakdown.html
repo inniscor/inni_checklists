@@ -154,10 +154,10 @@
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
   .plist { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; overflow: hidden; margin-top: 6px; }
   .prow2.group { background: none; overflow: visible; box-shadow: none; }
-  .prow2 { display: grid; grid-template-columns: 36px minmax(0, 1.3fr) minmax(0, 1fr) 160px 90px 130px; gap: 14px; align-items: center; padding: 9px 16px; border-bottom: 1px solid #EFEDE8; }
+  .prow2 { display: grid; grid-template-columns: 36px minmax(0, 1.3fr) minmax(0, 1fr) 90px 130px; gap: 14px; align-items: center; padding: 9px 16px; border-bottom: 1px solid #EFEDE8; }
   .prow2 .pn { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .prow2 .pt { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; }
-  .prow2 .tbar { margin: 0; } .prow2 .pf { text-align: right; font-weight: 700; } .prow2 .pf small, .prow2 .ps { font-size: 12px; color: var(--muted); font-weight: 400; } .prow2 .ps { text-align: right; }
+  .prow2 .pf { text-align: right; font-weight: 700; } .prow2 .pf small, .prow2 .ps { font-size: 12px; color: var(--muted); font-weight: 400; } .prow2 .ps { text-align: right; }
   .tdot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
   .breakbar { background: none; border: 0; padding: 0; margin: 0 0 12px; }
   .bsummary { display: flex; align-items: center; gap: 18px; padding: 14px 18px; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; }
@@ -188,7 +188,7 @@
   .empty .ebig { font: 800 34px var(--cond); color: var(--ink); margin: 0 0 10px; }
   .link { color: var(--ink); font-weight: 600; }
   @media (max-width: 1000px) { .tgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tpl { columns: 3; } }
-  @media (max-width: 760px) { .tgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tpl { columns: 2; } .prow2 { grid-template-columns: 28px minmax(0, 1fr) 80px; } .prow2 .pt, .prow2 .tbar, .prow2 .ps { display: none; } }
+  @media (max-width: 760px) { .tgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tpl { columns: 2; } .prow2 { grid-template-columns: 28px minmax(0, 1fr) 80px; } .prow2 .pt, .prow2 .ps { display: none; } }
   @media (max-width: 600px) {
     .tgrid { grid-template-columns: 1fr; gap: 8px; } .ttop .tp:nth-child(n+2), .tfoot { display: none; } .tfig b { font-size: 28px; } .tpl { columns: 1; }
     .bsummary { flex-wrap: wrap; } .bchips { order: 3; flex-basis: 100%; }
@@ -568,7 +568,6 @@
   const GEAR = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M18.55 9.53 L21.31 10.11 L21.31 13.89 L18.55 14.47 L18.38 14.89 L19.92 17.25 L17.25 19.92 L14.89 18.38 L14.47 18.55 L13.89 21.31 L10.11 21.31 L9.53 18.55 L9.11 18.38 L6.75 19.92 L4.08 17.25 L5.62 14.89 L5.45 14.47 L2.69 13.89 L2.69 10.11 L5.45 9.53 L5.62 9.11 L4.08 6.75 L6.75 4.08 L9.11 5.62 L9.53 5.45 L10.11 2.69 L13.89 2.69 L14.47 5.45 L14.89 5.62 L17.25 4.08 L19.92 6.75 L18.38 9.11 Z"/><circle cx="12" cy="12" r="3"/></svg>';
   const colorOf = (t) => (D.customColor && D.customColor.get(t)) || D.baseColor.get(t) || D.teamTint.get(t) || '#D6D2C9';
   const gearOf = (t) => D.customNames.has(t) ? `<span class="cgear" title="Custom team">${GEAR}</span>` : '';
-  const bar = (frac) => `<span class="tbar" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, frac * 100)).toFixed(1)}%"></i></span>`;
   // The number a row shows: its cost on the Break tab (share beside it), else the sorted number.
   const bigOf = (r, kind) => brk() && S.price != null ? dollars(S.costs[kind].get(r.name) || 0) : View.figure(metric(), r);
   const smallOf = (r, kind) => brk() && S.price != null ? pct1(r.share) : metric() === 'value' ? '' : `${pct1(r.share)}`;
@@ -636,12 +635,11 @@
     $('#count').textContent = countedNote(shown.length, players.length, 'players');
     $('#allgroups').hidden = true; S.groupKeys = [];
     if (!shown.length) return noMatch();
-    const max = S.maxShare.player || 1;
     $('#list').innerHTML = `<div class="plist">${shown.map((p) => {
       const home = homeOf(p.name), side = smallOf(p, 'player');
       return `<div class="prow2 group" data-group="${esc(p.name)}" role="group" aria-label="${esc(p.name)}: ${said(p, 'player')}${rankSaid(p, players.length, 'players')}">
         <span class="trank">${p.rank}</span><b class="pn">${esc(p.name)}</b><span class="pt"><span class="tdot" style="background:${esc(D.teamTint.get(home) || '#D6D2C9')}"></span>${esc(home)}${gearOf(home)}</span>
-        ${bar(max ? p.share / max : 0)}<span class="pf">${bigOf(p, 'player')}${side ? ` <small>${side}</small>` : ''}</span><small class="ps">${int(p.full.cards)} cards · ${int(p.full.autos)} autos</small></div>`;
+        <span class="pf">${bigOf(p, 'player')}${side ? ` <small>${side}</small>` : ''}</span><small class="ps">${int(p.full.cards)} card${Math.round(p.full.cards) === 1 ? '' : 's'} · ${int(p.full.autos)} auto${Math.round(p.full.autos) === 1 ? '' : 's'}</small></div>`;
     }).join('')}</div>`;
   }
 
