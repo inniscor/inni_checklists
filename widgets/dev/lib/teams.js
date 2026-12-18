@@ -314,7 +314,7 @@
   @media (max-width: 600px) {
     .custbtn { width: 44px; height: 44px; }
     .drawer { top: auto; left: 0; width: auto; max-height: 85vh; border-left: 0; border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(20, 33, 46, .18); }
-    .dgrab { display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 8px auto 0; }
+    .dgrab { display: block; width: 40px; height: 4px; border-radius: 2px; background: #C9C4BA; margin: 0 auto; padding: 10px 40px 6px; background-clip: content-box; box-sizing: content-box; touch-action: none; cursor: grab; }
     .dhead { border-bottom: 0; padding: 8px 16px 4px; } .dbody { padding: 4px 16px 20px; }
     .dclose { width: auto; padding: 8px 16px; border-radius: 999px; font-weight: 600; } .dclose .ico { display: none; } .dclose .done { display: inline; }
   }
@@ -369,6 +369,8 @@
     }
     const panel = $('#ctpanel'), drawer = $('#ctdrawer');
     const btn = $('#custbtn'); if (btn) btn.onclick = () => ui.open ? closeDrawer() : openDrawer();
+    // Phones: the drawer is a bottom sheet that closes when dragged down by its handle or title (lib/nav.js).
+    if (window.Nav && Nav.dragClose) Nav.dragClose(drawer, closeDrawer, '.dgrab, .dhead');
     $('#ctclose').onclick = closeDrawer;
     $('#ctscrim').onclick = closeDrawer;
     // Escape closes; Tab stays inside the drawer while it's open.
