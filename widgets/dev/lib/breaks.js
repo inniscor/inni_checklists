@@ -92,8 +92,9 @@
 
   // ---------- share codes ----------
   // "BK1:" + base64 JSON: [{ d: doc id, n: set name, b: [[product name, count, typed price or null]], o: other }].
+  // Export holds this set's break only (owner, Dec 18: one at a time); Import still takes a code with several.
   function exportCode() {
-    const list = Object.entries(B.sets).map(([d, s]) => ({ d, n: s.name, b: Object.entries(s.boxes).map(([k, b]) => [k, b.qty, b.price ?? null]), ...(s.other ? { o: s.other } : {}) }));
+    const list = Object.entries(B.sets).filter(([d]) => d === docKey()).map(([d, s]) => ({ d, n: s.name, b: Object.entries(s.boxes).map(([k, b]) => [k, b.qty, b.price ?? null]), ...(s.other ? { o: s.other } : {}) }));
     return 'BK1:' + btoa(unescape(encodeURIComponent(JSON.stringify(list))));
   }
   function parseCode(code) {
@@ -125,14 +126,14 @@
   }
 
   // ---------- the Customize section (owner, Dec 18) ----------
-  // This set's saved break, as its total ($0 when there's none), and Export, which copies a code holding every set's
-  // saved break (shown only when there's one to export). Importing is the drawer's Import box. The break's lines and
+  // This set's saved break, as its total ($0 when there's none), and Export, which copies a code for this set's
+  // break (shown only when there is one). Importing is the drawer's Import box. The break's lines and
   // Clear are in the Break tab's box editor.
   const ui = { dirty: false };
   const redraw = () => window.MyTeams && MyTeams.redraw && MyTeams.redraw();
   function html() {
     if (!host || !host.enabled()) return '';
-    const n = Object.keys(B.sets).length, t = total();
+    const n = B.sets[docKey()] ? 1 : 0, t = total();
     return `<section class="ctsection" id="bksec" aria-labelledby="bkh">
       <div class="cthead"><span class="ctsec"><h3 id="bkh">Break</h3></span>${n ? '<button class="ctlink ctexport" id="bkexport">Export</button>' : ''}</div>
       <div class="bkhead"><span class="ctmeta">${t.boxes ? `${t.boxes} box${t.boxes === 1 ? '' : 'es'}` : ''}</span><b id="bktotal">${t.price != null ? money(t.price) : '$0'}</b></div>

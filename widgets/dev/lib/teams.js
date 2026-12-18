@@ -169,8 +169,9 @@
     if (host.renamed) host.renamed(old, name);
     changed();
   }
-  // Share codes: the teams as base64 JSON ("CT1:…"), for backup and for passing a team to someone else.
-  const exportCode = () => 'CT1:' + btoa(unescape(encodeURIComponent(JSON.stringify({ teams: CT.teams.map((t) => ({ n: t.name, c: t.color, p: t.players, ...(t.on ? {} : { o: false }) })) }))));
+  // Export codes: one team as base64 JSON ("CT1:…"), for passing it to someone else or another browser (owner, Dec 18:
+  // one team at a time). Import still takes a code with several teams, as older codes have.
+  const exportCode = (list) => 'CT1:' + btoa(unescape(encodeURIComponent(JSON.stringify({ teams: list.map((t) => ({ n: t.name, c: t.color, p: t.players, ...(t.on ? {} : { o: false }) })) }))));
   function importCode(code) {
     let data;
     try { data = JSON.parse(decodeURIComponent(escape(atob(String(code).trim().replace(/^CT1:/, ''))))); } catch (e) { host.toast('Unrecognized code'); return; }
@@ -245,7 +246,7 @@
         ${chips ? `<div class="ctplayers">${chips}</div>` : ''}
         <div class="ctadd"><input list="ctplayers" placeholder="Add a player" aria-label="Add a player to ${esc(t.name)}" data-ctadd autocomplete="off"${asking ? ` value="${esc(ui.ask.text)}" aria-describedby="ctask-${esc(t.id)}"` : ''}><button class="ctbtn" data-ctaddbtn>Add</button></div>
         ${asking ? `<p class="ctask" id="ctask-${esc(t.id)}" role="status">No player named “${esc(ui.ask.text)}” in this set. Add anyway?</p>` : ''}
-        <div class="ctmetarow"><span class="ctmeta">${meta}</span><span><button class="ctlink ctdel${confirming ? ' confirm' : ''}" data-ctdel>${confirming ? 'Delete team?' : 'Delete team'}</button>${confirming ? '<button class="ctlink" data-ctkeep>Keep</button>' : ''}</span></div>
+        <div class="ctmetarow"><span class="ctmeta">${meta}</span><span><button class="ctlink ctexport" data-ctexport aria-label="Export ${esc(t.name)}">Export</button><button class="ctlink ctdel${confirming ? ' confirm' : ''}" data-ctdel>${confirming ? 'Delete team?' : 'Delete team'}</button>${confirming ? '<button class="ctlink" data-ctkeep>Keep</button>' : ''}</span></div>
       </div>`;
     }).join('');
     // Redrawing replaces the controls; keep keyboard focus on the same one when it had it: by id, or by its team and its
@@ -253,7 +254,7 @@
     const keep = focusKey(document.activeElement);
     $('#ctimpbtn')?.setAttribute('aria-expanded', !!ui.box && ui.box.mode === 'import');
     panel.innerHTML = boxHtml() + `<section class="ctsection${CT.on ? '' : ' alloff'}" id="ctteams" aria-labelledby="ctsech"><div class="cthead"><span class="ctsec"><label class="switch"><input type="checkbox" id="cton" ${CT.on ? 'checked' : ''} aria-labelledby="ctsech"></label><h3 id="ctsech">My teams</h3></span>
-        ${CT.teams.length ? '<button class="ctlink ctexport" id="ctexport">Export</button>' : ''}</div>
+</div>
       ${teamsHtml}
       <div class="ctfoot"><button class="ctbtn ctnew" id="ctnew">New team</button></div></section>` + sections.map((x) => x.html()).join('');
     if (ui.focus) {
@@ -359,7 +360,7 @@
   .ctchev .ico { transition: transform .15s; transform: rotate(90deg); } .ctchev[aria-expanded="true"] .ico { transform: rotate(-90deg); }
   .ctchev:hover { background: var(--bg); }
   .ctmetarow { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 8px; }
-  .ctmetarow .ctmeta { margin: 0; }
+  .ctmetarow .ctmeta { margin: 0; } .ctmetarow .ctexport { margin-right: 14px; }
   .ctnew { width: 100%; justify-content: center; border-radius: 6px; border-color: var(--ink); font-weight: 600; min-height: 40px; }
   .switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
   .switch input { appearance: none; width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; margin: 0; cursor: pointer; transition: background .15s; }
@@ -423,7 +424,6 @@
       const t = e.target;
       for (const x of sections) if (x.click && x.click(e)) return;
       if (t.closest('#ctnew')) return newTeam();
-      if (t.closest('#ctexport')) return exportCopy(exportCode());
       if (t.closest('#ctboxgo')) return importAny($('#ctboxin').value, false);
       if (t.closest('#ctboxyes')) return importAny(ui.box.code, true);
       if (t.closest('#ctboxno')) { ui.box = null; render(); $('#ctimpbtn')?.focus(); return; }
@@ -434,6 +434,7 @@
       const rm = t.closest('[data-ctrm]');
       if (rm) { team.players = team.players.filter((p) => p !== rm.dataset.ctrm); ui.focus = { id, field: 'add' }; return changed(); }
       if (t.closest('[data-ctaddbtn]')) return addTyped(id, t.closest('[data-ct]').querySelector('[data-ctadd]').value);
+      if (t.closest('[data-ctexport]')) return exportCopy(exportCode([team]));
       if (t.closest('[data-ctkeep]')) { ui.confirm = null; return render(); }
       if (t.closest('[data-ctdel]')) {
         if (ui.confirm !== id) { ui.confirm = id; return render(); }
