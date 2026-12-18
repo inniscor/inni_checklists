@@ -60,6 +60,7 @@
       nodes.push(m);
     }
     nodes.forEach((n) => document.body.appendChild(n));
+    if (nodes[0].className === 'scrim') dragClose(nodes[1], () => closeMenu(true));
     const box = nodes[nodes.length - 1];
     menuEl = { anchor, nodes, box, align, under };
     placeMenu();
@@ -93,6 +94,28 @@
   // On phones the scrim catches the tap (and closes the sheet on click) so it doesn't fall through to the row beneath.
   function onMenuOutside(e) { if (menuEl && !menuEl.box.contains(e.target) && !menuEl.anchor.contains(e.target) && !e.target.closest('.scrim')) closeMenu(); }
   function onMenuScroll(e) { if (menuEl && !(e && e.target && e.target.nodeType === 1 && menuEl.box.contains(e.target))) closeMenu(); }
+
+
+  // ---------- drag to close (phones) ----------
+  // A bottom sheet with a grab handle closes when it's dragged down past a short distance or flicked; otherwise it
+  // springs back. handles: where a drag may start (the handle and the sheet's title row), inside el.
+  function dragClose(el, close, handles = '.grab, .dgrab, .sh, .fsh, .dhead') {
+    if (!el || el.dataset.drag) return; el.dataset.drag = '1';
+    let y0 = 0, t0 = 0, dy = 0, on = false;
+    el.addEventListener('pointerdown', (e) => {
+      if (!matchMedia('(max-width: 820px)').matches || !e.target.closest(handles) || e.target.closest('button:not(.grab), input, a')) return;
+      on = true; y0 = e.clientY; t0 = e.timeStamp; dy = 0; el.style.transition = 'none'; el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener('pointermove', (e) => { if (!on) return; dy = Math.max(0, e.clientY - y0); el.style.transform = `translateY(${dy}px)`; });
+    const end = (e) => {
+      if (!on) return; on = false;
+      const fast = dy > 30 && dy / Math.max(1, e.timeStamp - t0) > 0.5;
+      el.style.transition = 'transform .18s ease-out';
+      if (dy > 90 || fast) { el.style.transform = 'translateY(100%)'; setTimeout(() => { el.style.transform = ''; el.style.transition = ''; close(); }, 170); }
+      else { el.style.transform = ''; setTimeout(() => { el.style.transition = ''; }, 200); }
+    };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  }
 
   // ---------- sets and views ----------
   const FEATURED_MAX = 3;
@@ -226,7 +249,7 @@
   .menu { position: fixed; z-index: 20; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(20,33,46,.16); padding: 4px; width: 230px; max-height: calc(100vh - 16px); overflow-y: auto; }
   .scrim { position: fixed; inset: 0; background: rgba(20,33,46,.35); z-index: 19; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--surface); border-radius: 16px 16px 0 0; padding: 8px 14px 18px; box-shadow: 0 -8px 24px rgba(20,33,46,.18); max-height: 85vh; overflow-y: auto; }
-  .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 2px auto 10px; }
+  .grab { width: 40px; height: 4px; border-radius: 2px; background: #C9C4BA; margin: 2px auto 10px; box-sizing: content-box; padding: 8px 40px; background-clip: content-box; touch-action: none; cursor: grab; }
   .sh { padding: 2px 4px 10px; } .sh strong { display: block; font-size: 16px; } .sh small { color: var(--muted); font-size: 13px; }
   .mi { width: 100%; box-sizing: border-box; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: center; border-radius: 8px; padding: 7px 8px; font-size: 14px; text-decoration: none; }
   .sheet .mi { padding: 12px 10px; font-size: 16px; }
@@ -273,5 +296,5 @@
 
   // This doc's id and the set's name (sets.json's, else the doc's title), once mount() has finished.
   const docId = () => N.docId || '', title = () => (N.current && N.current.name) || N.docName || '', access = () => N.access || null;
-  window.Nav = { links, mount, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, injectStyles, docId, title, access };
+  window.Nav = { dragClose, links, mount, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, injectStyles, docId, title, access };
 })();

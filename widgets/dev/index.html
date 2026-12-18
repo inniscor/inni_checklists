@@ -647,6 +647,7 @@
     $('#filters').onclick = sheetClick;
     $('#rail').onclick = (e) => { if (e.target.closest('[data-rclear]')) { Object.values(S.f).forEach((x) => x.clear()); render(); return; } const b = e.target.closest('[data-f]'); if (!b) return; const k = b.dataset.f, v = b.dataset.v; S.f[k].has(v) ? S.f[k].delete(v) : S.f[k].add(v); render(); $(`#rail [data-f="${k}"][data-v="${CSS.escape(v)}"]`)?.focus(); };
     $('#fscrim').onclick = () => { S.panelOpen = false; render(); };
+    Nav.dragClose($('#filters'), () => { S.panelOpen = false; render(); $('#fbtn').focus(); });
     $('#chips').onclick = (e) => {
       if (togglePill(e)) return;
       const b = e.target.closest('[data-player]'); if (b) { S.players.delete(b.dataset.player); render(); }
@@ -815,7 +816,7 @@
       const st = x.run === 1 && !x.na ? slotState(c, x.p) : null, gone = st && st !== 'live';
       const base = x.exc && x.p.Print_Run && x.p.Print_Run !== x.run ? `<s>/${x.p.Print_Run}</s>` : '';
       const run = x.na ? '—' : x.run ? `/${x.run}` : '—';
-      const name = esc(x.exc && x.label && !/\/\d+$/.test(x.label) ? x.label : x.p.Parallel);
+      const name = esc(!x.na && x.exc && x.label && !/\/\d+$/.test(x.label) ? x.label : x.p.Parallel);
       const inner = `<span>${name}</span><span class="crun">${gone ? SLASH[st] : ''}${base}<b>${run}</b></span>`;
       return st ? `<button class="cpar${x.na ? ' na' : ''}" data-one="${c.id}:${x.p.id}" title="Show in the 1/1s tab">${inner}</button>` : `<div class="cpar${x.na ? ' na' : ''}">${inner}</div>`;
     }).join('')}</div></div>`;
