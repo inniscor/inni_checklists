@@ -262,6 +262,34 @@ def valued_demo():
     return d
 
 
+def test_type_badges(browser):
+    """Card-type badges under each player's name in an opened team (Dec 18): number first, then the icon; only kinds the player has."""
+    d = copy.deepcopy(DEMO); S = d["Subsets"]; n = len(S["id"])
+    S["Autograph"] = [False, True, False][:n] + [False] * (n - 3)
+    S["Memorabilia"] = [False, True, False][:n] + [False] * (n - 3)
+    S["SSP"] = [False, False, True][:n] + [False] * (n - 3)
+    pg = dash_page(browser, demo=d)
+    dash_open(pg, "Gotham FC")
+    rows = pg.evaluate("""() => [...document.querySelectorAll('#list .tpanel .tp')].map((r) => ({
+        name: r.querySelector('.pname').textContent, weight: getComputedStyle(r.querySelector('.pname')).fontWeight,
+        badges: [...r.querySelectorAll('.tbadge')].map((b) => [b.className.replace('tbadge ', ''), b.firstElementChild.textContent, b.querySelector('.vh').textContent, b.title,
+                 b.firstElementChild.compareDocumentPosition(b.querySelector('svg')) & 4 ? 'number first' : 'icon first']) }))""")
+    esther = next(r for r in rows if r["name"] == "Esther Gonzalez")
+    check(f"badges: an auto-relic counts as an autograph and a memorabilia card, with live 1/1s ({esther['badges']})",
+          [b[0] for b in esther["badges"]] == ["k-auto", "k-relic", "k-ones"] and all(b[4] == "number first" for b in esther["badges"]))
+    check("badges: each says what it counts, to screen readers and on hover",
+          esther["badges"][0][2] == esther["badges"][0][3] == "1 autograph" and esther["badges"][2][2] == "1 live 1/1")
+    check("badges: names are bold", all(int(r["weight"]) >= 700 for r in rows))
+    check("badges: the panel's player list still reads name and number", dash_players(pg, "Gotham FC")[0]["name"] == "Esther Gonzalez")
+    pg.close()
+
+    pg = dash_page(browser, demo=d, w=390)
+    dash_open(pg, "Gotham FC")
+    pos = pg.evaluate("() => { const r = document.querySelector('#list .tpanel .tp'); const n = r.querySelector('.pname').getBoundingClientRect(), b = r.querySelector('.tbadges').getBoundingClientRect(); return [n.bottom <= b.top + 1, b.left - n.left]; }")
+    check(f"badges: on a phone they sit under the name ({pos})", pos[0] and abs(pos[1]) < 1)
+    pg.close()
+
+
 def test_value(browser):
     if not DASH.exists():
         return
@@ -1601,6 +1629,7 @@ def main():
             ("custom teams", test_custom_teams, ()),
             ("team and player stats", test_stats, ()),
             ("dashboard", test_dashboard, ()),
+            ("card-type badges", test_type_badges, ()),
             ("player value", test_value, ()),
             ("break tab", test_break, ()),
             ("saved break", test_saved_break, ()),
