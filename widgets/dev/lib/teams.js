@@ -257,7 +257,7 @@
         <label class="ctlabel" for="ctimport">Import a code</label><textarea id="ctimport" placeholder="CT1:…"></textarea>
         <span><button class="ctbtn" id="ctdoimport">Import</button></span></div>` : ''}
       ${teamsHtml}
-      <div class="ctfoot"><button class="ctbtn ctnew" id="ctnew">+ New team</button></div></section>` + sections.map((x) => x.html()).join('');
+      <div class="ctfoot"><button class="ctbtn ctnew" id="ctnew">New team</button></div></section>` + sections.map((x) => x.html()).join('');
     if (ui.focus) {
       const f = ui.focus; ui.focus = null;
       const el = panel.querySelector(`[data-ct="${CSS.escape(f.id)}"] [data-ct${f.field}]`);
@@ -296,32 +296,30 @@
 <datalist id="ctplayers"></datalist>`;
 
   const STYLES = `
-  .custbtn { flex: none; margin: 14px 0 0 auto; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 6px 14px 6px 12px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
-  .custbtn .ico { width: 16px; height: 16px; display: block; }
-  .custbtn:hover, .custbtn[aria-expanded="true"] { border-color: var(--ink); }
-  .custbtn.on { background: var(--ink); border-color: var(--ink); color: #fff; }
-  .cdot { width: 7px; height: 7px; border-radius: 50%; background: #3DDC97; }
+  .custbtn { flex: none; position: relative; width: 40px; height: 40px; margin: 0; display: grid; place-items: center; border: 1px solid #5A5644; background: transparent; color: #fff; border-radius: 6px; cursor: pointer; }
+  .custbtn .ico { width: 20px; height: 20px; display: block; }
+  .custbtn:hover, .custbtn[aria-expanded="true"] { border-color: #BDB69A; background: rgba(255, 255, 255, .06); }
+  .cdot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--mustard, #E9B824); }
   .dscrim { position: fixed; inset: 0; z-index: 30; background: rgba(20, 33, 46, .28); }
   .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 31; width: min(420px, 100vw); box-sizing: border-box; background: var(--surface); color: var(--ink); border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(20, 33, 46, .14); display: flex; flex-direction: column; font-family: var(--body); }
   .drawer .ico { width: 12px; height: 12px; display: block; }
   .drawer :where(button, input, textarea) { font: inherit; color: inherit; }
   .dgrab { display: none; }
   .dhead { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px 12px; border-bottom: 1px solid var(--line); }
-  .dhead h2 { margin: 0; font-family: var(--cond); font-weight: 700; font-size: 24px; }
-  .dclose { width: 36px; height: 36px; border: 0; border-radius: 8px; background: #F1F4F7; display: grid; place-items: center; cursor: pointer; }
+  .dhead h2 { margin: 0; font-family: var(--cond); font-weight: 800; font-size: 24px; text-transform: uppercase; letter-spacing: .04em; }
+  .dclose { width: 36px; height: 36px; border: 0; border-radius: 8px; background: #F3F1EC; display: grid; place-items: center; cursor: pointer; }
   .dclose .done { display: none; }
   .dbody { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px 20px 24px; }
   @media (max-width: 600px) {
-    .custbtn { height: 44px; padding: 0 12px; border-radius: 12px; position: relative; margin-top: 12px; gap: 6px; }
-    .custbtn .cdot { position: absolute; top: 5px; right: 5px; }
+    .custbtn { width: 44px; height: 44px; }
     .drawer { top: auto; left: 0; width: auto; max-height: 85vh; border-left: 0; border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(20, 33, 46, .18); }
     .dgrab { display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 8px auto 0; }
     .dhead { border-bottom: 0; padding: 8px 16px 4px; } .dbody { padding: 4px 16px 20px; }
     .dclose { width: auto; padding: 8px 16px; border-radius: 999px; font-weight: 600; } .dclose .ico { display: none; } .dclose .done { display: inline; }
   }
-  .ctbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; font-weight: 500; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .ctbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 4px 12px; font-weight: 500; font-size: 14px; cursor: pointer; white-space: nowrap; }
   .ctbtn:hover { border-color: var(--ink); } .ctbtn:disabled { opacity: .5; cursor: default; }
-  .ctlink { border: 0; background: none; color: var(--focus); padding: 4px 2px; cursor: pointer; font-size: 14px; }
+  .ctlink { border: 0; background: none; color: var(--ink); font-weight: 600; padding: 4px 2px; cursor: pointer; font-size: 14px; }
   .ctlabel { font-family: var(--cond); font-weight: 600; font-size: 15px; color: var(--muted); }
   .cthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
   .ctsec { display: inline-flex; align-items: center; gap: 10px; }
@@ -335,19 +333,19 @@
   .ctchev:hover { background: var(--bg); }
   .ctmetarow { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 8px; }
   .ctmetarow .ctmeta { margin: 0; }
-  .ctnew { border: 1px dashed #A9B4BF; }
+  .ctnew { width: 100%; justify-content: center; border-radius: 6px; border-color: var(--ink); font-weight: 600; min-height: 40px; }
   .switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
   .switch input { appearance: none; width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; margin: 0; cursor: pointer; transition: background .15s; }
   .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(20,33,46,.3); }
-  .switch input:checked { background: var(--pitch); } .switch input:checked::after { transform: translateX(14px); }
+  .switch input:checked { background: var(--accent, #2B5C8F); } .switch input:checked::after { transform: translateX(14px); }
   .switch.sm input { width: 28px; height: 16px; } .switch.sm input::after { width: 12px; height: 12px; } .switch.sm input:checked::after { transform: translateX(12px); }
-  .ctteam { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px 10px; margin-top: 10px; }
+  .ctteam { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px 10px; margin-top: 10px; }
   .ctteam.off .ctplayers, .ctteam.off .ctname, .ctteam.off input[type=color], .ctteam.off .ctsw, .ctteam.off .ctopen strong { opacity: .5; }
   .ctrow { display: flex; align-items: center; gap: 8px; }
   .ctrow input[type=color] { flex: none; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
   .ctname { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; font-family: var(--cond); font-weight: 700; font-size: 19px; }
   .ctname:hover, .ctname:focus { border-color: var(--line); background: var(--surface); }
-  .ctdel { color: #B42318; } .ctdel.confirm { font-weight: 600; }
+  .ctdel { color: var(--red, #C62828); } .ctdel.confirm { font-weight: 600; }
   .ctplayers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .ctp { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 4px 6px 4px 11px; font-size: 14px; cursor: pointer; background: var(--blk, var(--bg)); color: var(--ink); }
   .ctp span { display: inline-grid; place-items: center; width: 14px; height: 14px; }
