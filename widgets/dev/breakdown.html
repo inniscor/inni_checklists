@@ -140,6 +140,7 @@
   .tmore { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 14px; border: 0; border-top: 1px solid #EFEDE8; background: none; font-size: 13px; font-weight: 600; cursor: pointer; }
   .tmore .chev { transform: rotate(90deg); transition: transform .15s; } .tmore[aria-expanded="true"] .chev { transform: rotate(-90deg); }
   .tmore[aria-expanded="true"] { background: var(--accent); color: #fff; }
+  #list.tfocus .tcard:not(.open) { opacity: .35; transition: opacity .15s; } #list.tfocus { cursor: pointer; } #list.tfocus .tcard.open, #list.tfocus .tpanel { cursor: auto; }
   .tpanel { grid-column: 1 / -1; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 2px var(--accent); padding: 14px 18px 16px; }
   .tpanel h3 { margin: 0 0 6px; font: 800 18px var(--cond); text-transform: uppercase; letter-spacing: .04em; }
   .tpl { columns: 4; column-gap: 28px; } .tpl .tp { padding: 6px 0; border-bottom: 1px solid #EFEDE8; break-inside: avoid; } .tpl .tp b { font-weight: 600; }
@@ -578,8 +579,9 @@
     $('#count').textContent = countedNote(shown.length, teams.length, 'teams');
     const free = shown.filter((x) => !x.forced);
     const btn = $('#allgroups'), anyClosed = free.some((x) => !x.open);
-    btn.hidden = !free.length; btn.dataset.action = anyClosed ? 'expand' : 'collapse'; btn.textContent = anyClosed ? 'Expand all' : 'Collapse all';
-    S.groupKeys = free.map((x) => x.t.name);
+    btn.hidden = true; S.groupKeys = [];
+    for (const n of S.open) if (!shown.some((x) => x.t.name === n)) S.open.delete(n);
+    $('#list').classList.toggle('tfocus', S.open.size > 0 && !S.pins.size && !S.q);
     if (!shown.length) return noMatch();
     const max = S.maxShare.team || 1, fig = (r, kind) => brk() && S.price != null ? dollars(S.costs[kind].get(r.name) || 0) : metric() === 'value' ? pct1(r.share) : int(r.value);
     $('#list').innerHTML = `<div class="tgrid">${shown.map(({ t, all, list, open, forced }) => {
@@ -741,12 +743,16 @@
     $('#list').addEventListener('click', (e) => {
       if (e.target.closest('[data-clear-all]')) { $('#clear').click(); $('#q').focus(); return; }
       const t = e.target.closest('[data-toggle]');
-      if (t && t.getAttribute('aria-disabled') !== 'true') { const n = t.dataset.toggle; S.open.has(n) ? S.open.delete(n) : S.open.add(n); render(); document.querySelector(`[data-toggle="${CSS.escape(n)}"]`)?.focus(); }
+      if (t && t.getAttribute('aria-disabled') !== 'true') { const n = t.dataset.toggle; S.open = S.open.has(n) ? new Set() : new Set([n]); render(); document.querySelector(`[data-toggle="${CSS.escape(n)}"]`)?.focus(); return; }
+      // One team is open at a time and the rest fades; a click anywhere else in the list closes it.
+      if (S.open.size && !e.target.closest('.tcard.open, .tpanel')) closeTeam();
     });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open.size && !MyTeams.isOpen() && !Nav.menuOpen()) closeTeam(); });
     updateScroll = View.mountScroll({ toolbar: $('#toolbar'), foot: $('#foot'), fab: $('#fab'),
       top: () => [...document.querySelectorAll('.tab[aria-selected="true"]')].find((t) => t.offsetParent) || $('#q') });
   }
 
+  function closeTeam() { const n = [...S.open][0]; S.open = new Set(); render(); if (n) document.querySelector(`[data-toggle="${CSS.escape(n)}"]`)?.focus({ preventScroll: true }); }
   let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2600); }
   const fail = () => { $('#list').innerHTML = '<div class="empty">This widget needs full document access (widget settings).</div>'; };
 
