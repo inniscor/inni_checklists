@@ -111,7 +111,7 @@
   // ---------- editing ----------
   let host = null;
   const sections = [];
-  const ui = { open: false, share: false, confirm: null, ask: null, focus: null, exp: new Map(), dirty: false };
+  const ui = { open: false, box: null, confirm: null, ask: null, focus: null, exp: new Map(), dirty: false };
   function changed() { ui.dirty = true; save(); host.changed(); }
   const nameTaken = (name, exceptId) => {
     const k = norm(name);
@@ -169,8 +169,9 @@
     if (host.renamed) host.renamed(old, name);
     changed();
   }
-  // Share codes: the teams as base64 JSON ("CT1:…"), for backup and for passing a team to someone else.
-  const exportCode = () => 'CT1:' + btoa(unescape(encodeURIComponent(JSON.stringify({ teams: CT.teams.map((t) => ({ n: t.name, c: t.color, p: t.players, ...(t.on ? {} : { o: false }) })) }))));
+  // Export codes: one team as base64 JSON ("CT1:…"), for passing it to someone else or another browser (owner, Dec 18:
+  // one team at a time). Import still takes a code with several teams, as older codes have.
+  const exportCode = (list) => 'CT1:' + btoa(unescape(encodeURIComponent(JSON.stringify({ teams: list.map((t) => ({ n: t.name, c: t.color, p: t.players, ...(t.on ? {} : { o: false }) })) }))));
   function importCode(code) {
     let data;
     try { data = JSON.parse(decodeURIComponent(escape(atob(String(code).trim().replace(/^CT1:/, ''))))); } catch (e) { host.toast('Unrecognized code'); return; }
@@ -193,7 +194,7 @@
       for (const y of CT.teams) if (y !== t) y.players = y.players.filter((p) => !ks.has(norm(p)));
     }
     CT.on = true;
-    ui.share = false;
+    ui.box = null;
     changed();
     host.toast(`Imported ${incoming.length} team${incoming.length === 1 ? '' : 's'}`);
   }
@@ -245,18 +246,15 @@
         ${chips ? `<div class="ctplayers">${chips}</div>` : ''}
         <div class="ctadd"><input list="ctplayers" placeholder="Add a player" aria-label="Add a player to ${esc(t.name)}" data-ctadd autocomplete="off"${asking ? ` value="${esc(ui.ask.text)}" aria-describedby="ctask-${esc(t.id)}"` : ''}><button class="ctbtn" data-ctaddbtn>Add</button></div>
         ${asking ? `<p class="ctask" id="ctask-${esc(t.id)}" role="status">No player named “${esc(ui.ask.text)}” in this set. Add anyway?</p>` : ''}
-        <div class="ctmetarow"><span class="ctmeta">${meta}</span><span><button class="ctlink ctdel${confirming ? ' confirm' : ''}" data-ctdel>${confirming ? 'Delete team?' : 'Delete team'}</button>${confirming ? '<button class="ctlink" data-ctkeep>Keep</button>' : ''}</span></div>
+        <div class="ctmetarow"><span class="ctmeta">${meta}</span><span><button class="ctlink ctexport" data-ctexport aria-label="Export ${esc(t.name)}">Export</button><button class="ctlink ctdel${confirming ? ' confirm' : ''}" data-ctdel>${confirming ? 'Delete team?' : 'Delete team'}</button>${confirming ? '<button class="ctlink" data-ctkeep>Keep</button>' : ''}</span></div>
       </div>`;
     }).join('');
     // Redrawing replaces the controls; keep keyboard focus on the same one when it had it: by id, or by its team and its
     // data-ct… attribute (e.g. the next field after Tab out of a renamed team's name, which redraws the drawer).
     const keep = focusKey(document.activeElement);
-    panel.innerHTML = `<section class="ctsection${CT.on ? '' : ' alloff'}" id="ctteams" aria-labelledby="ctsech"><div class="cthead"><span class="ctsec"><label class="switch"><input type="checkbox" id="cton" ${CT.on ? 'checked' : ''} aria-labelledby="ctsech"></label><h3 id="ctsech">My teams</h3></span>
-        <button class="ctlink" id="ctsharebtn" aria-expanded="${ui.share}">Share/import</button></div>
-      ${ui.share ? `<div class="ctshare"><label class="ctlabel" for="ctcode">Share code</label><textarea id="ctcode" readonly>${esc(CT.teams.length ? exportCode() : '')}</textarea>
-        <span><button class="ctbtn" id="ctcopy" ${CT.teams.length ? '' : 'disabled'}>Copy code</button></span>
-        <label class="ctlabel" for="ctimport">Import a code</label><textarea id="ctimport" placeholder="CT1:…"></textarea>
-        <span><button class="ctbtn" id="ctdoimport">Import</button></span></div>` : ''}
+    $('#ctimpbtn')?.setAttribute('aria-expanded', !!ui.box && ui.box.mode === 'import');
+    panel.innerHTML = boxHtml() + `<section class="ctsection${CT.on ? '' : ' alloff'}" id="ctteams" aria-labelledby="ctsech"><div class="cthead"><span class="ctsec"><label class="switch"><input type="checkbox" id="cton" ${CT.on ? 'checked' : ''} aria-labelledby="ctsech"></label><h3 id="ctsech">My teams</h3></span>
+</div>
       ${teamsHtml}
       <div class="ctfoot"><button class="ctbtn ctnew" id="ctnew">New team</button></div></section>` + sections.map((x) => x.html()).join('');
     if (ui.focus) {
@@ -265,6 +263,35 @@
       if (el) { el.focus(); if (f.field === 'name') el.select(); }
     } else if (keep) panel.querySelector(keep)?.focus();
     if (!drawer.contains(document.activeElement)) $('#ctclose').focus();
+  }
+  // One box at the top of the drawer, under Import (owner, Dec 18): it takes a code to import, either kind (CT1: teams,
+  // BK1: breaks), asks before a break code replaces saved breaks, and shows an export code to copy by hand when the
+  // browser won't let the page copy it.
+  function boxHtml() {
+    const b = ui.box; if (!b) return '';
+    if (b.mode === 'export') return `<div class="ctbox" id="ctbox"><textarea id="ctboxin" readonly aria-label="Export code">${esc(b.code)}</textarea>
+      <span class="ctboxact"><button class="ctbtn dark" id="ctboxno">Done</button></span></div>`;
+    return `<div class="ctbox" id="ctbox"><textarea id="ctboxin" aria-label="Code">${esc(b.code || '')}</textarea>
+      ${b.ask ? `<p class="ctask" role="status">Replace ${b.ask} saved break${b.ask === 1 ? '' : 's'}?</p><span class="ctboxact"><button class="ctlink" id="ctboxno">Cancel</button><button class="ctbtn dark" id="ctboxyes">Replace</button></span>`
+        : '<span class="ctboxact"><button class="ctlink" id="ctboxno">Cancel</button><button class="ctbtn dark" id="ctboxgo">Import</button></span>'}</div>`;
+  }
+  function importAny(code, confirmed) {
+    const v = String(code || '').trim();
+    if (!v) { host.toast('Empty code'); return; }
+    if (/^BK1:/i.test(v)) {
+      if (!window.Breaks || !Breaks.ready || !Breaks.ready()) { host.toast('Unrecognized code'); return; }
+      const r = Breaks.importCode(v, confirmed);
+      if (r && r.ask) { ui.box = { mode: 'import', code: v, ask: r.ask }; render(); $('#ctboxyes')?.focus(); return; }
+      if (r && r.done) { ui.box = null; render(); $('#ctimpbtn')?.focus(); }
+      return;
+    }
+    importCode(v);
+  }
+  // Export copies the code; where the browser refuses, the code shows in the top box, selected, to copy by hand.
+  function exportCopy(code) {
+    const done = () => host.toast('Export code copied to clipboard');
+    const show = () => { ui.box = { mode: 'export', code }; render(); const t = $('#ctboxin'); if (t) { t.focus(); t.select(); } };
+    try { (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(code) : Promise.reject()).then(done, show); } catch (e) { show(); }
   }
   function focusKey(el) {
     const panel = $('#ctpanel');
@@ -282,7 +309,7 @@
   }
   function closeDrawer() {
     if (!ui.open) return;
-    ui.open = false; ui.confirm = null;
+    ui.open = false; ui.confirm = null; ui.box = null;
     render();
     document.documentElement.style.overflow = '';
     $('#custbtn')?.focus();
@@ -291,7 +318,7 @@
   const MARKUP = `<div class="dscrim" id="ctscrim" hidden></div>
 <div class="drawer" id="ctdrawer" role="dialog" aria-modal="true" aria-labelledby="ctdtitle" hidden>
   <div class="dgrab" aria-hidden="true"></div>
-  <div class="dhead"><h2 id="ctdtitle">Customize</h2><button class="dclose" id="ctclose">${ICON.x}<span class="dclab vh">Close</span><span class="done">Done</span></button></div>
+  <div class="dhead"><h2 id="ctdtitle">Customize</h2><button class="ctbtn ctimpbtn" id="ctimpbtn" aria-expanded="false" aria-controls="ctpanel">Import</button><button class="dclose" id="ctclose">${ICON.x}<span class="dclab vh">Close</span><span class="done">Done</span></button></div>
   <div class="dbody ctpanel" id="ctpanel"></div>
 </div>
 <datalist id="ctplayers"></datalist>`;
@@ -333,13 +360,13 @@
   .ctchev .ico { transition: transform .15s; transform: rotate(90deg); } .ctchev[aria-expanded="true"] .ico { transform: rotate(-90deg); }
   .ctchev:hover { background: var(--bg); }
   .ctmetarow { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 8px; }
-  .ctmetarow .ctmeta { margin: 0; }
+  .ctmetarow .ctmeta { margin: 0; } .ctmetarow .ctexport { margin-right: 14px; }
   .ctnew { width: 100%; justify-content: center; border-radius: 6px; border-color: var(--ink); font-weight: 600; min-height: 40px; }
   .switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
   .switch input { appearance: none; width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; margin: 0; cursor: pointer; transition: background .15s; }
   .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(20,33,46,.3); }
   .switch input:checked { background: var(--accent, #2B5C8F); } .switch input:checked::after { transform: translateX(14px); }
-  @media (max-width: 820px) { .switch { min-height: 44px; min-width: 44px; justify-content: center; } #ctsharebtn { min-height: 44px; } }
+  @media (max-width: 820px) { .switch { min-height: 44px; min-width: 44px; justify-content: center; } }
   .switch.sm input { width: 28px; height: 16px; } .switch.sm input::after { width: 12px; height: 12px; } .switch.sm input:checked::after { transform: translateX(12px); }
   .ctteam { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px 10px; margin-top: 10px; }
   .ctteam.off .ctplayers, .ctteam.off .ctname, .ctteam.off input[type=color], .ctteam.off .ctsw, .ctteam.off .ctopen strong { opacity: .5; }
@@ -356,8 +383,12 @@
   .ctadd input { flex: 1; min-width: 0; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 15px; }
   .ctmeta { display: block; color: var(--muted); font-size: 12.5px; margin-top: 6px; }
   .ctfoot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
-  .ctshare { margin-top: 10px; display: grid; gap: 6px; }
-  .ctshare textarea { width: 100%; box-sizing: border-box; min-height: 56px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: 12.5px/1.4 ui-monospace, monospace; resize: vertical; }
+  .ctimpbtn { margin-left: auto; margin-right: 10px; min-height: 36px; font-weight: 600; }
+  .ctbox { display: grid; gap: 8px; padding: 2px 0 16px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .ctboxact { display: flex; justify-content: flex-end; align-items: center; gap: 14px; }
+  .ctexport { color: var(--accent, #2B5C8F); }
+  @media (max-width: 820px) { .ctimpbtn, .ctexport, .ctboxact button { min-height: 44px; } }
+  .ctbox textarea, .ctshare textarea { width: 100%; box-sizing: border-box; min-height: 56px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: 12.5px/1.4 ui-monospace, monospace; resize: vertical; }
   .ctsection.alloff .ctteam { opacity: .6; }
   .ctask { margin: 6px 2px 0; font-size: 13.5px; color: var(--ink); }
   .ctsection + .ctsection { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }`;
@@ -373,6 +404,7 @@
     // Phones: the drawer is a bottom sheet that closes when dragged down by its handle or title (lib/nav.js).
     if (window.Nav && Nav.dragClose) Nav.dragClose(drawer, closeDrawer, '.dgrab, .dhead');
     $('#ctclose').onclick = closeDrawer;
+    $('#ctimpbtn').onclick = () => { ui.box = ui.box && ui.box.mode === 'import' ? null : { mode: 'import' }; render(); (ui.box ? $('#ctboxin') : $('#ctimpbtn'))?.focus(); };
     $('#ctscrim').onclick = closeDrawer;
     // Escape closes; Tab stays inside the drawer while it's open.
     document.addEventListener('keydown', (e) => { if (ui.open && e.key === 'Escape') { e.preventDefault(); closeDrawer(); } });
@@ -392,14 +424,9 @@
       const t = e.target;
       for (const x of sections) if (x.click && x.click(e)) return;
       if (t.closest('#ctnew')) return newTeam();
-      if (t.closest('#ctsharebtn')) { ui.share = !ui.share; return render(); }
-      if (t.closest('#ctdoimport')) return importCode($('#ctimport').value);
-      if (t.closest('#ctcopy')) {
-        const code = $('#ctcode'); code.select();
-        const done = () => host.toast('Code copied');
-        (navigator.clipboard ? navigator.clipboard.writeText(code.value) : Promise.reject()).then(done, () => { try { document.execCommand('copy') ? done() : host.toast('Select the code and copy it'); } catch (err) { host.toast('Select the code and copy it'); } });
-        return;
-      }
+      if (t.closest('#ctboxgo')) return importAny($('#ctboxin').value, false);
+      if (t.closest('#ctboxyes')) return importAny(ui.box.code, true);
+      if (t.closest('#ctboxno')) { ui.box = null; render(); $('#ctimpbtn')?.focus(); return; }
       const id = teamOf(t); if (!id) return;
       const team = CT.teams.find((x) => x.id === id); if (!team) return;
       const tg = t.closest('[data-cttoggle]');
@@ -407,6 +434,7 @@
       const rm = t.closest('[data-ctrm]');
       if (rm) { team.players = team.players.filter((p) => p !== rm.dataset.ctrm); ui.focus = { id, field: 'add' }; return changed(); }
       if (t.closest('[data-ctaddbtn]')) return addTyped(id, t.closest('[data-ct]').querySelector('[data-ctadd]').value);
+      if (t.closest('[data-ctexport]')) return exportCopy(exportCode([team]));
       if (t.closest('[data-ctkeep]')) { ui.confirm = null; return render(); }
       if (t.closest('[data-ctdel]')) {
         if (ui.confirm !== id) { ui.confirm = id; return render(); }
@@ -455,6 +483,7 @@
 
   window.__tintOf = tintOf; // for the tests
   const addSection = (x) => { sections.push(x); ui.dirty = true; render(); };
+  const exportCopyPublic = (code) => exportCopy(code);
   const redraw = () => { ui.dirty = true; render(); };
-  window.MyTeams = { mount, apply, render, redraw, addSection, active, isOpen: () => ui.open, tintOf, norm };
+  window.MyTeams = { mount, apply, render, redraw, addSection, active, isOpen: () => ui.open, tintOf, norm, exportCopy: exportCopyPublic };
 })();
