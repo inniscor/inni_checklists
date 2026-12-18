@@ -59,7 +59,7 @@
       const m = document.createElement('div'); m.className = `menu ${cls}`; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', label); m.innerHTML = items;
       nodes.push(m);
     }
-    nodes.forEach((n) => document.body.appendChild(n));
+    nodes.forEach((n) => (document.querySelector('main') || document.body).appendChild(n));
     if (nodes[0].className === 'scrim') dragClose(nodes[1], () => closeMenu(true));
     const box = nodes[nodes.length - 1];
     menuEl = { anchor, nodes, box, align, under };
@@ -197,7 +197,7 @@
     head.hidden = false;
     // The set's subtitle, then its name (the set menu when there are other sets).
     head.innerHTML = `${sub ? `<div class="setsub">${esc(sub)}</div>` : ''}<div class="setblock">${title ? (others
-        ? `<button class="setbtn" id="setbtn" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(title)}. Switch checklist">${esc(title)}<span class="car">${ICON.caret}</span></button>`
+        ? `<h1 class="seth1"><button class="setbtn" id="setbtn" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(title)}. Switch checklist">${esc(title)}<span class="car">${ICON.caret}</span></button></h1>`
         : `<h1 class="setbtn">${esc(title)}</h1>`) : ''}</div>`;
     if (title && others) $('#setbtn').onclick = (e) => openSetMenu(e.currentTarget);
     links();
@@ -227,7 +227,7 @@
       : `<a class="mi si" role="menuitem" href="${esc(setUrl(x))}" target="_top"${x === cur ? ' aria-current="page"' : ''}>${setText(x)}${x === cur ? `<span class="mic">${ICON.check}</span>` : ''}</a>`;
     const items = N.sections.map((g, i) => {
       const open = g.key === start, id = `msec-${i}`;
-      return `<button class="mi msec" data-sec="${esc(g.key)}" aria-expanded="${open}" aria-controls="${id}"><b>${esc(g.title)}<small>${g.sets.length} checklist${g.sets.length === 1 ? '' : 's'}</small></b><span class="chev" aria-hidden="true">${ICON.chev}</span></button>` +
+      return `<button class="mi msec" role="menuitem" data-sec="${esc(g.key)}" aria-expanded="${open}" aria-controls="${id}"><b>${esc(g.title)}<small>${g.sets.length} checklist${g.sets.length === 1 ? '' : 's'}</small></b><span class="chev" aria-hidden="true">${ICON.chev}</span></button>` +
         `<div class="msub" id="${id}" role="group" aria-label="${esc(g.title)}"${open ? '' : ' hidden'}>${g.sets.map(setLink).join('')}</div>`;
     }).join('');
     const box = openMenu(btn, { label: 'Checklists', items, align: 'left', cls: 'setmenu', under: btn.closest('.setblock') });
@@ -266,7 +266,8 @@
   .band { background: var(--olive, #33301F); color: #fff; }
   .bandin { max-width: 1100px; margin: 0 auto; padding: 16px 12px 0; }
   .bandrow { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-  .sethead { min-width: 0; padding: 0; }
+  .sethead { min-width: 0; padding: 0; } .seth1 { margin: 0; font: inherit; }
+  .navtabs .tgroup { display: flex; align-items: center; gap: inherit; }
   .setsub { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #BDB69A; }
   .setblock { min-width: 0; }
   .setbtn { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 0 -4px; border: 0; background: none; padding: 0 4px; border-radius: 6px; font-family: var(--cond); font-weight: 800; font-size: 40px; line-height: 1.05; text-transform: uppercase; color: #fff; text-align: left; }

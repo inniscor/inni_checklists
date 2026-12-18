@@ -92,7 +92,7 @@ def dash_page(browser, w=760, h=900, demo=None, custom=None, doc="pCMKPajFwTiuzy
 def dash_rows(pg):
     """Breakdown rows: team cards (grouped by team) or ranked player rows (grouped by player)."""
     return pg.evaluate("""() => [...document.querySelectorAll('#list .group')].map((g) => g.classList.contains('tcard') ? ({
-        name: g.querySelector('.thead h3').textContent, rank: g.querySelector('.trank')?.textContent || '',
+        name: g.querySelector('.thead h2').textContent, rank: g.querySelector('.trank')?.textContent || '',
         value: g.querySelector('.tfig b').firstChild.textContent.trim(), small: g.querySelector('.tfig > span')?.textContent || '',
         open: g.querySelector('.tmore').getAttribute('aria-expanded') === 'true' }) : ({
         name: g.querySelector('.pn').textContent, rank: g.querySelector('.trank')?.textContent || '',
@@ -260,6 +260,60 @@ def valued_demo():
     d["Subsets"]["Multiplier"] = [3 if a else 1 for a in d["Subsets"]["Autograph"]]
     d["Products"]["Box_Price"] = [None] * len(d["Products"]["id"])  # readable Box_Price = the owner
     return d
+
+
+def test_accessibility(browser):
+    """Usability and accessibility review fixes (Dec 18)."""
+    pg = demo_page(browser, "checklist", by="subset", w=1280)
+    check("a11y: one main landmark holds the list, and the set name is the page's h1",
+          pg.evaluate("() => document.querySelectorAll('main').length === 1 && !!document.querySelector('main #list') && document.querySelector('h1')?.textContent.includes('Prizm Black') && document.querySelectorAll('header').length === 1"))
+    check("a11y: only the in-page views are tabs; the other page is a link in a nav",
+          pg.evaluate("() => [...document.querySelectorAll('[role=tablist] [role=tab]')].every((t) => t.tagName === 'BUTTON') && !!document.querySelector('nav[aria-label=Pages] a.xtab') && !document.querySelector('a[role=tab]')"))
+    pg.click('.ghead:has-text("Base")')
+    pg.focus('button[data-card="1"]'); pg.keyboard.press("Enter"); pg.wait_for_timeout(100)
+    check("a11y: a card opened from the keyboard moves focus into its parallels, which the card points to",
+          pg.evaluate("() => document.activeElement.classList.contains('cpanel') && document.querySelector('button[data-card=\"1\"]').getAttribute('aria-controls') === document.activeElement.id"))
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(100)
+    check("a11y: Escape returns focus to the card", pg.evaluate("() => document.activeElement.dataset.card") == "1")
+    pg.close()
+
+    d = copy.deepcopy(DEMO); x = d["PrintRunExceptions"]
+    for k, v in (("id", 5), ("Card_Key", 1), ("Parallel_Key", 7), ("Print_Run", None), ("Not_Available", True), ("Label", "No Prizms Gold")): x[k].append(v)
+    pg = demo_page(browser, "checklist", by="subset", w=1280, demo=d)
+    pg.click('.ghead:has-text("Base")'); pg.click('button[data-card="1"]')
+    line = pg.evaluate("() => { const r = [...document.querySelectorAll('#list .cpanel .cpar')].find((e) => e.textContent.includes('Prizms Gold') && !e.textContent.includes('Vinyl') && !e.textContent.includes('Black')); return r && [r.querySelector('s')?.getAttribute('aria-hidden'), r.querySelector('.vh')?.textContent]; }")
+    check(f"a11y: a parallel the card lacks reads as none, not its struck run ({line})", line == ["true", "none"])
+    pg.close()
+
+    pg = demo_page(browser, "ones", by="subset", w=1280)
+    pg.click('.ghead:has-text("Base")')
+    check("a11y: Live status text is the muted grey (4.5:1 or better)",
+          pg.evaluate("() => getComputedStyle(document.querySelector('#list .stat.live')).color") == "rgb(94, 90, 82)")
+    pg.close()
+
+    pg = demo_page(browser, "checklist", by="subset", w=390, h=800)
+    pg.click("#fbtn")
+    check("a11y: opening Filters moves focus into the sheet", pg.evaluate("() => !!document.activeElement.closest('#filters')"))
+    inside = []
+    for _ in range(25):
+        pg.keyboard.press("Tab"); inside.append(pg.evaluate("() => !!document.activeElement.closest('#filters')"))
+    check("a11y: Tab stays inside the Filters sheet", all(inside))
+    pg.keyboard.press("Escape")
+    check("a11y: Escape closes Filters and returns focus to the button", pg.is_hidden("#filters") and pg.evaluate("() => document.activeElement.id") == "fbtn")
+    pg.click("#custbtn")
+    check("a11y: the Customize close button is named what it shows (Done on phones)", pg.evaluate("() => { const b = document.querySelector('#ctclose'); return !b.hasAttribute('aria-label') && b.innerText.trim() === 'Done'; }"))
+    pg.keyboard.press("Escape")
+    pg.click('.ghead:has-text("Base")'); pg.click('button[data-card="1"]')
+    small = pg.evaluate("() => [...document.querySelectorAll('#list button.cpar')].filter((b) => b.getBoundingClientRect().height < 44).length")
+    check(f"a11y: 1/1 lines in an opened card are 44px tall on phones ({small} short)", small == 0)
+    pg.close()
+
+    pg = dash_page(browser, w=1280)
+    check("a11y: team names are level-2 headings under the page's h1", pg.query_selector("#list .tcard .thead h2") is not None)
+    dash_open(pg, "Gotham FC")
+    fade = pg.evaluate("() => { const c = document.querySelector('#list .tcard:not(.open)'); const s = getComputedStyle(c); return [+s.opacity, s.color]; }")
+    check(f"a11y: faded teams stay legible (grey, mostly opaque) ({fade})", fade[0] >= 0.8 and fade[1] == "rgb(94, 90, 82)")
+    pg.close()
 
 
 def test_type_badges(browser):
@@ -1471,8 +1525,8 @@ def test_navigation(browser):
     CL = "https://docs.getgrist.com/pCMKPajFwTiu/2026-Panini-Prizm-Black-NWSL/p/10?style=singlePage"
     tabs = lambda pg: pg.evaluate("() => [...document.querySelectorAll('.navtabs .tab')].filter((t) => !t.hidden).map((t) => [t.textContent, t.getAttribute('aria-selected')])")
     pg = demo_page(browser)
-    check(f"checklist: tabs Checklist (current), 1/1s, then Breakdown ({tabs(pg)})",
-          tabs(pg) == [["Checklist", "true"], ["1/1s", "false"], ["Breakdown", "false"]] and pg.text_content("#setbtn").strip() == "Prizm Black")
+    check(f"checklist: tabs Checklist (current) and 1/1s, then a Breakdown link (not a tab) ({tabs(pg)})",
+          tabs(pg) == [["Checklist", "true"], ["1/1s", "false"], ["Breakdown", None]] and pg.text_content("#setbtn").strip() == "Prizm Black")
     check("the Breakdown tab links to this doc's Breakdown page, same tab",
           pg.get_attribute("#tab-go-breakdown", "href") == BD and pg.get_attribute("#tab-go-breakdown", "target") == "_top")
     check("no Break tab when the set has no box prices", pg.is_hidden("#tab-go-break"))
@@ -1509,7 +1563,7 @@ def test_navigation(browser):
     next(x for y in sets["years"] for x in y["sets"] if x["name"] == "Prizm Black").pop("breakdown", None)  # one set without a Breakdown
     pg = dash_page(browser, sets=sets)
     check(f"breakdown: tabs Checklist and 1/1s link back, Breakdown is current ({tabs(pg)})",
-          tabs(pg)[:3] == [["Checklist", "false"], ["1/1s", "false"], ["Breakdown", "true"]]
+          tabs(pg)[:3] == [["Checklist", None], ["1/1s", None], ["Breakdown", "true"]]
           and pg.get_attribute("#tab-go-checklist", "href") == CL and pg.get_attribute("#tab-go-ones", "href") == CL)
     pg.click("#setbtn")
     hrefs = dict(pg.eval_on_selector_all(".menu.setmenu a.mi", "els => els.map(a => [a.querySelector('b').textContent, a.getAttribute('href')])"))
@@ -1630,6 +1684,7 @@ def main():
             ("team and player stats", test_stats, ()),
             ("dashboard", test_dashboard, ()),
             ("card-type badges", test_type_badges, ()),
+            ("accessibility review fixes", test_accessibility, ()),
             ("player value", test_value, ()),
             ("break tab", test_break, ()),
             ("saved break", test_saved_break, ()),
