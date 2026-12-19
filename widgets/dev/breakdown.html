@@ -564,7 +564,6 @@
     $('#tab-default').setAttribute('aria-selected', !brk()); $('#tab-break').setAttribute('aria-selected', brk());
     $('#breakbar').hidden = !brk();
     $('#viewbar').innerHTML = View.controls({ groups: GROUPS, sorts: sorts() });
-    const sb = $('#viewbar #sortbtn'); if (sb && groupBy() === 'player') sb.closest('.vsort')?.setAttribute('hidden', '');
     // The Default tab's Product choice: All products, or one, grouped by brand when names share a first word.
     const ps = priced();
     const first = (p) => pname(p).split(/\s+/)[0], brands = new Map();
@@ -659,7 +658,7 @@
 
   // Grouped by player: a ranked list (257 players in a set is too many for cards).
   // Grouped by player: a sortable table (design B, owner, Dec 18). One column per number, the card-type icons as column
-  // heads; clicking a head sorts by it (the Sort by menu steps aside here). Ranks follow the sort. On the Break tab the
+  // heads; clicking a head sorts by it, as Sort by does (both stay in step). Ranks follow the sort. On the Break tab the
   // Value column is the spot's cost, and only Player and Cost sort, as in the Sort by menu there.
   function renderPlayers() {
     const players = ordered('player');
