@@ -335,11 +335,15 @@ def test_player_table(browser):
     check(f"player table: searching keeps every column the set has ({kept})", kept == 4)
     pg.fill("#q", "")
     check("player table: rows are table rows with a row header, and no share bar or Sort by menu",
-          pg.query_selector("#list tbody tr.prow2 th[scope=row] .pn") is not None and pg.query_selector("#list .tbar") is None and not pg.is_visible("#sortbtn"))
+          pg.query_selector("#list tbody tr.prow2 th[scope=row] .pn") is not None and pg.query_selector("#list .tbar") is None)
+    gx = lambda: pg.evaluate("() => Math.round(document.querySelector('#groupby').getBoundingClientRect().left)")
+    at_player = gx(); pg.click('#groupby [data-group="team"]'); at_team = gx(); pg.click('#groupby [data-group="player"]')
+    check(f"player table: Sort by stays, so Group by sits in the same place in both views ({at_player}, {at_team})",
+          pg.is_visible("#sortbtn") and at_player == at_team)
     pg.click('#list [data-psort="mem"]')
     st = pg.evaluate("() => [document.querySelector('#list th[aria-sort]')?.className, document.querySelector('#list th[aria-sort]')?.getAttribute('aria-sort'), document.activeElement.dataset.psort]")
     check(f"player table: clicking a column head sorts by it, marks it and keeps focus there ({st})", st == ["c-k k-relic", "descending", "mem"]
-          and pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view')).sortBy") == "mem")
+          and pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view')).sortBy") == "mem" and pg.inner_text("#sortbtn").strip() == "Memorabilia")
     pg.click('#list [data-psort="name"]')
     names = [r["name"] for r in dash_rows(pg)]
     check("player table: Player sorts A–Z", names == sorted(names) and pg.get_attribute('#list th.c-name', "aria-sort") == "ascending")
