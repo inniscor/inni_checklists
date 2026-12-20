@@ -4,6 +4,47 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+## v13 — 2026-12-19
+
+**Doc change for this release:** none. Two things are read when a doc has them: `Players.Rookie` marks rookies "RC" in the Breakdown's player table, and the card-type columns there come from the Subsets flags already in every doc. The pages load Barlow and Barlow Condensed from Google Fonts.
+
+### Changed (Dec 17–18): a new look (PRs #67–#72)
+- **Palette and type:** an olive header band with a mustard underline on the current tab, blue for selections and focus, a deeper orange for bars, Barlow type. The same design for every set.
+- **One row of tabs:** Checklist · 1/1s | Breakdown · Break, without counts. The tabs to the other page are links. The set name is the menu for switching sets, with the year and league above it.
+- **Customize is a gear button.** Custom teams carry the same gear wherever they appear.
+- **Checklist:**
+  - Filters sit in a side rail; on phones they're a sheet behind a Filters button that also holds Group by.
+  - Type merges into Subset: one Subset filter, grouped by kind (Base, Inserts, Case hits, Autographs, Memorabilia). A subset that's both autograph and memorabilia counts as both.
+  - No Sort by and no stats button: subsets run in set order, teams and players A–Z.
+  - Cards sit in two columns. Each card number has a box in its team's color, blended for two teams. Each card ends with its parallel count and icon; a custom print run gets a hollow icon with an asterisk.
+  - An opened card splits its section around a full-width panel of its parallels. One card opens at a time and the rest of the list fades; clicking elsewhere or Escape closes it. A parallel the card lacks shows only the subset's run, struck through.
+  - A player whose cards span clubs is headed "Multiple teams". Team dots appear only in the filters. No pin icons.
+- **1/1s:** one group per 1/1 parallel. A status control on each card (Live, Pulled, Off market) with an Undo message.
+- **Breakdown:** teams are cards with their top 3 players and a footer of cards, autos, case hits and live 1/1s. Opening a team shows its players in a full-width panel. Product buttons pick one product's breakdown. No share bars.
+- **Break:** a summary bar, and a box editor with a Quantity field (type a number; ↑ and ↓ step it), type-to-add products and × to remove a line. Removing a line, Clear and an import that replaces saved breaks all ask first. A counted box with no price counts as $0.
+- **Phones:** sheets and the drawer close when dragged down by the handle. No blue flash when a card opens (#72).
+
+### Added (Dec 18): card-type badges (PR #74)
+- In an opened team on the Breakdown, each player's bold name has badges under it: autographs (pen nib, blue), memorabilia (jersey, orange), case hits (gem, mustard) and live 1/1s (olive), number first. Only the types a player has appear; an auto-relic counts as both. A tap or hover names a badge ("3 autographs").
+
+### Changed (Dec 18–19): the player view is a sortable table (PRs #76–#78, #80)
+- Columns: rank, player (RC for rookies), team, Value % (Cost on the Break tab), cards, and one column per card type with its icon as the heading. Clicking a heading sorts by it; Sort by stays and follows. Sort by gains Memorabilia and Live 1/1s.
+- A card type the whole set has none of gets no column and no sort; a search, pins or a product choice never removes one.
+- On phones the team shows under the name, and Team and Cards are hidden.
+
+### Changed (Dec 18): Customize, Import and Export (PR #79)
+- One Import button at the top of the drawer takes either code (teams or a break) and asks before replacing a saved break.
+- Export copies one thing at a time: each custom team has its own Export link, and the Break section's Export copies this set's break. "Export code copied to clipboard"; where the browser won't copy, the code shows in the top box, selected. Older codes holding several teams or breaks still import.
+- The Break section shows this set's break total, $0 when there's none.
+
+### Fixed (Dec 18): usability and accessibility (PRs #73, #75)
+- One main landmark and one header; the set name is the page's heading; section and team names are headings in order.
+- The links to the other page are no longer announced as tabs. A parallel a card lacks reads as "none". The set menu's sections are menu items.
+- The phone Filters sheet takes focus, keeps Tab inside and returns it on close. A card opened from the keyboard moves focus into its parallels.
+- "Live" text and faded cards meet contrast. Phone controls are at least 44px to tap. The Customize close button is named what it shows.
+- The Add a box list stays open; a 1/1 line jumps to its group; the toast and Back to top no longer cover a sheet's buttons; "1 auto", not "1 autos".
+- The widget tests are rewritten for the redesign.
+
 ## v12 — 2026-12-17
 
 **Doc change for this release:** none beyond what's done. `Products.Autos_Per_Box` and `Numbered_Per_Box` became Numeric in the Sandbox and every live doc on Dec 17; the template is refreshed here to match. Every live doc has complete Box_Facts, so all four switch Value % to the boxes.
