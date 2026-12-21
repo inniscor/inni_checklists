@@ -1,142 +1,234 @@
-// Break prices: the Break tab's boxes (a count and a box price per product) and Other, saved per set in this browser
-// (localStorage "cl:breaks"), never in the doc, like My teams. A break comes back as it was left, on either page and
-// after a reload. A box price that's never typed over follows the doc's Products.Box_Price; clearing a typed price
-// goes back to the doc's. Products are matched by name (case and accents ignored).
+// Breaks: the Break tab's saved breaks, several per set, kept in this browser (localStorage "cl:breaks2"), never in the
+// doc. A break is one configuration: a name, its boxes (a count and a box price per product) and Other, its type, and
+// its custom spots.
+//   Type: what a spot is by default. In a team break it's a team, in a player break a player.
+//   Custom spots: named groups of players, taken out of their default spots. Each player is in at most one. They're
+//     lists of players, not teams, so a player added to the set later goes to her default spot. They survive a change
+//     of type.
 //
-// The Customize drawer (lib/teams.js) gets a Break section: this set's saved break total and Export, which copies a
-// BK1: code that holds every set's saved break (a backup, since Safari and private windows may clear storage). The
-// drawer's Import box takes the code back.
-// It shows only where the Break tab is available (the owner, in a doc with player weights).
+// Breaks change only in edit mode: edit() or create() starts a draft, which the page shows and every setter below
+// changes; save() keeps it and cancel() drops it. An unfinished draft is stored too, so it comes back after a reload.
+//
+// A box price that's never typed over follows the doc's Products.Box_Price; clearing a typed price goes back to the
+// doc's. Products and players are matched by name (case and accents ignored). A break without a name is called by its
+// boxes ("6 Prizm Black Hobby").
+//
+// Before Dec 21 each set had one break in "cl:breaks" (still read by v13 and older). A set's old break is copied here
+// once, as a team break; the old key isn't changed.
+//
+// The Customize drawer (lib/teams.js) gets a Break section: this set's current break, its total and Export, which
+// copies a BK2: code for that break. The drawer's Import box takes BK2: codes and the older BK1: ones; an imported
+// break is added to its set's list. The section shows only where the Break tab is available (the owner, in a doc with
+// player weights).
 //
 // A page uses it like this:
 //   Breaks.mount({ doc, title, products, enabled, changed, toast })   once its data has loaded
 //     doc(): this doc's id; title(): the set's name; products(): [{ id, name, docPrice }];
-//     enabled(): whether the Break tab is available; changed(): the saved break changed (redraw)
-//   Breaks.line(id) → { qty, price, edited }   price: the typed price, else the doc's (null = none)
-//   Breaks.setQty(id, n) / setPrice(id, n|null) / setOther(n|null) / reset()
-//   Breaks.other() / Breaks.total() → { price, boxes, missing }   price: boxes + Other (a box with no price counts as
-//     $0); null when nothing is priced. missing: how many counted boxes have no price
-//   Breaks.remove(id)   drops a product's line (its count and typed price)
+//     enabled(): whether the Break tab is available; changed(): a break changed (redraw)
+//   The break shown (the draft while editing, else the current break):
+//     Breaks.type() → 'team' | 'player';  Breaks.name() / Breaks.label();  Breaks.spots() → [{ id, name, color, players }]
+//     Breaks.line(id) → { qty, price, edited }   price: the typed price, else the doc's (null = none)
+//     Breaks.other() / Breaks.total() → { price, boxes, missing }   price: boxes + Other (a box with no price counts as
+//       $0); null when nothing is priced. missing: how many counted boxes have no price
+//   Edit mode: Breaks.editing(), edit(), create(), save(), cancel(), dirty(), isNew()
+//     setName, setType, setQty(id, n), setPrice(id, n|null), setOther(n|null), remove(id)
+//     addSpot(name, players), renameSpot(id, name), deleteSpot(id), removePlayers(names)
+//   The list: Breaks.list() → [{ id, label, type, boxes, current }], pick(id), duplicate(), destroy(id)
 (function () {
-  const KEY = 'cl:breaks';
+  const KEY = 'cl:breaks2', OLD = 'cl:breaks';
+  const COLORS = ['#7048E8', '#D6336C', '#1C7ED6', '#F08C00', '#2B8A3E', '#0C8599'];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
   const num = (x) => { const n = Number(x); return x != null && x !== '' && Number.isFinite(n) && n >= 0 ? n : null; };
   const money = (x) => x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let seq = 0;
+  const newId = (p) => p + Date.now().toString(36) + (seq++).toString(36);
 
   // ---------- storage ----------
-  // { sets: { <doc id>: { name, boxes: { <product name, normalized>: { qty, price } }, other } } }
-  function clean(s) {
+  // { sets: { <doc id>: { name: set name, current: break id, draft: break | null, list: [break] } } }, a break being
+  // { id, name, type, boxes: { <product name, normalized>: { qty, price } }, other, spots: [{ id, name, color, players }] }
+  function clean(b) {
     const boxes = {};
-    for (const [k, b] of Object.entries(s && s.boxes || {})) {
-      const qty = Math.max(0, Math.min(99, Math.round(Number(b && b.qty) || 0))), price = num(b && b.price);
+    for (const [k, x] of Object.entries(b && b.boxes || {})) {
+      const qty = Math.max(0, Math.min(99, Math.round(Number(x && x.qty) || 0))), price = num(x && x.price);
       if (qty || price != null) boxes[norm(k)] = { qty, ...(price != null ? { price } : {}) };
     }
-    const other = num(s && s.other);
-    return { name: String(s && s.name || '').slice(0, 120), boxes, ...(other ? { other } : {}) };
+    const other = num(b && b.other), taken = new Set(), spots = [];
+    for (const s of Array.isArray(b && b.spots) ? b.spots : []) {
+      const name = String(s && s.name || '').trim().slice(0, 40);
+      const players = (Array.isArray(s && s.players) ? s.players : []).map((p) => String(p).trim()).filter((p) => { const k = norm(p); if (!k || taken.has(k)) return false; taken.add(k); return true; });
+      if (name && players.length) spots.push({ id: String(s.id || newId('sp')), name, color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : COLORS[spots.length % COLORS.length], players });
+    }
+    return { id: String(b && b.id || newId('bk')), name: String(b && b.name || '').trim().slice(0, 60), type: b && b.type === 'player' ? 'player' : 'team', boxes, ...(other ? { other } : {}), spots };
   }
-  const empty = (s) => !Object.keys(s.boxes).length && !s.other;
+  const cleanSet = (s) => {
+    const list = (Array.isArray(s && s.list) ? s.list : []).map(clean);
+    return { name: String(s && s.name || '').slice(0, 120), current: list.some((b) => b.id === (s && s.current)) ? s.current : list.length ? list[0].id : null, draft: s && s.draft ? clean(s.draft) : null, list };
+  };
   function load() {
-    let raw = {};
-    try { raw = JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) {}
+    const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || {}; } catch (e) { return {}; } };
     const sets = {};
-    for (const [d, s] of Object.entries(raw.sets || {})) { const c = clean(s); if (!empty(c)) sets[d] = c; }
+    for (const [d, s] of Object.entries(read(KEY).sets || {})) sets[d] = cleanSet(s);
+    // A set that has never been here takes its break from before Dec 21. Its id is fixed, so two pages agree on it.
+    for (const [d, s] of Object.entries(read(OLD).sets || {})) {
+      if (sets[d]) continue;
+      const b = clean({ id: 'bk-old', boxes: s && s.boxes, other: s && s.other });
+      if (Object.keys(b.boxes).length || b.other) sets[d] = cleanSet({ name: s.name, list: [b] });
+    }
     return { sets };
   }
   let B = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(B)); } catch (e) {} };
 
   let host = null;
+  const NONE = { id: null, name: '', type: 'team', boxes: {}, spots: [] };
   const docKey = () => String(host && host.doc() || 'local');
-  const cur = () => B.sets[docKey()] || { name: '', boxes: {} };
-  const prod = (id) => (host ? host.products() : []).find((p) => p.id === id);
-  // Write this set's break back (dropping it when it's empty) and tell the page.
-  function commit(s) {
-    s.name = host.title() || s.name || '';
-    const c = clean(s);
-    if (empty(c)) delete B.sets[docKey()]; else B.sets[docKey()] = c;
-    save(); ui.dirty = true; host.changed(); redraw();
+  const set = () => B.sets[docKey()] || { name: '', current: null, draft: null, list: [] };
+  const own = () => (B.sets[docKey()] = B.sets[docKey()] || { name: '', current: null, draft: null, list: [] });
+  const current = () => set().list.find((b) => b.id === set().current) || null;
+  const editing = () => !!set().draft;
+  const work = () => set().draft || current() || NONE;
+  const products = () => host ? host.products() : [];
+  const prod = (id) => products().find((p) => p.id === id);
+  function commit() { const s = own(); s.name = host.title() || s.name || ''; save(); ui.dirty = true; host.changed(); redraw(); }
+  // Change the draft. Outside edit mode nothing changes.
+  function edit(f) { if (!editing()) return; f(own().draft); commit(); }
+
+  // ---------- the break shown ----------
+  function lineOf(b, p) {
+    const x = b.boxes[norm(p.name)] || {}, edited = x.price != null;
+    return { qty: x.qty || 0, price: edited ? x.price : num(p.docPrice) || null, edited };
   }
-  function line(id) {
-    const p = prod(id); if (!p) return { qty: 0, price: null, edited: false };
-    const b = cur().boxes[norm(p.name)] || {};
-    const edited = b.price != null;
-    return { qty: b.qty || 0, price: edited ? b.price : num(p.docPrice) || null, edited };
-  }
-  function edit(id, f) {
-    const p = prod(id); if (!p) return;
-    const s = structuredClone(cur()), k = norm(p.name);
-    const b = s.boxes[k] || { qty: 0 };
-    f(b);
-    s.boxes[k] = b;
-    commit(s);
-  }
-  const setQty = (id, n) => edit(id, (b) => { b.qty = Math.max(0, Math.min(99, n)); });
-  // A typed price is kept even when it matches the doc's; an empty one goes back to the doc's price.
-  const setPrice = (id, n) => edit(id, (b) => { if (n == null) delete b.price; else b.price = n; });
-  const setOther = (n) => { const s = structuredClone(cur()); if (n) s.other = n; else delete s.other; commit(s); };
-  const other = () => cur().other || null;
-  function total() {
+  function totalOf(b) {
     let price = 0, boxes = 0, missing = 0;
-    for (const p of host ? host.products() : []) {
-      const l = line(p.id); if (!l.qty) continue;
+    for (const p of products()) {
+      const l = lineOf(b, p); if (!l.qty) continue;
       boxes += l.qty;
       if (l.price != null) price += l.qty * l.price; else missing += l.qty;
     }
-    if (other() != null) price += other();
+    if (b.other) price += b.other;
     // A counted box with no price counts as $0 (decided Dec 17); missing still says how many there are.
     return { price: price > 0 ? price : null, boxes, missing };
   }
-  const remove = (id) => edit(id, (b) => { b.qty = 0; delete b.price; });
-  function reset() { delete B.sets[docKey()]; save(); ui.dirty = true; host.changed(); redraw(); }
+  const boxLabel = (b) => products().map((p) => [lineOf(b, p).qty, p.name]).filter(([q]) => q).map(([q, n]) => `${q} ${n}`).join(' + ') || 'Break';
+  const labelOf = (b) => b.name || boxLabel(b);
+  const line = (id) => { const p = prod(id); return p ? lineOf(work(), p) : { qty: 0, price: null, edited: false }; };
+  const box = (id, f) => { const p = prod(id); if (p) edit((d) => { const k = norm(p.name), x = d.boxes[k] || { qty: 0 }; f(x); if (x.qty || x.price != null) d.boxes[k] = x; else delete d.boxes[k]; }); };
+  const setQty = (id, n) => box(id, (x) => { x.qty = Math.max(0, Math.min(99, n)); });
+  // A typed price is kept even when it matches the doc's; an empty one goes back to the doc's price.
+  const setPrice = (id, n) => box(id, (x) => { if (n == null) delete x.price; else x.price = n; });
+  const remove = (id) => box(id, (x) => { x.qty = 0; delete x.price; });
+  const setOther = (n) => edit((d) => { if (n) d.other = n; else delete d.other; });
+  const setName = (v) => edit((d) => { d.name = String(v || '').slice(0, 60); });
+  const setType = (t) => edit((d) => { d.type = t === 'player' ? 'player' : 'team'; });
+
+  // ---------- custom spots ----------
+  // Take players out of the draft's spots; a spot left with none is gone.
+  function release(d, names) {
+    const ks = new Set(names.map(norm));
+    for (const s of d.spots) {
+      s.players = s.players.filter((p) => !ks.has(norm(p)));
+      // A spot named after a player who just left it would share her own spot's name.
+      if (ks.has(norm(s.name))) s.name = (s.name + ' (custom)').slice(0, 40);
+    }
+    d.spots = d.spots.filter((s) => s.players.length);
+  }
+  function addSpot(name, players) {
+    edit((d) => {
+      const color = COLORS.find((c) => !d.spots.some((s) => s.color === c)) || COLORS[d.spots.length % COLORS.length];
+      release(d, players);
+      d.spots.push({ id: newId('sp'), name: String(name).trim().slice(0, 40), color, players: [...players] });
+    });
+  }
+  const renameSpot = (id, name) => edit((d) => { const s = d.spots.find((x) => x.id === id); if (s) s.name = String(name).trim().slice(0, 40); });
+  const deleteSpot = (id) => edit((d) => { d.spots = d.spots.filter((x) => x.id !== id); });
+  const removePlayers = (names) => edit((d) => release(d, names));
+
+  // ---------- edit mode and the list ----------
+  const copy = (b) => structuredClone(b);
+  function start(d) { own().draft = d; commit(); }
+  const beginEdit = () => { const c = current(); if (c && !editing()) start(copy(c)); };
+  const create = () => { if (!editing()) start(clean({ type: current() ? current().type : 'team' })); };
+  const saved = (d) => set().list.find((b) => b.id === d.id);
+  const isNew = () => editing() && !saved(set().draft);
+  const same = (a, b) => JSON.stringify(clean(a)) === JSON.stringify(clean(b));
+  // Whether the draft differs from its saved break (or, for a new one, holds anything yet).
+  function dirty() {
+    if (!editing()) return false;
+    const d = set().draft, b = saved(d);
+    return b ? !same(d, b) : !!(d.name || Object.keys(d.boxes).length || d.other || d.spots.length);
+  }
+  function saveDraft() {
+    if (!editing()) return;
+    const s = own(), d = clean(s.draft), i = s.list.findIndex((b) => b.id === d.id);
+    if (i < 0) s.list.push(d); else s.list[i] = d;
+    s.current = d.id; s.draft = null;
+    commit();
+  }
+  const cancel = () => { if (editing()) { own().draft = null; commit(); } };
+  const pick = (id) => { if (!editing() && set().list.some((b) => b.id === id)) { own().current = id; commit(); } };
+  // A copy of the current break, opened for editing. It joins the list once saved.
+  const duplicate = () => { const c = current(); if (c && !editing()) start({ ...copy(c), id: newId('bk'), name: (labelOf(c) + ' copy').slice(0, 60) }); };
+  function destroy(id) {
+    const s = own();
+    s.list = s.list.filter((b) => b.id !== id);
+    if (s.draft && s.draft.id === id) s.draft = null;
+    if (!s.list.some((b) => b.id === s.current)) s.current = s.list.length ? s.list[0].id : null;
+    commit();
+  }
+  const list = () => set().list.map((b) => ({ id: b.id, label: labelOf(b), type: b.type, boxes: totalOf(b).boxes, current: b.id === set().current }));
 
   // ---------- share codes ----------
-  // "BK1:" + base64 JSON: [{ d: doc id, n: set name, b: [[product name, count, typed price or null]], o: other }].
-  // Export holds this set's break only (owner, Dec 18: one at a time); Import still takes a code with several.
+  // "BK2:" + base64 JSON: [{ d: doc id, n: set name, b: [{ n: break name, t: type, b: [[product, count, typed price or
+  // null]], o: other, s: [[spot name, [players], color]] }] }]. Export holds the current break only (owner, Dec 18: one
+  // at a time); Import takes a code with several. The older "BK1:" codes hold one unnamed break per set.
   function exportCode() {
-    const list = Object.entries(B.sets).filter(([d]) => d === docKey()).map(([d, s]) => ({ d, n: s.name, b: Object.entries(s.boxes).map(([k, b]) => [k, b.qty, b.price ?? null]), ...(s.other ? { o: s.other } : {}) }));
-    return 'BK1:' + btoa(unescape(encodeURIComponent(JSON.stringify(list))));
+    const b = current(); if (!b) return '';
+    const x = { n: b.name, t: b.type, b: Object.entries(b.boxes).map(([k, v]) => [k, v.qty, v.price ?? null]), ...(b.other ? { o: b.other } : {}), s: b.spots.map((s) => [s.name, s.players, s.color]) };
+    return 'BK2:' + btoa(unescape(encodeURIComponent(JSON.stringify([{ d: docKey(), n: set().name, b: [x] }]))));
   }
   function parseCode(code) {
-    let list;
-    try { list = JSON.parse(decodeURIComponent(escape(atob(String(code).trim().replace(/^BK1:/, ''))))); } catch (e) { return null; }
-    if (!Array.isArray(list)) return null;
+    const v = String(code).trim(), old = /^BK1:/i.test(v);
+    let data;
+    try { data = JSON.parse(decodeURIComponent(escape(atob(v.replace(/^BK[12]:/i, ''))))); } catch (e) { return null; }
+    if (!Array.isArray(data)) return null;
+    const boxesOf = (l) => Object.fromEntries((Array.isArray(l) ? l : []).filter(Array.isArray).map((r) => [r[0], { qty: r[1], price: r[2] }]));
     const out = [];
-    for (const x of list) {
+    for (const x of data) {
       if (!x || !x.d) continue;
-      const boxes = {};
-      for (const r of Array.isArray(x.b) ? x.b : []) if (Array.isArray(r)) boxes[r[0]] = { qty: r[1], price: r[2] };
-      const c = clean({ name: x.n, boxes, other: x.o });
-      if (!empty(c)) out.push([String(x.d), c]);
+      for (const y of old ? [{ b: x.b, o: x.o }] : Array.isArray(x.b) ? x.b : []) {
+        const b = clean({ name: y.n, type: y.t, boxes: boxesOf(y.b), other: y.o, spots: (Array.isArray(y.s) ? y.s : []).filter(Array.isArray).map((s) => ({ name: s[0], players: s[1], color: s[2] })) });
+        if (Object.keys(b.boxes).length || b.other || b.spots.length) out.push([String(x.d), String(x.n || ''), b]);
+      }
     }
     return out;
   }
-  // Importing a break code (from the Customize drawer's Import box, lib/teams.js): returns { ask: n } when it would
-  // replace n breaks saved here and isn't confirmed yet (decided Dec 17), { done: true } once imported.
-  function importCode(code, confirmed) {
-    const list = parseCode(code);
-    if (!list) { host.toast('Unrecognized code'); return null; }
-    if (!list.length) { host.toast('Empty code'); return null; }
-    const replacing = list.filter(([d]) => B.sets[d]).length;
-    if (replacing && !confirmed) return { ask: replacing };
-    for (const [d, c] of list) B.sets[d] = c;
-    save(); ui.dirty = true; host.changed(); redraw();
-    host.toast(`Imported ${list.length} break${list.length === 1 ? '' : 's'}`);
-    return { done: true };
+  // Import a code (from the Customize drawer's Import box, lib/teams.js): each break joins its set's list. Returns true
+  // when it did.
+  function importCode(code) {
+    const got = parseCode(code);
+    if (!got) { host.toast('Unrecognized code'); return false; }
+    if (!got.length) { host.toast('Empty code'); return false; }
+    for (const [d, name, b] of got) {
+      const s = B.sets[d] = B.sets[d] || { name, current: null, draft: null, list: [] };
+      s.list.push(b); s.current = b.id;
+    }
+    commit();
+    host.toast(`Imported ${got.length} break${got.length === 1 ? '' : 's'}`);
+    return true;
   }
 
   // ---------- the Customize section (owner, Dec 18) ----------
-  // This set's saved break, as its total ($0 when there's none), and Export, which copies a code for this set's
-  // break (shown only when there is one). Importing is the drawer's Import box. The break's lines and
-  // Clear are in the Break tab's box editor.
+  // This set's current break, as saved: its name, boxes and total ($0 when there's none), and Export (shown only when
+  // there is one). Importing is the drawer's Import box. Everything else about a break is on the Break tab.
   const ui = { dirty: false };
   const redraw = () => window.MyTeams && MyTeams.redraw && MyTeams.redraw();
   function html() {
     if (!host || !host.enabled()) return '';
-    const n = B.sets[docKey()] ? 1 : 0, t = total();
+    const b = current(), t = totalOf(b || NONE);
     return `<section class="ctsection" id="bksec" aria-labelledby="bkh">
-      <div class="cthead"><span class="ctsec"><h3 id="bkh">Break</h3></span>${n ? '<button class="ctlink ctexport" id="bkexport">Export</button>' : ''}</div>
-      <div class="bkhead"><span class="ctmeta">${t.boxes ? `${t.boxes} box${t.boxes === 1 ? '' : 'es'}` : ''}</span><b id="bktotal">${t.price != null ? money(t.price) : '$0'}</b></div>
+      <div class="cthead"><span class="ctsec"><h3 id="bkh">Break</h3></span>${b ? '<button class="ctlink ctexport" id="bkexport">Export</button>' : ''}</div>
+      <div class="bkhead"><span class="ctmeta">${b ? `${b.name ? esc(b.name) + ' · ' : ''}${t.boxes} box${t.boxes === 1 ? '' : 'es'}` : ''}</span><b id="bktotal">${t.price != null ? money(t.price) : '$0'}</b></div>
     </section>`;
   }
   function click(e) {
@@ -147,24 +239,21 @@
   }
 
   const STYLES = `
-  .bkbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-  .bkbtns .ctbtn { justify-content: center; min-height: 38px; font-weight: 600; }
-  .bkbtns .ctbtn[aria-expanded="true"] { border-color: var(--ink); }
-  .bkact { display: flex; justify-content: flex-end; gap: 14px; align-items: center; }
-  .ctbtn.dark { background: var(--accent, #2B5C8F); border-color: var(--accent, #2B5C8F); color: #fff; }
   .bkhead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-  .bkhead strong { font-family: var(--cond); font-weight: 700; font-size: 19px; line-height: 1.2; min-width: 0; }
-  .bkhead b { font-family: var(--cond); font-weight: 700; font-size: 22px; font-variant-numeric: tabular-nums; }
-  .bklines { margin-top: 6px; display: grid; gap: 2px; }
-  .bkline { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }`;
+  .bkhead .ctmeta { min-width: 0; overflow-wrap: anywhere; }
+  .bkhead b { font-family: var(--cond); font-weight: 700; font-size: 22px; font-variant-numeric: tabular-nums; }`;
 
   function mount(h) {
     host = h;
     if (!document.getElementById('bk-styles')) { const s = document.createElement('style'); s.id = 'bk-styles'; s.textContent = STYLES; document.head.appendChild(s); }
     if (window.MyTeams && MyTeams.addSection) MyTeams.addSection({ html, click });
-    // Another page (or another set's tab) changed a saved break: pick it up.
+    // Another page (or another set's tab) changed a break: pick it up.
     window.addEventListener('storage', (e) => { if (e.key === KEY) { B = load(); ui.dirty = true; host.changed(); redraw(); } });
   }
 
-  window.Breaks = { mount, line, setQty, setPrice, setOther, other, total, reset, remove, exportCode, importCode, ready: () => !!host };
+  window.Breaks = { mount, type: () => work().type, name: () => work().name, label: () => labelOf(work()), boxLabel: () => boxLabel(work()), spots: () => work().spots, id: () => work().id,
+    line, setQty, setPrice, setOther, setName, setType, other: () => work().other || null, total: () => totalOf(work()), remove,
+    addSpot, renameSpot, deleteSpot, removePlayers,
+    editing, edit: beginEdit, create, save: saveDraft, cancel, dirty, isNew, list, pick, duplicate, destroy,
+    exportCode, importCode, ready: () => !!host };
 })();
