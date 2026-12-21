@@ -4,6 +4,20 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Added (Dec 21): breaks with their own spots
+- **A spot is how players are grouped on the Break tab.** A break is by team or by player: each player's spot is her team or her own name. The break's type decides what the tab lists, so Group by is gone there.
+- **Edit mode:** Edit break (or New break) opens the break's name, type and boxes, and makes cards, rows and the players in an opened spot selectable. The controls bar joins the search box at the top and stays there while the page scrolls. Save leaves edit mode; Cancel asks before dropping changes. An unfinished edit is kept as a draft and comes back on the next visit.
+- **Custom spot** puts everyone selected (teams, spots, or one player) in one named spot, out of their default spots. Remove from spot sends a player back; Rename and Delete change the whole spot. In a player break, "Select the other N" picks everyone else, for an "Others" spot.
+- **Custom spots are lists of players, not teams:** a player added to the set later goes to her own team. They stay when the break changes between team and player. A shared card counts half for each spot, as with custom teams. A custom spot can't take the name of a team, another spot or a player outside it.
+- Cards hold their places while spots change and sort again on Save. Changing the boxes, type or sort sorts them at once.
+- **Several breaks per set:** the break's name opens the list, with New break and Duplicate. A break without a name is called by its boxes.
+
+### Changed (Dec 21)
+- **My teams no longer changes the Break tab.** It still applies everywhere else.
+- Breaks are saved in `cl:breaks2`. A set's break from v13 or older is copied over once, as a team break; the old `cl:breaks` is left alone for docs still on those versions.
+- Export copies the current break as a `BK2:` code. Import adds the break to its set's list instead of replacing one, and still takes `BK1:` codes.
+- Clear is replaced by Delete break.
+
 ## v13 — 2026-12-19
 
 **Doc change for this release:** none. Two things are read when a doc has them: `Players.Rookie` marks rookies "RC" in the Breakdown's player table, and the card-type columns there come from the Subsets flags already in every doc. The pages load Barlow and Barlow Condensed from Google Fonts.

@@ -76,16 +76,17 @@
 
   // ---------- override ----------
   let last = { customNames: new Set() };
-  function apply({ cards, basePlayerTeam, baseTint, players }) {
+  // Give each card its teams, with some players claimed by named groups: { name, players } each. Sets c.teams, c.Team and
+  // c.playerTeams; returns { customNames, playerTeam }. My teams uses it, and so do a break's custom spots
+  // (breakdown.html). byPlayer: an unclaimed player's group is her own name, as in a player break, not her team.
+  function assign({ cards, basePlayerTeam, players }, groups, byPlayer) {
     const claims = new Map();
-    const live = CT.on ? CT.teams.filter((t) => t.on) : [];
-    for (const t of live) for (const p of t.players) claims.set(norm(p), t.name);
-    const teamTint = new Map(baseTint);
-    for (const t of live) { const x = tintOf(t.color); if (x) teamTint.set(t.name, x); }
+    for (const t of groups) for (const p of t.players) claims.set(norm(p), t.name);
     const customNames = new Set();
     // Which of a shared card's teams an unclaimed player brings: her own team when it's on the card, else the team in
     // her position (when there's one team per player), else all of the card's teams.
     const ownTeams = (c, n, i) => {
+      if (byPlayer) return [n];
       if (c.baseTeams.length <= 1) return c.baseTeams;
       const known = basePlayerTeam.get(n);
       if (known && c.baseTeams.includes(known)) return [known];
@@ -95,13 +96,20 @@
       const claimed = c.playerNames.map((n) => claims.get(norm(n)));
       // The team(s) each player brings to the card, in player order (the stats credit each player's value to them).
       c.playerTeams = c.playerNames.map((n, i) => claimed[i] ? [claimed[i]] : ownTeams(c, n, i));
-      if (!claimed.some(Boolean)) { c.teams = c.baseTeams; c.Team = c.baseTeam; continue; }
+      if (!byPlayer && !claimed.some(Boolean)) { c.teams = c.baseTeams; c.Team = c.baseTeam; continue; }
       c.teams = [...new Set(c.playerTeams.flat())];
       c.Team = c.teams.join(' / ');
       claimed.forEach((t) => t && customNames.add(t));
     }
     const playerTeam = new Map();
-    for (const n of players) { const t = claims.get(norm(n)) || basePlayerTeam.get(n); if (t) playerTeam.set(n, t); }
+    for (const n of players) { const t = claims.get(norm(n)) || (byPlayer ? n : basePlayerTeam.get(n)); if (t) playerTeam.set(n, t); }
+    return { customNames, playerTeam };
+  }
+  function apply({ cards, basePlayerTeam, baseTint, players }) {
+    const live = CT.on ? CT.teams.filter((t) => t.on) : [];
+    const teamTint = new Map(baseTint);
+    for (const t of live) { const x = tintOf(t.color); if (x) teamTint.set(t.name, x); }
+    const { customNames, playerTeam } = assign({ cards, basePlayerTeam, players }, live);
     last = { customNames };
     const customColor = new Map(live.map((x) => [x.name, x.color]));
     return { teamTint, customNames, playerTeam, customColor };
@@ -265,24 +273,21 @@
     if (!drawer.contains(document.activeElement)) $('#ctclose').focus();
   }
   // One box at the top of the drawer, under Import (owner, Dec 18): it takes a code to import, either kind (CT1: teams,
-  // BK1: breaks), asks before a break code replaces saved breaks, and shows an export code to copy by hand when the
+  // BK2: or BK1: breaks, which join their set's list), and shows an export code to copy by hand when the
   // browser won't let the page copy it.
   function boxHtml() {
     const b = ui.box; if (!b) return '';
     if (b.mode === 'export') return `<div class="ctbox" id="ctbox"><textarea id="ctboxin" readonly aria-label="Export code">${esc(b.code)}</textarea>
       <span class="ctboxact"><button class="ctbtn dark" id="ctboxno">Done</button></span></div>`;
     return `<div class="ctbox" id="ctbox"><textarea id="ctboxin" aria-label="Code">${esc(b.code || '')}</textarea>
-      ${b.ask ? `<p class="ctask" role="status">Replace ${b.ask} saved break${b.ask === 1 ? '' : 's'}?</p><span class="ctboxact"><button class="ctlink" id="ctboxno">Cancel</button><button class="ctbtn dark" id="ctboxyes">Replace</button></span>`
-        : '<span class="ctboxact"><button class="ctlink" id="ctboxno">Cancel</button><button class="ctbtn dark" id="ctboxgo">Import</button></span>'}</div>`;
+      <span class="ctboxact"><button class="ctlink" id="ctboxno">Cancel</button><button class="ctbtn dark" id="ctboxgo">Import</button></span></div>`;
   }
-  function importAny(code, confirmed) {
+  function importAny(code) {
     const v = String(code || '').trim();
     if (!v) { host.toast('Empty code'); return; }
-    if (/^BK1:/i.test(v)) {
+    if (/^BK[12]:/i.test(v)) {
       if (!window.Breaks || !Breaks.ready || !Breaks.ready()) { host.toast('Unrecognized code'); return; }
-      const r = Breaks.importCode(v, confirmed);
-      if (r && r.ask) { ui.box = { mode: 'import', code: v, ask: r.ask }; render(); $('#ctboxyes')?.focus(); return; }
-      if (r && r.done) { ui.box = null; render(); $('#ctimpbtn')?.focus(); }
+      if (Breaks.importCode(v)) { ui.box = null; render(); $('#ctimpbtn')?.focus(); }
       return;
     }
     importCode(v);
@@ -346,6 +351,7 @@
     .dclose { width: auto; padding: 8px 16px; border-radius: 999px; font-weight: 600; } .dclose .ico, .dclose .dclab { display: none; } .dclose .done { display: inline; }
   }
   .ctbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 4px 12px; font-weight: 500; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .ctbtn.dark { background: var(--accent, #2B5C8F); border-color: var(--accent, #2B5C8F); color: #fff; }
   .ctbtn:hover { border-color: var(--ink); } .ctbtn:disabled { opacity: .5; cursor: default; }
   .ctlink { border: 0; background: none; color: var(--ink); font-weight: 600; padding: 4px 2px; cursor: pointer; font-size: 14px; }
   .ctlabel { font-family: var(--cond); font-weight: 600; font-size: 15px; color: var(--muted); }
@@ -424,8 +430,7 @@
       const t = e.target;
       for (const x of sections) if (x.click && x.click(e)) return;
       if (t.closest('#ctnew')) return newTeam();
-      if (t.closest('#ctboxgo')) return importAny($('#ctboxin').value, false);
-      if (t.closest('#ctboxyes')) return importAny(ui.box.code, true);
+      if (t.closest('#ctboxgo')) return importAny($('#ctboxin').value);
       if (t.closest('#ctboxno')) { ui.box = null; render(); $('#ctimpbtn')?.focus(); return; }
       const id = teamOf(t); if (!id) return;
       const team = CT.teams.find((x) => x.id === id); if (!team) return;
@@ -485,5 +490,5 @@
   const addSection = (x) => { sections.push(x); ui.dirty = true; render(); };
   const exportCopyPublic = (code) => exportCopy(code);
   const redraw = () => { ui.dirty = true; render(); };
-  window.MyTeams = { mount, apply, render, redraw, addSection, active, isOpen: () => ui.open, tintOf, norm, exportCopy: exportCopyPublic };
+  window.MyTeams = { mount, apply, assign, render, redraw, addSection, active, isOpen: () => ui.open, tintOf, norm, exportCopy: exportCopyPublic };
 })();
