@@ -12,7 +12,7 @@
 //                'team' and 'list' (the watchlist chosen in lib/watchlists.js) are built in.
 //     back(kind) the back link's text; changed() redraws the page; openOne(key) shows a 1/1 (left out: not a link)
 //   GroupView.open(kind, id), leave() (without redrawing), and render(), called in the page's own render: it draws the
-//     page and returns true while one is open. A [data-gvopen="team:Name"] button anywhere opens one.
+//     page and returns true while one is open. openButton("team:Name", name) is the icon that opens one.
 //   GroupView.prepare(card, parById) fills in the fields the rows need: name, num, seq, ones.
 //
 // A spec: { label, items: [{ id, name, mark(size, on), figure, off, attr, live }], add, id, name, mark, figure, note,
@@ -121,8 +121,9 @@
     return `<section class="group gsplit" data-group="${esc(g.key)}">${html}</section>`;
   }
   const heading = (key, open, inside, extra = '') => `<div class="ghwrap"><button class="ghead" data-gkey="${esc(key)}" aria-expanded="${open}"><span class="chev">${CHEV}</span>${inside}</button>${extra}</div>`;
-  // The small arrow beside a name that opens its page.
-  const openButton = (to, name) => `<button class="gopen" data-gvopen="${esc(to)}" aria-label="Open ${esc(name)}" title="Open"><svg viewBox="0 0 7 12" aria-hidden="true"><path d="M1 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+  // The one icon that opens a list's page, wherever there's a list: a team's, a watchlist's or a spot's (owner, Dec 22).
+  const LIST = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h8M6 8h8M6 12.5h8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M2.4 3.5h.01M2.4 8h.01M2.4 12.5h.01" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  const openButton = (to, name, id) => `<button class="gopen"${id ? ` id="${esc(id)}"` : ''} data-gvopen="${esc(to)}" aria-label="Open ${esc(name)} list" title="Open list">${LIST}</button>`;
 
   // ---------- a group's numbers ----------
   const pct = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
@@ -241,7 +242,10 @@
   .gname { min-width: 0; display: flex; flex-direction: column; } .gname small { font-size: 13px; color: var(--muted); display: flex; align-items: center; }
   .gt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font: 800 22px/1.1 var(--cond); letter-spacing: .04em; text-transform: uppercase; color: var(--ink); } .gt .wmark .wi { width: 15px; height: 15px; }
   .gfig { flex: none; margin-left: auto; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
-  .gopen { flex: none; width: 24px; height: 28px; display: grid; place-items: center; margin-right: -8px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--accent); cursor: pointer; } .gopen:hover { background: var(--line); } .gopen svg { width: 7px; height: 12px; } .ghwrap .gopen { width: 32px; height: 32px; }
+  /* The list button: outlined, filled on hover. Its outline is drawn inside it, so on a phone it can be 44px to tap without looking it. */
+  .gopen { position: relative; flex: none; width: 32px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; } button.gopen { color: var(--accent); }
+  .gopen::before { content: ""; position: absolute; inset: 0; border: 1.5px solid var(--accent); border-radius: 6px; background: var(--surface); } .gopen svg { position: relative; width: 17px; height: 17px; }
+  .gopen:hover { color: #fff; } .gopen:hover::before { background: var(--accent); }
   #gv .group { margin-top: 12px; border: 0; border-radius: 8px; background: var(--surface); box-shadow: 0 1px 0 #D6D2C9; overflow: visible; }
   .group.gsplit, #gv .group.gsplit { background: none; box-shadow: none; }
   .gpart { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; } .gpart:not(.first) { padding-top: 6px; } .gpart:not(.first) .cards { border-top: 0; } .gsplit > * + * { margin-top: 10px; }
@@ -265,7 +269,7 @@
   #gv .btn:not(.ghost):not(.dark):not(.wred) { border-color: var(--ink); }
   @media (max-width: 1000px) { .cpars { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 820px) {
-    .cards { grid-template-columns: 1fr; padding: 0 14px 6px; } .cpars { grid-template-columns: 1fr 1fr; } button.cpar { min-height: 44px; } .ghwrap { padding-right: 8px; } .gopen, .ghwrap .gopen { width: 44px; height: 44px; margin-right: 0; } .ghwrap:has(> .gopen) { gap: 0; padding-right: 0; }
+    .cards { grid-template-columns: 1fr; padding: 0 14px 6px; } .cpars { grid-template-columns: 1fr 1fr; } button.cpar { min-height: 44px; } .ghwrap { padding-right: 8px; } .gopen, .ghwrap .gopen { width: 44px; height: 44px; } .gopen::before { inset: 5px 3px; } .ghwrap:has(> .gopen) { gap: 0; padding-right: 6px; }
     .back { min-height: 44px; margin: 4px 0 -6px; } .gvcols { display: block; padding-top: 12px; } .gvrail { display: none; }
     .wtabs { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; } .wtabs button { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 44px; min-width: 44px; justify-content: center; padding: 0 14px; border: 1px solid #D6D2C9; border-radius: 22px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; } .wtabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
     .wtop { flex-wrap: wrap; padding: 16px; } .wtop > div { flex: 1 0 100%; } .wtop .btn { min-height: 44px; }
@@ -285,7 +289,7 @@
     document.addEventListener('click', (e) => {
       const b = e.target.closest && e.target.closest('[data-gvopen]');
       // While an opened card fades the rest of its list, a click there closes it first.
-      if (b && b.closest('.tfocus, .cfocus') && !b.closest('.tcard.open')) return;
+      if (b && b.closest('.cfocus')) return;
       if (b) { e.preventDefault(); e.stopPropagation(); const [, kind, id] = b.dataset.gvopen.match(/^(\w+):(.*)$/s); kind === 'list' ? Watch.open(id) : open(kind, id); return; }
       // The main tabs lead away from the page, the one it was opened from included.
       if (P.at && e.target.closest && e.target.closest('.navtabs [role="tab"]')) { leave(); host.changed(); }

@@ -735,7 +735,7 @@ def test_runs(browser):
     def live(pg):   # what every spot still in the break costs, together
         r = {x["name"]: x for x in run(pg)["spots"]}
         return sum(r[n]["base"] if st == "Sold" else c for n, (st, _, c) in spots(pg).items() if st != "Removed")
-    pick = lambda pg, n: pg.click(f'#list .tcard:has(h2 :text-is("{n}")) .ck')
+    pick = lambda pg, n: pg.click(f'#list .tcard:has(h2:text-is("{n}")) .ck')
     pg = dash_page(browser, w=1280, demo=boxes_demo(), storage={"cl:breakdownTab": "break"})
     check("runs: nothing to start without a break", pg.query_selector("#bstart") is None)
     set_boxes(pg, 1, 4); pg.fill("#fee", "10"); pg.fill("#bnamein", "Friday"); pg.click("#esave")
@@ -859,7 +859,7 @@ def test_spots(browser):
     names = lambda pg: [r["name"] for r in dash_rows(pg)]
     bar = lambda pg: " ".join(pg.inner_text("#esel").split())
     spots = lambda pg: {x["name"]: x["players"] for x in pg.evaluate("() => { const s = Object.values(JSON.parse(localStorage.getItem('cl:breaks2')).sets)[0]; return (s.draft || s.list.find((b) => b.id === s.current)).spots; }")}
-    pg = dash_page(browser, w=1280, h=600, demo=boxes_demo(), storage={"cl:breakdownTab": "break"})
+    pg = dash_page(browser, w=1280, h=480, demo=boxes_demo(), storage={"cl:breakdownTab": "break"})
     check("spots: outside edit mode nothing is selectable", pg.query_selector("#list .ck") is None and pg.is_hidden("#esave"))
     set_boxes(pg, 1, 4)
     start = names(pg); before = costs(pg)
@@ -1604,7 +1604,7 @@ def test_watchlists(browser):
     # The glimpse in Customize.
     pg.click("#custbtn")
     g = [" ".join(x.inner_text().split()) for x in pg.query_selector_all(".wg")]
-    check(f"watchlists: Customize shows each list's players and counts, with Open ({g})", len(g) == 2 and "Trinity Rodman, temwa chawinga 6 cards" in g[0] and "1/1s live" in g[0] and g[0].endswith("Open") and "1 of 2 players in this set" in g[1])
+    check(f"watchlists: Customize shows each list's players and counts, with the list icon ({g})", len(g) == 2 and "Trinity Rodman, temwa chawinga 6 cards" in g[0] and "1/1s live" in g[0] and pg.is_visible("#wlopen-a.gopen") and "1 of 2 players in this set" in g[1])
     check("watchlists: lists aren't edited there", pg.query_selector("#ctpanel [data-wlrm], #ctpanel #wlname, #ctpanel input[type=color]") is None)
     pg.click('label:has(#wlon-a)')
     check("watchlists: a list switched off loses its marks and filter, and stays saved", pg.query_selector('.wmark[title="Favorites"], [data-f="watch"][data-v="a"]') is None and stored_lists(pg)["lists"][0]["on"] is False)
@@ -1701,18 +1701,19 @@ def test_watchlists(browser):
 
 
 def test_group_pages(browser):
-    """A team, a watchlist and a break's spot share one page (owner, Dec 22), opened by name and left by its back link."""
+    """A team, a watchlist and a break's spot share one page (owner, Dec 22), opened by its list icon and left by its back link."""
     if not DASH.exists():
         return
-    facts = lambda pg, sel: pg.evaluate("(q) => { const c = document.querySelector(q); return [c.querySelector('.tfig b').textContent, c.querySelector('.tmore').innerText.trim(), ...c.querySelector('.tfoot').innerText.split(/ · |\\n/).filter((x) => !x.startsWith('0 '))]; }", sel)
+    facts = lambda pg, sel: pg.evaluate("(q) => { const c = document.querySelector(q); return [c.querySelector('.tfig b').textContent, c.querySelector('.tmore').innerText.trim(), ...(c.querySelector('.tfoot') || { innerText: '' }).innerText.split(/ · |\\n/).filter((x) => !x.startsWith('0 '))]; }", sel)
     top = lambda pg: pg.inner_text("#gv .wtop")
     focus = lambda pg, a: pg.evaluate("(a) => document.activeElement.getAttribute(a)", a)
 
     pg = dash_page(browser, w=1280, demo=boxes_demo())
     teams = pg.evaluate("() => [...document.querySelectorAll('.tcard')].map((c) => c.dataset.group)")
     want = {t: facts(pg, f'.tcard[data-group="{t}"]') for t in teams}
-    pg.click(f'.tcard h2 >> nth=1 >> button')
-    check("pages: a team's name opens its page, behind the tabs", pg.inner_text(".wtop h2") == teams[1].upper() and pg.inner_text("#gvback") == "Breakdown" and pg.is_hidden(".tcard") and pg.query_selector('.tab[aria-selected="true"]') is None and pg.evaluate("() => document.activeElement.id") == "gvback")
+    check("pages: a closed card has no list icon", pg.query_selector("#list [data-gvopen]") is None)
+    pg.click(".tmore >> nth=1"); pg.click(".tpanel .gopen")
+    check("pages: an opened team's list icon opens its page, behind the tabs", pg.inner_text(".wtop h2") == teams[1].upper() and pg.inner_text("#gvback") == "Breakdown" and pg.is_hidden(".tcard") and pg.query_selector('.tab[aria-selected="true"]') is None and pg.evaluate("() => document.activeElement.id") == "gvback")
     check("pages: every team is beside it, in the Breakdown's order", pg.evaluate("() => [...document.querySelectorAll('.gvrail [data-gvpick]')].map((b) => b.dataset.gvpick)") == teams)
     wrong = []
     for t in teams:
@@ -1733,41 +1734,44 @@ def test_group_pages(browser):
         pg.click(f'#gv [data-card="{both[0]}"] >> nth=1')
         check("pages: a card two teammates share opens only where it was clicked", len(pg.query_selector_all("#gv .cpanel")) == 1 and pg.query_selector_all(f'#gv [data-card="{both[0]}"]')[1].get_attribute("aria-expanded") == "true")
         pg.keyboard.press("Escape")
-    pg.click("#gvback"); check("pages: back, on the team that was opened", pg.is_visible(".tcard") and focus(pg, "data-gvopen") == f"team:{teams[1]}")
-    pg.click(".tmore >> nth=0"); pg.evaluate("() => document.querySelectorAll('.tcard h2 button')[2].click()")
-    check("pages: with a team's players open, a click on a faded team closes them first", pg.query_selector(".tpanel") is None and pg.query_selector("#gvback") is None)
-    pg.click("#prodrow [data-prodpick] >> nth=1"); t = pg.evaluate("() => document.querySelector('.tcard').dataset.group"); f = facts(pg, ".tcard"); pg.click(".tcard h2 button")
+    pg.click("#gvback"); check("pages: back, on the team that was opened", pg.is_visible(".tpanel") and focus(pg, "data-gvopen") == f"team:{teams[1]}")
+    pg.click(".tpanel >> xpath=preceding-sibling::article[1] >> .tmore")
+    pg.click("#prodrow [data-prodpick] >> nth=1"); t = pg.evaluate("() => document.querySelector('.tcard').dataset.group"); f = facts(pg, ".tcard"); pg.click(".tmore"); pg.click(".tpanel .gopen")
     check(f"pages: a team follows the Product choice ({f})", all(x in top(pg) for x in f) and "of value in " in top(pg))
     pg.click("#tab-default"); check("pages: the tab it came from closes it too", pg.is_visible(".tcard") and pg.query_selector("#gvback") is None)
     pg.close()
 
     pg = dash_page(browser, w=1280, demo=boxes_demo(), storage={"cl:breakdownTab": "break", "cl:watchlists": {"on": True, "lists": [{"id": "a", "name": "Favorites", "icon": "star", "color": "#B85A22", "players": ["Trinity Rodman"], "on": True}]}})
     set_boxes(pg, 1, 4); pg.fill("#bnamein", "Friday")
-    check("pages: while a break is edited, its names aren't links", pg.query_selector(".tcard [data-gvopen]") is None)
+    check("pages: while a break is edited, an opened spot has no list icon", (pg.click(".tmore"), pg.is_visible(".tpanel") and pg.query_selector(".tpanel .gopen") is None)[1])
+    pg.click(".tmore")
     pg.click("#esave")
     for start in (False, True):
         what = "a running break" if start else "a break"
         if start: pg.click("#bstart"); pg.click("#list .ck >> nth=1")
-        f = facts(pg, ".tcard"); name = pg.inner_text(".tcard h2"); pg.click(".tcard h2 button")
+        f = facts(pg, ".tcard"); name = pg.inner_text(".tcard h2"); pg.click(".tmore"); pg.click(".tpanel .gopen")
         check(f"pages: {what}'s spot opens with its card's numbers ({f})", pg.inner_text(".wtop h2") == name and all(x in top(pg) for x in f) and ("asking · cost $" if start else "of break") in top(pg))
         check(f"pages: {what}'s name leads back, its spots beside", pg.inner_text("#gvback") == "Friday" and pg.inner_text(".gvrail h2") == ("FOR SALE" if start else "SPOTS") and len(pg.query_selector_all(".gvrail [data-gvpick]")) == 6)
         check(f"pages: no watchlist icons in {what}", pg.query_selector("#gv .wmark") is None)
         if start: check("pages: no selling controls on a spot's page", pg.is_hidden("#rsel") and pg.query_selector("#gv .ck, #gv input") is None)
-        pg.click("#gvback")
+        pg.click("#gvback"); pg.click(".tmore")
+    check("pages: a break's cards leave the card counts to the list", pg.query_selector(".tcard .tfoot") is None)
     check("pages: the spots selected to sell stay selected", pg.is_checked("#list .ck >> nth=1") and pg.is_visible("#rprice"))
     pg.close()
 
     pg = demo_page(browser, "checklist", by="team", w=1280)
-    pg.click('[data-gvopen="team:Gotham FC"]')
-    check("pages: a team heading's arrow opens it from the Checklist", pg.inner_text(".wtop h2") == "GOTHAM FC" and pg.inner_text("#gvback") == "Checklist")
-    pg.click("#gvback"); check("pages: the Checklist is as it was, its groups closed", focus(pg, "data-gvopen") == "team:Gotham FC" and pg.query_selector('#list .ghead[aria-expanded="true"]') is None)
-    pg.click('[data-gvopen="team:Washington Spirit"]'); pg.click('#gv [data-card="3"]'); one = pg.query_selector("#gv [data-one]")
+    check("pages: closed team headings have no list icon", pg.query_selector("#list .gopen") is None)
+    pg.click('[data-gkey="tGotham FC"]'); pg.click('[data-gvopen="team:Gotham FC"]')
+    check("pages: an opened heading's list icon opens it from the Checklist", pg.inner_text(".wtop h2") == "GOTHAM FC" and pg.inner_text("#gvback") == "Checklist")
+    pg.click("#gvback"); check("pages: the Checklist is as it was, that team open", focus(pg, "data-gvopen") == "team:Gotham FC" and len(pg.query_selector_all('#list .ghead[aria-expanded="true"]')) == 1)
+    pg.click('[data-gkey="tWashington Spirit"]'); pg.click('[data-gvopen="team:Washington Spirit"]'); pg.click('#gv [data-card="3"]'); one = pg.query_selector("#gv [data-one]")
     one.click(); check("pages: from there a 1/1 opens the 1/1s tab", pg.get_attribute("#tab-ones", "aria-selected") == "true" and pg.query_selector("#gvback") is None)
     pg.close()
     for w, page in ((390, dash_page(browser, w=390)), (390, demo_page(browser, "checklist", by="team", w=390))):
+        page.click(".tmore, .ghead")
         small = page.evaluate("() => [...document.querySelectorAll('[data-gvopen]')].filter((b) => b.offsetParent && Math.min(b.getBoundingClientRect().height, b.getBoundingClientRect().width) < 43.5).length")
         page.click("[data-gvopen] >> nth=0 >> visible=true"); wide = page.evaluate("() => document.documentElement.scrollWidth")
-        check(f"pages: on a phone names and arrows are 44px to tap, and the page fits ({small}, {wide})", small == 0 and wide == 390 and page.is_visible(".wtabs"))
+        check(f"pages: on a phone the list icon is 44px to tap, and the page fits ({small}, {wide})", small == 0 and wide == 390 and page.is_visible(".wtabs"))
         page.close()
 
 

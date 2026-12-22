@@ -142,7 +142,7 @@
   .tdot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #D6D2C9; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); margin-right: 5px; vertical-align: 0; }
   .ropt .tdot { margin-right: 0; }
   /* Card rows, sections and the pages behind the tabs are drawn and styled by lib/group.js. */
-  .wropt { display: flex; align-items: center; gap: 4px; } .wropt .ropt { flex: 1; min-width: 0; }
+  .wropt { display: flex; align-items: center; gap: 4px; } .wropt .ropt { flex: 1; min-width: 0; } @media (min-width: 821px) { .wropt { gap: 8px; } .wropt .gopen { width: 28px; height: 24px; } .wropt .gopen svg { width: 14px; height: 14px; } }
   .ghead .wcount { margin-left: 6px; }
   #list .group { scroll-margin-top: var(--stick-h, 0px); }
   #fbtn, #viewsheet { display: none; }
@@ -635,7 +635,7 @@
     let lead = '', title = esc(g.name), sub = '';
     if (b === 'subset') title += tagsOf(g.first.sub) + par;
     if (b === 'player' && !isRest(g)) { const t = playerTeamOf(g.name, g.cards); title += Watch.marks(g.name); sub = `<small>${esc(t)}${t ? ' · ' : ''}${esc(count)}</small>`; }
-    return `<div class="ghwrap"><button class="ghead" data-gkey="${esc(g.key)}" aria-expanded="${open}"><span class="chev">${ICON.chev}</span>${lead}<span class="gname"><span class="gt">${title}</span>${sub}</span>${b === 'player' ? '' : `<span class="gcount">${esc(count)}</span>${Watch.counts(g.cards)}`}</button>${b === 'team' && !isRest(g) ? GroupView.openButton('team:' + g.name, g.name) : ''}${extra}</div>`;
+    return `<div class="ghwrap"><button class="ghead" data-gkey="${esc(g.key)}" aria-expanded="${open}"><span class="chev">${ICON.chev}</span>${lead}<span class="gname"><span class="gt">${title}</span>${sub}</span>${b === 'player' ? '' : `<span class="gcount">${esc(count)}</span>${Watch.counts(g.cards)}`}</button>${open && b === 'team' && !isRest(g) ? GroupView.openButton('team:' + g.name, g.name) : ''}${extra}</div>`;
   }
   const groupSection = (g, open, head, body) => `<section class="group" data-group="${esc(g.key)}">${head}${open ? body() : ''}</section>`;
   function keepFlip() { S.flip = null; $('#list').classList.remove('focus'); }

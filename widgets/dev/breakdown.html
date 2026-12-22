@@ -140,6 +140,8 @@
   .tbar { display: block; height: 4px; margin: 8px 14px 10px; background: #ECE9E3; border-radius: 2px; } .tbar i { display: block; height: 100%; background: var(--pitch); border-radius: 2px; }
   .ttop { padding: 10px 14px 10px; }
   .tp { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; line-height: 1.5; } .tp > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ttop .tp > span:last-child { color: var(--muted); }
+  /* A break's cards leave the counts to the spot's list (owner, Dec 22). */
+  .ttop + .tmore, .rnotet + .tmore { margin-top: auto; }
   .tfoot { margin-top: auto; padding: 9px 14px 11px; border-top: 1px solid #EFEDE8; font-size: 12px; color: var(--muted); line-height: 1.5; }
   .tmore { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 14px; border: 0; border-top: 1px solid #EFEDE8; background: none; font-size: 13px; font-weight: 600; cursor: pointer; }
   .tmore .chev { transform: rotate(90deg); transition: transform .15s; } .tmore[aria-expanded="true"] .chev { transform: rotate(-90deg); }
@@ -159,9 +161,8 @@
   .plist { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; overflow: hidden; margin-top: 6px; }
   .prow2.group { background: none; overflow: visible; box-shadow: none; }
   .prow2 { display: grid; grid-template-columns: 36px minmax(0, 1.3fr) minmax(0, 1fr) 90px 130px; gap: 14px; align-items: center; padding: 9px 16px; border-bottom: 1px solid #EFEDE8; }
-  /* A team's or a spot's name opens its page (lib/group.js). */
-  .tname { display: inline; max-width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit; overflow: inherit; text-overflow: inherit; white-space: inherit; text-decoration: underline; text-decoration-color: #B9B4AA; text-decoration-thickness: 2px; text-underline-offset: 3px; cursor: pointer; } .tname:hover { text-decoration-color: currentColor; }
-  @media (max-width: 820px) { .tname { min-width: 44px; padding: 12px 0; } .thead:has(.tname) { padding-top: 0; } .thead h2:has(.tname) { margin-bottom: -10px; } }
+  /* An opened team or spot has the icon that opens its list (lib/group.js). */
+  .tpanel h3:has(.gopen) { display: flex; align-items: center; gap: 8px; } .tpanel h3 .gopen { margin: -4px 0 -4px auto; }
   #gv .back { margin-top: 0; }
   .prow2 .pn { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .prow2 .pt { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; }
@@ -676,9 +677,9 @@
   function startRun() {
     if (!S.costs) return;
     const by = membersBySpot(), cost = (k, n) => S.costs[k].get(n) || 0;
-    const spots = ordered('team').map((r) => { const t = r.full; return {
+    const spots = ordered('team').map((r) => { return {
       name: spotLabel(r.name), color: colorOf(r.name), custom: D.customNames.has(r.name), base: cost('team', r.name),
-      stats: [t.cards, t.autos, t.hits, t.ones.all - t.ones.pulled - t.ones.off, t.ones.all], players: (by.get(r.name) || []).map((p) => [p.name, cost('player', p.name)]) }; }).sort((a, b) => b.base - a.base);
+      players: (by.get(r.name) || []).map((p) => [p.name, cost('player', p.name)]) }; }).sort((a, b) => b.base - a.base);
     const x = { name: Breaks.label(), breakId: Breaks.id(), type: Breaks.type(), set: Nav.title(), boxes: counted().map((p) => `${Breaks.line(p.id).qty} × ${pname(p)}`).join(', '), products: counted().map((p) => p.id), spots };
     resetView(); Runs.start(x); $('#q').focus({ preventScroll: true });
   }
@@ -829,8 +830,6 @@
       figure: fig(me, 'team'), note: S.price != null ? `cost · ${pct1(me.share)} of break` : 'of value', players: (membersBySpot().get(id) || []).map((p) => ({ name: p.name, figure: fig(p, 'player') })),
       cards: GroupView.cardsIn((c) => c.teams.includes(id), product), product, team: Breaks.type() === 'team' && !D.customNames.has(id), plain: true };
   }
-  // A name that opens its page; while a break is edited, a click on it selects instead.
-  const nameLink = (kind, id, html) => editing() ? html : `<button class="tname" data-gvopen="${kind}:${esc(id)}">${html}</button>`;
   // Drop anything selected that this break no longer shows.
   function pruneSel() {
     const spots = new Set(M().team.keys()), players = new Set(M().player.keys());
@@ -1003,7 +1002,7 @@
 
   // The players in an opened team or spot.
   function panelHtml(name, list, fig) {
-    return `<section class="tpanel" aria-label="${esc(spotLabel(name))} players"><h3>${esc(spotLabel(name))} · ${list.length} player${list.length === 1 ? '' : 's'}</h3><div class="tpl">${list.map((p) => `<div class="tp">${pick('data-selplayer', p.name, S.sel.players.has(p.name) || S.sel.spots.has(name))}<div class="tpn"><span class="pname">${esc(p.name)}${markOf(p.name)}</span><span class="tbadges">${badgesOf(p.full)}</span></div><b>${fig(p, 'player')}</b></div>`).join('') || '<div class="tp"><span>0 players</span></div>'}</div></section>`;
+    return `<section class="tpanel" aria-label="${esc(spotLabel(name))} players"><h3>${esc(spotLabel(name))} · ${list.length} player${list.length === 1 ? '' : 's'}${editing() ? '' : GroupView.openButton(`${brk() ? 'spot' : 'team'}:${name}`, spotLabel(name))}</h3><div class="tpl">${list.map((p) => `<div class="tp">${pick('data-selplayer', p.name, S.sel.players.has(p.name) || S.sel.spots.has(name))}<div class="tpn"><span class="pname">${esc(p.name)}${markOf(p.name)}</span><span class="tbadges">${badgesOf(p.full)}</span></div><b>${fig(p, 'player')}</b></div>`).join('') || '<div class="tp"><span>0 players</span></div>'}</div></section>`;
   }
 
   // Grouped by team: a grid of team cards (decided Dec 17). Each card: rank, name, the number and a bar on one scale,
@@ -1034,10 +1033,10 @@
       const on = editing() && S.sel.spots.has(t.name), some = editing() && !on ? all.filter((p) => S.sel.players.has(p.name)).length : 0;
       const card = `<article class="tcard group${open ? ' open' : ''}${on ? ' sel' : ''}${some ? ' some' : ''}" data-group="${esc(t.name)}" aria-label="${esc(spotLabel(t.name))}: ${said(t, 'team')}${rankSaid(t, teams.length, brk() ? 'spots' : 'teams')}">
         <span class="trule" style="background:${esc(colorOf(t.name))}" aria-hidden="true"></span>
-        <div class="thead">${t.rank !== '' ? `<span class="trank">${t.rank}</span>` : ''}<h2>${nameLink(brk() ? 'spot' : 'team', t.name, spotLabel(t.name) === t.name ? esc(t.name) : `${esc(t.name)} <span class="rest">${REST.trim()}</span>`)}</h2>${pick('data-selspot', t.name, on)}</div>
+        <div class="thead">${t.rank !== '' ? `<span class="trank">${t.rank}</span>` : ''}<h2>${spotLabel(t.name) === t.name ? esc(t.name) : `${esc(t.name)} <span class="rest">${REST.trim()}</span>`}</h2>${pick('data-selspot', t.name, on)}</div>
         <div class="tfig"><b>${bigOf(t, 'team')}</b>${tagOf(t.name)}${side ? `<span>${side}</span>` : ''}</div>
         <div class="ttop">${top}</div>
-        <div class="tfoot">${statLine(t.full)}</div>
+        ${brk() ? '' : `<div class="tfoot">${statLine(t.full)}</div>`}
         <button class="tmore" data-toggle="${esc(t.name)}" aria-expanded="${open}"${forced ? ' aria-disabled="true"' : ''}><span>${all.length} player${all.length === 1 ? '' : 's'}${some ? ` · <b class="tsome">${some} selected</b>` : ''}</span><span class="chev">${CHEV}</span></button></article>`;
       const panel = open ? panelHtml(t.name, list, fig) : '';
       return card + panel;
@@ -1081,7 +1080,7 @@
       const val = cost ? `${dollars(S.costs[kind].get(p.name) || 0)} <small>${pct1(p.share)}</small>` : pct1(p.share);
       return `<tr class="prow2 group${on ? ' sel' : ''}" data-group="${esc(p.name)}">
         ${edit ? `<td class="c-ck">${pick('data-selspot', p.name, on)}</td>` : ''}<td class="c-rank trank">${p.rank}</td>
-        <th scope="row" class="c-name"><b class="pn">${spots ? nameLink('spot', p.name, esc(p.name)) : esc(p.name)}</b>${markOf(p.name)}${tagOf(p.name)}${!custom && D.rookies && D.rookies.has(p.name) ? '<abbr class="rc" title="Rookie">RC</abbr>' : ''}${custom || !spots ? `<span class="pt pt-m">${where}</span>` : ''}</th>
+        <th scope="row" class="c-name"><b class="pn">${esc(p.name)}</b>${markOf(p.name)}${tagOf(p.name)}${!custom && D.rookies && D.rookies.has(p.name) ? '<abbr class="rc" title="Rookie">RC</abbr>' : ''}${custom || !spots ? `<span class="pt pt-m">${where}</span>` : ''}</th>
         <td class="c-team pt">${where}</td>
         <td class="c-num c-val pf">${val}</td>
         <td class="c-num c-cards">${int(t.cards)}</td>
