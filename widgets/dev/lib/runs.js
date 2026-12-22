@@ -16,11 +16,12 @@
 //
 // breakdown.html draws a run on the Break tab in place of the break:
 //   Runs.mount({ doc, toast, changed })      doc(): this doc's id; changed(): redraw everything
-//   Runs.active() → the run shown, or null;  Runs.pick(id|null);  Runs.start({ name, breakId, type, set, boxes, spots })
+//   Runs.active() → the run shown, or null;  Runs.pick(id|null);  Runs.start({ name, breakId, type, set, boxes, products, spots })
 //   Runs.list() → [{ id, breakId, name, label, small, current }]
 //   Runs.summaryHtml(menuButton)             the bar above (Export, Finish break; Print and Reopen once finished)
 //   Runs.render({ q, byName, open })         the controls bar (#rmoney, #rsel, #rnote) and the list
 //   Runs.click(e) / input(e) / keydown(e)    from the page's handlers; true when handled
+//   Runs.spot(i)                             a spot for sale, for its page (lib/group.js), or null
 //   Runs.importCode(code)
 (function () {
   const KEY = 'cl:runs', MARKUP = 20;
@@ -52,6 +53,7 @@
     // A removed spot with nowhere recorded for its cost would lose it: it counts as kept.
     spots.forEach((s, i) => { if (s.state === 'spread' && !moves.some((m) => m.from === i)) s.state = 'kept'; });
     return { id: text(r && r.id, 40) || newId(), breakId: text(r && r.breakId, 40), name: text(r && r.name, 60) || 'Break', set: text(r && r.set, 120), boxes: text(r && r.boxes, 300),
+      products: Array.isArray(r && r.products) ? r.products.map(Number).filter(Number.isInteger) : null,
       type: r && r.type === 'player' ? 'player' : 'team', started: Number(r && r.started) || Date.now(), finished: Number(r && r.finished) || null, spots, moves };
   }
   function load() {
@@ -184,7 +186,7 @@
         const s = r.spots[i], many = s.players.length !== 1, open = many && view.open.has('r' + i);
         const who = many ? `<button class="pmore" data-toggle="r${i}" aria-expanded="${open}" aria-label="${esc(s.name)}: ${plural(s.players.length, 'player')}">${plural(s.players.length, 'player')}<span class="chev">${CHEV}</span></button>` : esc(s.players[0][0]);
         const price = `<b>${usd(ask(c[i]))}</b> <small${up.has(i) ? ' class="rup"' : ''}>asking</small>`;
-        return `<tr class="group${ui.sel.has(i) ? ' sel' : ''}" data-rspot="${i}"><td class="c-ck">${box(s, i)}</td><th scope="row" class="c-name"><b class="pn">${esc(s.name)}</b>${s.note ? `<span class="rnotet">${esc(s.note)}</span>` : ''}${many ? `<span class="pt pt-m">${who}</span>` : ''}</th><td class="c-team pt">${who}</td><td class="c-num">${usd(c[i])}</td><td class="c-num rp">${price}</td></tr>${open ? `<tr class="pxrow"><td colspan="5">${panel(s, c[i])}</td></tr>` : ''}`;
+        return `<tr class="group${ui.sel.has(i) ? ' sel' : ''}" data-rspot="${i}"><td class="c-ck">${box(s, i)}</td><th scope="row" class="c-name"><b class="pn"><button class="tname" data-gvopen="spot:${i}">${esc(s.name)}</button></b>${s.note ? `<span class="rnotet">${esc(s.note)}</span>` : ''}${many ? `<span class="pt pt-m">${who}</span>` : ''}</th><td class="c-team pt">${who}</td><td class="c-num">${usd(c[i])}</td><td class="c-num rp">${price}</td></tr>${open ? `<tr class="pxrow"><td colspan="5">${panel(s, c[i])}</td></tr>` : ''}`;
       }).join('')}</tbody></table>`;
       return;
     }
@@ -193,12 +195,20 @@
       const st = s.stats, foot = st ? `<div class="tfoot">${plural(st[0], 'card')} · ${plural(st[1], 'auto')} · ${plural(st[2], 'case hit')}<br>${st[3]} of ${st[4]} 1/1s live</div>` : '';
       return `<article class="tcard group${open ? ' open' : ''}${on ? ' sel' : ''}" data-rspot="${i}" aria-label="${esc(s.name)}: asking ${usd(ask(c[i]))}, cost ${usd(c[i])}">
         <span class="trule" style="background:${esc(s.color)}" aria-hidden="true"></span>
-        <div class="thead"><h2>${/ - Others$/.test(s.name) ? `${esc(s.name.slice(0, -9))} <span class="rest">- Others</span>` : esc(s.name)}</h2>${box(s, i)}</div>
+        <div class="thead"><h2><button class="tname" data-gvopen="spot:${i}">${/ - Others$/.test(s.name) ? `${esc(s.name.slice(0, -9))} <span class="rest">- Others</span>` : esc(s.name)}</button></h2>${box(s, i)}</div>
         <div class="tfig"><b>${usd(ask(c[i]))}</b><small class="rask${up.has(i) ? ' rup' : ''}">asking</small><span>Cost ${usd(c[i])}</span></div>
         <div class="ttop">${s.players.slice(0, 3).map(([n, p]) => `<div class="tp"><span>${esc(n)}</span><span>${share(s, c[i], p)}</span></div>`).join('')}</div>
         ${s.note ? `<div class="rnotet">${esc(s.note)}</div>` : ''}${foot}
         <button class="tmore" data-toggle="r${i}" aria-expanded="${open}"><span>${plural(s.players.length, 'player')}</span><span class="chev">${CHEV}</span></button></article>${open ? panel(s, c[i]) : ''}`;
     }).join('')}</div>`;
+  }
+
+  // A spot for sale and the others beside it, biggest first, for its page.
+  function spot(i) {
+    const r = active(), s = r && !r.finished && r.spots[i]; if (!s || s.state !== 'open') return null;
+    const c = costsOf(r), dot = (x) => GroupView.dot(x.color);
+    return { label: 'For sale', items: openOf(r).map((k) => ({ id: String(k), name: r.spots[k].name, mark: dot(r.spots[k]), figure: usd(ask(c[k])) })), id: String(i), name: s.name, mark: dot(s), figure: usd(ask(c[i])), note: `asking · cost ${usd(c[i])}`,
+      players: s.players.map(([n, p]) => ({ name: n, figure: share(s, c[i], p) })), team: s.name.replace(/ - Others$/, ''), custom: s.custom, products: r.products };
   }
 
   // ---------- the record of a finished break: printable ----------
@@ -346,5 +356,5 @@
     if (!document.getElementById('run-styles')) { const s = document.createElement('style'); s.id = 'run-styles'; s.textContent = STYLES; document.head.appendChild(s); }
     window.addEventListener('storage', (e) => { if (e.key === KEY) { R = load(); clearSel(); host.changed(); } });
   }
-  window.Runs = { mount, ready: () => !!host, active, pick, start, list, summaryHtml, render, click, input, keydown, clearSel, importCode };
+  window.Runs = { mount, ready: () => !!host, active, spot, pick, start, list, summaryHtml, render, click, input, keydown, clearSel, importCode };
 })();

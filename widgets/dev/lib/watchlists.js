@@ -6,11 +6,11 @@
 // sets. Players are matched by name (case and accents ignored). Custom teams from v13 or older ("cl:customTeams") are
 // copied over once, with a star; the old key is left alone for docs still on those versions.
 //
-// The Customize drawer has a glimpse of each list (its switch, value, counts). Everything else is on the lists' own page,
-// behind the main tabs, which index.html draws; this file draws its editor and handles it.
-//   Watch.mount({ players, cards, onesOf, share, toast, changed, open, canOpen })   once, after the page's data has loaded
-//     share(name) → the player's share of the set's value, or null without values; onesOf(card) → { all, live }
-//     open(): show that page (the chosen list is Watch.current()); Watch.open(id) chooses a list and opens it
+// The Customize drawer has a glimpse of each list (its switch, value, counts). Everything else is on the list's own page,
+// behind the main tabs, which lib/group.js draws; this file draws its editor and handles it.
+//   Watch.mount({ players, cards, share, toast, changed })   once, after the page's data has loaded
+//     share(name) → the player's share of the set's value, or null without values
+//   Watch.open(id) chooses a list (then Watch.current()) and opens its page
 //   Watch.marks(name, exceptId) → the icons after a player's name; Watch.counts(cards) → a closed group's counts
 //   Watch.editorHtml(list), and Watch.click / input / change / keydown for what's in it
 (function () {
@@ -70,31 +70,25 @@
 
   // ---------- a list as its own team ----------
   let host = null;
-  const pct = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
   function summary(l) {
     const inSet = new Map(host.players().map((p) => [norm(p), p])), here = [...new Set(l.players.map((p) => inSet.get(norm(p))).filter(Boolean))];
-    const cards = host.cards().filter((c) => has(l, c)), sum = (f) => cards.reduce((a, c) => a + f(c), 0);
-    const shares = here.map((p) => host.share(p)), value = shares.some((x) => x == null) ? null : shares.reduce((a, b) => a + b, 0);
-    return { here, away: l.players.length - here.length, cards, value, figure: value == null ? '' : pct(value),
-      autos: sum((c) => c.sub.Autograph ? 1 : 0), hits: sum((c) => c.sub.SSP ? 1 : 0), ones: sum((c) => host.onesOf(c).all), live: sum((c) => host.onesOf(c).live) };
+    const cards = host.cards().filter((c) => has(l, c)), shares = here.map((p) => host.share(p)), value = shares.some((x) => x == null) ? null : shares.reduce((a, b) => a + b, 0);
+    return { here, away: l.players.length - here.length, cards, value, figure: value == null ? '' : GroupView.pct(value), t: GroupView.tally(cards) };
   }
   const who = (l, s) => s.away ? `${s.here.length} of ${plural(l.players.length, 'player')} in this set` : plural(l.players.length, 'player');
-  const cardLine = (s) => [plural(s.cards.length, 'card'), s.autos && plural(s.autos, 'auto'), s.hits && plural(s.hits, 'case hit')].filter(Boolean).join(' · ');
-  const onesLine = (s) => s.ones ? `${s.live} of ${plural(s.ones, '1/1')} live` : '';
 
   // ---------- Customize: a glimpse of each list ----------
   function sectionHtml() {
-    const can = host.canOpen();
     const card = (l) => {
       const s = summary(l), names = l.players.slice(0, 5).join(', ') + (l.players.length > 5 ? ` +${l.players.length - 5}` : '');
       return `<div class="wg${l.on && W.on ? '' : ' off'}" data-wl="${esc(l.id)}"><div class="wgt"><label class="switch sm"><input type="checkbox" id="wlon-${esc(l.id)}" data-wlon ${l.on ? 'checked' : ''} aria-label="Use ${esc(l.name)}"></label>${icon(l, 16)}<b>${esc(l.name)}</b><strong>${s.figure}</strong></div>
-        <p>${esc(names) || '0 players'}</p><p class="m">${s.away ? who(l, s) + '<br>' : ''}${cardLine(s)}${onesLine(s) ? '<br>' + onesLine(s) : ''}</p>
-        ${can ? `<div class="wgo"><button class="ctbtn" id="wlopen-${esc(l.id)}" data-wlopen aria-label="Open ${esc(l.name)}">Open</button></div>` : ''}</div>`;
+        <p>${esc(names) || '0 players'}</p><p class="m">${s.away ? who(l, s) + '<br>' : ''}${[GroupView.cardLine(s.t), GroupView.onesLine(s.t)].filter(Boolean).join('<br>')}</p>
+        <div class="wgo"><button class="ctbtn" id="wlopen-${esc(l.id)}" data-wlopen aria-label="Open ${esc(l.name)}">Open</button></div></div>`;
     };
     return `<section class="ctsection" id="wlsec" aria-labelledby="wlsech"><div class="cthead"><span class="ctsec">${W.lists.length ? `<label class="switch"><input type="checkbox" id="wlall" ${W.on ? 'checked' : ''} aria-labelledby="wlsech"></label>` : ''}<h3 id="wlsech">Watchlists</h3></span></div>
-      ${W.lists.map(card).join('')}${can ? '<div class="ctfoot"><button class="ctbtn ctnew" id="wlnew">New list</button></div>' : ''}</section>`;
+      ${W.lists.map(card).join('')}<div class="ctfoot"><button class="ctbtn ctnew" id="wlnew">New list</button></div></section>`;
   }
-  function open(id) { W.current = id; W.edit = null; ui.ask = null; ui.del = false; save(); host.open(); }
+  function open(id) { W.current = id; W.edit = null; ui.ask = null; ui.del = false; save(); GroupView.open('list', id); }
   function sectionClick(e) {
     const t = e.target, id = t.closest('[data-wl]')?.dataset.wl;
     if (t.closest('#wlnew')) { create(); return true; }
@@ -119,7 +113,7 @@
     let n = W.lists.length + 1, name; do { name = 'Watchlist' + (n > 1 ? ' ' + n : ''); n++; } while (taken(name));
     const free = Object.keys(ICONS).find((k) => !W.lists.some((l) => l.icon === k)) || 'star';
     const l = { id: newId(), name, icon: free, color: COLORS[W.lists.length % COLORS.length][1], players: [], on: true };
-    W.lists.push(l); W.on = true; W.current = W.edit = l.id; ui.ask = null; ui.del = false; save(); MyTeams.redraw(); host.open();
+    W.lists.push(l); W.on = true; W.current = W.edit = l.id; ui.ask = null; ui.del = false; save(); MyTeams.redraw(); GroupView.open('list', l.id);
     const f = $('#wlname'); if (f) { f.focus(); f.select(); }
   }
   // A typed name: a player in this set by her full name, or the only one whose name contains the text, is added at once.
@@ -150,7 +144,7 @@
   // Returns true when the click was on something of a list's.
   function click(e) {
     const t = e.target, is = (s) => t.closest(s), l = current();
-    if (is('[data-wlpick]')) { W.current = is('[data-wlpick]').dataset.wlpick; W.edit = null; ui.ask = null; ui.del = false; const at = is('#rail') ? '#rail ' : ''; save(); host.changed(); $(`${at}[data-wlpick="${CSS.escape(W.current)}"]`)?.focus({ preventScroll: true }); return true; }
+    if (is('[data-wlpick]')) { W.current = is('[data-wlpick]').dataset.wlpick; W.edit = null; ui.ask = null; ui.del = false; const at = is('.gvrail') ? '.gvrail ' : ''; save(); host.changed(); $(`${at}[data-wlpick="${CSS.escape(W.current)}"]`)?.focus({ preventScroll: true }); return true; }
     if (is('[data-wlnew]')) { create(); return true; }
     if (!l) return false;
     if (is('#wledit')) { W.edit = l.id; ui.ask = null; ui.del = false; save(); host.changed(); $('#wlname')?.focus({ preventScroll: true }); return true; }
@@ -162,7 +156,7 @@
     if (is('#wlexport')) { MyTeams.exportCopy(exportCode(l)); return true; }
     if (is('#wldel')) { ui.del = true; host.changed(); $('#wlkeep')?.focus({ preventScroll: true }); return true; }
     if (is('#wlkeep')) { ui.del = false; host.changed(); $('#wldel')?.focus({ preventScroll: true }); return true; }
-    if (is('#wldelyes')) { W.lists = W.lists.filter((x) => x !== l); W.edit = null; W.current = null; ui.del = false; commit('#wback:not([hidden]), .tab[aria-selected="true"]'); host.toast(`Deleted ${l.name}`); return true; }
+    if (is('#wldelyes')) { W.lists = W.lists.filter((x) => x !== l); W.edit = null; W.current = null; ui.del = false; commit('#gvback, .tab[aria-selected="true"]'); host.toast(`Deleted ${l.name}`); return true; }
     return false;
   }
   // The name is saved as it's typed. A blank or repeated one goes back to the last good one on leaving the box.
@@ -199,7 +193,13 @@
   .wg { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-top: 10px; } .wg.off :is(.wi, b, strong, p) { opacity: .6; }
   .wgt { display: flex; align-items: center; gap: 9px; } .wgt b { min-width: 0; font: 700 20px/1.2 var(--cond); overflow-wrap: anywhere; } .wgt strong { margin-left: auto; font: 800 26px/1 var(--cond); }
   .wg p { margin: 8px 0 0; font-size: 14px; line-height: 1.45; } .wg p.m { margin-top: 2px; color: var(--muted); } .wgo { display: flex; justify-content: flex-end; margin-top: 8px; } .wgo .ctbtn { min-height: 36px; padding: 0 16px; border-color: var(--ink); font-weight: 600; }
-  @media (max-width: 820px) { .wgo .ctbtn { min-height: 44px; } }`;
+  /* The page's editor. */
+  .wed { padding: 8px 20px 18px; } .wgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; } .wf { margin-top: 12px; } .wf > label, .wf > span:first-child { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .wf input { width: 100%; box-sizing: border-box; height: 42px; padding: 0 12px; border: 1px solid #8A857A; border-radius: 6px; background: var(--surface); color: var(--ink); font: 400 16px var(--body); } .wadd { display: flex; gap: 8px; } .wask { margin: 6px 0 0; font-size: 14px; }
+  .wpick { display: flex; flex-wrap: wrap; gap: 6px; } .wpick button { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1px solid #D6D2C9; border-radius: 6px; background: var(--surface); cursor: pointer; } .wpick button:hover { border-color: var(--ink); } .wpick button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); } .wpick i { width: 22px; height: 22px; border-radius: 50%; }
+  .wchips { display: flex; flex-wrap: wrap; gap: 8px; } .wchip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid #D6D2C9; border-radius: 18px; background: var(--surface); color: var(--ink); font-size: 14px; cursor: pointer; } .wchip:hover { border-color: var(--ink); } .wchip.away { border-style: dashed; color: var(--muted); } .wchip .ico { width: 12px; height: 12px; } .wnone { color: var(--muted); }
+  .wend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-top: 18px; } .wend span { display: flex; align-items: center; gap: 8px; } .wred { background: var(--red); border-color: var(--red); color: #fff; }
+  @media (max-width: 820px) { .wgo .ctbtn { min-height: 44px; } .wed { padding: 4px 16px 16px; } .wgrid { grid-template-columns: minmax(0, 1fr); } .wpick button, .wadd .btn, .wend .btn, .wchip { min-height: 44px; } .wpick button { width: 44px; } .wchip { border-radius: 22px; } }`;
 
   function mount(h) {
     host = h;
@@ -208,5 +208,5 @@
     // Another page or tab changed the lists.
     window.addEventListener('storage', (e) => { if (e.key === KEY) { W = load(); byName = null; MyTeams.redraw(); host.changed(); } });
   }
-  window.Watch = { mount, open, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, marks, counts, has, summary, who, cardLine, onesLine, pct, icon, editorHtml, click, input, change, keydown, importCode };
+  window.Watch = { mount, open, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, marks, counts, has, summary, who, share: (name) => host.share(name), icon, editorHtml, click, input, change, keydown, importCode };
 })();
