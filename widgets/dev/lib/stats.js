@@ -1,5 +1,5 @@
 // Team and player stats: one component shared by every widget page in this folder (the checklist now, the dashboard
-// next). It holds no data of its own: the page reads the doc through Grist, applies custom teams, and hands over the
+// next). It holds no data of its own: the page reads the doc through Grist, sets each card's teams, and hands over the
 // cards. So a team (real or custom) gets the same numbers on every page, and each release folder carries the version
 // of this file its pages were tested with.
 //

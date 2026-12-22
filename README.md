@@ -11,7 +11,7 @@ The site is published by the **Publish site** GitHub Actions workflow on every p
 | `widgets/latest/` | Live set docs (default) | Not in the repo. Generated at publish time from the version named in `widgets/LATEST`. |
 | `widgets/v1/`, `v2/`, … | Any doc that needs a fixed version | Frozen once released. Never edit a released folder. |
 
-A widget folder can hold more than `index.html`: from v7 it also has `breakdown.html` (the team and player Breakdown, added to a doc as its own custom widget on a page named **Breakdown**, at `…/widgets/<folder>/breakdown.html`) and `lib/`, the shared components both pages load by relative path: `lib/stats.js` (team and player stats), `lib/teams.js` (My teams and the Customize drawer), `lib/nav.js` (the header's view and set menus, and the popup menus), `lib/view.js` (Group by, Sort by, the sticky toolbar and Back to top, one saved choice for both pages) and `lib/breaks.js` (the Break tab's saved breaks, their custom spots, and the Customize section), and `lib/runs.js` (running a saved break: selling its spots). The view menu links the doc's pages named **Checklist** and **Breakdown**.
+A widget folder can hold more than `index.html`: from v7 it also has `breakdown.html` (the team and player Breakdown, added to a doc as its own custom widget on a page named **Breakdown**, at `…/widgets/<folder>/breakdown.html`) and `lib/`, the shared components both pages load by relative path: `lib/stats.js` (team and player stats), `lib/teams.js` (the Customize drawer), `lib/watchlists.js` (watchlists: their marks, their part of the drawer and their editor), `lib/nav.js` (the header's view and set menus, and the popup menus), `lib/view.js` (Group by, Sort by, the sticky toolbar and Back to top, one saved choice for both pages) and `lib/breaks.js` (the Break tab's saved breaks, their custom spots, and the Customize section), and `lib/runs.js` (running a saved break: selling its spots). The view menu links the doc's pages named **Checklist** and **Breakdown**.
 
 Each set in `sets.json` has `url` (its Checklist page) and may have `breakdown` (its Breakdown page); from a Breakdown, the set menu opens a set's `breakdown` when it has one, else its `url`. Releases copy the whole folder, so each version keeps the components it was tested with.
 
@@ -85,7 +85,7 @@ A schema change (a table, column, formula, page or access rule) moves through th
 
 ## Tests
 
-`tests/widget_test.py` loads a widget folder in a headless browser with sample data (`tests/fixtures/demo.json`) and checks layout, team shading and multi-team cards, the 1/1 status menu and the Pulls changes it makes, the Status filter, custom teams (My teams) and the set switcher, at desktop and phone widths. It also runs the widget inside a frame with a stand-in Grist API.
+`tests/widget_test.py` loads a widget folder in a headless browser with sample data (`tests/fixtures/demo.json`) and checks layout, team shading and multi-team cards, the 1/1 status menu and the Pulls changes it makes, the Status filter, watchlists and the set switcher, at desktop and phone widths. It also runs the widget inside a frame with a stand-in Grist API.
 
 ```
 pip install playwright
