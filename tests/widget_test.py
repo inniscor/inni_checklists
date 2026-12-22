@@ -1535,7 +1535,7 @@ def test_teams(browser):
 
     pg = demo_page(browser, "checklist", by="player")
     pg.fill("#q", "Esther")
-    pg.click('#suggest [data-add="Esther Gonzalez"]')
+    pg.click('#suggest [data-pin="Esther Gonzalez"]')
     pg.fill("#q", "")
     pg.dispatch_event("#q", "input")
     check("pinned player, grouped by player: only that player's group shows", group_names(pg) == ["Esther Gonzalez"] and multi in cards_in_group(pg, "Esther Gonzalez"))

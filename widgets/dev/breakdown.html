@@ -8,48 +8,22 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
+<script src="lib/page.js"></script>
 <script src="lib/stats.js"></script>
 <script src="lib/teams.js"></script>
 <script src="lib/watchlists.js"></script>
 <script src="lib/group.js"></script>
+<script src="lib/setdata.js"></script>
+<script src="lib/search.js"></script>
+<script src="lib/ranks.js"></script>
 <script src="lib/nav.js"></script>
 <script src="lib/view.js"></script>
 <script src="lib/breaks.js"></script>
 <script src="lib/runs.js"></script>
 <style>
-  :root {
-    --bg: #F5F3EF; --surface: #FFFFFF; --ink: #161616; --muted: #5E5A52; --line: #E3DFD7;
-    --pitch: #B85A22; --pitch-soft: #F6E7DC; --slab: #33301F; --focus: #2B5C8F;
-    --accent: #2B5C8F; --olive: #33301F; --mustard: #E9B824; --red: #C62828; --sold: #0F7A55;
-    --radius-s: 6px; --radius-m: 8px;
-    --cond: "Barlow Condensed", "Arial Narrow", sans-serif; --body: "Barlow", system-ui, sans-serif;
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--body); }
-  button, input { font: inherit; color: inherit; }
-  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-  .wrap { max-width: 1100px; margin: 0 auto; padding: 18px 12px 48px; }
-  .ico { width: 12px; height: 12px; display: block; flex: none; }
-
-  .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-  /* The header's view and set menus (and their popups) are styled by lib/nav.js. */
-
-
-  /* Search (with pinned-player chips), then the Rank by pill. */
-  .search { position: relative; }
-  .suggest { position: absolute; z-index: 6; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(20, 33, 46, .12); }
-  .suggest .shead { padding: 4px 8px 2px; font-size: 12px; color: var(--muted); }
-  .suggest li[role="option"] { padding: 7px 8px; border-radius: 4px; cursor: pointer; font-size: 15px; }
-  .suggest li[role="option"] small { color: var(--muted); margin-left: 6px; }
-  .suggest li[aria-selected="true"], .suggest li[role="option"]:hover { background: var(--bg); }
+  .wrap { padding-top: 18px; } #gv .back { margin-top: 0; }
   /* Pinned players show as chips under the search box, like the checklist's filter chips. The toolbar (search and
      chips), the summary row (count, Expand all, Group by, Sort by) and Back to top are shared with the checklist (lib/view.js). */
-  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
-  .chip { display: inline-flex; align-items: center; gap: 6px; background: var(--surface); color: var(--ink); border: 1px solid var(--ink); border-radius: 999px; padding: 4px 6px 4px 11px; font-size: 14px; cursor: pointer; }
-  .chip span { display: inline-grid; place-items: center; width: 14px; height: 14px; } .chip span .ico { width: 12px; height: 12px; }
-  .link { border: 0; background: none; color: var(--focus); padding: 4px 2px; cursor: pointer; font-size: 14px; }
-  #q { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 16px; }
   #list .group, #list button { scroll-margin-top: var(--stick-h, 0px); }
   /* Phones: the toolbar's second row always shows, for the View button. */
   #activebar.bare { display: none; }
@@ -82,92 +56,12 @@
   .breakbar > small { display: block; color: var(--muted); font-size: 13px; padding-top: 6px; border-top: 1px solid var(--line); }
   /* Phones: the name on its own line, then price × count = total, left to right as on wider screens. */
   @media (max-width: 600px) { .bline { grid-template-columns: 112px auto minmax(0, 1fr); } .bline .bname { grid-column: 1 / -1; } }
-  .solo .rowmain { cursor: default; }
-
-  /* Team and player cards: the header is lib/view.js's row (rank, name, the shown number with one line under it, the
-     share along the bottom edge), then the chart button. Clicking a team's header opens its players, in the same row. */
-  .group { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-top: 10px; overflow: hidden; transition: opacity .2s, filter .2s, box-shadow .2s; }
-  .ghwrap { position: relative; display: flex; align-items: stretch; }
-  .rowmain { flex: 1; min-width: 0; border: 0; background: none; text-align: left; cursor: pointer; padding: 10px 12px 12px; color: inherit; font: inherit; }
-  .rowmain .chev { color: var(--muted); transition: transform .15s; } .rowmain[aria-expanded="true"] .chev { transform: rotate(90deg); }
-  .prow { position: relative; display: flex; align-items: stretch; border-top: 1px solid var(--line); }
-  .pmain { flex: 1; min-width: 0; padding: 9px 12px 11px; }
-  .pmain .vname { font: 600 15px/1.25 var(--body); }
-  .pmain .vfig b { font-size: 18px; }
-  .prow .gstats { border-left-color: var(--line); }
-  .gstats { flex: none; width: 46px; border: 0; border-left: 1px solid rgba(20, 33, 46, .1); background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
-  .gstats .ico { width: 18px; height: 18px; }
-  .gstats:hover { color: var(--ink); background: rgba(255, 255, 255, .45); }
-  .gstats[aria-pressed="true"] { color: var(--ink); background: rgba(255, 255, 255, .6); }
-  #list.focus { cursor: pointer; }
-  #list.focus .group:not(.flipped) { opacity: .35; filter: saturate(.5); pointer-events: none; }
-  #list.focus .group.flipped { cursor: auto; box-shadow: 0 10px 28px rgba(20, 33, 46, .16); }
-  .group.flipped .rowmain { cursor: default; } .group.flipped .rowmain .chev { visibility: hidden; }
-  @keyframes flipOut { to { transform: perspective(1400px) rotateY(90deg); } }
-  @keyframes flipIn { from { transform: perspective(1400px) rotateY(-90deg); } }
-  .group.flip-out { animation: flipOut .17s ease-in forwards; }
-  .group.flip-in { animation: flipIn .22s ease-out; }
-  .btn.ghost { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; font-weight: 500; font-size: 14px; cursor: pointer; white-space: nowrap; }
-  .btn.ghost .ico { width: 15px; height: 15px; }
-  .btn.ghost:hover { border-color: var(--ink); }
-  .empty { text-align: center; color: var(--muted); padding: 32px 12px; }
-  .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--olive); color: #fff; padding: 10px 14px; border-radius: 6px; font-size: 14px; max-width: 92vw; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 40; }
-  .toast.show { opacity: 1; }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-
   /* ---------- Redesign (Dec 17): team cards, player list, product row, Break summary and box editor ---------- */
-  .toolbar { margin: 0; padding: 0 0 8px; }
-  #q { height: 42px; border-color: #D6D2C9; }
   .prodrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 2px; }
   .ppill { height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid #D6D2C9; background: var(--surface); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .ppill[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
   .pbrand { margin-left: 10px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
   .summary .vgroup .seg button[aria-pressed="true"] { background: var(--accent); }
-  .tgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; grid-auto-flow: dense; margin-top: 6px; }
-  .tcard.group, .prow2.group { margin-top: 0; border: 0; border-radius: 0; }
-  .tcard.group { border-radius: 8px; }
-  .tcard { position: relative; display: flex; flex-direction: column; background: var(--surface); border-radius: 8px; overflow: hidden; box-shadow: 0 1px 0 #D6D2C9, 0 4px 12px rgba(0,0,0,.05); }
-  .tcard.open { box-shadow: 0 0 0 2px var(--accent); }
-  .trule { height: 5px; box-shadow: inset 0 -1px 0 rgba(0,0,0,.08); }
-  .thead { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 0; min-width: 0; }
-  .thead h2 { margin: 0; min-width: 0; font: 700 18px var(--cond); text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* "Washington Spirit - Others" wraps, so neither part is cut off. */
-  .thead h2:has(.rest) { white-space: normal; line-height: 1.15; } .thead .rest { white-space: nowrap; } .thead:has(.rest) .ck { align-self: flex-start; }
-  .trank { font: 700 15px var(--cond); color: var(--muted); }
-  .tfig { display: flex; align-items: baseline; justify-content: space-between; padding: 6px 14px 0; }
-  .tfig b { font: 800 34px/1 var(--cond); font-variant-numeric: tabular-nums; } .tfig b small { font: 500 14px var(--body); color: var(--muted); }
-  .tfig > span { font-size: 14px; color: var(--muted); }
-  .tbar { display: block; height: 4px; margin: 8px 14px 10px; background: #ECE9E3; border-radius: 2px; } .tbar i { display: block; height: 100%; background: var(--pitch); border-radius: 2px; }
-  .ttop { padding: 10px 14px 10px; }
-  .tp { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; line-height: 1.5; } .tp > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ttop .tp > span:last-child { color: var(--muted); }
-  /* A break's cards leave the counts to the spot's list (owner, Dec 22). */
-  .ttop + .tmore, .rnotet + .tmore { margin-top: auto; }
-  .tfoot { margin-top: auto; padding: 9px 14px 11px; border-top: 1px solid #EFEDE8; font-size: 12px; color: var(--muted); line-height: 1.5; }
-  .tmore { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 14px; border: 0; border-top: 1px solid #EFEDE8; background: none; font-size: 13px; font-weight: 600; cursor: pointer; }
-  .tmore .chev { transform: rotate(90deg); transition: transform .15s; } .tmore[aria-expanded="true"] .chev { transform: rotate(-90deg); }
-  .tmore[aria-expanded="true"] { background: var(--accent); color: #fff; }
-  #list.tfocus .tcard:not(.open) { opacity: .85; filter: grayscale(1); transition: opacity .15s; } #list.tfocus { cursor: pointer; } #list.tfocus .tcard.open, #list.tfocus .tpanel { cursor: auto; }
-  .tpanel { grid-column: 1 / -1; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 2px var(--accent); padding: 14px 18px 16px; }
-  .tpanel h3 { margin: 0 0 6px; font: 800 18px var(--cond); text-transform: uppercase; letter-spacing: .04em; }
-  .tpl { columns: 4; column-gap: 28px; } .tpl .tp { padding: 6px 0; border-bottom: 1px solid #EFEDE8; break-inside: avoid; } .tpl .tp b { font-weight: 600; }
-  /* Card-type badges under each player's name (decided Dec 18): number first, then a solid icon, in the type's color. */
-  .tpl .tp { align-items: center; } .tpn { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-  .tpl .tp > .tpn > .pname { font-weight: 700; font-size: 14px; white-space: normal; overflow: visible; }
-  .tbadges { display: flex; flex-wrap: wrap; gap: 5px; } .tbadges:empty { display: none; }
-  .tbadge { --kb: var(--accent); display: inline-flex; align-items: center; gap: 5px; height: 22px; box-sizing: border-box; padding: 0 5px 0 7px; border-radius: 4px; background: var(--kb); color: #fff; font-size: 13px; font-weight: 700; line-height: 1; }
-  .tbadge svg { width: 15px; height: 15px; flex: none; } .tbadge .cut { fill: none; stroke: var(--kb); }
-  .tbadge.k-relic { --kb: var(--pitch); } .tbadge.k-case { --kb: var(--mustard); color: var(--olive); } .tbadge.k-ones { --kb: var(--olive); }
-  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
-  .plist { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; overflow: hidden; margin-top: 6px; }
-  .prow2.group { background: none; overflow: visible; box-shadow: none; }
-  .prow2 { display: grid; grid-template-columns: 36px minmax(0, 1.3fr) minmax(0, 1fr) 90px 130px; gap: 14px; align-items: center; padding: 9px 16px; border-bottom: 1px solid #EFEDE8; }
-  /* An opened team or spot has the icon that opens its list (lib/group.js). */
-  .tpanel h3:has(.gopen) { display: flex; align-items: center; gap: 8px; } .tpanel h3 .gopen { margin: -4px 0 -4px auto; }
-  #gv .back { margin-top: 0; }
-  .prow2 .pn { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .prow2 .pt { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; }
-  .prow2 .pf { text-align: right; font-weight: 700; } .prow2 .pf small, .prow2 .ps { font-size: 12px; color: var(--muted); font-weight: 400; } .prow2 .ps { text-align: right; }
-  .tdot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
   .breakbar { background: none; border: 0; padding: 0; margin: 0 0 12px; }
   .bsummary { display: flex; align-items: center; gap: 18px; padding: 14px 18px; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; }
   .bsum1 { display: flex; flex-direction: column; } .bsum1 small { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); } .bsum1 small:last-child { letter-spacing: 0; text-transform: none; font-weight: 400; font-size: 12px; }
@@ -200,12 +94,8 @@
   .baddlist li { padding: 9px 12px; font-size: 14px; cursor: pointer; } .baddlist li[aria-selected="true"], .baddlist li:hover { background: #F3F1EC; font-weight: 600; }
   .bact { margin-left: auto; display: flex; align-items: center; gap: 14px; } .bq { font-weight: 600; }
   .btip { background: var(--olive); }
-  .empty .ebig { font: 800 34px var(--cond); color: var(--ink); margin: 0 0 10px; }
   .link { color: var(--ink); font-weight: 600; }
-  @media (max-width: 1000px) { .tgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tpl { columns: 3; } }
-  @media (max-width: 760px) { .tgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tpl { columns: 2; } .prow2 { grid-template-columns: 28px minmax(0, 1fr) 80px; } .prow2 .pt, .prow2 .ps { display: none; } }
   @media (max-width: 600px) {
-    .tgrid { grid-template-columns: 1fr; gap: 8px; } .ttop .tp:nth-child(n+2), .tfoot { display: none; } .tfig b { font-size: 28px; } .tpl { columns: 1; }
     .bsummary { flex-wrap: wrap; } .bchips { order: 3; flex-basis: 100%; }
     .bcols { display: none; } .beditor { padding: 12px 14px; } .beditor .bline .bname { grid-column: 1 / -1; } .beditor .bline .bsum { display: none; } .beditor .step, .beditor .money { height: 44px; } .beditor .bline { grid-template-columns: 1fr 1fr 44px; } .brm { width: 44px; height: 44px; } #badd { height: 44px; font-size: 16px; } .baddlist { top: 48px; } #bedit { min-height: 44px; }
     .beditor .bhead, .btot { padding-right: 0; }
@@ -214,32 +104,6 @@
   }
   /* Phones: every control is at least 44px tall to tap (review, Dec 18). */
   @media (max-width: 600px) { .beditor .step { height: 44px; } .beditor .step button { width: 40px; height: 42px; } .binfo { width: 44px; height: 44px; margin: -12px -6px; } }
-  .tbadge { cursor: default; }
-  /* Player table (design B, Dec 18) */
-  .ptable { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; }
-  .ptable thead th { background: var(--surface); border-bottom: 2px solid var(--ink); padding: 8px 10px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: left; white-space: nowrap; }
-  .ptable td, .ptable tbody th { padding: 10px; border-bottom: 1px solid #EFEDE8; text-align: left; font-weight: 400; vertical-align: middle; }
-  .ptable .c-rank { width: 40px; text-align: right; color: var(--muted); } .ptable .c-num { text-align: right; } .ptable .c-k { width: 52px; text-align: center; font-weight: 700; }
-  .ptable .c-val { font-weight: 700; font-size: 16px; white-space: nowrap; } .ptable .c-val small { font-weight: 400; font-size: 12px; color: var(--muted); }
-  .ptable .c-cards { color: var(--muted); } .ptable td.c-team { font-size: 14px; color: var(--muted); }
-  .ptable td.k-auto { color: var(--accent); } .ptable td.k-relic { color: var(--pitch); } .ptable td.k-case { color: #7A5C00; } .ptable td.k-ones { color: var(--olive); }
-  .ptable thead .c-num, .ptable thead .c-rank { text-align: right; } .ptable thead .c-k { text-align: center; }
-  .psort { border: 0; background: none; padding: 6px 2px; min-height: 32px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
-  .psort:hover, .psort.on { color: var(--accent); } .psort.on .ksq { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
-  .ksq { --kb: var(--accent); display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; background: var(--kb); color: #fff; }
-  .ksq svg { width: 16px; height: 16px; } .ksq .cut { fill: none; stroke: var(--kb); }
-  .ksq.k-relic { --kb: var(--pitch); } .ksq.k-case { --kb: var(--mustard); color: var(--olive); } .ksq.k-ones { --kb: var(--olive); }
-  .ptable .rc { margin-left: 6px; font-size: 11px; font-weight: 700; color: var(--accent); text-decoration: none; letter-spacing: .04em; }
-  .ptable tr.prow2, .ptable tr.prow2.group { display: table-row; padding: 0; border: 0; margin: 0; background: none; box-shadow: none; overflow: visible; }
-  .ptable td.pt { display: table-cell; } .ptable td.trank { display: table-cell; } .ptable .pn { white-space: normal; }
-  .ptable .pt-m { display: none; }
-  @media (max-width: 760px) {
-    .ptable th.c-team, .ptable td.c-team, .ptable th.c-cards, .ptable td.c-cards { display: none; } .ptable .pt-m { display: block; font-size: 12px; color: var(--muted); font-weight: 400; white-space: normal; overflow: visible; }
-    .ptable td, .ptable tbody th, .ptable thead th { padding: 8px 4px; } .ptable .c-rank { width: 24px; } .ptable .c-k { width: 30px; } .ksq { width: 20px; height: 20px; } .ksq svg { width: 13px; height: 13px; }
-    .psort { min-height: 44px; min-width: 30px; justify-content: center; } .ptable thead th { letter-spacing: .02em; } .ptable .lg { display: none; }
-    .ptable thead th.c-k, .ptable td.c-k { width: 30px; padding-left: 2px; padding-right: 2px; } .ptable .c-rank { width: 20px; padding-left: 2px; }
-  }
-  #list.tfocus .tcard:not(.open), #list.tfocus .tcard:not(.open) :is(h2, b, span) { color: var(--muted); }
   /* The break's name (opens the list of breaks) and its details in edit mode (Dec 21). */
   .bnm { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; border: 0; background: none; padding: 0 0 4px; font-weight: 700; font-size: 14px; cursor: pointer; text-align: left; }
   .bnm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bsum1 { min-width: 0; }
@@ -265,25 +129,8 @@
   #ename { flex: 0 1 200px; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; }
   .enamelist { position: absolute; z-index: 7; top: calc(100% + 12px); left: 0; width: 270px; max-width: 86vw; max-height: 300px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; background: var(--surface); color: var(--ink); border-radius: 8px; box-shadow: 0 0 0 1px #D6D2C9, 0 10px 24px rgba(0,0,0,.18); font-size: 14px; }
   .enamelist li { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 12px; } .esel .enamelist button { width: 36px; height: 36px; padding: 0; border: 0; color: var(--muted); display: grid; place-items: center; } .enamelist li:hover { background: #F3F1EC; }
-  /* Selecting: checkboxes on cards, rows and the players in an opened spot. */
-  .ck { appearance: none; flex: none; width: 22px; height: 22px; margin: 0; border: 1.5px solid #8A857A; border-radius: 4px; background: var(--surface); cursor: pointer; }
-  .ck:checked { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 15px no-repeat; }
-  .thead .ck { margin-left: auto; align-self: center; }
-  .tcard.sel { box-shadow: 0 0 0 2px var(--accent); }
-  #list.tfocus .tcard:is(.sel, .some):not(.open) { opacity: 1; filter: none; }
   .esel[hidden] { display: none; }
   .esel .sm { display: none; }
-  .tsome, #list.tfocus .tcard:not(.open) .tsome { color: var(--accent); } .tcard.open .tsome { color: #fff; }
-  .tcard:has(.ck), .ptable tr:has(.ck), .tp:has(.ck) { cursor: pointer; }
-  .tpl .tp:has(.ck) { justify-content: flex-start; gap: 10px; } .tpl .tp:has(.ck) > b { margin-left: auto; }
-  .ctag { flex: none; align-self: center; border: 1px solid var(--accent); border-radius: 4px; padding: 1px 6px; font: 600 11px/1.4 var(--body); color: var(--accent); }
-  .tfig .ctag { margin: 0 auto 0 10px; } .tfig > .ctag { font-size: 11px; color: var(--accent); } .ptable .ctag { margin-left: 8px; }
-  .ptable .c-ck { width: 42px; padding-right: 0; } .ptable thead .c-ck { border-bottom: 2px solid var(--ink); } .ptable .c-ck .ck { display: block; }
-  .ptable tr.sel > * { background: #EAF0F7; }
-  .pmore { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 0; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; }
-  .pmore .chev { transform: rotate(90deg); } .pmore[aria-expanded="true"] .chev { transform: rotate(-90deg); }
-  .ptable .pxrow > td { padding: 8px; background: var(--bg); } .pxrow .tpl { columns: 3; }
-  @media (max-width: 760px) { .pxrow .tpl { columns: 1; } .pmore { min-height: 32px; } }
   /* Narrower screens: Cancel, Search and Save on one row, the selection and its actions under them. */
   @media (max-width: 1000px) {
     .toolbar.editing { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
@@ -333,22 +180,13 @@
 
 <script>
 (() => {
-  const $ = (s) => document.querySelector(s);
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const int = (n) => Math.round(n).toLocaleString('en-US');
-  const pct1 = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
+  if (!window.Page || !window.SetData || !window.Search || !window.Ranks) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  const { $, esc, int, store, demo, inGrist, fetchTable, toast } = Page, pct1 = Page.pct, { caret: CARET, check: CHECK, x: XI } = Page.icons;
   // Dollars: cents under $100, whole dollars from there.
   const money = (x) => x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // A typed price: digits with an optional $, commas and cents; anything else (or zero) is no price.
   const parsePrice = (t) => { const s = String(t).replace(/[$,\s]/g, ''); if (!/^\d*\.?\d*$/.test(s)) return null; const n = parseFloat(s); return Number.isFinite(n) && n > 0 ? n : null; };
   const INFO_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/></svg>';
-  const CARET = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const CHECK = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.4 6.3 4.9 8.7 9.7 3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const STATS_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
-  const store = {
-    get(k, d) { try { const v = localStorage.getItem('cl:' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem('cl:' + k, JSON.stringify(v)); } catch (e) {} },
-  };
   // Group by and Sort by are shared with the checklist (lib/view.js); the Breakdown groups by Team or Player.
   // The Break tab has no Group by: its break is by team or by player (lib/breaks.js).
   const GROUPS = () => running() ? [Runs.active().type] : brk() ? [Breaks.type()] : ['team', 'player'];
@@ -359,16 +197,10 @@
   const sortBy = () => View.sort(sorts());
 
   // ---------- data ----------
-  // The same doc tables the checklist reads. Teams is optional (no shading without it).
-  const demo = window.DEMO_DATA || null;
-  const inGrist = !demo && window.grist && window.self !== window.top;
-  const fetchTable = (t) => demo ? Promise.resolve(demo[t]) : grist.docApi.fetchTable(t);
-  const refs = (v) => Array.isArray(v) ? (v[0] === 'L' ? v.slice(1) : v) : (typeof v === 'string' && v.startsWith('[') ? JSON.parse(v) : []);
-  const rows = (cols) => cols.id.map((id, i) => { const o = { id }; for (const k in cols) o[k] = cols[k][i]; return o; });
   const D = {};
-  // open: teams opened by the visitor; pins: players pinned from the search; flip: { team, player } shown on a card's back.
+  // open: teams opened by the visitor; pins: players pinned from the search;
   // tab: 'default' or 'break' (saved); price / boxCount: the break's total and box count (lib/breaks.js keeps the break).
-  const S = { q: '', open: new Set(), pins: new Set(), flip: null, sug: [], sugIdx: -1, tab: store.get('breakdownTab', 'default'), price: null, boxCount: 0, product: null, ask: null, addIdx: 0,
+  const S = { q: '', open: new Set(), pins: new Set(), tab: store.get('breakdownTab', 'default'), price: null, boxCount: 0, product: null, ask: null, addIdx: 0,
     // Edit mode (the Break tab): the spots and players selected; naming: 'new' or 'rename' while a spot is being named;
     // eask: a question in the controls bar; order: the spots' places, held while spots change; others: the selection
     // came from "Select the other N"; names: the list of what's selected is open.
@@ -383,54 +215,14 @@
   const metric = () => sortBy() !== 'name' ? sortBy() : D.model.hasValue ? 'value' : 'cards';
 
   // Pulls change value (live 1/1s), but the widget only hears about its own table, so it checks Pulls now and then.
-  const pullSig = (cols) => JSON.stringify(rows(cols).map((p) => [p.Card_Key, p.Parallel_Key, !!p.Off_Market]).sort());
   async function checkPulls() {
     if (document.hidden || !D.mounted) return;
-    try { if (pullSig(await fetchTable('Pulls')) !== D.pullSig) await loadAll(); } catch (e) {}
+    try { if (SetData.pullSig(await fetchTable('Pulls')) !== D.pullSig) await loadAll(); } catch (e) {}
   }
 
   let navReady = Promise.resolve();
   async function loadAll() {
-    const [sub, prod, cards, pars, exc, pulls, plyr] = await Promise.all(
-      ['Subsets', 'Products', 'Cards', 'Parallels', 'PrintRunExceptions', 'Pulls', 'Players'].map(fetchTable));
-    D.baseTint = new Map();
-    D.baseColor = new Map();
-    try { for (const t of rows(await fetchTable('Teams'))) { if (t.Team && t.Tint) D.baseTint.set(String(t.Team).trim(), String(t.Tint).trim()); if (t.Team && t.Color) D.baseColor.set(String(t.Team).trim(), String(t.Color).trim()); } } catch (e) {}
-    // The box listings (Box_Facts) and the value settings (Value_Settings), where the doc has them: they price a box
-    // from what it holds (lib/stats.js boxModel). Without them, a box splits by card-point shares, as before.
-    const optional = async (t) => { try { const x = await fetchTable(t); return x && x.id ? rows(x) : []; } catch (e) { return []; } };
-    const [facts, settings] = await Promise.all([optional('Box_Facts'), optional('Value_Settings')]);
-    ({ facts: D.facts, settings: D.settings } = SetStats.boxInputs(facts, settings));
-    D.boxCache = new Map();
-    const subById = new Map(rows(sub).map((s) => [s.id, s]));
-    const playerName = new Map(rows(plyr).map((p) => [p.id, String(p.Player_Name ?? '').trim()]));
-    const playerWeight = new Map(rows(plyr).map((p) => [p.id, p.Weight]));
-    D.rookies = new Set(rows(plyr).filter((p) => p.Rookie === true || p.Rookie === 1).map((p) => String(p.Player_Name ?? '').trim()));
-    D.products = rows(prod);
-    // The Break tab is the owner's: it shows only to readers of Products.Box_Price, which access rules keep owner-only.
-    D.canBreak = Object.prototype.hasOwnProperty.call(prod || {}, 'Box_Price');
-    D.parsBySubset = new Map(); const parById = new Map();
-    for (const p of rows(pars)) { parById.set(p.id, p); p.products = new Set(refs(p.ParallelProducts_Product)); if (!D.parsBySubset.has(p.Subset)) D.parsBySubset.set(p.Subset, []); D.parsBySubset.get(p.Subset).push(p); }
-    D.excByKey = new Map(rows(exc).map((e) => [e.Card_Key + ':' + e.Parallel_Key, e]));
-    D.pulls = new Map(rows(pulls).map((p) => [p.Card_Key + ':' + p.Parallel_Key, p]));
-    D.pullSig = pullSig(pulls);
-    D.cards = rows(cards).map((c) => {
-      c.sub = subById.get(c.Subset) || { Subset: '' };
-      const pids = refs(c.Players).filter((id) => playerName.get(id));
-      c.playerNames = pids.map((id) => playerName.get(id));
-      c.weights = pids.map((id) => playerWeight.get(id));
-      c.baseTeam = String(c.Team || '');
-      c.baseTeams = [...new Set(c.baseTeam.split(' / ').map((t) => t.trim()).filter(Boolean))];
-      return GroupView.prepare(c, parById);
-    });
-    D.players = [...new Set(D.cards.flatMap((c) => c.playerNames))].sort();
-    // Which card types the set has at all (not what a filter or product leaves): a type it has none of gets no
-    // column in the player table and no Sort by option (owner, Dec 18).
-    D.kinds = { autos: D.cards.some((c) => c.sub.Autograph), mem: D.cards.some((c) => c.sub.Memorabilia),
-      hits: D.cards.some((c) => c.sub.SSP), ones: D.cards.some((c) => refs(c.One_of_Ones).length > 0) };
-    D.baseTeamNames = new Set(D.cards.flatMap((c) => c.baseTeams));
-    D.basePlayerTeam = new Map();
-    for (const c of D.cards) for (const n of c.playerNames) if (!D.basePlayerTeam.has(n) && c.baseTeams.length === 1) D.basePlayerTeam.set(n, c.baseTeams[0]);
+    Object.assign(D, await SetData.load(fetchTable));
     applyTeams();
     if (!D.mounted) {
       D.mounted = true;
@@ -506,42 +298,27 @@
     if (D.shareFor !== D.baseModel) { D.shareFor = D.baseModel; D.shares = new Map(SetStats.rankRows(D.baseModel, 'player', 'value').map((r) => [r.name, r.share])); }
     return D.shares.get(name) || 0;
   }
-  function buildModel() {
-    // Value % (the Default tab) comes from the boxes where the doc's Box_Facts cover every product (lib/stats.js boxValues).
-    D.model = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product: null, facts: D.facts, settings: D.settings });
-    D.modelVersion = (D.modelVersion || 0) + 1;
-    D.boxCache = new Map();
-  }
+  function buildModel() { SetData.touch(D); D.boxCache = new Map(); D.model = SetData.model(D); }
   // The numbers in use: on the Break tab, only the cards, parallels and 1/1s in the products with a box counted (the
   // whole set until a box is counted); on the Default tab, the whole set.
   function M() {
     if (!brk()) {
       // The Default tab's Product choice (one product at a time): that product's own breakdown.
-      if (S.product == null || !D.products.some((p) => p.id === S.product)) return D.model;
-      const k = D.modelVersion + ':p' + S.product;
-      if (D.prodKey !== k) { D.prodModel = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product: new Set([S.product]), facts: D.facts, settings: D.settings }); D.prodKey = k; }
-      return D.prodModel;
+      return S.product == null || !D.products.some((p) => p.id === S.product) ? D.model : SetData.model(D, [S.product]);
     }
     const ids = priced().filter((p) => Breaks.line(p.id).qty > 0).map((p) => p.id);
-    if (!ids.length) return D.model;
-    const key = D.modelVersion + ':' + ids.join(',');
-    if (D.breakKey !== key) {
-      D.breakModel = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product: new Set(ids) });
-      D.breakKey = key;
-    }
-    return D.breakModel;
+    return ids.length ? SetData.model(D, ids, true) : D.model;
   }
   // What one box of a product holds for each team and player (lib/stats.js boxModel), or null without Box_Facts.
   function boxOf(pid) {
-    const key = D.modelVersion + ':' + pid;
-    if (!D.boxCache.has(key)) D.boxCache.set(key, SetStats.boxModel({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products }, pid, D.facts.get(pid), D.settings));
-    return D.boxCache.get(key);
+    if (!D.boxCache.has(pid)) D.boxCache.set(pid, SetStats.boxModel(SetData.inputs(D), pid, D.facts.get(pid), D.settings));
+    return D.boxCache.get(pid);
   }
   // A product's own shares: its box (Box_Facts), else the card-point shares of the cards in that product.
   function productShares(pid, kind) {
     const bm = boxOf(pid);
     if (bm) return new Map([...bm[kind]].map(([n, v]) => [n, v / bm.total]));
-    const m = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product: new Set([pid]) });
+    const m = SetData.model(D, [pid], true);
     return new Map(SetStats.rankRows(m, kind, 'value').map((r) => [r.name, r.share]));
   }
   // Each spot's exact cost when some counted box has Box_Facts: each line (count × box price) splits by its own box,
@@ -579,9 +356,7 @@
     const ex = S.exact && S.exact[kind];
     if (ex) list = list.map((r) => ({ ...r, share: (ex.get(r.name) || 0) / S.price })).sort((a, b) => b.share - a.share || a.name.localeCompare(b.name));
     if (sortBy() === 'name') return held(kind, list.map((r) => ({ ...r, rank: '' })).sort(kind === 'team' ? teamAZ : (a, b) => a.name.localeCompare(b.name)));
-    const same = (a, b) => Math.abs(a.share - b.share) < 1e-9 && a.value === b.value;
-    let prev = null;
-    return held(kind, list.map((r, i) => { const rank = prev && same(prev, r) ? prev.rank : i + 1; prev = { ...r, rank }; return prev; }));
+    return held(kind, Ranks.ranked(list));
   }
   // While a break is being edited, spots keep their places as custom spots are made and undone, and sort again on Save
   // (owner, Dec 21). Changing the boxes, the type or the sort sorts them at once (S.order = null).
@@ -591,16 +366,8 @@
     const at = new Map(S.order.map((n, i) => [n, i]));
     return [...list].sort((a, b) => (at.has(a.name) ? at.get(a.name) : 1e9) - (at.has(b.name) ? at.get(b.name) : 1e9));
   }
-  const rankSaid = (r, n, what) => r.rank === '' ? '' : `, rank ${r.rank} of ${n} ${what}`;
 
   // ---------- rendering ----------
-  const CHEV = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>', XICON = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.6 3.6l4.8 4.8m0-4.8-4.8 4.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
-  function fillOf(teams) {
-    const tints = [...new Set(teams)].map((t) => D.teamTint.get(t)).filter(Boolean);
-    if (!tints.length) return '';
-    const a = tints[0], b = tints[tints.length - 1];
-    return a === b ? a : `linear-gradient(90deg, ${a}, ${b})`;
-  }
   // A player's own team, whatever group she's in here.
   function teamOf(name) {
     const x = D.model.player.get(name);
@@ -614,19 +381,6 @@
     return x && x.cards[0] && x.cards[0].teams[0] || '';
   }
   const label = () => View.SORTS.find(([k]) => k === metric())[1];
-  // A row (lib/view.js's row style, shared with the checklist): rank, name, the shown number with one line under it,
-  // and the share as a bar along the bottom edge. On the Break tab with a price, the number is the spot's cost (whole
-  // dollars) with its share under it; Value % has the card and auto counts under it; a count has its share.
-  function rowHead(r, kind, sub = '') {
-    const m = metric(), t = r.full;
-    if (brk() && S.price != null) return View.head({ rank: r.rank, name: esc(r.name), sub, big: dollars(S.costs[kind].get(r.name) || 0), small: pct1(r.share) });
-    const small = m === 'value' ? `${int(t.cards)} card${Math.round(t.cards) === 1 ? '' : 's'} · ${int(t.autos)} auto${Math.round(t.autos) === 1 ? '' : 's'}` : `${pct1(r.share)} of the set`;
-    return View.head({ rank: r.rank, name: esc(r.name), sub, big: View.figure(m, r), small });
-  }
-  // The edge bar: the row's share against the biggest share of its kind (the leader's bar is full).
-  const edgeOf = (r, kind) => { const max = S.maxShare[kind]; return View.edge(max ? r.share / max : 0); };
-  const chart = (team, player, on) => `<button class="gstats" data-flip="${esc(team)}"${player ? ` data-player="${esc(player)}"` : ''} aria-pressed="${on}" aria-label="${on ? 'Back to the list' : 'Show stats'} for ${esc(player || team)}" title="${on ? 'Back to the list' : 'Stats'}">${STATS_ICON}</button>`;
-
   // A row's number for screen readers: the cost on the Break tab with a price, else the shown number.
   const said = (r, kind) => brk() && S.price != null ? `cost ${dollars(S.costs[kind].get(r.name) || 0)}, ${pct1(r.share)} of the break's value` : `${label()} ${metric() === 'value' ? pct1(r.share) : int(r.value)}`;
 
@@ -642,7 +396,6 @@
   const priced = () => D.products.filter((p) => String(p.Product ?? '').trim());
   const pname = (p) => String(p.Product).trim();
   const fmtPrice = (n) => n == null ? '' : n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
-  const XI = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.6 3.6l4.8 4.8m0-4.8-4.8 4.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
   const counted = () => priced().filter((p) => Breaks.line(p.id).qty > 0);
   const boxesOf = (n) => `${n} box${n === 1 ? '' : 'es'}`;
   const typeName = (t) => t === 'player' ? 'Player break' : 'Team break';
@@ -946,7 +699,7 @@
     if (h !== S.barHtml) { S.barHtml = h; $('#esel').innerHTML = h; }
   }
 
-  let updateScroll = () => {}, updateViewBtn = () => {};
+  let updateScroll = () => {}, updateViewBtn = () => {}, search = null;
   function render() {
     if (spotSig() !== D.spotSig) applyTeams();
     // A run draws itself: its spots are locked, so nothing here is worked out from the set.
@@ -957,15 +710,14 @@
     S.rest = restTeams();
     if (!document.querySelector('#viewsheet[aria-expanded="true"]')) Nav.closeMenu();
     MyTeams.render(true);
-    renderControls(); renderChips(); renderSuggest();
+    renderControls(); renderChips(); search.render();
     const ex = brk() && S.price != null ? { team: exactCosts('team'), player: exactCosts('player') } : null;
     S.exact = ex && ex.team ? ex : null;
     S.costs = brk() && S.price != null ? { team: spotCosts('team', S.exact && S.exact.team), player: spotCosts('player', S.exact && S.exact.player) } : null;
-    S.maxShare = Object.fromEntries(['team', 'player'].map((k) => [k, Math.max(0, ...(S.exact ? [...S.exact[k].values()].map((v) => v / S.price) : SetStats.rankRows(M(), k, metric()).map((r) => r.share)))]));
     if (GroupView.isOpen()) { const page = GroupView.render(); if (!page) renderControls(); updateScroll(); if (page) { $('#list').innerHTML = ''; return; } }
     else GroupView.render();
     if (run) { renderEditbar(); $('#allgroups').hidden = true; S.groupKeys = []; Runs.render({ q: S.q, byName: sortBy() === 'name', open: S.open }); updateScroll(); return; }
-    if (groupBy() === 'player') renderPlayers(); else renderTeams();
+    renderRanks();
     renderEditbar();
     updateScroll();
   }
@@ -976,116 +728,23 @@
   // A watched player's icons; the Break tab has none.
   const markOf = (n) => brk() ? '' : Watch.marks(n);
   const tagOf = (t) => brk() && D.customNames.has(t) ? '<span class="ctag">Custom</span>' : '';
-  // Edit mode's checkbox for a spot, and for a player in an opened spot.
-  const pick = (attr, name, on) => editing() ? `<input type="checkbox" class="ck" ${attr}="${esc(name)}" aria-label="Select ${esc(spotLabel(name))}"${on ? ' checked' : ''}>` : '';
   // The number a row shows: its cost on the Break tab (share beside it), else the sorted number.
   const bigOf = (r, kind) => brk() && S.price != null ? dollars(S.costs[kind].get(r.name) || 0) : View.figure(metric(), r);
   const smallOf = (r, kind) => brk() && S.price != null ? pct1(r.share) : metric() === 'value' ? '' : `${pct1(r.share)}`;
-  const statLine = (t) => `${int(t.cards)} card${Math.round(t.cards) === 1 ? '' : 's'} · ${int(t.autos)} auto${Math.round(t.autos) === 1 ? '' : 's'} · ${int(t.hits)} case hit${Math.round(t.hits) === 1 ? '' : 's'}<br>${int(t.ones.all - t.ones.pulled - t.ones.off)} of ${int(t.ones.all)} 1/1s live`;
-
-  // Card-type badges (decided Dec 18): autographs (pen nib), memorabilia (kit), case hits (gem), live 1/1s (a card marked 1).
-  // An auto-relic counts as both. Each badge reads "3 autographs" to screen readers and on hover.
-  const BADGE_ICONS = {
-    auto: '<path fill="currentColor" d="M12 2.5 6.5 9l1.8 8.5h7.4L17.5 9z"/><path class="cut" stroke-width="1.6" stroke-linecap="round" d="M12 12v5.5"/><circle cx="12" cy="10.2" r="1.5" style="fill:var(--kb)"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8.5 21h7"/>',
-    relic: '<path fill="currentColor" d="M8.6 3.5 4 6l1.8 3.7 2-1V20.5h8.4V8.7l2 1L20 6l-4.6-2.5c-.6 1.4-1.9 2.2-3.4 2.2s-2.8-.8-3.4-2.2z"/>',
-    case: '<path fill="currentColor" d="M7 4h10l4 5-9 11L3 9z"/><path class="cut" stroke-width="1.4" stroke-linejoin="round" d="M3 9h18M10 4 8.6 9 12 20l3.4-11L14 4"/>',
-    ones: '<rect fill="currentColor" x="5" y="3" width="14" height="18" rx="2.5"/><path class="cut" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M10 9.2 12.6 7.5v9.5M10.2 17h4.8"/>',
-  };
-  const BADGE_NAMES = { auto: ['autograph', 'autographs'], relic: ['memorabilia card', 'memorabilia cards'], case: ['case hit', 'case hits'], ones: ['live 1/1', 'live 1/1s'] };
-  function badgesOf(t) {
-    const n = { auto: Math.round(t.autos), relic: Math.round(t.mem), case: Math.round(t.hits), ones: Math.round(t.ones.all - t.ones.pulled - t.ones.off) };
-    return Object.keys(BADGE_ICONS).filter((k) => n[k] > 0).map((k) => {
-      const said = `${n[k]} ${BADGE_NAMES[k][n[k] === 1 ? 0 : 1]}`;
-      return `<span class="tbadge k-${k}" title="${said}"><span aria-hidden="true">${n[k]}</span><svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_ICONS[k]}</svg><span class="vh">${said}</span></span>`;
-    }).join('');
+  // What lib/ranks.js draws the teams, players or spots from.
+  function ranksOf() {
+    const cost = brk() && S.price != null, money = (r, kind) => dollars(S.costs[kind].get(r.name) || 0), kind = groupBy() === 'player' ? 'player' : 'team';
+    return { teams: ordered('team'), players: ordered('player'), home: homeOf, q: S.q, pins: S.pins, open: S.open, what: brk() ? 'spots' : 'teams',
+      big: bigOf, side: smallOf, said, fig: (r, k) => cost ? money(r, k) : kind === 'player' || metric() === 'value' ? pct1(r.share) : int(r.value),
+      color: colorOf, label: (n) => spotLabel(n) === n ? { name: n } : { name: n, rest: REST.trim() }, mark: markOf, tag: tagOf, counts: !brk(), cost,
+      link: (n) => GroupView.openButton(`${brk() ? 'spot' : 'team'}:${n}`, spotLabel(n)), select: editing() ? S.sel : null,
+      sort: sortBy(), sorts: sorts(), kinds: D.kinds, rookies: D.rookies, spots: brk() ? { custom: (n) => D.customNames.has(n), team: teamOf } : null };
   }
-
-  // The players in an opened team or spot.
-  function panelHtml(name, list, fig) {
-    return `<section class="tpanel" aria-label="${esc(spotLabel(name))} players"><h3>${esc(spotLabel(name))} · ${list.length} player${list.length === 1 ? '' : 's'}${editing() ? '' : GroupView.openButton(`${brk() ? 'spot' : 'team'}:${name}`, spotLabel(name))}</h3><div class="tpl">${list.map((p) => `<div class="tp">${pick('data-selplayer', p.name, S.sel.players.has(p.name) || S.sel.spots.has(name))}<div class="tpn"><span class="pname">${esc(p.name)}${markOf(p.name)}</span><span class="tbadges">${badgesOf(p.full)}</span></div><b>${fig(p, 'player')}</b></div>`).join('') || '<div class="tp"><span>0 players</span></div>'}</div></section>`;
-  }
-
-  // Grouped by team: a grid of team cards (decided Dec 17). Each card: rank, name, the number and a bar on one scale,
-  // its top 3 players, a stats footer, and "N players", which opens a full-width panel of all its players under its row.
-  function renderTeams() {
-    const teams = ordered('team'), players = ordered('player');
-    const byTeam = new Map();
-    for (const p of players) { const t = homeOf(p.name); if (!byTeam.has(t)) byTeam.set(t, []); byTeam.get(t).push(p); }
-    const q = MyTeams.norm(S.q), shown = [];
-    for (const t of teams) {
-      const all = byTeam.get(t.name) || [];
-      let list = all, forced = false;
-      if (S.pins.size) { list = all.filter((p) => S.pins.has(p.name)); if (!list.length) continue; forced = true; }
-      else if (q && !MyTeams.norm(t.name).includes(q)) { list = all.filter((p) => MyTeams.norm(p.name).includes(q)); if (!list.length) continue; forced = true; }
-      shown.push({ t, all, list, open: forced || S.open.has(t.name), forced });
-    }
-    $('#count').textContent = countedNote(shown.length, teams.length, brk() ? 'spots' : 'teams');
-    const free = shown.filter((x) => !x.forced);
-    const btn = $('#allgroups'), anyClosed = free.some((x) => !x.open);
-    btn.hidden = true; S.groupKeys = [];
-    for (const n of S.open) if (!shown.some((x) => x.t.name === n)) S.open.delete(n);
-    $('#list').classList.toggle('tfocus', S.open.size > 0 && !S.pins.size && !S.q);
-    if (!shown.length) return noMatch();
-    const max = S.maxShare.team || 1, fig = (r, kind) => brk() && S.price != null ? dollars(S.costs[kind].get(r.name) || 0) : metric() === 'value' ? pct1(r.share) : int(r.value);
-    $('#list').innerHTML = `<div class="tgrid">${shown.map(({ t, all, list, open, forced }) => {
-      const top = (forced ? list : all).slice(0, 3).map((p) => `<div class="tp"><span>${esc(p.name)}${markOf(p.name)}</span><span>${fig(p, 'player')}</span></div>`).join('');
-      const side = smallOf(t, 'team');
-      const on = editing() && S.sel.spots.has(t.name), some = editing() && !on ? all.filter((p) => S.sel.players.has(p.name)).length : 0;
-      const card = `<article class="tcard group${open ? ' open' : ''}${on ? ' sel' : ''}${some ? ' some' : ''}" data-group="${esc(t.name)}" aria-label="${esc(spotLabel(t.name))}: ${said(t, 'team')}${rankSaid(t, teams.length, brk() ? 'spots' : 'teams')}">
-        <span class="trule" style="background:${esc(colorOf(t.name))}" aria-hidden="true"></span>
-        <div class="thead">${t.rank !== '' ? `<span class="trank">${t.rank}</span>` : ''}<h2>${spotLabel(t.name) === t.name ? esc(t.name) : `${esc(t.name)} <span class="rest">${REST.trim()}</span>`}</h2>${pick('data-selspot', t.name, on)}</div>
-        <div class="tfig"><b>${bigOf(t, 'team')}</b>${tagOf(t.name)}${side ? `<span>${side}</span>` : ''}</div>
-        <div class="ttop">${top}</div>
-        ${brk() ? '' : `<div class="tfoot">${statLine(t.full)}</div>`}
-        <button class="tmore" data-toggle="${esc(t.name)}" aria-expanded="${open}"${forced ? ' aria-disabled="true"' : ''}><span>${all.length} player${all.length === 1 ? '' : 's'}${some ? ` · <b class="tsome">${some} selected</b>` : ''}</span><span class="chev">${CHEV}</span></button></article>`;
-      const panel = open ? panelHtml(t.name, list, fig) : '';
-      return card + panel;
-    }).join('')}</div>`;
-  }
-
-  // Grouped by player: a ranked list (257 players in a set is too many for cards).
-  // Grouped by player: a sortable table (design B, owner, Dec 18). One column per number, the card-type icons as column
-  // heads; clicking a head sorts by it, as Sort by does (both stay in step). Ranks follow the sort. On the Break tab the
-  // Value column is the spot's cost, and only Player and Cost sort, as in the Sort by menu there.
-  function renderPlayers() {
-    // In a player break the rows are its spots: a player each, and the custom spots, which open to their players. There
-    // the Players column names the one player, or counts a custom spot's, in place of Team (owner, Dec 21).
-    const spots = brk(), kind = spots ? 'team' : 'player', players = ordered(kind), by = spots ? membersBySpot() : new Map();
-    const q = MyTeams.norm(S.q), has = (x) => MyTeams.norm(x).includes(q);
-    const inside = (p) => spots && D.customNames.has(p.name) ? (by.get(p.name) || []).map((x) => x.name) : [];
-    const shown = players.filter((p) => S.pins.size ? S.pins.has(p.name) || inside(p).some((n) => S.pins.has(n)) : !q || has(p.name) || has(spots ? teamOf(p.name) : homeOf(p.name)) || inside(p).some(has));
-    $('#count').textContent = countedNote(shown.length, players.length, spots ? 'spots' : 'players');
+  function renderRanks() {
+    const h = ranksOf(), byPlayer = groupBy() === 'player', n = (byPlayer ? Ranks.players : Ranks.teams)($('#list'), h);
+    $('#count').textContent = countedNote(n, (byPlayer && !brk() ? h.players : h.teams).length, byPlayer && !brk() ? 'players' : h.what);
     $('#allgroups').hidden = true; S.groupKeys = [];
-    $('#list').classList.remove('tfocus');
-    for (const n of S.open) if (spots && !shown.some((p) => p.name === n && D.customNames.has(n))) S.open.delete(n);
-    if (!shown.length) return noMatch();
-    const edit = editing(), fig = (r, k) => S.costs ? dollars(S.costs[k].get(r.name) || 0) : pct1(r.share);
-    const cur = sortBy(), ok = new Set(sorts()), cost = brk() && S.price != null;
-    const KCOLS = [['autos', 'auto', 'Autographs'], ['mem', 'relic', 'Memorabilia'], ['hits', 'case', 'Case hits'], ['ones', 'ones', 'Live 1/1s']].filter(([key]) => !D.kinds || D.kinds[key]);
-    const th = (key, label, cls, aria) => {
-      const on = cur === key, sortable = ok.has(key);
-      const sort = on ? ` aria-sort="${key === 'name' ? 'ascending' : 'descending'}"` : '';
-      const inner = sortable ? `<button class="psort${on ? ' on' : ''}" data-psort="${key}"${aria ? ` aria-label="${aria}" title="${aria}"` : ''}>${label}${on ? `<span class="psar" aria-hidden="true">${key === 'name' ? '▴' : '▾'}</span>` : ''}</button>`
-        : aria ? `<span title="${aria}" aria-label="${aria}" role="img">${label}</span>` : label;
-      return `<th scope="col" class="${cls}"${sort}>${inner}</th>`;
-    };
-    const head = (edit ? '<td class="c-ck"></td>' : '') + th('', '#', 'c-rank') + th('name', spots ? 'Spot' : 'Player', 'c-name') + th('', spots ? 'Players' : 'Team', 'c-team') + th('value', cost ? 'Cost' : 'Value<span class="lg"> %</span>', 'c-num c-val') + th('cards', 'Cards', 'c-num c-cards')
-      + KCOLS.map(([key, k, name]) => th(key, `<span class="ksq k-${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_ICONS[k]}</svg></span>`, `c-k k-${k}`, name)).join('');
-    const n = (v) => Math.round(v) || '';
-    const cell = { autos: (t) => n(t.autos), mem: (t) => n(t.mem), hits: (t) => n(t.hits), ones: (t) => n(t.ones.all - t.ones.pulled - t.ones.off) };
-    $('#list').innerHTML = `<table class="ptable"><thead><tr>${head.replace('<th scope="col" class="c-rank">#</th>', '<th scope="col" class="c-rank"><span aria-hidden="true">#</span><span class="vh">Rank</span></th>')}</tr></thead><tbody>${shown.map((p) => {
-      const custom = spots && D.customNames.has(p.name), t = p.full, n = inside(p).length, open = custom && S.open.has(p.name), on = edit && S.sel.spots.has(p.name);
-      const home = spots ? '' : homeOf(p.name);
-      const where = custom ? `<button class="pmore" data-toggle="${esc(p.name)}" aria-expanded="${open}" aria-label="${esc(p.name)}: ${n} player${n === 1 ? '' : 's'}">${n === 1 ? esc(inside(p)[0]) : `${n} players`}<span class="chev">${CHEV}</span></button>` : esc(spots ? p.name : home);
-      const val = cost ? `${dollars(S.costs[kind].get(p.name) || 0)} <small>${pct1(p.share)}</small>` : pct1(p.share);
-      return `<tr class="prow2 group${on ? ' sel' : ''}" data-group="${esc(p.name)}">
-        ${edit ? `<td class="c-ck">${pick('data-selspot', p.name, on)}</td>` : ''}<td class="c-rank trank">${p.rank}</td>
-        <th scope="row" class="c-name"><b class="pn">${esc(p.name)}</b>${markOf(p.name)}${tagOf(p.name)}${!custom && D.rookies && D.rookies.has(p.name) ? '<abbr class="rc" title="Rookie">RC</abbr>' : ''}${custom || !spots ? `<span class="pt pt-m">${where}</span>` : ''}</th>
-        <td class="c-team pt">${where}</td>
-        <td class="c-num c-val pf">${val}</td>
-        <td class="c-num c-cards">${int(t.cards)}</td>
-        ${KCOLS.map(([key, k]) => `<td class="c-k k-${k}">${cell[key](t)}</td>`).join('')}</tr>${open ? `<tr class="pxrow"><td colspan="${5 + KCOLS.length + (edit ? 1 : 0)}">${panelHtml(p.name, by.get(p.name) || [], fig)}</td></tr>` : ''}`;
-    }).join('')}</tbody></table>`;
+    if (!n) noMatch();
   }
 
   // Pinned players show as chips under the search box, with Clear all (which also clears the search).
@@ -1093,66 +752,17 @@
     const none = !(S.pins.size || S.q.trim()) || editing() || running();
     $('#activebar').classList.toggle('bare', none);
     $('#clear').hidden = none;
-    $('#chips').innerHTML = [...S.pins].map((n) => `<button class="chip" data-player="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}<span aria-hidden="true">${XICON}</span></button>`).join('');
+    $('#chips').innerHTML = [...S.pins].map((n) => `<button class="chip" data-player="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}<span aria-hidden="true">${XI}</span></button>`).join('');
   }
   const teamLabel = (p) => brk() ? teamOf(p) : homeOf(p);
-  function renderSuggest() {
-    const box = $('#suggest'), q = $('#q'), n = MyTeams.norm(S.q);
-    S.sug = n.length >= 2 && document.activeElement === q && !editing() && !running() ? D.players.filter((p) => MyTeams.norm(p).includes(n) && !S.pins.has(p)).slice(0, 8) : [];
-    if (S.sugIdx >= S.sug.length) S.sugIdx = S.sug.length - 1;
-    box.hidden = !S.sug.length;
-    q.setAttribute('aria-expanded', !!S.sug.length);
-    q.setAttribute('aria-activedescendant', S.sugIdx >= 0 ? 'sug-' + S.sugIdx : '');
-    box.innerHTML = S.sug.length ? `<li class="shead" role="presentation">Pin a player</li>` + S.sug.map((p, i) =>
-      `<li role="option" id="sug-${i}" data-pin="${esc(p)}" aria-selected="${i === S.sugIdx}">${esc(p)}${teamLabel(p) ? `<small>${esc(teamLabel(p))}</small>` : ''}</li>`).join('') : '';
-  }
-  function pin(name) { S.pins.add(name); S.q = ''; S.sugIdx = -1; $('#q').value = ''; S.flip = null; render(); $('#q').focus(); }
-
-  // Flip a team card (next = { team, player }) or back (null): the card turns away, the content swaps, it turns back in.
-  let flipping = false;
-  function flipTo(next) {
-    if (flipping) return;
-    const team = next ? next.team : S.flip && S.flip.team;
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const secOf = () => document.querySelector(`#list .group[data-group="${CSS.escape(team)}"]`);
-    const apply = () => {
-      S.flip = next; render();
-      const sec = secOf(); if (!sec) return null;
-      sec.querySelector('.ghwrap .gstats')?.focus({ preventScroll: true });
-      if (next) { const r = sec.getBoundingClientRect(), top = $('#toolbar').getBoundingClientRect().bottom; if (r.top < top || r.top > innerHeight * 0.6) sec.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' }); }
-      return sec;
-    };
-    const sec = secOf();
-    if (reduce || !sec) { apply(); return; }
-    flipping = true;
-    sec.classList.add('flip-out');
-    setTimeout(() => {
-      flipping = false;
-      const s2 = apply(); if (!s2) return;
-      s2.classList.add('flip-in');
-      s2.addEventListener('animationend', () => s2.classList.remove('flip-in'), { once: true });
-    }, 170);
-  }
-
   function bind() {
-    const q = $('#q');
-    q.oninput = (e) => { S.q = e.target.value; S.sugIdx = -1; render(); };
-    q.onfocus = () => renderSuggest();
-    q.onkeydown = (e) => {
-      if (!S.sug.length) return;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = S.sug.length; S.sugIdx = e.key === 'ArrowDown' ? (S.sugIdx + 1) % n : (S.sugIdx <= 0 ? n - 1 : S.sugIdx - 1); renderSuggest(); }
-      else if (e.key === 'Enter' && S.sugIdx >= 0) { e.preventDefault(); pin(S.sug[S.sugIdx]); }
-      else if (e.key === 'Escape') { S.sug = []; $('#suggest').hidden = true; q.setAttribute('aria-expanded', 'false'); }
-    };
-    $('#suggest').onmousedown = (e) => e.preventDefault();
-    $('#suggest').onclick = (e) => { const li = e.target.closest('[data-pin]'); if (li) pin(li.dataset.pin); };
-    document.addEventListener('click', (e) => { if (!e.target.closest('.search')) { $('#suggest').hidden = true; q.setAttribute('aria-expanded', 'false'); } });
+    search = Search.mount({ players: () => D.players, pinned: () => S.pins, label: teamLabel, enabled: () => !editing() && !running(), typed: (t) => { S.q = t; render(); }, pin: (n) => { S.pins.add(n); render(); $('#q').focus(); } });
     $('#chips').onclick = (e) => { const b = e.target.closest('[data-player]'); if (b) { S.pins.delete(b.dataset.player); render(); } };
-    $('#clear').onclick = () => { S.pins.clear(); S.q = ''; q.value = ''; render(); };
-    View.bind($('#viewbar'), () => { S.flip = null; S.order = null; render(); });
+    $('#clear').onclick = () => { S.pins.clear(); S.q = ''; $('#q').value = ''; render(); };
+    View.bind($('#viewbar'), () => { S.order = null; render(); });
     // Phones: Group by, Sort by and Expand all in one View sheet (lib/view.js).
     updateViewBtn = View.sheetButton($('#viewsheet'), {
-      offered: () => ({ groups: GROUPS(), sorts: sorts() }), changed: () => { S.flip = null; render(); },
+      offered: () => ({ groups: GROUPS(), sorts: sorts() }), changed: () => { render(); },
       actions: () => !$('#allgroups').hidden && $('#allgroups').textContent ? [{ id: 'all', label: $('#allgroups').textContent }] : [],
       onAction: () => $('#allgroups').click(),
     });
@@ -1163,7 +773,7 @@
       for (const k of S.groupKeys || []) open ? S.open.add(k) : S.open.delete(k);
       render();
     };
-    const setTab = (t) => { if (t === S.tab || (t === 'break' && !breakOn())) return; S.tab = t; S.open = new Set(); clearSel(); Runs.clearSel(); store.set('breakdownTab', t); S.flip = null; render(); };
+    const setTab = (t) => { if (t === S.tab || (t === 'break' && !breakOn())) return; S.tab = t; S.open = new Set(); clearSel(); Runs.clearSel(); store.set('breakdownTab', t); render(); };
     $('#tab-default').onclick = () => setTab('default');
     $('#tab-break').onclick = () => setTab('break');
     // The box editor: prices, Quantity fields and Other update the list as they change; inputs keep focus.
@@ -1275,7 +885,6 @@
   }
 
   function closeTeam() { const n = [...S.open][0]; S.open = new Set(); render(); if (n) document.querySelector(`[data-toggle="${CSS.escape(n)}"]`)?.focus({ preventScroll: true }); }
-  let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2600); }
   const fail = () => { $('#list').innerHTML = '<div class="empty">This widget needs full document access (widget settings).</div>'; };
 
   // ---------- boot ----------

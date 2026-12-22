@@ -111,7 +111,7 @@
   function clearSel() { ui.sel = new Set(); ui.mode = null; ui.asking = null; ui.row = null; }
 
   const X = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
-  const CHEV = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.2 2.2 8 6 4.2 9.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const CHEV = Page.icons.chev;
   function summaryHtml(menu) {
     const r = active(), t = totals(r), type = r.type === 'player' ? 'Player break' : 'Team break';
     const small = `<small>${r.finished ? `Finished ${esc(when(r.finished))}` : `Started ${esc(when(r.started))}`} · ${type}</small>`;
@@ -172,7 +172,7 @@
   // A spot's players at their share of its cost now (it changes when another spot's cost is spread).
   const share = (s, cost, p) => usd(Math.round(s.base ? p * cost / s.base : 0));
   function panel(s, cost, i) {
-    return `<section class="tpanel" aria-label="${esc(s.name)} players"><h3>${esc(s.name)} · ${plural(s.players.length, 'player')}${GroupView.openButton(`spot:${i}`, s.name)}</h3><div class="tpl">${s.players.map(([n, p]) => `<div class="tp"><div class="tpn"><span class="pname">${esc(n)}</span></div><b>${share(s, cost, p)}</b></div>`).join('')}</div></section>`;
+    return Ranks.panel({ name: s.name, link: GroupView.openButton(`spot:${i}`, s.name), players: s.players.map(([n, p]) => ({ name: n, figure: share(s, cost, p) })) });
   }
   function renderList(r, c, view, up) {
     const match = matcher(view.q), all = openOf(r), order = all.filter((i) => match(r.spots[i]));
@@ -190,14 +190,10 @@
       return;
     }
     $('#list').innerHTML = `<div class="tgrid">${order.map((i) => {
-      const s = r.spots[i], open = view.open.has('r' + i), on = ui.sel.has(i);
-      return `<article class="tcard group${open ? ' open' : ''}${on ? ' sel' : ''}" data-rspot="${i}" aria-label="${esc(s.name)}: asking ${usd(ask(c[i]))}, cost ${usd(c[i])}">
-        <span class="trule" style="background:${esc(s.color)}" aria-hidden="true"></span>
-        <div class="thead"><h2>${/ - Others$/.test(s.name) ? `${esc(s.name.slice(0, -9))} <span class="rest">- Others</span>` : esc(s.name)}</h2>${box(s, i)}</div>
-        <div class="tfig"><b>${usd(ask(c[i]))}</b><small class="rask${up.has(i) ? ' rup' : ''}">asking</small><span>Cost ${usd(c[i])}</span></div>
-        <div class="ttop">${s.players.slice(0, 3).map(([n, p]) => `<div class="tp"><span>${esc(n)}</span><span>${share(s, c[i], p)}</span></div>`).join('')}</div>
-        ${s.note ? `<div class="rnotet">${esc(s.note)}</div>` : ''}
-        <button class="tmore" data-toggle="r${i}" aria-expanded="${open}"><span>${plural(s.players.length, 'player')}</span><span class="chev">${CHEV}</span></button></article>${open ? panel(s, c[i], i) : ''}`;
+      const s = r.spots[i], open = view.open.has('r' + i), rest = / - Others$/.test(s.name);
+      return Ranks.card({ attrs: `data-rspot="${i}"`, said: `${s.name}: asking ${usd(ask(c[i]))}, cost ${usd(c[i])}`, color: s.color, name: rest ? { name: s.name.slice(0, -9), rest: '- Others' } : { name: s.name }, check: box(s, i),
+        figure: `<b>${usd(ask(c[i]))}</b><small class="rask${up.has(i) ? ' rup' : ''}">asking</small><span>Cost ${usd(c[i])}</span>`, top: s.players.map(([n, p]) => [esc(n), share(s, c[i], p)]),
+        note: s.note ? `<div class="rnotet">${esc(s.note)}</div>` : '', key: 'r' + i, players: s.players.length, open, on: ui.sel.has(i) }) + (open ? panel(s, c[i], i) : '');
     }).join('')}</div>`;
   }
 
