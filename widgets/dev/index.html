@@ -13,6 +13,7 @@
 <script src="lib/nav.js"></script>
 <script src="lib/view.js"></script>
 <script src="lib/breaks.js"></script>
+<script src="lib/runs.js"></script>
 <style>
   :root {
     --bg: #F5F3EF; --surface: #FFFFFF; --ink: #161616; --muted: #5E5A52; --line: #E3DFD7;
@@ -439,6 +440,7 @@
       try { await navReady; } catch (e) {}
       Breaks.mount({ doc: () => Nav.docId(), title: () => Nav.title(), enabled: () => D.canBreak && D.hasValue, toast, changed: () => {},
         products: () => D.products.filter((p) => String(p.Product ?? '').trim()).map((p) => ({ id: p.id, name: String(p.Product).trim(), docPrice: p.Box_Price })) });
+      Runs.mount({ doc: () => Nav.docId(), toast, changed: () => {} }); // so that Import takes a run's code here too
     }
   }
   let navReady = Promise.resolve();
