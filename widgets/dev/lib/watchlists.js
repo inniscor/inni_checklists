@@ -6,11 +6,11 @@
 // sets. Players are matched by name (case and accents ignored). Custom teams from v13 or older ("cl:customTeams") are
 // copied over once, with a star; the old key is left alone for docs still on those versions.
 //
-// The Customize drawer has a glimpse of each list (its switch, value, counts). Everything else is in the checklist's
-// Watchlists tab, which index.html draws; this file draws its editor and handles it.
+// The Customize drawer has a glimpse of each list (its switch, value, counts). Everything else is on the lists' own page,
+// behind the main tabs, which index.html draws; this file draws its editor and handles it.
 //   Watch.mount({ players, cards, onesOf, share, toast, changed, open, canOpen })   once, after the page's data has loaded
 //     share(name) → the player's share of the set's value, or null without values; onesOf(card) → { all, live }
-//     open(): show the Watchlists tab (the chosen list is Watch.current())
+//     open(): show that page (the chosen list is Watch.current()); Watch.open(id) chooses a list and opens it
 //   Watch.marks(name, exceptId) → the icons after a player's name; Watch.counts(cards) → a closed group's counts
 //   Watch.editorHtml(list), and Watch.click / input / change / keydown for what's in it
 (function () {
@@ -94,10 +94,11 @@
     return `<section class="ctsection" id="wlsec" aria-labelledby="wlsech"><div class="cthead"><span class="ctsec">${W.lists.length ? `<label class="switch"><input type="checkbox" id="wlall" ${W.on ? 'checked' : ''} aria-labelledby="wlsech"></label>` : ''}<h3 id="wlsech">Watchlists</h3></span></div>
       ${W.lists.map(card).join('')}${can ? '<div class="ctfoot"><button class="ctbtn ctnew" id="wlnew">New list</button></div>' : ''}</section>`;
   }
+  function open(id) { W.current = id; W.edit = null; ui.ask = null; ui.del = false; save(); host.open(); }
   function sectionClick(e) {
     const t = e.target, id = t.closest('[data-wl]')?.dataset.wl;
     if (t.closest('#wlnew')) { create(); return true; }
-    if (t.closest('[data-wlopen]')) { W.current = id; W.edit = null; save(); host.open(); return true; }
+    if (t.closest('[data-wlopen]')) { open(id); return true; }
     return false;
   }
   function sectionChange(e) {
@@ -134,7 +135,7 @@
     l.players.push(n); commit('#wladd'); host.toast(`${n} added to ${l.name}${name ? '' : ' (from another set)'}`);
   }
 
-  // ---------- the tab's editor ----------
+  // ---------- the page's editor ----------
   function editorHtml(l) {
     const inSet = new Set(host.players().map(norm)), colors = COLORS.some(([, c]) => c.toLowerCase() === l.color.toLowerCase()) ? COLORS : [...COLORS, ['Current', l.color]];
     const chip = (p) => { const away = !inSet.has(norm(p)); return `<button class="wchip${away ? ' away' : ''}" data-wlrm="${esc(p)}" aria-label="Remove ${esc(p)}"${away ? ' title="From another set"' : ''}>${esc(p)}${XI}</button>`; };
@@ -161,7 +162,7 @@
     if (is('#wlexport')) { MyTeams.exportCopy(exportCode(l)); return true; }
     if (is('#wldel')) { ui.del = true; host.changed(); $('#wlkeep')?.focus({ preventScroll: true }); return true; }
     if (is('#wlkeep')) { ui.del = false; host.changed(); $('#wldel')?.focus({ preventScroll: true }); return true; }
-    if (is('#wldelyes')) { W.lists = W.lists.filter((x) => x !== l); W.edit = null; W.current = null; ui.del = false; commit('.tab[aria-selected="true"]'); host.toast(`Deleted ${l.name}`); return true; }
+    if (is('#wldelyes')) { W.lists = W.lists.filter((x) => x !== l); W.edit = null; W.current = null; ui.del = false; commit('#wback:not([hidden]), .tab[aria-selected="true"]'); host.toast(`Deleted ${l.name}`); return true; }
     return false;
   }
   // The name is saved as it's typed. A blank or repeated one goes back to the last good one on leaving the box.
@@ -207,5 +208,5 @@
     // Another page or tab changed the lists.
     window.addEventListener('storage', (e) => { if (e.key === KEY) { W = load(); byName = null; MyTeams.redraw(); host.changed(); } });
   }
-  window.Watch = { mount, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, marks, counts, has, summary, who, cardLine, onesLine, pct, icon, editorHtml, click, input, change, keydown, importCode };
+  window.Watch = { mount, open, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, marks, counts, has, summary, who, cardLine, onesLine, pct, icon, editorHtml, click, input, change, keydown, importCode };
 })();

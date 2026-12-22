@@ -189,7 +189,10 @@
   .ropt .rn { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   .tdot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #D6D2C9; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); margin-right: 5px; vertical-align: 0; }
   .ropt .tdot { margin-right: 0; }
-  /* Watchlists (lib/watchlists.js): the counts on a group's heading, and the Watchlists tab. */
+  /* Watchlists (lib/watchlists.js): the counts on a group's heading, and the watchlists' page. */
+  .back { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 -8px; padding: 4px 6px 4px 0; border: 0; background: none; color: var(--accent); font: 600 15px var(--body); cursor: pointer; } .back[hidden] { display: none; } .back:hover span { text-decoration: underline; } .back svg { width: 9px; height: 14px; }
+  .wropt { display: flex; align-items: center; gap: 4px; } .wropt .ropt { flex: 1; min-width: 0; } .wlgo { flex: none; width: 24px; height: 28px; display: grid; place-items: center; margin-right: -8px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--accent); cursor: pointer; } .wlgo:hover { background: var(--line); } .wlgo svg { width: 7px; height: 12px; }
+  @media (max-width: 820px) { .back { min-height: 44px; margin: 4px 0 -6px; } .wlgo { width: 44px; height: 44px; margin-right: 0; } }
   .ghead .wcount { margin-left: 6px; } .gfig { flex: none; margin-left: auto; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; } .gt .wmark .wi { width: 15px; height: 15px; }
   .who small .gone { white-space: nowrap; } .who small .gone .slash { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1.5px; }
   .wpickl { width: 100%; display: flex; align-items: center; gap: 9px; margin: 2px 0; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font-size: 15px; text-align: left; cursor: pointer; } .wpickl span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .wpickl b { font-weight: 400; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; } .wpickl:hover { background: rgba(255,255,255,.6); } .wpickl[aria-pressed="true"] { background: var(--surface); font-weight: 700; box-shadow: 0 1px 0 #D6D2C9; } .wpickl.off .wi { opacity: .45; } .wrail > .btn { margin-top: 10px; }
@@ -309,9 +312,10 @@
 <header class="band" id="band"><div class="bandin">
   <div class="bandrow"><div class="sethead" id="sethead" hidden></div>
   <button class="custbtn" id="custbtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctdrawer" aria-label="Customize" title="Customize"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M18.55 9.53 L21.31 10.11 L21.31 13.89 L18.55 14.47 L18.38 14.89 L19.92 17.25 L17.25 19.92 L14.89 18.38 L14.47 18.55 L13.89 21.31 L10.11 21.31 L9.53 18.55 L9.11 18.38 L6.75 19.92 L4.08 17.25 L5.62 14.89 L5.45 14.47 L2.69 13.89 L2.69 10.11 L5.45 9.53 L5.62 9.11 L4.08 6.75 L6.75 4.08 L9.11 5.62 L9.53 5.45 L10.11 2.69 L13.89 2.69 L14.47 5.45 L14.89 5.62 L17.25 4.08 L19.92 6.75 L18.38 9.11 Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-  <div class="tabs navtabs"><div class="tgroup" role="tablist" aria-label="Views"><button class="tab" role="tab" id="tab-checklist" data-tab="checklist">Checklist</button><button class="tab" role="tab" id="tab-ones" data-tab="ones">1/1s</button><button class="tab" role="tab" id="tab-watch" data-tab="watch" hidden>Watchlists</button></div><span class="tsep" aria-hidden="true"></span><nav class="tgroup" aria-label="Pages"><a class="tab xtab" id="tab-go-breakdown" data-go="breakdown" data-gotab="default" target="_top" hidden>Breakdown</a><a class="tab xtab" id="tab-go-break" data-go="breakdown" data-gotab="break" target="_top" hidden>Break</a></nav></div>
+  <div class="tabs navtabs"><div class="tgroup" role="tablist" aria-label="Views"><button class="tab" role="tab" id="tab-checklist" data-tab="checklist">Checklist</button><button class="tab" role="tab" id="tab-ones" data-tab="ones">1/1s</button></div><span class="tsep" aria-hidden="true"></span><nav class="tgroup" aria-label="Pages"><a class="tab xtab" id="tab-go-breakdown" data-go="breakdown" data-gotab="default" target="_top" hidden>Breakdown</a><a class="tab xtab" id="tab-go-break" data-go="breakdown" data-gotab="break" target="_top" hidden>Break</a></nav></div>
 </div></header>
 <main class="wrap" id="main">
+  <button class="back" id="wback" hidden><svg viewBox="0 0 9 14" aria-hidden="true"><path d="M7.5 1 1.5 7l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span></button>
   <div class="cols"><aside class="rail" id="rail" aria-label="Filters"></aside><div class="maincol">
   <div class="toolbar" id="toolbar">
   <div class="search">
@@ -393,6 +397,10 @@
     flip: null,                                     // key of the group flipped to its stats ('t…' team, 'p…' player), one at a time
   };
   if (!['checklist', 'ones', 'watch'].includes(S.tab)) S.tab = 'checklist';
+  // 'watch' is the watchlists' page, behind the tabs. The Breakdown opens it once, leaving where to go back to; a reload
+  // lands on the Checklist.
+  if (S.tab === 'watch') { S.from = store.get('watchFrom', 'checklist'); store.set('tab', 'checklist'); store.set('watchFrom', 'checklist'); }
+  const BACK = { checklist: 'Checklist', ones: '1/1s', default: 'Breakdown', break: 'Break' };
 
   async function loadAll() {
     const [sub, prod, cards, pars, exc, pulls, plyr] = await Promise.all(
@@ -484,7 +492,7 @@
     Watch.mount({ players: () => D.players, cards: () => D.cards, toast, share: (n) => D.hasValue ? shareOf(n) : null, canOpen: () => true,
       onesOf: (c) => ({ all: c.ones.length, live: c.ones.filter((p) => slotState(c, p) === 'live').length }),
       changed: () => render(),
-      open: () => { if (MyTeams.isOpen()) MyTeams.close(); S.tab = 'watch'; S.cardsOpen = new Set(); store.set('tab', S.tab); render(); window.scrollTo(0, 0); $('#tab-watch').focus({ preventScroll: true }); } });
+      open: () => { if (MyTeams.isOpen()) MyTeams.close(); if (S.tab !== 'watch') { S.from = S.tab; S.fromY = window.scrollY; } S.tab = 'watch'; S.cardsOpen = new Set(); render(); window.scrollTo(0, 0); $('#wback').focus({ preventScroll: true }); } });
   }
 
   // ---------- filtering ----------
@@ -499,7 +507,7 @@
     if (S.players.size && !c.playerNames.some((n) => S.players.has(n))) return false;
     return true;
   }
-  // The Watchlists tab has no filters, so the Product filter doesn't reach it.
+  // The watchlists' page has no filters, so the Product filter doesn't reach it.
   const NONE = new Set(), productF = () => S.tab === 'watch' ? NONE : S.f.product;
   const parInProduct = (p) => !productF().size || [...productF()].some((x) => p.products.has(+x));
   // A 1/1 is live (no pull logged), pulled, or off market (pulled, and the owner says it isn't for sale).
@@ -609,7 +617,7 @@
   function railHtml() {
     return filterGroups().map(([key, label, items]) => `<div class="rsec"><h2 class="rh" id="rh-${key}">${label}</h2><div role="group" aria-labelledby="rh-${key}">` +
       items.map(([v, t, cnt, l]) => v == null ? `<div class="rkind">${esc(t)}</div>` :
-        `<button class="ropt" role="checkbox" data-f="${key}" data-v="${esc(v)}" aria-checked="${S.f[key].has(v)}"><span class="rbox" aria-hidden="true">${ICON.check}</span>${key === 'team' ? dotOf(v) : key === 'watch' ? Watch.icon(l) : ''}<span class="rl">${esc(t)}</span><span class="rn">${int(cnt)}</span></button>`).join('') +
+        (key === 'watch' ? (x) => `<div class="wropt">${x}<button class="wlgo" data-wlgo="${esc(v)}" aria-label="Open ${esc(t)}" title="Open"><svg viewBox="0 0 7 12" aria-hidden="true"><path d="M1 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>` : (x) => x)(`<button class="ropt" role="checkbox" data-f="${key}" data-v="${esc(v)}" aria-checked="${S.f[key].has(v)}"><span class="rbox" aria-hidden="true">${ICON.check}</span>${key === 'team' ? dotOf(v) : key === 'watch' ? Watch.icon(l) : ''}<span class="rl">${esc(t)}</span><span class="rn">${int(cnt)}</span></button>`)).join('') +
       `</div></div>`).join('');
   }
   const int = (n) => Math.round(n).toLocaleString('en-US');
@@ -661,6 +669,7 @@
       return true;
     };
     const sheetClick = (e) => {
+      const go = e.target.closest('[data-wlgo]'); if (go) { Watch.open(go.dataset.wlgo); return; }
       if (e.target.closest('[data-rclear]')) { Object.values(S.f).forEach((x) => x.clear()); render(); return; }
       if (e.target.closest('[data-fdone]')) { S.panelOpen = false; render(); $('#fbtn').focus(); return; }
       const gb = e.target.closest('[data-group]');
@@ -668,7 +677,11 @@
       togglePill(e);
     };
     $('#filters').onclick = sheetClick;
-    $('#rail').onclick = (e) => { if (S.tab === 'watch') { Watch.click(e); return; } if (e.target.closest('[data-rclear]')) { Object.values(S.f).forEach((x) => x.clear()); render(); return; } const b = e.target.closest('[data-f]'); if (!b) return; const k = b.dataset.f, v = b.dataset.v; S.f[k].has(v) ? S.f[k].delete(v) : S.f[k].add(v); render(); $(`#rail [data-f="${k}"][data-v="${CSS.escape(v)}"]`)?.focus(); };
+    $('#wback').onclick = () => {
+      if (['default', 'break'].includes(S.from) && Nav.go('breakdown', S.from)) return;
+      const y = S.fromY || 0; S.tab = S.from === 'ones' ? 'ones' : 'checklist'; S.cardsOpen = new Set(); render(); window.scrollTo(0, y); $('.tab[aria-selected="true"]').focus({ preventScroll: true });
+    };
+    $('#rail').onclick = (e) => { const go = e.target.closest('[data-wlgo]'); if (go) { Watch.open(go.dataset.wlgo); return; } if (S.tab === 'watch') { Watch.click(e); return; } if (e.target.closest('[data-rclear]')) { Object.values(S.f).forEach((x) => x.clear()); render(); return; } const b = e.target.closest('[data-f]'); if (!b) return; const k = b.dataset.f, v = b.dataset.v; S.f[k].has(v) ? S.f[k].delete(v) : S.f[k].add(v); render(); $(`#rail [data-f="${k}"][data-v="${CSS.escape(v)}"]`)?.focus(); };
     $('#fscrim').onclick = closeFilters;
     Nav.dragClose($('#filters'), () => { S.panelOpen = false; render(); $('#fbtn').focus(); });
     $('#chips').onclick = (e) => {
@@ -710,9 +723,10 @@
   function render() {
     // An open View sheet stays open while its picks redraw the list.
     if (!document.querySelector('#viewsheet[aria-expanded="true"]')) closeMenu();
-    // The Watchlists tab shows once there's a list.
-    if (S.tab === 'watch' && !Watch.any()) S.tab = 'checklist';
-    $('#tab-watch').hidden = !Watch.any();
+    // The watchlists' page needs a list; its back link goes to where it was opened from.
+    if (S.tab === 'watch' && !Watch.any()) S.tab = S.from === 'ones' ? 'ones' : 'checklist';
+    const back = $('#wback'); back.hidden = S.tab !== 'watch'; back.querySelector('span').textContent = BACK[S.from] || BACK.checklist;
+    S.tab === 'watch' ? $('#list').setAttribute('aria-label', 'Watchlist') : $('#list').removeAttribute('aria-label');
     for (const id of [...S.f.watch]) if (!Watch.live().some((l) => l.id === id)) S.f.watch.delete(id);
     document.querySelectorAll('.tab[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === S.tab));
     $('#toolbar').hidden = $('#summary').hidden = S.tab === 'watch';
@@ -821,7 +835,7 @@
     for (const n of c.playerNames) { const m = Watch.marks(n); if (!m) continue; const at = h.indexOf(esc(n)); if (at < 0) rest += m; else h = h.slice(0, at) + esc(n) + m + h.slice(at + esc(n).length); }
     return `<span>${h}${rest}</span>`;
   }
-  // On the Watchlists tab, each card says how its 1/1s stand.
+  // On the watchlists' page, each card says how its 1/1s stand.
   function onesNote(c) {
     if (!c.ones.length) return '';
     const live = c.ones.filter((p) => slotState(c, p) === 'live').length;
@@ -829,7 +843,7 @@
     const st = slotState(c, c.ones[0]);
     return st === 'live' ? '1/1 live' : `<span class="gone">${SLASH[st]}1/1 ${STATES[st][0].toLowerCase()}</span>`;
   }
-  // The Watchlists tab: the chosen list as if it were its own team, then each of its players with all her cards.
+  // The watchlists' page: the chosen list as if it were its own team, then each of its players with all her cards.
   function renderWatch() {
     const l = Watch.current(), s = Watch.summary(l), lists = Watch.lists();
     S.current = { kind: 'cards', items: s.cards }; S.panelOpen = false; $('#filters').hidden = $('#fscrim').hidden = true; keepFlip();
@@ -1109,7 +1123,7 @@
 
   // ---------- boot ----------
   // The shared files must match this page (a browser can keep earlier copies for a few minutes after a publish).
-  if (!window.SetStats || !window.MyTeams || !window.Watch || !window.Nav || !window.View || !window.Breaks || !Nav.docId || !Nav.access || !MyTeams.addSection || !SetStats.rankGroups) empty('Reload the page to finish loading');
+  if (!window.SetStats || !window.MyTeams || !window.Watch || !window.Nav || !Nav.go || !window.View || !window.Breaks || !Nav.docId || !Nav.access || !MyTeams.addSection || !SetStats.rankGroups) empty('Reload the page to finish loading');
   else if (inGrist) {
     grist.ready({ requiredAccess: 'full' });
     let booted = false;

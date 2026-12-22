@@ -204,14 +204,21 @@
   }
   // The header's tabs that open the other page (Breakdown and Break from the checklist; Checklist and 1/1s from the
   // Breakdown): each links to that page and saves which tab it opens on. A tab whose page this doc lacks stays hidden;
-  // Break also needs the page's say-so (the owner, in a doc with player weights), and Watchlists needs a list.
+  // Break also needs the page's say-so (the owner, in a doc with player weights).
   const TAB_KEYS = { checklist: 'cl:tab', breakdown: 'cl:breakdownTab' };
-  let linkOpts = { break: false, watch: false };
+  let linkOpts = { break: false };
+  // Opens this doc's other page on one of its tabs, for a button that isn't one of the tabs.
+  function go(page, tab) {
+    const url = N.viewUrls[page]; if (!url) return false;
+    try { localStorage.setItem(TAB_KEYS[page], JSON.stringify(tab)); } catch (e) {}
+    const a = document.createElement('a'); a.href = url; a.target = '_top'; a.hidden = true; document.body.appendChild(a); a.click(); a.remove();
+    return true;
+  }
   function links(opts) {
     if (opts) linkOpts = { ...linkOpts, ...opts };
     for (const a of document.querySelectorAll('a.xtab[data-go]')) {
       const url = N.viewUrls[a.dataset.go];
-      a.hidden = !url || (a.dataset.gotab === 'break' && !linkOpts.break) || (a.dataset.gotab === 'watch' && !linkOpts.watch);
+      a.hidden = !url || (a.dataset.gotab === 'break' && !linkOpts.break);
       if (url) a.href = url;
       a.onclick = () => { try { localStorage.setItem(TAB_KEYS[a.dataset.go], JSON.stringify(a.dataset.gotab)); } catch (e) {} };
     }
@@ -278,7 +285,6 @@
   .navtabs .tab:hover { color: #fff; }
   .navtabs .tab[aria-selected="true"] { color: #fff; border-bottom-color: var(--mustard, #E9B824); }
   .navtabs .tsep { width: 1px; height: 18px; background: #5A5644; }
-  @media (max-width: 600px) { .navtabs { overflow-x: auto; scrollbar-width: none; } .navtabs::-webkit-scrollbar { display: none; } }
   .navtabs .tsep:first-child, .navtabs .tsep:last-child { display: none; }
   @media (max-width: 600px) { .bandin { padding: 12px 16px 0; } .setbtn { font-size: 30px; } .navtabs { gap: 14px; font-size: 14px; letter-spacing: .06em; } }
   .menu.setmenu { width: 300px; }
@@ -298,5 +304,5 @@
 
   // This doc's id and the set's name (sets.json's, else the doc's title), once mount() has finished.
   const docId = () => N.docId || '', title = () => (N.current && N.current.name) || N.docName || '', access = () => N.access || null;
-  window.Nav = { dragClose, links, mount, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, injectStyles, docId, title, access };
+  window.Nav = { dragClose, links, go, has: (page) => !!N.viewUrls[page], mount, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, injectStyles, docId, title, access };
 })();
