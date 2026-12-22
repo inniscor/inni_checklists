@@ -1838,12 +1838,18 @@ def test_steps(browser):
                 if f and f.query_selector("#list .group, #gv .group"): return f
             except Exception: pass
             pg.wait_for_timeout(100)
-    def at():
+    def at(tries=3):
         pg.wait_for_timeout(400)
+        try: return shown()
+        except Exception:  # the page was still changing
+            if tries: return at(tries - 1)
+            raise
+    def shown():
         if "start" in pg.url: return "away"
         return frame().evaluate("() => { const w = document.querySelector('.wtop h2'), t = document.querySelector('.tab[aria-selected=\"true\"]'); return w ? w.textContent : t ? t.textContent : ''; }")
-    def back(): pg.evaluate("() => { history.back(); }"); return at()
-    def fwd(): pg.evaluate("() => { history.forward(); }"); return at()
+    # Run after the call returns: leaving the page would cut the call short.
+    def back(): pg.evaluate("() => { setTimeout(() => history.back(), 0); }"); return at()
+    def fwd(): pg.evaluate("() => { setTimeout(() => history.forward(), 0); }"); return at()
     pg.goto(top + "/start.html"); pg.goto(top + "/p/10/?a"); f = frame(); pg.wait_for_timeout(300)
     f.click("#tab-breakdown"); f.click(".tmore >> nth=1"); f.click(".tpanel .gopen"); first = at(); f.click(".gvrail [data-gvpick] >> nth=3"); last = at()
     check(f"back: one press leaves a list, however many teams were looked at ({first}, {last})", first != last and back() == "Breakdown")
