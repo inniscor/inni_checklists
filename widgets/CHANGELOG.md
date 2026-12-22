@@ -4,6 +4,22 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Added (Dec 22): the browser's Back and Forward
+- **Moving to another tab, opening a list or jumping to a 1/1 is a step** Back undoes, to where the page was scrolled. Filters, sorting, opened sections and switching teams within a list aren't steps, so one press leaves a list however many teams were looked at. A list's own back link does the same as Back.
+- **A 1/1 opened from a list** changes the filters; Back brings back the ones that were set.
+- **Break is another page,** so going there and back starts the widget again. It takes its steps back before leaving and picks them up on return, with the list, filters and pins as they were.
+- New shared file: `lib/steps.js`. What it remembers is kept in the browser tab's `sessionStorage` (`cl:trail`).
+
+### Changed (Dec 22): the Breakdown is a tab of the checklist widget; Break has its own page
+- **Checklist, 1/1s and Breakdown are one page,** with no page load between them. The search, the pinned players and the product carry across; the other filters stay with the Checklist and 1/1s. A pull logged on 1/1s shows on the Breakdown at once, and a 1/1 in an opened card there links to the 1/1s tab.
+- **Break is a page of its own, at the Breakdown's old address** (`breakdown.html`), so no doc needs a change. Links find it by the page name Break, else Breakdown, so the page can be renamed. Anyone who can't see Break gets a button to the Breakdown there. `sets.json` is unchanged: `breakdown` is the Break page.
+- New: `lib/breakdown.js`, the Breakdown tab.
+
+### Changed (Dec 22): shared parts behind it
+- **Four new shared files,** taken out of the two pages: `lib/page.js` (theme and helpers), `lib/setdata.js` (loading a set), `lib/search.js` (search and pinned players) and `lib/ranks.js` (team and spot cards, the player table). A running break's cards are the same cards.
+- **The Checklist's search ignores accents,** as the Breakdown's did.
+- Removed what was left of the old stats flip cards.
+
 ### Added (Dec 22): pages for teams and spots, shared with watchlists
 - **A team opens as a page of its own:** its numbers, then each player with her value and all her cards, which open to their parallels and say how their 1/1s stand. The other teams are beside it. It follows the Product choice on the Breakdown and the Product filter on the Checklist and 1/1s.
 - **One icon opens a list,** wherever there is one: on an opened team on the Breakdown, an opened team heading on the Checklist and 1/1s, an opened spot on Break, and beside the Watchlists heading in Customize, where it opens the first list in use.
