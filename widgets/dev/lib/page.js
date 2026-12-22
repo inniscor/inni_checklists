@@ -57,6 +57,7 @@
   .chip { display: inline-flex; align-items: center; gap: 6px; background: var(--surface); color: var(--ink); border: 1px solid var(--ink); border-radius: 999px; padding: 4px 6px 4px 11px; font-size: 14px; cursor: pointer; }
   .chip span { display: inline-grid; place-items: center; width: 14px; height: 14px; } .chip .ico { width: 12px; height: 12px; }
   .link { border: 0; background: none; color: var(--focus); padding: 4px 2px; cursor: pointer; font-size: 14px; }
+  a.btn { display: inline-block; color: inherit; text-decoration: none; }
   .btn { border: 1px solid var(--ink); background: var(--surface); border-radius: 6px; padding: 6px 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .btn:hover { background: var(--ink); color: #fff; }
   .btn.dark { background: var(--accent); border-color: var(--accent); color: #fff; }

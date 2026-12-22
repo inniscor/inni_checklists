@@ -1,20 +1,21 @@
 // Navigation shared by every widget page in this folder: the page header's two menus, and the popup they (and the
 // checklist's 1/1 status menu) open in.
 //
-//   Nav.mount({ view, demo, inGrist })   once; view is 'checklist' or 'breakdown'. Fills <header id="sethead">.
+//   Nav.mount({ view, demo, inGrist })   once; view is 'checklist' or 'break'. Fills <header id="sethead">.
 //   Nav.openMenu / closeMenu / placeMenu / menuOpen   the popup, for other menus on the page
 //   Nav.docId() / Nav.title()   this doc's id and the set's name, once mount()'s promise has resolved
 //   Nav.access()   the visitor's access to the doc: 'owners', 'editors', 'viewers', or null when unknown
 //
-// The header: a view button (Checklist ▾ / Breakdown ▾) that switches between this doc's two pages, then the set's
-// name, which opens the set menu. Switching sets keeps the view: from Breakdown you land on the other set's Breakdown.
+// The header: the set's name, which opens the set menu. Switching sets keeps the view: from Break you land on the other
+// set's Break.
 //
 // Where the links go:
-//   This doc's pages: from its page list (the pages named "Checklist" and "Breakdown"), on Grist's address for the
+//   This doc's pages: from its page list (the page named "Checklist", and the one named
+//   "Break", or "Breakdown", as it was before Break took it over), on Grist's address for the
 //   doc, /<urlId>/<slug>/p/<page id> (e.g. /9Abbfx43q1qk/Checklist-Sandbox/p/12). Grist reads a bare /<id>/p/12 as a
 //   slug of "p" and drops the page, so the slug matters.
 //   Other sets: sets.json (two folders up, at the site root). Each set has `url` (its Checklist page) and may have
-//   `breakdown` (its Breakdown page); without `breakdown`, a set opens on its Checklist. A set without `url` isn't
+//   `breakdown` (its Break page, which was the Breakdown's); without `breakdown`, a set opens on its Checklist. A set without `url` isn't
 //   listed. Sets are grouped by year; up to three marked "featured" also appear in a
 //   Featured section, which opens first. Links open in the same tab with Grist's panels hidden (style=singlePage).
 (function () {
@@ -25,9 +26,9 @@
     check: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.4 6.3 4.9 8.7 9.7 3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     caret: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     checklist: '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
-    breakdown: '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   };
-  const VIEWS = [['checklist', 'Checklist'], ['breakdown', 'Breakdown']];
+  // A doc's two pages, and the names each may have: Break took over the page that was the Breakdown's (owner, Dec 22).
+  const VIEWS = [['checklist', ['checklist']], ['break', ['break', 'breakdown']]];
 
   // ---------- popup ----------
   // A dropdown under its button on wider screens, a bottom sheet on phones (tapping a choice applies it). Items are .mi
@@ -129,7 +130,7 @@
   const N = { view: 'checklist', sections: [], all: [], current: null, docName: '', viewUrls: {} };
 
   async function mount({ view, demo, inGrist }) {
-    N.view = view === 'breakdown' ? 'breakdown' : 'checklist';
+    N.view = view === 'break' ? 'break' : 'checklist';
     injectStyles();
     let data = null, docId = '', docName = '', origin = '', pages = [], urlId = '';
     try {
@@ -155,7 +156,7 @@
         if (r.ok) { const a = (await r.json()).access; if (['owners', 'editors', 'viewers'].includes(a)) N.access = a; }
       } catch (e) {}
       if (!docId) try { docId = await grist.docApi.getDocName(); } catch (e) {}
-      // This doc's pages, to link Checklist and Breakdown by name (full access lets a widget read the page list).
+      // This doc's pages, to link Checklist and Break by name (full access lets a widget read the page list).
       try {
         const v = await grist.docApi.fetchTable('_grist_Views'), p = await grist.docApi.fetchTable('_grist_Pages');
         const onPage = new Set(p.viewRef);
@@ -176,8 +177,8 @@
       : origin && docId ? `${origin}/${urlId || docId}/${slugOf(docName) || 'doc'}` : '';
     const byName = (n) => pages.find((x) => x.name.toLowerCase() === n);
     N.viewUrls = {};
-    for (const [k] of VIEWS) {
-      const pg = byName(k);
+    for (const [k, names] of VIEWS) {
+      const pg = names.map(byName).find(Boolean);
       if (pg && base) N.viewUrls[k] = `${base}/p/${pg.id}?style=singlePage`;
       else if (N.current) N.viewUrls[k] = k === 'checklist' ? N.current.url : N.current.breakdown;
     }
@@ -186,7 +187,7 @@
   // Grist's slug for a doc name: runs of anything but letters and digits become '-'.
   const slugOf = (name) => String(name || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   // Where a set opens from this page: the same view when the set has it, else its Checklist.
-  const setUrl = (x) => (N.view === 'breakdown' && x.breakdown) || x.url;
+  const setUrl = (x) => (N.view === 'break' && x.breakdown) || x.url;
 
   function render() {
     const head = $('#sethead'); if (!head) return;
@@ -202,25 +203,17 @@
     if (title && others) $('#setbtn').onclick = (e) => openSetMenu(e.currentTarget);
     links();
   }
-  // The header's tabs that open the other page (Breakdown and Break from the checklist; Checklist and 1/1s from the
-  // Breakdown): each links to that page and saves which tab it opens on. A tab whose page this doc lacks stays hidden;
-  // Break also needs the page's say-so (the owner, in a doc with player weights).
-  const TAB_KEYS = { checklist: 'cl:tab', breakdown: 'cl:breakdownTab' };
+  // Links to this doc's other page (Break from the checklist; the checklist's tabs from Break): each saves which of its
+  // tabs to open, if it names one. A link whose page this doc lacks stays hidden; Break also needs the page's say-so (the
+  // owner, in a doc with player weights).
   let linkOpts = { break: false };
-  // Opens this doc's other page on one of its tabs, for a button that isn't one of the tabs.
-  function go(page, tab) {
-    const url = N.viewUrls[page]; if (!url) return false;
-    try { localStorage.setItem(TAB_KEYS[page], JSON.stringify(tab)); } catch (e) {}
-    const a = document.createElement('a'); a.href = url; a.target = '_top'; a.hidden = true; document.body.appendChild(a); a.click(); a.remove();
-    return true;
-  }
   function links(opts) {
     if (opts) linkOpts = { ...linkOpts, ...opts };
     for (const a of document.querySelectorAll('a.xtab[data-go]')) {
       const url = N.viewUrls[a.dataset.go];
-      a.hidden = !url || (a.dataset.gotab === 'break' && !linkOpts.break);
+      a.hidden = !url || (a.dataset.go === 'break' && !linkOpts.break);
       if (url) a.href = url;
-      a.onclick = () => { try { localStorage.setItem(TAB_KEYS[a.dataset.go], JSON.stringify(a.dataset.gotab)); } catch (e) {} };
+      a.onclick = () => { if (a.dataset.gotab) try { localStorage.setItem('cl:tab', JSON.stringify(a.dataset.gotab)); } catch (e) {} };
     }
   }
 
@@ -285,7 +278,7 @@
   .navtabs .tab:hover { color: #fff; }
   .navtabs .tab[aria-selected="true"] { color: #fff; border-bottom-color: var(--mustard, #E9B824); }
   .navtabs .tsep { width: 1px; height: 18px; background: #5A5644; }
-  .navtabs .tsep:first-child, .navtabs .tsep:last-child { display: none; }
+  .navtabs .tsep:first-child, .navtabs .tsep:last-child, .navtabs .tsep:has(+ .tgroup > .tab:only-child[hidden]) { display: none; }
   @media (max-width: 600px) { .bandin { padding: 12px 16px 0; } .setbtn { font-size: 30px; } .navtabs { gap: 14px; font-size: 14px; letter-spacing: .06em; } }
   .menu.setmenu { width: 300px; }
   .mi.msec { grid-template-columns: 1fr auto; padding: 9px 10px; }
@@ -304,5 +297,5 @@
 
   // This doc's id and the set's name (sets.json's, else the doc's title), once mount() has finished.
   const docId = () => N.docId || '', title = () => (N.current && N.current.name) || N.docName || '', access = () => N.access || null;
-  window.Nav = { dragClose, links, go, has: (page) => !!N.viewUrls[page], mount, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, injectStyles, docId, title, access };
+  window.Nav = { dragClose, links, mount, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, injectStyles, docId, title, access };
 })();

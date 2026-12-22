@@ -4,8 +4,13 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
-### Changed (Dec 22): shared parts, ahead of moving the Breakdown into the checklist widget
-- **Four new shared files,** taken out of the two pages with nothing changing on screen: `lib/page.js` (theme and helpers), `lib/setdata.js` (loading a set), `lib/search.js` (search and pinned players) and `lib/ranks.js` (team and spot cards, the player table). A running break's cards are the same cards.
+### Changed (Dec 22): the Breakdown is a tab of the checklist widget; Break has its own page
+- **Checklist, 1/1s and Breakdown are one page,** with no page load between them. The search, the pinned players and the product carry across; the other filters stay with the Checklist and 1/1s. A pull logged on 1/1s shows on the Breakdown at once, and a 1/1 in an opened card there links to the 1/1s tab.
+- **Break is a page of its own, at the Breakdown's old address** (`breakdown.html`), so no doc needs a change. Links find it by the page name Break, else Breakdown, so the page can be renamed. Anyone who can't see Break gets a button to the Breakdown there. `sets.json` is unchanged: `breakdown` is the Break page.
+- New: `lib/breakdown.js`, the Breakdown tab.
+
+### Changed (Dec 22): shared parts behind it
+- **Four new shared files,** taken out of the two pages: `lib/page.js` (theme and helpers), `lib/setdata.js` (loading a set), `lib/search.js` (search and pinned players) and `lib/ranks.js` (team and spot cards, the player table). A running break's cards are the same cards.
 - **The Checklist's search ignores accents,** as the Breakdown's did.
 - Removed what was left of the old stats flip cards.
 

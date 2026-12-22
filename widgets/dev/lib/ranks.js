@@ -205,6 +205,7 @@
   @media (max-width: 760px) { .tgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tpl { columns: 2; } }
   @media (max-width: 600px) { .tgrid { grid-template-columns: 1fr; gap: 8px; } .ttop .tp:nth-child(n+2), .tfoot { display: none; } .tfig b { font-size: 28px; } .tpl { columns: 1; } }
   /* A card and a row are also a .group, which the pages style for their own lists. */
+  .tmore .chev, .pmore .chev { color: inherit; } .tcard.group:not(.open, .sel) { box-shadow: 0 1px 0 #D6D2C9, 0 4px 12px rgba(0,0,0,.05); }
   .tcard.group { margin-top: 0; border: 0; border-radius: 8px; overflow: hidden; } .ptable tr.prow2.group { margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }`;
   const s = document.createElement('style'); s.id = 'rank-styles'; s.textContent = STYLES; document.head.appendChild(s);
   window.Ranks = { teams, players, card, panel, ranked, counts, plural };
