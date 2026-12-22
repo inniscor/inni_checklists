@@ -11,7 +11,7 @@
 //     kinds      what else can be opened, e.g. { spot }: a function (id) → a spec (below), or null when it's gone.
 //                'team' and 'list' (the watchlist chosen in lib/watchlists.js) are built in.
 //     back(kind) the back link's text; changed() redraws the page; openOne(key) shows a 1/1 (left out: not a link)
-//   GroupView.open(kind, id), leave() (without redrawing), and render(), called in the page's own render: it draws the
+//   GroupView.open(kind, id), leave() (without redrawing), at() and show(at) (lib/steps.js), and render(), called in the page's own render: it draws the
 //     page and returns true while one is open. openButton("team:Name", name) is the icon that opens one.
 //   GroupView.prepare(card, parById) fills in the fields the rows need: name, num, seq, ones.
 //
@@ -162,19 +162,25 @@
   }
 
   // ---------- the page ----------
-  const P = { at: null, card: new Set(), in: null, closed: new Set(), y: 0 };
+  const P = { at: null, card: new Set(), in: null, closed: new Set() };
   const spec = () => { const f = P.at && ({ team: teamSpec, list: listSpec }[P.at.kind] || (host.kinds || {})[P.at.kind]); return f ? f(P.at.id) : null; };
   function open(kind, id) {
     if (window.MyTeams && MyTeams.isOpen()) MyTeams.close();
-    if (!P.at) P.y = window.scrollY;
-    P.at = { kind, id, from: P.at ? P.at.from : { kind, id } }; P.card.clear(); P.closed.clear();
-    host.changed(); window.scrollTo(0, 0); $('#gvback')?.focus({ preventScroll: true });
+    const move = () => { P.at = { kind, id, from: P.at ? P.at.from : { kind, id } }; P.card.clear(); P.closed.clear();
+    host.changed(); window.scrollTo(0, 0); $('#gvback')?.focus({ preventScroll: true }); };
+    // Opening one is a step the browser's Back undoes (lib/steps.js); going from one to another isn't.
+    P.at ? move() : Steps.go(move);
   }
   const leave = () => { P.at = null; P.card.clear(); P.closed.clear(); };
-  function close() {
-    const f = P.at && P.at.from; leave(); host.changed(); window.scrollTo(0, P.y);
-    const to = f && [...document.querySelectorAll(`[data-gvopen="${CSS.escape(`${f.kind}:${f.id}`)}"]`)].find((x) => x.offsetParent);
-    (to || document.querySelector('.tab[aria-selected="true"]'))?.focus({ preventScroll: true });
+  // What's open, as plain values, and going to one of those (or to none), for lib/steps.js.
+  const at = () => { if (!P.at) return null; const l = P.at.kind === 'list' && Watch.current(); return { kind: P.at.kind, id: l ? l.id : P.at.id, from: P.at.from, card: [...P.card][0] || null, in: P.in }; };
+  function show(to) {
+    const f = P.at && P.at.from; leave();
+    if (to) { if (to.kind === 'list') Watch.choose(to.id); P.at = { kind: to.kind, id: to.id, from: to.from }; if (to.card) { P.card.add(to.card); P.in = to.in; } }
+    host.changed();
+    if (P.at) { $('#gvback')?.focus({ preventScroll: true }); return; }
+    const by = f && [...document.querySelectorAll(`[data-gvopen="${CSS.escape(`${f.kind}:${f.id}`)}"]`)].find((x) => x.offsetParent);
+    if (f) (by || document.querySelector('.tab[aria-selected="true"]'))?.focus({ preventScroll: true });
   }
   function playerTeam(name, cards) {
     const clubs = new Set(cards.filter((c) => c.baseTeams.length === 1).map((c) => c.baseTeams[0]));
@@ -214,7 +220,7 @@
   function closeCard() { const id = [...P.card][0]; P.card.clear(); host.changed(); cardAt(id)?.focus({ preventScroll: true }); }
   function click(e) {
     const t = e.target, is = (q) => t.closest(q);
-    if (is('#gvback')) { close(); return; }
+    if (is('#gvback')) { if (!Steps.back()) show(null); return; }
     if (P.at.kind === 'list' && Watch.click(e)) return;
     // One card is open at a time and the rest fades; a click anywhere else on the page closes it first.
     if (P.card.size && is('.gvmain') && !is('.card.open, .cpanel')) { closeCard(); return; }
@@ -294,12 +300,10 @@
       // While an opened card fades the rest of its list, a click there closes it first.
       if (b && b.closest('.cfocus')) return;
       if (b) { e.preventDefault(); e.stopPropagation(); const [, kind, id] = b.dataset.gvopen.match(/^(\w+):(.*)$/s); kind === 'list' ? Watch.open(id) : open(kind, id); return; }
-      // The main tabs lead away from the page, the one it was opened from included.
-      if (P.at && e.target.closest && e.target.closest('.navtabs [role="tab"]')) { leave(); host.changed(); }
     }, true);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && P.at && P.card.size && !MyTeams.isOpen() && !Nav.menuOpen()) closeCard(); });
     narrow.addEventListener('change', () => { if (P.at && P.card.size) host.changed(); });
   }
   injectStyles();
-  window.GroupView = { mount, open, leave, render, isOpen: () => !!P.at, prepare, cardOrder, tagsOf, slotState, STATES, SLASH, inside, parallels, numFill, markedName, section, heading, openButton, tally, cardLine, onesLine, cardsIn, dot, pct, homeOf };
+  window.GroupView = { mount, open, leave, at, show, render, isOpen: () => !!P.at, prepare, cardOrder, tagsOf, slotState, STATES, SLASH, inside, parallels, numFill, markedName, section, heading, openButton, tally, cardLine, onesLine, cardsIn, dot, pct, homeOf };
 })();

@@ -12,6 +12,7 @@
 <script src="lib/stats.js"></script>
 <script src="lib/teams.js"></script>
 <script src="lib/watchlists.js"></script>
+<script src="lib/steps.js"></script>
 <script src="lib/group.js"></script>
 <script src="lib/setdata.js"></script>
 <script src="lib/search.js"></script>
@@ -157,7 +158,7 @@
 
 <script>
 (() => {
-  if (!window.Page || !window.SetData || !window.Search || !window.Ranks || !window.Breakdown) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  if (!window.Page || !window.SetData || !window.Search || !window.Ranks || !window.Breakdown || !window.Steps) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
   const { $, esc, int, store, demo, inGrist, fetchTable, toast, icons: ICON } = Page;
   const TYPES = ['Base', 'Insert', 'SSP', 'Autograph', 'Memorabilia'];
   // How a type reads on screen and in downloads; SSP subsets are the set's case hits.
@@ -198,6 +199,8 @@
     if (window.SetStats) SetStats.injectStyles();
     bind();
     render();
+    Steps.mount({ page: 'checklist', sig: `${D.cards.length}:${D.players.length}:${D.players[0]}`, view: () => ({ tab: S.tab, list: GroupView.at() }), snap,
+      show: (v) => { if (v.snap) unsnap(v.snap); if (v.tab !== S.tab) toTab(v.tab); GroupView.show(v.list); } });
     // The Customize drawer's Break section (lib/breaks.js): the owner's saved break for this set, here as on the
     // Breakdown. It needs the doc's id, which the header finds.
     if (window.Breaks) {
@@ -363,8 +366,19 @@
   const PIN = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14 3l7 7-3 1-4 4 1 5-2 1-4-4-5 5-1-1 5-5-4-4 1-2 5 1 4-4z"/></svg>';
   const chip = (attrs, label, pin) => `<button class="chip" ${attrs} aria-label="Remove ${esc(label)}">${pin ? PIN : ''}${esc(label)}<span aria-hidden="true">${ICON.x}</span></button>`;
   function renderViewbar() { $('#viewbar').innerHTML = View.controls(offered()); updateViewBtn(); }
+  function toTab(tab) { S.tab = tab; S.cardsOpen = new Set(); Breakdown.reset(); store.set('tab', tab); }
+  // The filters, search and pins as plain values: jumping to a 1/1 changes them, and Back brings them back.
+  const snap = () => ({ q: $('#q').value, players: [...S.players], f: Object.fromEntries(Object.entries(S.f).map(([k, v]) => [k, [...v]])) });
+  function unsnap(x) {
+    const fill = (set, list) => { set.clear(); for (const v of list || []) set.add(v); };
+    $('#q').value = x.q || ''; S.q = MyTeams.norm(x.q || ''); fill(S.players, x.players); for (const k in S.f) fill(S.f[k], (x.f || {})[k]);
+  }
   function bind() {
-    document.querySelectorAll('.tab[data-tab]').forEach((b) => b.onclick = () => { S.tab = b.dataset.tab; S.cardsOpen = new Set(); Breakdown.reset(); store.set('tab', S.tab); render(); });
+    document.querySelectorAll('.tab[data-tab]').forEach((b) => b.onclick = () => {
+      // The tab a list was opened from is its way back; any other move between tabs is a step (lib/steps.js).
+      if (GroupView.isOpen() && Steps.before() && !Steps.before().list && Steps.before().tab === b.dataset.tab) { Steps.back(); return; }
+      if (GroupView.isOpen() || b.dataset.tab !== S.tab) Steps.go(() => { GroupView.leave(); toTab(b.dataset.tab); render(); });
+    });
     search = Search.mount({ players: () => D.players, pinned: () => S.players, label: (n) => D.playerTeam.get(n) || '', typed: (t) => { S.q = MyTeams.norm(t); render(); }, pin: (n) => { S.players.add(n); render(); } });
     const closeFilters = () => { S.panelOpen = false; render(); $('#fbtn').focus(); };
     $('#fbtn').onclick = () => { S.panelOpen = !S.panelOpen; renderFilters(); if (S.panelOpen) $('#filters [data-group][aria-pressed="true"], #filters button')?.focus(); };
@@ -442,7 +456,7 @@
     Nav.links && Nav.links({ break: D.canBreak && D.hasValue });
     $('.cols').classList.toggle('full', onBreakdown()); $('#prodrow').hidden = true;
     if (page) { $('#list').innerHTML = ''; $('#filters').hidden = $('#fscrim').hidden = true; } else if (onBreakdown()) renderBreakdown(); else if (S.tab === 'checklist') renderChecklist(); else renderOnes();
-    updateScrollUi();
+    updateScrollUi(); Steps.sync();
   }
   function setGroupControls(groups) {
     S.groupKeys = groups.map((g) => g.key);
@@ -591,17 +605,19 @@
     if (cb) { const id = +cb.dataset.card, opening = !S.cardsOpen.has(id); S.cardsOpen = opening ? new Set([id]) : new Set(); render(); const panel = opening && e.detail === 0 && document.querySelector('#list .cpanel'); (panel || document.querySelector(`[data-card="${id}"]`))?.focus({ preventScroll: true }); }
   }
   // Jump to the 1/1s tab with only this card showing (its subset and players), open its group, and point at the slot.
+  // A step of its own that also changes the filters, so Back brings those back too.
   function showOneOfOne(key) {
-    const [cid] = key.split(':').map(Number);
-    const c = D.cards.find((x) => x.id === cid); if (!c) return;
-    Object.values(S.f).forEach((set) => set.clear());
-    S.f.subset.add(String(c.Subset));
-    S.players.clear(); for (const n of c.playerNames) S.players.add(n);
-    S.q = ''; $('#q').value = '';
-    S.tab = 'ones'; store.set('tab', S.tab);
-    const pid = key.split(':')[1];
-    for (const [k] of groupsOf[by()](c)) { S.taps.ones.set(k, true); S.taps.ones.set(k + ':' + pid, true); }
-    render();
+    const [cid, pid] = key.split(':');
+    const c = D.cards.find((x) => x.id === +cid); if (!c) return;
+    Steps.go(() => {
+      Object.values(S.f).forEach((set) => set.clear());
+      S.f.subset.add(String(c.Subset));
+      S.players.clear(); for (const n of c.playerNames) S.players.add(n);
+      S.q = ''; $('#q').value = '';
+      toTab('ones');
+      for (const [k] of groupsOf[by()](c)) { S.taps.ones.set(k, true); S.taps.ones.set(k + ':' + pid, true); }
+      render();
+    }, true);
     const row = document.querySelector(`[data-slotrow="${key}"]`);
     if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('flash'); row.querySelector('.stat')?.focus({ preventScroll: true }); }
   }

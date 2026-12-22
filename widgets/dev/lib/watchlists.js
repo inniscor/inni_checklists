@@ -93,6 +93,7 @@
       ${W.lists.map(card).join('')}</section>`;
   }
   function open(id) { W.current = id; W.edit = null; ui.sort = false; ui.ask = null; ui.del = false; save(); GroupView.open('list', id); }
+  const choose = (id) => { if (W.lists.some((l) => l.id === id)) { W.current = id; W.edit = null; save(); } };
   function sectionClick(e) {
     const t = e.target;
     if (t.closest('#wlnew')) { create(); return true; }
@@ -231,5 +232,5 @@
     // Another page or tab changed the lists.
     window.addEventListener('storage', (e) => { if (e.key === KEY) { W = load(); byName = null; MyTeams.redraw(); host.changed(); } });
   }
-  window.Watch = { mount, open, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, sorting, sortHtml, sortButton, marks, counts, has, summary, who, share: (name) => host.share(name), icon, editorHtml, click, input, change, keydown, importCode };
+  window.Watch = { mount, open, choose, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, sorting, sortHtml, sortButton, marks, counts, has, summary, who, share: (name) => host.share(name), icon, editorHtml, click, input, change, keydown, importCode };
 })();

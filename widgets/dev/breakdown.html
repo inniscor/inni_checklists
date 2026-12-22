@@ -13,6 +13,7 @@
 <script src="lib/stats.js"></script>
 <script src="lib/teams.js"></script>
 <script src="lib/watchlists.js"></script>
+<script src="lib/steps.js"></script>
 <script src="lib/group.js"></script>
 <script src="lib/setdata.js"></script>
 <script src="lib/search.js"></script>
@@ -176,7 +177,7 @@
 
 <script>
 (() => {
-  if (!window.Page || !window.SetData || !window.Search || !window.Ranks) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  if (!window.Page || !window.SetData || !window.Search || !window.Ranks || !window.Steps) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
   const { $, esc, int, store, demo, inGrist, fetchTable, toast } = Page, pct1 = Page.pct, { caret: CARET, check: CHECK, x: XI } = Page.icons;
   // Dollars: cents under $100, whole dollars from there.
   const money = (x) => x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -238,6 +239,7 @@
     }
     redrawBreakbar();
     render();
+    if (!D.steps) { D.steps = true; Steps.mount({ page: 'break', sig: `${D.cards.length}:${D.players.length}:${D.players[0]}`, view: () => ({ tab: 'break', list: GroupView.at() }), show: (v) => GroupView.show(v.list) }); }
   }
   function redrawBreakbar() {
     const typing = $('#breakbar').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
@@ -690,12 +692,12 @@
     const ex = S.price != null ? { team: exactCosts('team'), player: exactCosts('player') } : null;
     S.exact = ex && ex.team ? ex : null;
     S.costs = S.price != null ? { team: spotCosts('team', S.exact && S.exact.team), player: spotCosts('player', S.exact && S.exact.player) } : null;
-    if (GroupView.isOpen()) { const page = GroupView.render(); if (!page) renderControls(); updateScroll(); if (page) { $('#list').innerHTML = ''; return; } }
+    if (GroupView.isOpen()) { const page = GroupView.render(); if (!page) renderControls(); updateScroll(); Steps.sync(); if (page) { $('#list').innerHTML = ''; return; } }
     else GroupView.render();
-    if (run) { renderEditbar(); Runs.render({ q: S.q, byName: sortBy() === 'name', open: S.open }); updateScroll(); return; }
+    if (run) { renderEditbar(); Runs.render({ q: S.q, byName: sortBy() === 'name', open: S.open }); updateScroll(); Steps.sync(); return; }
     renderRanks();
     renderEditbar();
-    updateScroll();
+    updateScroll(); Steps.sync();
   }
   const priceNote = () => S.price != null ? ` · ${money(S.price)} break` : '';
   const countedNote = (n, all, what) => (n === all ? `${all} ${what}` : `${n} of ${all} ${what}`) + priceNote();
@@ -731,6 +733,7 @@
     });
     View.tabs(document.querySelector('.navtabs [role="tablist"]'), $('#list'));
     View.onChange(() => render());
+    $('#tab-break').onclick = () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); };
     // The box editor: prices, Quantity fields and Other update the list as they change; inputs keep focus.
     const bar = $('#breakbar'), resort = () => { S.order = null; }, prodOf = (el) => { const l = el.closest('[data-prod]'); return l && Number(l.dataset.prod); };
     bar.addEventListener('input', (e) => {

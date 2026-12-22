@@ -1812,6 +1812,63 @@ def test_group_pages(browser):
         page.close()
 
 
+def test_steps(browser):
+    """The browser's Back and Forward (owner, Dec 22): tabs and lists are steps, inside a frame as in Grist, Break included."""
+    if not (WIDGET.parent / "lib/steps.js").exists():
+        return
+    import http.server, shutil, threading
+    site = TMP / "steps"; shutil.rmtree(site, ignore_errors=True); shutil.copytree(WIDGET.parent, site / "w")
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **k): super().__init__(*a, directory=str(site), **k)
+        def log_message(self, *a): pass
+    servers = [http.server.ThreadingHTTPServer(("127.0.0.1", 0), Quiet) for _ in range(2)]
+    for x in servers: threading.Thread(target=x.serve_forever, daemon=True).start()
+    top, inner = f"http://127.0.0.1:{servers[0].server_port}", f"http://localhost:{servers[1].server_port}"
+    sets = {"years": [{"year": "2026", "sets": [{"name": "Test", "doc": "abc", "url": f"{top}/p/10/?a", "breakdown": f"{top}/p/12/?a"}]}]}
+    for n, f in (("10", "index"), ("12", "breakdown")):
+        h = site / "w" / f"{f}.html"
+        h.write_text(h.read_text().replace(PLUGIN_TAG, f"<script>window.DEMO_DATA={json.dumps(boxes_demo())};window.DEMO_SETS={json.dumps(sets)};window.DEMO_DOC_ID='abc';window.DEMO_DOC_NAME='Test';</script>"))
+        (site / "p" / n).mkdir(parents=True); (site / "p" / n / "index.html").write_text(f'<iframe src="{inner}/w/{f}.html" style="width:1240px;height:700px;border:0"></iframe>')
+    (site / "start.html").write_text("start")
+    pg = browser.new_page(viewport={"width": 1280, "height": 760}); pg.set_default_timeout(5000); pg.on("pageerror", lambda e: page_errors.append(str(e)))
+    def frame():
+        for _ in range(40):
+            f = next((x for x in pg.frames if "/w/" in x.url), None)
+            try:
+                if f and f.query_selector("#list .group, #gv .group"): return f
+            except Exception: pass
+            pg.wait_for_timeout(100)
+    def at():
+        pg.wait_for_timeout(400)
+        if "start" in pg.url: return "away"
+        return frame().evaluate("() => { const w = document.querySelector('.wtop h2'), t = document.querySelector('.tab[aria-selected=\"true\"]'); return w ? w.textContent : t ? t.textContent : ''; }")
+    def back(): pg.evaluate("() => { history.back(); }"); return at()
+    def fwd(): pg.evaluate("() => { history.forward(); }"); return at()
+    pg.goto(top + "/start.html"); pg.goto(top + "/p/10/?a"); f = frame(); pg.wait_for_timeout(300)
+    f.click("#tab-breakdown"); f.click(".tmore >> nth=1"); f.click(".tpanel .gopen"); first = at(); f.click(".gvrail [data-gvpick] >> nth=3"); last = at()
+    check(f"back: one press leaves a list, however many teams were looked at ({first}, {last})", first != last and back() == "Breakdown")
+    check("back: Forward returns to the last of them", fwd() == last)
+    f.click("#gvback"); check("back: the page's own back link is the same step", at() == "Breakdown" and back() == "Checklist" and fwd() == "Breakdown")
+    # A 1/1 opened from a list changes the filters; Back brings back the list, and then the page as it was.
+    f.fill("#q", "rodman"); f.press("#q", "ArrowDown"); f.press("#q", "Enter"); f.click(".tpanel .gopen"); f.click('#gv [data-card="3"]'); f.click("#gv [data-one]")
+    check("back: from a 1/1, back to the list it was opened from", at() == "1/1s" and back() == "Washington Spirit" and f.is_visible("#cpanel-3"))
+    check("back: and then to the Breakdown, with its own pins", back() == "Breakdown" and f.evaluate("() => [...document.querySelectorAll('#chips .chip')].map((x) => x.textContent)") == ["Trinity Rodman"])
+    # Break is another page: the steps come along.
+    f.click(".tpanel .gopen"); f.click("#tab-go-break"); pg.wait_for_url("**/p/12/**"); check("back: Break opens", at() == "Break")
+    check("back: from Break, back to the list that was open", back() == "Washington Spirit")
+    f = frame(); f.click("#gvback"); check("back: its steps are still there, the pins too", at() == "Breakdown" and f.is_visible('#chips [data-player="Trinity Rodman"]') and back() == "Checklist")
+    check("back: no press does nothing: the next leaves the widget", back() == "away")
+    fwd(); f = frame(); f.click("#tab-breakdown"); f.click("#tab-go-break"); pg.wait_for_url("**/p/12/**"); at(); frame().click("#tab-go-ones"); pg.wait_for_url("**/p/10/**")
+    check("back: across Break twice, each view in turn", at() == "1/1s" and back() == "Break" and back() == "Breakdown")
+    f = frame(); f.click("#tab-ones"); pg.reload(); check("back: a reload keeps the tab", at() == "1/1s")
+    # A deleted list takes its step with it.
+    f = frame(); f.click("#tab-breakdown"); f.click("#custbtn"); f.click("#wlnew"); f.click("#wldel"); f.click("#wldelyes"); check("back: a deleted list leaves no empty step", at() == "Breakdown" and back() == "1/1s")
+    f.click("#tab-breakdown"); f.click(".tmore >> nth=5"); y = f.evaluate("() => { scrollTo(0, 200); return scrollY; }"); f.evaluate("() => document.querySelector('.tpanel .gopen').click()"); at()
+    check(f"back: to where the page was scrolled ({y})", back() == "Breakdown" and y > 0 and f.evaluate("() => scrollY") == y)
+    pg.close()
+    for x in servers: x.shutdown()
+
+
 def stats_panel(pg, key):
     """Flips a group (by its key, e.g. 'tGotham FC') to its stats, waits out the animation, and returns the panel's text."""
     pg.wait_for_function("() => !document.querySelector('.flip-out, .flip-in')")
@@ -2112,6 +2169,7 @@ def main():
             ("team shading and multi-team cards", test_teams, ()),
             ("watchlists", test_watchlists, ()),
             ("pages of teams, lists and spots", test_group_pages, ()),
+            ("back and forward", test_steps, ()),
             ("team and player stats", test_stats, ()),
             ("dashboard", test_dashboard, ()),
             ("card-type badges", test_type_badges, ()),
