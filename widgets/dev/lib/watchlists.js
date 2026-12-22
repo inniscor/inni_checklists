@@ -80,6 +80,7 @@
 
   // ---------- Customize: a glimpse of each list ----------
   const PLUS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  const newButton = (attr = '') => `<button class="gopen" ${attr} data-wlnew aria-label="New list" title="New list">${PLUS}</button>`;
   function sectionHtml() {
     // Beside the heading: a new list, and the lists' page, on the first list in use (owner, Dec 22).
     const first = live()[0] || W.lists[0];
@@ -89,7 +90,7 @@
         <p>${esc(names) || '0 players'}</p><p class="m">${s.away ? who(l, s) + '<br>' : ''}${[GroupView.cardLine(s.t), GroupView.onesLine(s.t)].filter(Boolean).join('<br>')}</p>
         </div>`;
     };
-    return `<section class="ctsection" id="wlsec" aria-labelledby="wlsech"><div class="cthead"><span class="ctsec">${W.lists.length ? `<label class="switch"><input type="checkbox" id="wlall" ${W.on ? 'checked' : ''} aria-labelledby="wlsech"></label>` : ''}<h3 id="wlsech">Watchlists</h3></span><span class="wgo"><button class="gopen" id="wlnew" aria-label="New list" title="New list">${PLUS}</button>${first ? GroupView.openButton(`list:${first.id}`, first.name, 'wlgo') : ''}</span></div>
+    return `<section class="ctsection" id="wlsec" aria-labelledby="wlsech"><div class="cthead"><span class="ctsec">${W.lists.length ? `<label class="switch"><input type="checkbox" id="wlall" ${W.on ? 'checked' : ''} aria-labelledby="wlsech"></label>` : ''}<h3 id="wlsech">Watchlists</h3></span><span class="wgo">${newButton('id="wlnew"')}${first ? GroupView.openButton(`list:${first.id}`, first.name, 'wlgo') : ''}</span></div>
       ${W.lists.map(card).join('')}</section>`;
   }
   function open(id) { W.current = id; W.edit = null; ui.sort = false; ui.ask = null; ui.del = false; save(); GroupView.open('list', id); }
@@ -137,7 +138,8 @@
   // The order is the same everywhere: here, in Customize, in the filters and in the icons after a name.
   const ARROW = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const UP = ARROW('M8 13V3.5M4 7.2 8 3.2l4 4'), DOWN = ARROW('M8 3v9.5M4 8.8l4 4 4-4');
-  const sortButton = () => W.lists.length > 1 && !ui.sort ? `<button class="gopen" data-wlsort aria-label="Reorder lists" title="Reorder">${ARROW('M4.8 13V3.2M2.2 5.8l2.6-2.6 2.6 2.6M11.2 3v9.8M8.6 10.2l2.6 2.6 2.6-2.6')}</button>` : '';
+  // The lists' buttons on their page, beside the heading: a new list, and Reorder once there are two.
+  const tools = () => sorting() ? '' : `<span class="wgo">${newButton()}${W.lists.length > 1 ? `<button class="gopen" data-wlsort aria-label="Reorder lists" title="Reorder">${ARROW('M4.8 13V3.2M2.2 5.8l2.6-2.6 2.6 2.6M11.2 3v9.8M8.6 10.2l2.6 2.6 2.6-2.6')}</button>` : ''}</span>`;
   const sorting = () => ui.sort && W.lists.length > 1;
   const sortHtml = () => W.lists.map((l, i) => `<div class="wsrow">${icon(l, 14)}<span>${esc(l.name)}</span>${[[-1, 'up', UP, i === 0], [1, 'down', DOWN, i === W.lists.length - 1]].map(([d, w, svg, end]) => `<button class="gopen" data-wlmove="${d}" data-wlid="${esc(l.id)}" aria-label="Move ${esc(l.name)} ${w}" title="Move ${w}"${end ? ' disabled' : ''}>${svg}</button>`).join('')}</div>`).join('') + '<button class="btn dark" data-wlsorted>Done</button>';
   const focusShown = (q) => [...document.querySelectorAll(q)].find((x) => x.offsetParent && !x.disabled)?.focus({ preventScroll: true });
@@ -232,5 +234,5 @@
     // Another page or tab changed the lists.
     window.addEventListener('storage', (e) => { if (e.key === KEY) { W = load(); byName = null; MyTeams.redraw(); host.changed(); } });
   }
-  window.Watch = { mount, open, choose, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, sorting, sortHtml, sortButton, marks, counts, has, summary, who, share: (name) => host.share(name), icon, editorHtml, click, input, change, keydown, importCode };
+  window.Watch = { mount, open, choose, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, sorting, sortHtml, tools, marks, counts, has, summary, who, share: (name) => host.share(name), icon, editorHtml, click, input, change, keydown, importCode };
 })();

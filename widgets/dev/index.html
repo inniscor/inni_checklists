@@ -63,7 +63,7 @@
   /* ---------- Redesign (Dec 17): rail, group cards, card rows, 1/1 rows, status control ---------- */
   .bandin { max-width: 1100px; }
   .cols { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: start; padding-top: 18px; }
-  .rail { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; padding-bottom: 12px; }
+  .rail { padding-bottom: 12px; } /* scrolls with the page, not by itself (owner, Dec 22) */
   .rtop { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); min-height: 24px; }
   .rsec { padding: 12px 0; border-bottom: 1px solid var(--line); }
   .rh { margin: 0 0 4px; font: 800 15px var(--cond); letter-spacing: .08em; text-transform: uppercase; }

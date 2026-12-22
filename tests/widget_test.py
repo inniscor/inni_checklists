@@ -1701,7 +1701,13 @@ def test_watchlists(browser):
 
     # The lists' order: one order everywhere.
     pg = demo_page(browser, "checklist", w=1280, storage=two); names = lambda: [x["name"] for x in stored_lists(pg)["lists"]]
-    pg.click("#custbtn"); pg.click("#wlgo"); pg.click(".gvrail [data-wlsort]")
+    pg.set_viewport_size({"width": 1280, "height": 500})
+    check("filters: they scroll with the page, not by themselves", pg.evaluate("() => { const r = document.querySelector('#rail'); return r.scrollHeight === r.clientHeight && r.clientHeight > innerHeight && document.documentElement.scrollHeight >= r.getBoundingClientRect().bottom; }"))
+    pg.evaluate("() => scrollTo(0, 300)"); check("filters: scrolling the page moves them", pg.evaluate("() => document.querySelector('#rail').getBoundingClientRect().top < 0"))
+    pg.set_viewport_size({"width": 1280, "height": 900}); pg.evaluate("() => scrollTo(0, 0)")
+    pg.click("#custbtn"); pg.click("#wlgo")
+    check("watchlists: + and Reorder sit beside the heading on their page", [x.get_attribute("title") for x in pg.query_selector_all(".gvrail h2 button")] == ["New list", "Reorder"] and "New list" not in pg.inner_text(".gvrail"))
+    pg.click(".gvrail [data-wlsort]")
     check("watchlists: Reorder gives each list its arrows, the ends off", pg.query_selector(".gvrail [data-wlpick]") is None and pg.is_disabled('.gvrail [data-wlid="a"][data-wlmove="-1"]') and pg.is_disabled('.gvrail [data-wlid="b"][data-wlmove="1"]'))
     pg.click('.gvrail [data-wlid="a"][data-wlmove="1"]')
     check("watchlists: a list moves down, and focus stays with it", names() == ["Forwards", "Favorites"] and pg.evaluate("() => [document.activeElement.dataset.wlid, document.activeElement.dataset.wlmove]") == ["a", "-1"] and pg.inner_text(".wtop h2") == "FAVORITES")
@@ -1730,6 +1736,7 @@ def test_watchlists(browser):
     pg.click('.wtabs [data-wlpick="b"]'); pg.click("#wledit")
     small = pg.evaluate("() => [...document.querySelectorAll('.wed button, .wtabs button')].filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.textContent || b.getAttribute('aria-label'))")
     check(f"watchlists: its controls are 44px tall there ({small})", not small)
+    check("watchlists: + and Reorder stay in view on a phone", all(x.bounding_box()["x"] + x.bounding_box()["width"] <= 390 for x in pg.query_selector_all(".wtabrow .wgo button")) and len(pg.query_selector_all(".wtabrow .wgo button")) == 2)
     pg.click(".wtabrow [data-wlsort]"); order = lambda: [x["name"] for x in stored_lists(pg)["lists"]]
     small = pg.evaluate("() => [...document.querySelectorAll('.wsort button')].filter((b) => b.getBoundingClientRect().height < 44).length")
     pg.click('.wsort [data-wlid="b"][data-wlmove="-1"]')
