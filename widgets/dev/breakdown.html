@@ -128,6 +128,8 @@
   .trule { height: 5px; box-shadow: inset 0 -1px 0 rgba(0,0,0,.08); }
   .thead { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 0; min-width: 0; }
   .thead h2 { margin: 0; min-width: 0; font: 700 18px var(--cond); text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* "Washington Spirit - Others" wraps, so neither part is cut off. */
+  .thead h2:has(.rest) { white-space: normal; line-height: 1.15; } .thead .rest { white-space: nowrap; } .thead:has(.rest) .ck { align-self: flex-start; }
   .trank { font: 700 15px var(--cond); color: var(--muted); }
   .cgear { flex: none; display: inline-flex; color: var(--muted); align-self: center; } .cgear .ico { width: 15px; height: 15px; }
   .tfig { display: flex; align-items: baseline; justify-content: space-between; padding: 6px 14px 0; }
@@ -447,10 +449,33 @@
     if (brk()) {
       const spots = Breaks.spots();
       Object.assign(D, MyTeams.assign(from, spots, Breaks.type() === 'player'),
-        { teamTint: new Map([...D.baseTint, ...spots.map((x) => [x.name, MyTeams.tintOf(x.color)])]), customColor: new Map(spots.map((x) => [x.name, x.color])) });
+        { customColor: new Map(spots.map((x) => [x.name, spotColor(x)])) });
+      D.teamTint = new Map([...D.baseTint, ...spots.map((x) => [x.name, MyTeams.tintOf(D.customColor.get(x.name))])]);
       buildModel();
     }
     D.spotSig = spotSig();
+  }
+  // A custom spot's color is its players' team's; with several teams, the color midway between them (owner, Dec 21).
+  // Its own stored color is only for players whose teams have none.
+  function spotColor(spot) {
+    const teams = new Set(D.players.filter((p) => spot.players.some((x) => MyTeams.norm(x) === MyTeams.norm(p))).map(teamOf));
+    const colors = [...teams].map((t) => D.baseColor.get(t) || D.baseTint.get(t)).filter((c) => /^#[0-9a-f]{6}$/i.test(c || ''));
+    return colors.length ? midColor(colors) : spot.color;
+  }
+  // The even mix of some hex colors, in OKLab so that it looks midway to the eye.
+  function midColor(colors) {
+    if (colors.length === 1) return colors[0];
+    const m = [0, 0, 0];
+    for (const c of colors) {
+      const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(c.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+      const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), a = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), z = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+      m[0] += (.2104542553 * l + .793617785 * a - .0040720468 * z) / colors.length;
+      m[1] += (1.9779984951 * l - 2.428592205 * a + .4505937099 * z) / colors.length;
+      m[2] += (.0259040371 * l + .7827717662 * a - .808675766 * z) / colors.length;
+    }
+    const l = (m[0] + .3963377774 * m[1] + .2158037573 * m[2]) ** 3, a = (m[0] - .1055613458 * m[1] - .0638541728 * m[2]) ** 3, z = (m[0] - .0894841775 * m[1] - 1.291485548 * m[2]) ** 3;
+    return '#' + [4.0767416621 * l - 3.3077115913 * a + .2309699292 * z, -1.2684380046 * l + 2.6097574011 * a - .3413193965 * z, -.0041960863 * l - .7034186147 * a + 1.707614701 * z]
+      .map((v) => { const x = Math.min(1, Math.max(0, v)); return Math.round(255 * (x <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055)).toString(16).padStart(2, '0'); }).join('');
   }
   // What the cards' teams were last set from: '' off the Break tab, else the break's type and custom spots.
   const spotSig = () => brk() ? Breaks.type() + JSON.stringify(Breaks.spots()) : '';
@@ -716,6 +741,14 @@
   //   Rename, Delete    a custom spot; deleting it sends all its players back
   //   Select the other N   (player breaks) turns the selection into every other player's spot, to group the rest
   function clearSel() { S.sel = { spots: new Set(), players: new Set() }; S.naming = null; S.eask = null; S.others = false; S.names = false; }
+  // In a team break, a team that has lost players of this break to custom spots holds the rest of the team, and is
+  // labeled so: "Washington Spirit - Others" (owner, Dec 21). Its key stays the team's name.
+  const REST = ' - Others';
+  function restTeams() {
+    if (!brk() || Breaks.type() !== 'team') return new Set();
+    return new Set([...M().player.keys()].filter((p) => D.customNames.has(homeOf(p))).map(teamOf));
+  }
+  const spotLabel = (n) => S.rest && S.rest.has(n) && !D.customNames.has(n) ? n + REST : n;
   const customOf = (name) => Breaks.spots().find((x) => x.name === name);
   const customWith = (player) => { const k = MyTeams.norm(player); return Breaks.spots().find((x) => x.players.some((p) => MyTeams.norm(p) === k)); };
   // Each spot's players in this break, biggest first.
@@ -771,7 +804,7 @@
   // A custom spot can't share a name with a team, a player outside it, or another custom spot that stays.
   function spotNameTaken(name, players, except) {
     const k = MyTeams.norm(name), mine = new Set(players.map(MyTeams.norm));
-    return [...D.baseTeamNames].some((t) => MyTeams.norm(t) === k) || D.players.some((p) => MyTeams.norm(p) === k && !mine.has(k))
+    return [...D.baseTeamNames].some((t) => MyTeams.norm(t) === k || MyTeams.norm(t + REST) === k) || D.players.some((p) => MyTeams.norm(p) === k && !mine.has(k))
       || Breaks.spots().some((x) => x.id !== except && MyTeams.norm(x.name) === k && x.players.some((p) => !mine.has(MyTeams.norm(p))));
   }
   const showSpot = (name) => { const el = $(`#list [data-selspot="${CSS.escape(name)}"]`); if (el) { el.focus({ preventScroll: true }); el.closest('.group').scrollIntoView({ block: 'nearest' }); } };
@@ -825,10 +858,10 @@
     if (S.eask === 'discard') h = `<span class="ewhat"><b>Discard changes?</b></span><button data-ekeep>Keep editing</button><button class="ego" id="ediscard">Discard</button>`;
     else if (!n) { const k = M().team.size; h = info(`${k} spot${k === 1 ? '' : 's'}`, S.price != null ? money(S.price) : ''); }
     else {
-      const names = [...spots, ...players], one = n === 1 && names[0], custom = one && spots.size && customOf(one);
+      const names = [...[...spots].map(spotLabel), ...players], one = n === 1 && [...spots, ...players][0], custom = one && spots.size && customOf(one);
       const what = !players.size ? 'spots' : !spots.size ? 'players' : 'selected';
       const who = chosen().length, count = `${who} player${who === 1 ? '' : 's'}`;
-      const sub = one ? line(spots.size && (custom || Breaks.type() === 'team') ? count : spots.size ? teamOf(one) : homeOf(one), amount(sum)) : n <= 2 ? line(`${n} ${what}`, amount(sum)) : amount(sum);
+      const sub = one ? line(spots.size && (custom || Breaks.type() === 'team') ? count : spots.size ? teamOf(one) : spotLabel(homeOf(one)), amount(sum)) : n <= 2 ? line(`${n} ${what}`, amount(sum)) : amount(sum);
       h = info(n <= 2 ? names.join(', ') : `${n} ${what}`, sub, n > 2);
       if (S.naming) h += `<input id="ename" aria-label="Spot name" placeholder="Spot name" maxlength="40" autocomplete="off" value="${esc(S.naming === 'rename' ? one : nameFor(chosen()))}"><button class="ego" id="ecreate">${S.naming === 'rename' ? 'Rename' : 'Create spot'}</button>`;
       else if (S.eask === 'spot') h = `<span class="ewhat"><b>Delete ${esc(one)}?</b></span><button data-ekeep>Keep</button><button class="ego" id="edelyes">Delete</button>`;
@@ -840,7 +873,7 @@
         if (Breaks.type() === 'player' && spots.size && !S.others) { const rest = [...M().team.keys()].filter((x) => !spots.has(x) && !D.customNames.has(x)).length; if (rest) h += `<button id="eothers" aria-label="Select the other ${rest}"><span class="lg">Select the other</span><span class="sm">Other</span> ${rest}</button>`; }
       }
       if (S.eask !== 'spot') h += X;
-      if (S.names && n > 2) h += `<ul class="enamelist" id="enamelist" aria-label="Selected">${[...spots].map((x) => `<li><span>${esc(x)}</span><button data-unspot="${esc(x)}" aria-label="Remove ${esc(x)}">${XI}</button></li>`).join('')}${[...players].map((x) => `<li><span>${esc(x)}</span><button data-unplayer="${esc(x)}" aria-label="Remove ${esc(x)}">${XI}</button></li>`).join('')}</ul>`;
+      if (S.names && n > 2) h += `<ul class="enamelist" id="enamelist" aria-label="Selected">${[...spots].map((x) => `<li><span>${esc(spotLabel(x))}</span><button data-unspot="${esc(x)}" aria-label="Remove ${esc(spotLabel(x))}">${XI}</button></li>`).join('')}${[...players].map((x) => `<li><span>${esc(x)}</span><button data-unplayer="${esc(x)}" aria-label="Remove ${esc(x)}">${XI}</button></li>`).join('')}</ul>`;
     }
     bar.classList.toggle('naming', !!S.naming);
     // Redrawn only when it changes, so a name being typed keeps its text and focus.
@@ -851,6 +884,7 @@
   function render() {
     if (spotSig() !== D.spotSig) applyTeams();
     if (editing()) pruneSel();
+    S.rest = restTeams();
     if (!document.querySelector('#viewsheet[aria-expanded="true"]')) Nav.closeMenu();
     MyTeams.render(true);
     renderControls(); renderChips(); renderSuggest();
@@ -870,7 +904,7 @@
   const gearOf = (t) => D.customNames.has(t) && !brk() ? `<span class="cgear" title="Custom team">${GEAR}</span>` : '';
   const tagOf = (t) => brk() && D.customNames.has(t) ? '<span class="ctag">Custom</span>' : '';
   // Edit mode's checkbox for a spot, and for a player in an opened spot.
-  const pick = (attr, name, on) => editing() ? `<input type="checkbox" class="ck" ${attr}="${esc(name)}" aria-label="Select ${esc(name)}"${on ? ' checked' : ''}>` : '';
+  const pick = (attr, name, on) => editing() ? `<input type="checkbox" class="ck" ${attr}="${esc(name)}" aria-label="Select ${esc(spotLabel(name))}"${on ? ' checked' : ''}>` : '';
   // The number a row shows: its cost on the Break tab (share beside it), else the sorted number.
   const bigOf = (r, kind) => brk() && S.price != null ? dollars(S.costs[kind].get(r.name) || 0) : View.figure(metric(), r);
   const smallOf = (r, kind) => brk() && S.price != null ? pct1(r.share) : metric() === 'value' ? '' : `${pct1(r.share)}`;
@@ -895,7 +929,7 @@
 
   // The players in an opened team or spot.
   function panelHtml(name, list, fig) {
-    return `<section class="tpanel" aria-label="${esc(name)} players"><h3>${esc(name)} · ${list.length} player${list.length === 1 ? '' : 's'}</h3><div class="tpl">${list.map((p) => `<div class="tp">${pick('data-selplayer', p.name, S.sel.players.has(p.name) || S.sel.spots.has(name))}<div class="tpn"><span class="pname">${esc(p.name)}</span><span class="tbadges">${badgesOf(p.full)}</span></div><b>${fig(p, 'player')}</b></div>`).join('') || '<div class="tp"><span>0 players</span></div>'}</div></section>`;
+    return `<section class="tpanel" aria-label="${esc(spotLabel(name))} players"><h3>${esc(spotLabel(name))} · ${list.length} player${list.length === 1 ? '' : 's'}</h3><div class="tpl">${list.map((p) => `<div class="tp">${pick('data-selplayer', p.name, S.sel.players.has(p.name) || S.sel.spots.has(name))}<div class="tpn"><span class="pname">${esc(p.name)}</span><span class="tbadges">${badgesOf(p.full)}</span></div><b>${fig(p, 'player')}</b></div>`).join('') || '<div class="tp"><span>0 players</span></div>'}</div></section>`;
   }
 
   // Grouped by team: a grid of team cards (decided Dec 17). Each card: rank, name, the number and a bar on one scale,
@@ -924,9 +958,9 @@
       const top = (forced ? list : all).slice(0, 3).map((p) => `<div class="tp"><span>${esc(p.name)}</span><span>${fig(p, 'player')}</span></div>`).join('');
       const side = smallOf(t, 'team');
       const on = editing() && S.sel.spots.has(t.name), some = editing() && !on ? all.filter((p) => S.sel.players.has(p.name)).length : 0;
-      const card = `<article class="tcard group${open ? ' open' : ''}${on ? ' sel' : ''}${some ? ' some' : ''}" data-group="${esc(t.name)}" aria-label="${esc(t.name)}: ${said(t, 'team')}${rankSaid(t, teams.length, brk() ? 'spots' : 'teams')}">
+      const card = `<article class="tcard group${open ? ' open' : ''}${on ? ' sel' : ''}${some ? ' some' : ''}" data-group="${esc(t.name)}" aria-label="${esc(spotLabel(t.name))}: ${said(t, 'team')}${rankSaid(t, teams.length, brk() ? 'spots' : 'teams')}">
         <span class="trule" style="background:${esc(colorOf(t.name))}" aria-hidden="true"></span>
-        <div class="thead">${t.rank !== '' ? `<span class="trank">${t.rank}</span>` : ''}<h2>${esc(t.name)}</h2>${gearOf(t.name)}${pick('data-selspot', t.name, on)}</div>
+        <div class="thead">${t.rank !== '' ? `<span class="trank">${t.rank}</span>` : ''}<h2>${spotLabel(t.name) === t.name ? esc(t.name) : `${esc(t.name)} <span class="rest">${REST.trim()}</span>`}</h2>${gearOf(t.name)}${pick('data-selspot', t.name, on)}</div>
         <div class="tfig"><b>${bigOf(t, 'team')}</b>${tagOf(t.name)}${side ? `<span>${side}</span>` : ''}</div>
         <div class="ttop">${top}</div>
         <div class="tfoot">${statLine(t.full)}</div>
@@ -941,7 +975,8 @@
   // heads; clicking a head sorts by it, as Sort by does (both stay in step). Ranks follow the sort. On the Break tab the
   // Value column is the spot's cost, and only Player and Cost sort, as in the Sort by menu there.
   function renderPlayers() {
-    // In a player break the rows are its spots: a player each, and the custom spots, which open to their players.
+    // In a player break the rows are its spots: a player each, and the custom spots, which open to their players. There
+    // the Players column names the one player, or counts a custom spot's, in place of Team (owner, Dec 21).
     const spots = brk(), kind = spots ? 'team' : 'player', players = ordered(kind), by = spots ? membersBySpot() : new Map();
     const q = MyTeams.norm(S.q), has = (x) => MyTeams.norm(x).includes(q);
     const inside = (p) => spots && D.customNames.has(p.name) ? (by.get(p.name) || []).map((x) => x.name) : [];
@@ -961,18 +996,18 @@
         : aria ? `<span title="${aria}" aria-label="${aria}" role="img">${label}</span>` : label;
       return `<th scope="col" class="${cls}"${sort}>${inner}</th>`;
     };
-    const head = (edit ? '<td class="c-ck"></td>' : '') + th('', '#', 'c-rank') + th('name', spots ? 'Spot' : 'Player', 'c-name') + th('', 'Team', 'c-team') + th('value', cost ? 'Cost' : 'Value<span class="lg"> %</span>', 'c-num c-val') + th('cards', 'Cards', 'c-num c-cards')
+    const head = (edit ? '<td class="c-ck"></td>' : '') + th('', '#', 'c-rank') + th('name', spots ? 'Spot' : 'Player', 'c-name') + th('', spots ? 'Players' : 'Team', 'c-team') + th('value', cost ? 'Cost' : 'Value<span class="lg"> %</span>', 'c-num c-val') + th('cards', 'Cards', 'c-num c-cards')
       + KCOLS.map(([key, k, name]) => th(key, `<span class="ksq k-${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_ICONS[k]}</svg></span>`, `c-k k-${k}`, name)).join('');
     const n = (v) => Math.round(v) || '';
     const cell = { autos: (t) => n(t.autos), mem: (t) => n(t.mem), hits: (t) => n(t.hits), ones: (t) => n(t.ones.all - t.ones.pulled - t.ones.off) };
     $('#list').innerHTML = `<table class="ptable"><thead><tr>${head.replace('<th scope="col" class="c-rank">#</th>', '<th scope="col" class="c-rank"><span aria-hidden="true">#</span><span class="vh">Rank</span></th>')}</tr></thead><tbody>${shown.map((p) => {
       const custom = spots && D.customNames.has(p.name), t = p.full, n = inside(p).length, open = custom && S.open.has(p.name), on = edit && S.sel.spots.has(p.name);
-      const home = custom ? '' : spots ? teamOf(p.name) : homeOf(p.name);
-      const where = custom ? `<button class="pmore" data-toggle="${esc(p.name)}" aria-expanded="${open}" aria-label="${esc(p.name)}: ${n} player${n === 1 ? '' : 's'}">${n} player${n === 1 ? '' : 's'}<span class="chev">${CHEV}</span></button>` : esc(home);
+      const home = spots ? '' : homeOf(p.name);
+      const where = custom ? `<button class="pmore" data-toggle="${esc(p.name)}" aria-expanded="${open}" aria-label="${esc(p.name)}: ${n} player${n === 1 ? '' : 's'}">${n === 1 ? esc(inside(p)[0]) : `${n} players`}<span class="chev">${CHEV}</span></button>` : esc(spots ? p.name : home);
       const val = cost ? `${dollars(S.costs[kind].get(p.name) || 0)} <small>${pct1(p.share)}</small>` : pct1(p.share);
       return `<tr class="prow2 group${on ? ' sel' : ''}" data-group="${esc(p.name)}">
         ${edit ? `<td class="c-ck">${pick('data-selspot', p.name, on)}</td>` : ''}<td class="c-rank trank">${p.rank}</td>
-        <th scope="row" class="c-name"><b class="pn">${esc(p.name)}</b>${tagOf(p.name)}${!custom && D.rookies && D.rookies.has(p.name) ? '<abbr class="rc" title="Rookie">RC</abbr>' : ''}<span class="pt pt-m">${where}</span></th>
+        <th scope="row" class="c-name"><b class="pn">${esc(p.name)}</b>${tagOf(p.name)}${!custom && D.rookies && D.rookies.has(p.name) ? '<abbr class="rc" title="Rookie">RC</abbr>' : ''}${custom || !spots ? `<span class="pt pt-m">${where}</span>` : ''}</th>
         <td class="c-team pt">${where}${gearOf(home)}</td>
         <td class="c-num c-val pf">${val}</td>
         <td class="c-num c-cards">${int(t.cards)}</td>
