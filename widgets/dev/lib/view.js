@@ -160,7 +160,9 @@
       const all = [...list.querySelectorAll('[role="tab"]')];
       for (const t of all) { t.tabIndex = t.getAttribute('aria-selected') === 'true' ? 0 : -1; t.setAttribute('aria-controls', panel.id); }
       const cur = all.find((t) => t.getAttribute('aria-selected') === 'true');
-      if (cur && cur.id) panel.setAttribute('aria-labelledby', cur.id);
+      // On a page behind the tabs none is selected; the first one takes the keyboard, and the page names its own panel.
+      if (!cur) { const first = all.find((t) => !t.hidden); if (first) first.tabIndex = 0; panel.removeAttribute('aria-labelledby'); }
+      else if (cur.id) panel.setAttribute('aria-labelledby', cur.id);
     };
     panel.setAttribute('role', 'tabpanel');
     new MutationObserver(sync).observe(list, { attributes: true, subtree: true, attributeFilter: ['aria-selected', 'hidden'] });
