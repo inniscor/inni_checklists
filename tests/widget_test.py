@@ -1604,20 +1604,19 @@ def test_watchlists(browser):
     # The glimpse in Customize.
     pg.click("#custbtn")
     g = [" ".join(x.inner_text().split()) for x in pg.query_selector_all(".wg")]
-    check(f"watchlists: Customize shows each list's players and counts, with the list icon ({g})", len(g) == 2 and "Trinity Rodman, temwa chawinga 6 cards" in g[0] and "1/1s live" in g[0] and pg.is_visible("#wlopen-a.gopen") and "1 of 2 players in this set" in g[1])
+    check(f"watchlists: Customize shows each list's players and counts, with nothing to press but its switch ({g})", len(g) == 2 and "Trinity Rodman, temwa chawinga 6 cards" in g[0] and "1/1s live" in g[0] and pg.query_selector(".wg button") is None and "1 of 2 players in this set" in g[1])
     check("watchlists: lists aren't edited there", pg.query_selector("#ctpanel [data-wlrm], #ctpanel #wlname, #ctpanel input[type=color]") is None)
     pg.click('label:has(#wlon-a)')
     check("watchlists: a list switched off loses its marks and filter, and stays saved", pg.query_selector('.wmark[title="Favorites"], [data-f="watch"][data-v="a"]') is None and stored_lists(pg)["lists"][0]["on"] is False)
     pg.click('label:has(#wlon-a)'); pg.click('label:has(#wlall)')
     check("watchlists: the main switch turns every mark off", pg.query_selector(".wmark") is None and pg.query_selector('[data-f="watch"]') is None)
-    pg.click('label:has(#wlall)')
-    pg.click("#wlopen-b")
-    check("watchlists: Open goes to that list's page, behind the tabs, focus on its back link", pg.is_hidden("#ctdrawer") and pg.query_selector('.tab[aria-selected="true"]') is None and pg.inner_text(".wtop h2") == "FORWARDS" and pg.evaluate("() => document.activeElement.id") == "gvback")
+    pg.click('label:has(#wlall)'); pg.click('label:has(#wlon-a)'); pg.click("#wlgo")
+    check("watchlists: the list icon beside the heading opens the first list in use, behind the tabs, focus on its back link", pg.is_hidden("#ctdrawer") and pg.query_selector('.tab[aria-selected="true"]') is None and pg.inner_text(".wtop h2") == "FORWARDS" and pg.evaluate("() => document.activeElement.id") == "gvback")
     check("watchlists: Watchlists isn't one of the tabs, which stay reachable by keyboard", [t.inner_text().strip().lower() for t in pg.query_selector_all('.navtabs [role="tab"]')] == ["checklist", "1/1s"] and pg.evaluate("() => document.querySelector('#tab-checklist').tabIndex") == 0)
     check("watchlists: the back link names where it was opened from, and returns there", pg.inner_text("#gvback") == "1/1s")
-    pg.click("#gvback"); check("watchlists: back on 1/1s", pg.get_attribute("#tab-ones", "aria-selected") == "true" and pg.query_selector("#gvback") is None and pg.is_visible("#q"))
-    pg.click("#tab-checklist"); pg.click('#rail [data-gvopen="list:b"]')
-    check("watchlists: the filter's arrow opens a list too, without filtering", pg.inner_text(".wtop h2") == "FORWARDS" and pg.inner_text("#gvback") == "Checklist")
+    pg.click("#gvback"); pg.click("#custbtn"); pg.click('label:has(#wlon-a)'); pg.keyboard.press("Escape"); check("watchlists: back on 1/1s", pg.get_attribute("#tab-ones", "aria-selected") == "true" and pg.query_selector("#gvback") is None and pg.is_visible("#q"))
+    pg.click("#tab-checklist"); check("watchlists: the filters come last, with no button", pg.query_selector_all("#rail .rh")[-1].inner_text().upper() == "WATCHLISTS" and pg.query_selector("#rail .gopen") is None); pg.click("#custbtn"); pg.click("#wlgo"); pg.click('.gvrail [data-wlpick="b"]')
+    check("watchlists: Customize opens them from the Checklist too", pg.inner_text(".wtop h2") == "FORWARDS" and pg.inner_text("#gvback") == "Checklist")
     check("watchlists: its page has no search or filters", pg.is_hidden("#q") and pg.is_hidden("#rail"))
     pg.click('.gvrail [data-wlpick="a"]')
     top = " ".join(pg.inner_text(".wtop").split())
@@ -1675,12 +1674,23 @@ def test_watchlists(browser):
     pg.keyboard.press("Escape"); check("watchlists: Escape closes Customize, focus back on its button", pg.is_hidden("#ctdrawer") and pg.evaluate("() => document.activeElement.id") == "custbtn")
     pg.close()
 
+    # The lists' order: one order everywhere.
+    pg = demo_page(browser, "checklist", w=1280, storage=two); names = lambda: [x["name"] for x in stored_lists(pg)["lists"]]
+    pg.click("#custbtn"); pg.click("#wlgo"); pg.click(".gvrail [data-wlsort]")
+    check("watchlists: Reorder gives each list its arrows, the ends off", pg.query_selector(".gvrail [data-wlpick]") is None and pg.is_disabled('.gvrail [data-wlid="a"][data-wlmove="-1"]') and pg.is_disabled('.gvrail [data-wlid="b"][data-wlmove="1"]'))
+    pg.click('.gvrail [data-wlid="a"][data-wlmove="1"]')
+    check("watchlists: a list moves down, and focus stays with it", names() == ["Forwards", "Favorites"] and pg.evaluate("() => [document.activeElement.dataset.wlid, document.activeElement.dataset.wlmove]") == ["a", "-1"] and pg.inner_text(".wtop h2") == "FAVORITES")
+    pg.click(".gvrail [data-wlsorted]"); check("watchlists: Done brings the lists back, in the new order", [x.get_attribute("data-wlpick") for x in pg.query_selector_all(".gvrail [data-wlpick]")] == ["b", "a"])
+    pg.click("#gvback"); check("watchlists: the filters and the icons after a name follow it", [x.get_attribute("data-v") for x in pg.query_selector_all('#rail [data-f="watch"]')] == ["b", "a"] and marks(pg).get("4", ["Forwards", "Favorites"]) == ["Forwards", "Favorites"])
+    pg.click("#custbtn"); pg.click("#wlgo"); check("watchlists: the first list in use opens first", pg.inner_text(".wtop h2") == "FORWARDS")
+    pg.close()
+
     # The Breakdown: marks, unchanged numbers, the glimpse. The Break tab has no marks.
     pg = dash_page(browser, w=1280); before = dash_rows(pg); pg.close()
     pg = dash_page(browser, w=1280, demo=boxes_demo(), storage=two)
     check("watchlists: the Breakdown marks watched players", pg.query_selector(".tcard .wmark") is not None and "Watchlists" not in pg.inner_text(".navtabs"))
     pg.click("#custbtn"); check("watchlists: Customize has the glimpse there too", len(pg.query_selector_all(".wg")) == 2)
-    pg.click("#wlopen-b")
+    pg.click("#wlgo"); pg.click('.gvrail [data-wlpick="b"]')
     check("watchlists: a list opens there too, without leaving the page", pg.inner_text(".wtop h2") == "FORWARDS" and pg.inner_text("#gvback") == "Breakdown" and pg.is_hidden("#q") and stored_lists(pg)["current"] == "b")
     pg.click("#gvback"); check("watchlists: back on the Breakdown, on its tab", pg.get_attribute("#tab-default", "aria-selected") == "true" and pg.is_visible(".tcard"))
     pg.click("#tab-break"); set_boxes(pg, 1, 2)
@@ -1690,13 +1700,15 @@ def test_watchlists(browser):
     check("watchlists: the Breakdown's numbers don't change", dash_rows(pg) == before)
     pg.close()
 
-    pg = demo_page(browser, "checklist", w=390, storage=two); pg.click("#custbtn"); pg.click("#wlopen-a")
+    pg = demo_page(browser, "checklist", w=390, storage=two); pg.click("#custbtn"); pg.click("#wlgo")
     check("watchlists: a list's page fits on a phone, its lists above", pg.evaluate("() => document.documentElement.scrollWidth") == 390 and pg.is_visible('.wtabs [data-wlpick="b"]') and pg.is_hidden("#rail"))
     pg.click('.wtabs [data-wlpick="b"]'); pg.click("#wledit")
     small = pg.evaluate("() => [...document.querySelectorAll('.wed button, .wtabs button')].filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.textContent || b.getAttribute('aria-label'))")
     check(f"watchlists: its controls are 44px tall there ({small})", not small)
-    pg.click("#gvback"); pg.click("#fbtn"); pg.click('#filters [data-gvopen="list:a"]')
-    check("watchlists: the Filters sheet's arrow opens a list and closes the sheet", pg.is_hidden("#filters") and pg.inner_text(".wtop h2") == "FAVORITES")
+    pg.click(".wtabrow [data-wlsort]"); order = lambda: [x["name"] for x in stored_lists(pg)["lists"]]
+    small = pg.evaluate("() => [...document.querySelectorAll('.wsort button')].filter((b) => b.getBoundingClientRect().height < 44).length")
+    pg.click('.wsort [data-wlid="b"][data-wlmove="-1"]')
+    check(f"watchlists: on a phone the lists can be put in order too ({small})", order() == ["Forwards", "Favorites"] and small == 0 and pg.is_hidden(".wtabs") and pg.evaluate("() => document.documentElement.scrollWidth") == 390)
     pg.close()
 
 

@@ -6,7 +6,7 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ### Added (Dec 22): pages for teams and spots, shared with watchlists
 - **A team opens as a page of its own:** its numbers, then each player with her value and all her cards, which open to their parallels and say how their 1/1s stand. The other teams are beside it. It follows the Product choice on the Breakdown and the Product filter on the Checklist and 1/1s.
-- **One icon opens a list,** wherever there is one: on an opened team on the Breakdown, an opened team heading on the Checklist and 1/1s, an opened spot on Break, a watchlist in the filters and in Customize (in place of its Open button).
+- **One icon opens a list,** wherever there is one: on an opened team on the Breakdown, an opened team heading on the Checklist and 1/1s, an opened spot on Break, and beside the Watchlists heading in Customize, where it opens the first list in use.
 - **Cards on Break** no longer show card, auto, case hit and 1/1 counts; a spot's list has them. The Breakdown's cards keep them, for comparing teams.
 - **A break's spot opens too,** saved or running. A running break's spot shows its asking price and cost and has no selling controls. The spots selected to sell stay selected.
 - **One component draws all three pages** (new shared file, `lib/group.js`): anything added for a watchlist applies to teams and spots. The Checklist's own list uses the same card rows.
@@ -15,9 +15,9 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ### Added (Dec 22): watchlists, in place of My teams
 - **A watchlist is a list of players to follow.** It marks them with its icon after their names, and changes nothing else: every card stays with its real team, and team counts, values and ranks are the set's own. A player can be on several lists.
-- **Marks** show on the Checklist, 1/1s and the Breakdown, not on Break. A Checklist or 1/1s heading counts its watched cards, so closed groups show where they are. Watchlists is a filter there too.
-- **Customize** has a glimpse of each list: a switch, its share of value, players, card counts and live 1/1s. Its list icon goes to the list's page, as in the filters. Its back link returns to where it was opened from, the Breakdown included.
-- **A list's page,** behind the main tabs, shows a list as if it were its own team: its numbers, then each player with her value and all her cards, which open to their parallels and say how their 1/1s stand. Lists are edited only here: name, one of eight icons, color, players, Export, Delete.
+- **Marks** show on the Checklist, 1/1s and the Breakdown, not on Break. A Checklist or 1/1s heading counts its watched cards, so closed groups show where they are. Watchlists is the last filter there.
+- **Customize** has a glimpse of each list: a switch, its share of value, players, card counts and live 1/1s. Beside the heading, + makes a new list and the list icon opens the lists' page, on the first list in use. Its back link returns to where it was opened from, the Breakdown included.
+- **A list's page,** behind the main tabs, shows a list as if it were its own team: its numbers, then each player with her value and all her cards, which open to their parallels and say how their 1/1s stand. Lists are put in order and edited only here; the order is the same in Customize, the filters and the icons after a name. Editing covers name, one of eight icons, color, players, Export, Delete.
 - **Custom teams become watchlists** with a star, copied once from `cl:customTeams` to `cl:watchlists`; the old key is left for docs on v13 or older. Export codes are `WL1:`; `CT1:` codes still import.
 - New shared file: `lib/watchlists.js`. `lib/teams.js` keeps the Customize drawer and the grouping behind a break's custom spots.
 

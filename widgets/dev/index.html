@@ -142,7 +142,6 @@
   .tdot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #D6D2C9; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); margin-right: 5px; vertical-align: 0; }
   .ropt .tdot { margin-right: 0; }
   /* Card rows, sections and the pages behind the tabs are drawn and styled by lib/group.js. */
-  .wropt { display: flex; align-items: center; gap: 4px; } .wropt .ropt { flex: 1; min-width: 0; } @media (min-width: 821px) { .wropt { gap: 8px; } .wropt .gopen { width: 28px; height: 24px; } .wropt .gopen svg { width: 14px; height: 14px; } }
   .ghead .wcount { margin-left: 6px; }
   #list .group { scroll-margin-top: var(--stick-h, 0px); }
   #fbtn, #viewsheet { display: none; }
@@ -468,7 +467,7 @@
     g.push(['subset', 'Subset', subs]);
     g.push(['product', 'Product', D.products.filter((p) => String(p.Product ?? '').trim()).map((p) => [String(p.id), p.Product, n((c) => (D.subsetProducts.get(c.Subset) || new Set()).has(p.id))])]);
     const lists = Watch.live();
-    if (lists.length) g.unshift(['watch', 'Watchlists', lists.map((l) => [l.id, l.name, n((c) => Watch.has(l, c)), l])]);
+    if (lists.length) g.push(['watch', 'Watchlists', lists.map((l) => [l.id, l.name, n((c) => Watch.has(l, c)), l])]);
     if (ones) {
       const cnt = { live: 0, pulled: 0, off: 0 };
       for (const c of D.cards) for (const p of c.ones) cnt[slotState(c, p)]++;
@@ -479,7 +478,7 @@
   function railHtml() {
     return filterGroups().map(([key, label, items]) => `<div class="rsec"><h2 class="rh" id="rh-${key}">${label}</h2><div role="group" aria-labelledby="rh-${key}">` +
       items.map(([v, t, cnt, l]) => v == null ? `<div class="rkind">${esc(t)}</div>` :
-        (key === 'watch' ? (x) => `<div class="wropt">${x}${GroupView.openButton(`list:${v}`, t)}</div>` : (x) => x)(`<button class="ropt" role="checkbox" data-f="${key}" data-v="${esc(v)}" aria-checked="${S.f[key].has(v)}"><span class="rbox" aria-hidden="true">${ICON.check}</span>${key === 'team' ? dotOf(v) : key === 'watch' ? Watch.icon(l) : ''}<span class="rl">${esc(t)}</span><span class="rn">${int(cnt)}</span></button>`)).join('') +
+        (`<button class="ropt" role="checkbox" data-f="${key}" data-v="${esc(v)}" aria-checked="${S.f[key].has(v)}"><span class="rbox" aria-hidden="true">${ICON.check}</span>${key === 'team' ? dotOf(v) : key === 'watch' ? Watch.icon(l) : ''}<span class="rl">${esc(t)}</span><span class="rn">${int(cnt)}</span></button>`)).join('') +
       `</div></div>`).join('');
   }
   const int = (n) => Math.round(n).toLocaleString('en-US');

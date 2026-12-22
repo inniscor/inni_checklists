@@ -6,7 +6,8 @@
 // sets. Players are matched by name (case and accents ignored). Custom teams from v13 or older ("cl:customTeams") are
 // copied over once, with a star; the old key is left alone for docs still on those versions.
 //
-// The Customize drawer has a glimpse of each list (its switch, value, counts). Everything else is on the list's own page,
+// The Customize drawer has a glimpse of each list (its switch, value, counts), a + for a new one and the icon that
+// opens their page. Everything else is on the list's own page,
 // behind the main tabs, which lib/group.js draws; this file draws its editor and handles it.
 //   Watch.mount({ players, cards, share, toast, changed })   once, after the page's data has loaded
 //     share(name) → the player's share of the set's value, or null without values
@@ -78,17 +79,20 @@
   const who = (l, s) => s.away ? `${s.here.length} of ${plural(l.players.length, 'player')} in this set` : plural(l.players.length, 'player');
 
   // ---------- Customize: a glimpse of each list ----------
+  const PLUS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   function sectionHtml() {
+    // Beside the heading: a new list, and the lists' page, on the first list in use (owner, Dec 22).
+    const first = live()[0] || W.lists[0];
     const card = (l) => {
       const s = summary(l), names = l.players.slice(0, 5).join(', ') + (l.players.length > 5 ? ` +${l.players.length - 5}` : '');
-      return `<div class="wg${l.on && W.on ? '' : ' off'}" data-wl="${esc(l.id)}"><div class="wgt"><label class="switch sm"><input type="checkbox" id="wlon-${esc(l.id)}" data-wlon ${l.on ? 'checked' : ''} aria-label="Use ${esc(l.name)}"></label>${icon(l, 16)}<b>${esc(l.name)}</b><strong>${s.figure}</strong>${GroupView.openButton(`list:${l.id}`, l.name, `wlopen-${l.id}`)}</div>
+      return `<div class="wg${l.on && W.on ? '' : ' off'}" data-wl="${esc(l.id)}"><div class="wgt"><label class="switch sm"><input type="checkbox" id="wlon-${esc(l.id)}" data-wlon ${l.on ? 'checked' : ''} aria-label="Use ${esc(l.name)}"></label>${icon(l, 16)}<b>${esc(l.name)}</b><strong>${s.figure}</strong></div>
         <p>${esc(names) || '0 players'}</p><p class="m">${s.away ? who(l, s) + '<br>' : ''}${[GroupView.cardLine(s.t), GroupView.onesLine(s.t)].filter(Boolean).join('<br>')}</p>
         </div>`;
     };
-    return `<section class="ctsection" id="wlsec" aria-labelledby="wlsech"><div class="cthead"><span class="ctsec">${W.lists.length ? `<label class="switch"><input type="checkbox" id="wlall" ${W.on ? 'checked' : ''} aria-labelledby="wlsech"></label>` : ''}<h3 id="wlsech">Watchlists</h3></span></div>
-      ${W.lists.map(card).join('')}<div class="ctfoot"><button class="ctbtn ctnew" id="wlnew">New list</button></div></section>`;
+    return `<section class="ctsection" id="wlsec" aria-labelledby="wlsech"><div class="cthead"><span class="ctsec">${W.lists.length ? `<label class="switch"><input type="checkbox" id="wlall" ${W.on ? 'checked' : ''} aria-labelledby="wlsech"></label>` : ''}<h3 id="wlsech">Watchlists</h3></span><span class="wgo"><button class="gopen" id="wlnew" aria-label="New list" title="New list">${PLUS}</button>${first ? GroupView.openButton(`list:${first.id}`, first.name, 'wlgo') : ''}</span></div>
+      ${W.lists.map(card).join('')}</section>`;
   }
-  function open(id) { W.current = id; W.edit = null; ui.ask = null; ui.del = false; save(); GroupView.open('list', id); }
+  function open(id) { W.current = id; W.edit = null; ui.sort = false; ui.ask = null; ui.del = false; save(); GroupView.open('list', id); }
   function sectionClick(e) {
     const t = e.target;
     if (t.closest('#wlnew')) { create(); return true; }
@@ -103,7 +107,7 @@
   }
 
   // ---------- changes ----------
-  const ui = { ask: null, del: false };
+  const ui = { ask: null, del: false, sort: false };  // sort: the lists are being put in order
   function commit(focus) { save(); MyTeams.redraw(); host.changed(); if (focus) $(focus)?.focus({ preventScroll: true }); }
   const current = () => W.lists.find((l) => l.id === W.current) || W.lists[0] || null;
   const editing = () => { const l = current(); return !!l && W.edit === l.id; };
@@ -112,7 +116,7 @@
     let n = W.lists.length + 1, name; do { name = 'Watchlist' + (n > 1 ? ' ' + n : ''); n++; } while (taken(name));
     const free = Object.keys(ICONS).find((k) => !W.lists.some((l) => l.icon === k)) || 'star';
     const l = { id: newId(), name, icon: free, color: COLORS[W.lists.length % COLORS.length][1], players: [], on: true };
-    W.lists.push(l); W.on = true; W.current = W.edit = l.id; ui.ask = null; ui.del = false; save(); MyTeams.redraw(); GroupView.open('list', l.id);
+    W.lists.push(l); W.on = true; W.current = W.edit = l.id; ui.sort = false; ui.ask = null; ui.del = false; save(); MyTeams.redraw(); GroupView.open('list', l.id);
     const f = $('#wlname'); if (f) { f.focus(); f.select(); }
   }
   // A typed name: a player in this set by her full name, or the only one whose name contains the text, is added at once.
@@ -126,6 +130,21 @@
     const n = name || typed;
     if (l.players.some((p) => norm(p) === norm(n))) { host.toast(`${n} is already on ${l.name}`); host.changed(); $('#wladd')?.focus(); return; }
     l.players.push(n); commit('#wladd'); host.toast(`${n} added to ${l.name}${name ? '' : ' (from another set)'}`);
+  }
+
+  // ---------- the lists' order, on their page ----------
+  // The order is the same everywhere: here, in Customize, in the filters and in the icons after a name.
+  const ARROW = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const UP = ARROW('M8 13V3.5M4 7.2 8 3.2l4 4'), DOWN = ARROW('M8 3v9.5M4 8.8l4 4 4-4');
+  const sortButton = () => W.lists.length > 1 && !ui.sort ? `<button class="gopen" data-wlsort aria-label="Reorder lists" title="Reorder">${ARROW('M4.8 13V3.2M2.2 5.8l2.6-2.6 2.6 2.6M11.2 3v9.8M8.6 10.2l2.6 2.6 2.6-2.6')}</button>` : '';
+  const sorting = () => ui.sort && W.lists.length > 1;
+  const sortHtml = () => W.lists.map((l, i) => `<div class="wsrow">${icon(l, 14)}<span>${esc(l.name)}</span>${[[-1, 'up', UP, i === 0], [1, 'down', DOWN, i === W.lists.length - 1]].map(([d, w, svg, end]) => `<button class="gopen" data-wlmove="${d}" data-wlid="${esc(l.id)}" aria-label="Move ${esc(l.name)} ${w}" title="Move ${w}"${end ? ' disabled' : ''}>${svg}</button>`).join('')}</div>`).join('') + '<button class="btn dark" data-wlsorted>Done</button>';
+  const focusShown = (q) => [...document.querySelectorAll(q)].find((x) => x.offsetParent && !x.disabled)?.focus({ preventScroll: true });
+  function move(id, by) {
+    const i = W.lists.findIndex((l) => l.id === id), j = i + by; if (i < 0 || !W.lists[j]) return;
+    [W.lists[i], W.lists[j]] = [W.lists[j], W.lists[i]]; commit();
+    // At the end of the row, focus goes to the arrow that still works.
+    const q = `[data-wlid="${CSS.escape(id)}"]`; focusShown(`${q}[data-wlmove="${by}"]:not(:disabled), ${q}:not(:disabled)`); if (W.lists[j + by]) focusShown(`${q}[data-wlmove="${by}"]`);
   }
 
   // ---------- the page's editor ----------
@@ -145,6 +164,9 @@
     const t = e.target, is = (s) => t.closest(s), l = current();
     if (is('[data-wlpick]')) { W.current = is('[data-wlpick]').dataset.wlpick; W.edit = null; ui.ask = null; ui.del = false; const at = is('.gvrail') ? '.gvrail ' : ''; save(); host.changed(); $(`${at}[data-wlpick="${CSS.escape(W.current)}"]`)?.focus({ preventScroll: true }); return true; }
     if (is('[data-wlnew]')) { create(); return true; }
+    if (is('[data-wlsort]')) { ui.sort = true; W.edit = null; save(); host.changed(); focusShown('[data-wlmove]'); return true; }
+    if (is('[data-wlmove]')) { const b = is('[data-wlmove]'); move(b.dataset.wlid, Number(b.dataset.wlmove)); return true; }
+    if (is('[data-wlsorted]')) { ui.sort = false; host.changed(); focusShown('[data-wlsort]'); return true; }
     if (!l) return false;
     if (is('#wledit')) { W.edit = l.id; ui.ask = null; ui.del = false; save(); host.changed(); $('#wlname')?.focus({ preventScroll: true }); return true; }
     if (is('#wldone')) { W.edit = null; ui.ask = null; ui.del = false; save(); host.changed(); $('#wledit')?.focus({ preventScroll: true }); return true; }
@@ -192,6 +214,8 @@
   .wg { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-top: 10px; } .wg.off :is(.wi, b, strong, p) { opacity: .6; }
   .wgt { display: flex; align-items: center; gap: 9px; } .wgt b { min-width: 0; font: 700 20px/1.2 var(--cond); overflow-wrap: anywhere; } .wgt strong { margin-left: auto; font: 800 26px/1 var(--cond); }
   .wg p { margin: 8px 0 0; font-size: 14px; line-height: 1.45; } .wg p.m { margin-top: 2px; color: var(--muted); }
+  .wgo { display: inline-flex; gap: 8px; } .cthead:has(.wgo) { flex-wrap: nowrap; }
+  .wsrow { display: flex; align-items: center; gap: 6px; min-height: 40px; padding-left: 10px; font-size: 15px; } .wsrow span { flex: 1; min-width: 0; margin-left: 3px; overflow-wrap: anywhere; } .wsrow .gopen:disabled { opacity: .3; pointer-events: none; }
   /* The page's editor. */
   .wed { padding: 8px 20px 18px; } .wgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; } .wf { margin-top: 12px; } .wf > label, .wf > span:first-child { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
   .wf input { width: 100%; box-sizing: border-box; height: 42px; padding: 0 12px; border: 1px solid #8A857A; border-radius: 6px; background: var(--surface); color: var(--ink); font: 400 16px var(--body); } .wadd { display: flex; gap: 8px; } .wask { margin: 6px 0 0; font-size: 14px; }
@@ -207,5 +231,5 @@
     // Another page or tab changed the lists.
     window.addEventListener('storage', (e) => { if (e.key === KEY) { W = load(); byName = null; MyTeams.redraw(); host.changed(); } });
   }
-  window.Watch = { mount, open, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, marks, counts, has, summary, who, share: (name) => host.share(name), icon, editorHtml, click, input, change, keydown, importCode };
+  window.Watch = { mount, open, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, sorting, sortHtml, sortButton, marks, counts, has, summary, who, share: (name) => host.share(name), icon, editorHtml, click, input, change, keydown, importCode };
 })();

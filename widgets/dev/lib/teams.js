@@ -181,14 +181,12 @@
   .cthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
   .ctsec { display: inline-flex; align-items: center; gap: 10px; }
   .ctsec h3 { margin: 0; font-family: var(--cond); font-weight: 700; font-size: 20px; }
-  .ctnew { width: 100%; justify-content: center; border-radius: 6px; border-color: var(--ink); font-weight: 600; min-height: 40px; }
   .switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
   .switch input { appearance: none; width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; margin: 0; cursor: pointer; transition: background .15s; }
   .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(20,33,46,.3); }
   .switch input:checked { background: var(--accent, #2B5C8F); } .switch input:checked::after { transform: translateX(14px); }
   @media (max-width: 820px) { .switch { min-height: 44px; min-width: 44px; justify-content: center; } }
   .switch.sm input { width: 28px; height: 16px; } .switch.sm input::after { width: 12px; height: 12px; } .switch.sm input:checked::after { transform: translateX(12px); }
-  .ctfoot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
   .ctimpbtn { margin-left: auto; margin-right: 10px; min-height: 36px; font-weight: 600; }
   .ctbox { display: grid; gap: 8px; padding: 2px 0 16px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
   .ctboxact { display: flex; justify-content: flex-end; align-items: center; gap: 14px; }
