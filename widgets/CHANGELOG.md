@@ -4,6 +4,13 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Added (Dec 22): pages for teams and spots, shared with watchlists
+- **A team opens as a page of its own:** its numbers, then each player with her value and all her cards, which open to their parallels and say how their 1/1s stand. The other teams are beside it. It opens from the team's name on the Breakdown, following the Product choice, and from the arrow on a team heading on the Checklist and 1/1s, following the Product filter.
+- **So does a break's spot,** saved or running, from its name on Break. A running break's spot shows its asking price and cost and has no selling controls. The spots selected to sell stay selected.
+- **One component draws all three pages** (new shared file, `lib/group.js`): anything added for a watchlist applies to teams and spots. The Checklist's own list uses the same card rows.
+- **A watchlist opened from the Breakdown** opens there, with no page load.
+- Runs keep the products they were started with (`products`), so a spot's page counts only cards in those boxes. Runs started before this show the whole set's.
+
 ### Added (Dec 22): watchlists, in place of My teams
 - **A watchlist is a list of players to follow.** It marks them with its icon after their names, and changes nothing else: every card stays with its real team, and team counts, values and ranks are the set's own. A player can be on several lists.
 - **Marks** show on the Checklist, 1/1s and the Breakdown, not on Break. A Checklist or 1/1s heading counts its watched cards, so closed groups show where they are. Watchlists is a filter there too.

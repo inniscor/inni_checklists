@@ -1,0 +1,298 @@
+// A group of players as a page of its own, shared by every widget page in this folder (owner, Dec 22): a watchlist, a
+// team, or a break's spot. It shows the group's numbers, then each of its players with all her cards. Anything added
+// here applies to all three. The checklist's own list is drawn with the same card rows.
+//
+//   GroupView.mount({ main, cards, pulls, parsBySubset, excByKey, tint, color, homes, stats, kinds, back, changed, openOne })
+//     once, after the page's data has loaded:
+//     main       the element the page takes the place of
+//     tint(team) a team's number-box color; homes() → Map of player → team; stats() → { model, product, name }, the
+//                numbers in use for a team, with the products they're limited to (a Set of ids, or null) and their name
+//     color(team) its own color, for the dot by its name
+//     kinds      what else can be opened, e.g. { spot }: a function (id) → a spec (below), or null when it's gone.
+//                'team' and 'list' (the watchlist chosen in lib/watchlists.js) are built in.
+//     back(kind) the back link's text; changed() redraws the page; openOne(key) shows a 1/1 (left out: not a link)
+//   GroupView.open(kind, id), leave() (without redrawing), and render(), called in the page's own render: it draws the
+//     page and returns true while one is open. A [data-gvopen="team:Name"] button anywhere opens one.
+//   GroupView.prepare(card, parById) fills in the fields the rows need: name, num, seq, ones.
+//
+// A spec: { label, items: [{ id, name, mark(size, on), figure, off, attr, live }], add, id, name, mark, figure, note,
+//   players: [{ name, figure }], count, cards, product, plain, except, team, action, head }
+//   label, items: what's on the left (or above, on a phone); add: true for a New list button; team: true leaves out
+//   each player's team; plain: true leaves out watchlist icons; head replaces the box at the top (a list's editor).
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const CHEV = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const SLASH = { pulled: '<svg class="slash" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="#C62828" stroke-width="2"/><path d="M3.4 12.6 12.6 3.4" stroke="#C62828" stroke-width="2"/></svg>',
+    off: '<svg class="slash" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#C62828"/><path d="M3.9 12.1 12.1 3.9" stroke="#fff" stroke-width="2"/></svg>' };
+  const PGLYPH = '<svg class="pglyph" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="1.5" width="9" height="12" rx="1.6" fill="none" stroke="url(#rainbow)" stroke-width="1.4"/><rect x="2" y="3.5" width="9" height="11" rx="1.6" fill="url(#rainbow)"/></svg>';
+  // Custom print runs (decided Dec 18): the front card turns hollow with a dark asterisk inside it.
+  const PGLYPH_CUSTOM = '<svg class="pglyph" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="1.5" width="9" height="12" rx="1.6" fill="none" stroke="url(#rainbow)" stroke-width="1.4"/><rect x="2.7" y="4.2" width="7.6" height="9.6" rx="1.3" fill="#fff" stroke="url(#rainbow)" stroke-width="1.4"/><path d="M6.50 11.50L6.50 6.50M4.33 10.25L8.67 7.75M4.33 7.75L8.67 10.25" stroke="#161616" stroke-width="1.5" stroke-linecap="round"/></svg>';
+  let host = null;
+
+  // ---------- cards ----------
+  const refs = (v) => Array.isArray(v) ? (v[0] === 'L' ? v.slice(1) : v) : (typeof v === 'string' && v.startsWith('[') ? JSON.parse(v) : []);
+  function prepare(c, parById) {
+    c.ones = refs(c.One_of_Ones).map((pid) => parById.get(pid)).filter(Boolean);
+    // Card_Name is the display name; if it's blank, fall back to the card's player names.
+    c.name = (typeof c.Card_Name === 'string' && c.Card_Name.trim()) || c.playerNames.join(' / ') || '—';
+    // Order and number: Sequence places the card in its subset; Card_Number is its number as printed, text like "12"
+    // or "SG-TB" (blank: the sequence). Docs from before Dec 11, 2026 have a whole-number Card_Number and no Sequence.
+    const seq = Number(c.Sequence ?? c.Card_Number), printed = c.Card_Number == null ? '' : String(c.Card_Number).trim();
+    c.seq = c.Sequence == null && !/^\d+$/.test(printed) ? Infinity : Number.isFinite(seq) ? seq : Infinity;
+    c.num = printed || (c.Sequence != null ? String(c.Sequence) : '');
+    return c;
+  }
+  // Cards: by subset, then Sequence, then printed number (natural order, so "SG-2" comes before "SG-10").
+  const cardOrder = (a, b) => (a.Subset - b.Subset) || (a.seq - b.seq) || a.num.localeCompare(b.num, undefined, { numeric: true });
+  const TAGS = [['Autograph', 'AUTO'], ['Memorabilia', 'RELIC'], ['SSP', 'CASE HIT']];
+  const tagsOf = (sub) => TAGS.filter(([f]) => sub && sub[f]).map(([, t]) => `<span class="ktag">${t}</span>`).join('');
+  // A 1/1 is live (no pull logged), pulled, or off market (pulled, and the owner says it isn't for sale).
+  const slotState = (c, p) => { const pl = host.pulls().get(c.id + ':' + p.id); return !pl ? 'live' : pl.Off_Market ? 'off' : 'pulled'; };
+  const STATES = { live: ['Live'], pulled: ['Pulled'], off: ['Off market'] };
+  const inside = (product) => (p) => !product || !product.size || [...product].some((x) => p.products.has(+x));
+  // Exactly what exists for a card, in some products (a Set of ids, or null for all).
+  function parallels(c, product) {
+    return (host.parsBySubset().get(c.Subset) || []).filter(inside(product)).map((p) => {
+      const e = host.excByKey().get(c.id + ':' + p.id);
+      if (e) return { p, label: e.Label || p.Parallel, run: e.Not_Available ? null : e.Print_Run, na: !!e.Not_Available, exc: true };
+      return { p, label: p.Parallel + (p.Print_Run ? ' /' + p.Print_Run : ''), run: p.Print_Run, na: false, exc: false };
+    });
+  }
+  // The number box takes the card's team color: a blend for a card with two teams.
+  const numFill = (c) => { const t = [...new Set(c.baseTeams)].map((x) => host.tint(x)).filter(Boolean); if (!t.length) return ''; const a = t[0], b = t[t.length - 1]; return `background:${a === b ? a : `linear-gradient(90deg, ${a}, ${b})`}`; };
+  // A card's name, each watched player in it followed by her lists' icons (lib/watchlists.js).
+  function markedName(c) {
+    let h = esc(c.name), rest = '';
+    for (const n of c.playerNames) { const m = Watch.marks(n); if (!m) continue; const at = h.indexOf(esc(n)); if (at < 0) rest += m; else h = h.slice(0, at) + esc(n) + m + h.slice(at + esc(n).length); }
+    return `<span>${h}${rest}</span>`;
+  }
+  // How a card's 1/1s stand.
+  function onesNote(c, product) {
+    const ones = c.ones.filter(inside(product)); if (!ones.length) return '';
+    if (ones.length > 1) return `${ones.filter((p) => slotState(c, p) === 'live').length} of ${ones.length} 1/1s live`;
+    const st = slotState(c, ones[0]);
+    return st === 'live' ? '1/1 live' : `<span class="gone">${SLASH[st]}1/1 ${STATES[st][0].toLowerCase()}</span>`;
+  }
+  // A card shared by two players of a group is listed under each; v.at limits the opened one to the section it's in.
+  const opened = (c, g, v) => v.open.has(c.id) && (v.at == null || v.at === g.key);
+  // A card: number, name (or the subset, grouped by player), and what the group doesn't say. v: { by, open (the opened
+  // cards' ids), at, product, ones (say how its 1/1s stand) }. Clicking it lists its parallels.
+  function cardRow(c, g, v) {
+    const open = opened(c, g, v), pars = parallels(c, v.product), excs = pars.filter((x) => x.exc).length;
+    const npar = pars.filter((x) => !x.na && !/^base$/i.test(x.p.Parallel)).length; // the unnumbered Base entry isn't a parallel
+    const others = v.by === 'player' ? c.playerNames.filter((n) => n !== g.name) : [];
+    const title = v.by === 'player' ? esc(c.sub.Subset) + tagsOf(c.sub) : markedName(c);
+    const detail = v.by === 'subset' ? c.baseTeams.map(esc).join(' · ')
+      : v.by === 'team' ? esc(c.sub.Subset) + tagsOf(c.sub) : [others.length ? `with ${others.map((n) => esc(n) + (v.plain ? '' : Watch.marks(n))).join(' / ')}` : '', v.ones ? onesNote(c, v.product) : ''].filter(Boolean).join(' · ');
+    return `<div class="card${open ? ' open' : ''}"><button class="crow" data-card="${c.id}" aria-expanded="${open}"${open ? ` aria-controls="cpanel-${c.id}"` : ''}>
+      <span class="num" style="${numFill(c)}">${esc(c.num)}</span><span class="who"><strong>${title}</strong>${detail ? `<small>${detail}</small>` : ''}</span>
+      <span class="pbadge" role="img" aria-label="${npar} parallel${npar === 1 ? '' : 's'}${excs ? ', custom print runs' : ''}"><b>${npar}</b>${excs ? PGLYPH_CUSTOM : PGLYPH}</span></button></div>`;
+  }
+  // An opened card's parallels: a custom run shows beside the subset's, struck through; a 1/1 that's gone gets the red
+  // slash, left of its run.
+  function cardPanel(c, v) {
+    return `<div class="cpanel" id="cpanel-${c.id}" tabindex="-1" role="region" aria-label="${esc(c.num)} ${esc(c.name)} parallels"><div class="cph"><b>${esc(c.num)}</b> ${esc(c.name)}<span> · ${esc(c.sub.Subset)}</span></div><div class="cpars">${parallels(c, v.product).map((x) => {
+      const st = x.run === 1 && !x.na ? slotState(c, x.p) : null, gone = st && st !== 'live';
+      const base = x.exc && x.p.Print_Run && x.p.Print_Run !== x.run ? `<s aria-hidden="true">/${x.p.Print_Run}</s>` : '';
+      const run = x.na ? '—' : x.run ? `/${x.run}` : '—';
+      const name = esc(!x.na && x.exc && x.label && !/\/\d+$/.test(x.label) ? x.label : x.p.Parallel);
+      // A parallel this card lacks shows only the subset's run, struck through (a dash when the parallel is unnumbered).
+      const runHtml = x.na ? (x.p.Print_Run ? `<s aria-hidden="true">/${x.p.Print_Run}</s><span class="vh">none</span>` : '<b aria-hidden="true">—</b><span class="vh">none</span>') : `${base}<b>${run}</b>`;
+      const inner = `<span>${name}</span><span class="crun">${gone ? `${SLASH[st]}<span class="vh">${STATES[st][0]}</span>` : ''}${runHtml}</span>`;
+      return st && host.openOne ? `<button class="cpar${x.na ? ' na' : ''}" data-one="${c.id}:${x.p.id}" title="Show in the 1/1s tab">${inner}</button>` : `<div class="cpar${x.na ? ' na' : ''}">${inner}</div>`;
+    }).join('')}</div></div>`;
+  }
+  // An opened card splits its section (decided Dec 18): the rows down to its row end there, its parallels stand in their
+  // own outlined box the full width of the list, and the section picks up again below.
+  const narrow = matchMedia('(max-width: 820px)'), perRow = () => narrow.matches ? 1 : 2;
+  function section(g, open, head, v) {
+    if (!open) return `<section class="group" data-group="${esc(g.key)}">${head}</section>`;
+    const n = perRow(), parts = [], panels = [];
+    let rows = [];
+    for (let i = 0; i < g.cards.length; i += n) {
+      const row = g.cards.slice(i, i + n), here = row.filter((c) => opened(c, g, v));
+      rows.push(...row);
+      if (here.length) { parts.push(rows); panels.push(here); rows = []; }
+    }
+    if (rows.length) { parts.push(rows); panels.push([]); }
+    const html = parts.map((list, i) => `<div class="gpart${i ? '' : ' first'}">${i ? '' : head}<div class="cards">${list.map((c) => cardRow(c, g, v)).join('')}</div></div>` + panels[i].map((c) => cardPanel(c, v)).join('')).join('');
+    return `<section class="group gsplit" data-group="${esc(g.key)}">${html}</section>`;
+  }
+  const heading = (key, open, inside, extra = '') => `<div class="ghwrap"><button class="ghead" data-gkey="${esc(key)}" aria-expanded="${open}"><span class="chev">${CHEV}</span>${inside}</button>${extra}</div>`;
+  // The small arrow beside a name that opens its page.
+  const openButton = (to, name) => `<button class="gopen" data-gvopen="${esc(to)}" aria-label="Open ${esc(name)}" title="Open"><svg viewBox="0 0 7 12" aria-hidden="true"><path d="M1 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+
+  // ---------- a group's numbers ----------
+  const pct = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
+  function tally(cards, product) {
+    const t = { cards: cards.length, autos: 0, hits: 0, ones: 0, live: 0 };
+    for (const c of cards) { if (c.sub.Autograph) t.autos++; if (c.sub.SSP) t.hits++; for (const p of c.ones.filter(inside(product))) { t.ones++; if (slotState(c, p) === 'live') t.live++; } }
+    return t;
+  }
+  const cardLine = (t) => [plural(t.cards, 'card'), t.autos && plural(t.autos, 'auto'), t.hits && plural(t.hits, 'case hit')].filter(Boolean).join(' · ');
+  const onesLine = (t) => t.ones ? `${t.live} of ${t.ones} 1/1s live` : '';
+  const dot = (color) => (size) => `<i class="gdotc" style="width:${size}px;height:${size}px;background:${esc(color)}" aria-hidden="true"></i>`;
+  // The cards in some products, and in one of a list of groups.
+  const cardsIn = (test, product) => host.cards().filter((c) => test(c) && (!product || !product.size || (host.parsBySubset().get(c.Subset) || []).some(inside(product))));
+
+  // A team: its rank order is the Breakdown's, and so are its numbers and its players'.
+  const rows = (kind) => { const s = host.stats(); return SetStats.rankRows(s.model, kind, s.model.hasValue ? 'value' : 'cards'); };
+  // A player's team: her own, or for one seen only on shared cards, the first of her first card's.
+  function homeOf(name) { const t = host.homes().get(name); if (t) return t; const c = host.cards().find((x) => x.playerNames.includes(name)); return (c && c.baseTeams[0]) || ''; }
+  function teamSpec(id) {
+    const s = host.stats(), teams = rows('team'), me = teams.find((r) => r.name === id); if (!me) return null;
+    const fig = (r) => s.model.hasValue ? pct(r.share) : String(Math.round(r.value));
+    return { label: 'Teams', items: teams.map((r) => ({ id: r.name, name: r.name, mark: dot(host.color(r.name)), figure: fig(r) })), id, name: id, mark: dot(host.color(id)),
+      figure: s.model.hasValue ? fig(me) : '', note: `of value${s.name ? ` in ${s.name}` : ''}`, players: rows('player').filter((r) => homeOf(r.name) === id).map((r) => ({ name: r.name, figure: s.model.hasValue ? fig(r) : '' })),
+      cards: cardsIn((c) => c.baseTeams.includes(id), s.product), product: s.product, team: true };
+  }
+
+  // The chosen watchlist, as if it were its own team. Its numbers are the whole set's.
+  function listSpec() {
+    const l = Watch.current(); if (!l) return null;
+    const s = Watch.summary(l), mark = (x) => (size, on) => Watch.icon(x, size, on ? '#fff' : '');
+    const players = s.here.map((n) => ({ name: n, v: Watch.share(n), n: s.cards.filter((c) => c.playerNames.includes(n)).length })).sort((a, b) => b.v - a.v || b.n - a.n || a.name.localeCompare(b.name));
+    return { label: 'Lists', items: Watch.lists().map((x) => { const y = Watch.summary(x); return { id: x.id, name: x.name, mark: mark(x), figure: y.figure || y.cards.length, off: !Watch.live().includes(x), attr: `data-wlpick="${esc(x.id)}"`, live: true }; }), add: true,
+      id: l.id, name: l.name, mark: mark(l), live: true, figure: s.figure, note: 'of value', count: Watch.who(l, s), players: players.map((p) => ({ name: p.name, figure: p.v == null ? '' : pct(p.v) })), cards: s.cards, except: l.id,
+      action: '<button class="btn" id="wledit">Edit list</button>', head: Watch.editing() ? Watch.editorHtml(l) : '' };
+  }
+
+  // ---------- the page ----------
+  const P = { at: null, card: new Set(), in: null, closed: new Set(), y: 0 };
+  const spec = () => { const f = P.at && ({ team: teamSpec, list: listSpec }[P.at.kind] || (host.kinds || {})[P.at.kind]); return f ? f(P.at.id) : null; };
+  function open(kind, id) {
+    if (window.MyTeams && MyTeams.isOpen()) MyTeams.close();
+    if (!P.at) P.y = window.scrollY;
+    P.at = { kind, id, from: P.at ? P.at.from : { kind, id } }; P.card.clear(); P.closed.clear();
+    host.changed(); window.scrollTo(0, 0); $('#gvback')?.focus({ preventScroll: true });
+  }
+  const leave = () => { P.at = null; P.card.clear(); P.closed.clear(); };
+  function close() {
+    const f = P.at && P.at.from; leave(); host.changed(); window.scrollTo(0, P.y);
+    const to = f && [...document.querySelectorAll(`[data-gvopen="${CSS.escape(`${f.kind}:${f.id}`)}"]`)].find((x) => x.offsetParent);
+    (to || document.querySelector('.tab[aria-selected="true"]'))?.focus({ preventScroll: true });
+  }
+  function playerTeam(name, cards) {
+    const clubs = new Set(cards.filter((c) => c.baseTeams.length === 1).map((c) => c.baseTeams[0]));
+    return clubs.size > 1 ? 'Multiple teams' : clubs.size ? [...clubs][0] : homeOf(name);
+  }
+  function render() {
+    const el = $('#gv'), s = P.at ? spec() : null;
+    if (P.at && !s) leave();
+    el.hidden = !s; host.main.hidden = !!s;
+    if (!s) { el.innerHTML = ''; return false; }
+    const t = tally(s.cards, s.product), known = new Set(s.players.map((p) => p.name));
+    const groups = s.players.map((p) => ({ key: 'p' + p.name, name: p.name, figure: p.figure, cards: s.cards.filter((c) => c.playerNames.includes(p.name)).sort(cardOrder) })).filter((g) => g.cards.length);
+    // Cards with none of the group's players on them (a team card).
+    const rest = s.cards.filter((c) => !c.playerNames.some((n) => known.has(n))).sort(cardOrder);
+    if (rest.length) groups.push({ key: 'p—', name: '—', figure: '', cards: rest });
+    const isOpen = (g) => !P.closed.has(g.key);
+    for (const id of P.card) if (!groups.some((g) => g.key === P.in && isOpen(g) && g.cards.some((c) => c.id === id))) P.card.delete(id);
+    const v = { by: 'player', open: P.card, at: P.in, product: s.product, ones: true, plain: s.plain };
+    const attr = (x) => x.attr || `data-gvpick="${esc(x.id)}"`, name = (x) => `<span${x.live ? ` data-wlname="${esc(x.id)}"` : ''}>${esc(x.name)}</span>`;
+    const side = s.items.map((x) => `<button class="wpickl${x.off ? ' off' : ''}" ${attr(x)} aria-pressed="${x.id === s.id}">${x.mark(x.live ? 14 : 10)}${name(x)}<b>${x.figure}</b></button>`).join('');
+    const tabs = s.items.map((x) => `<button ${attr(x)} aria-pressed="${x.id === s.id}">${x.mark(x.live ? 14 : 10, x.id === s.id)}${name(x)}</button>`).join('');
+    const count = s.count || plural(s.players.length, 'player'), me = { id: s.id, name: s.name, live: s.live };
+    const head = s.head || `<section class="wbox wtop" aria-label="${esc(s.name)}"><div><h2>${s.mark(s.live ? 20 : 15)}${name(me)}</h2>${s.figure ? `<div class="wfig">${s.figure}<small>${esc(s.note)}</small></div>` : ''}</div><p>${[`${count} · ${cardLine(t)}`, onesLine(t)].filter(Boolean).join('<br>')}</p>${s.action || ''}</section>`;
+    const wasTabs = el.querySelector('.wtabs')?.scrollLeft || 0, fresh = P.at.drawn !== s.id;
+    el.innerHTML = `<button class="back" id="gvback"><svg viewBox="0 0 9 14" aria-hidden="true"><path d="M7.5 1 1.5 7l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(host.back(P.at.kind))}</span></button>
+      <div class="gvcols"><aside class="gvrail" aria-label="${esc(s.label)}"><h2>${esc(s.label)}</h2>${side}${s.add ? '<button class="btn" data-wlnew>New list</button>' : ''}</aside>
+      <div class="gvmain${P.card.size ? ' cfocus' : ''}"><div class="wtabs" role="group" aria-label="${esc(s.label)}">${tabs}${s.add ? '<button data-wlnew aria-label="New list" title="New list">+</button>' : ''}</div>${head}
+      ${groups.map((g) => { const n = plural(g.cards.length, 'card'), where = s.team ? '' : playerTeam(g.name, g.cards);
+        return section(g, isOpen(g), heading(g.key, isOpen(g), `<span class="gname"><span class="gt">${esc(g.name)}${s.plain ? '' : Watch.marks(g.name, s.except)}</span><small>${esc(where)}${where ? ' · ' : ''}${n}</small></span>${g.figure ? `<span class="gfig">${g.figure}</span>` : ''}`), v); }).join('')}</div></div>`;
+    // On a phone, the chosen one's button is brought into view when it changes; otherwise the row stays where it was.
+    const bar = el.querySelector('.wtabs'), on = bar.querySelector('[aria-pressed="true"]');
+    if (fresh && on) bar.scrollLeft = on.offsetLeft - bar.offsetLeft - 12; else bar.scrollLeft = wasTabs;
+    P.at.drawn = s.id;
+    return true;
+  }
+  const cardAt = (id) => $(`#gv .group[data-group="${CSS.escape(P.in)}"] [data-card="${id}"]`);
+  function closeCard() { const id = [...P.card][0]; P.card.clear(); host.changed(); cardAt(id)?.focus({ preventScroll: true }); }
+  function click(e) {
+    const t = e.target, is = (q) => t.closest(q);
+    if (is('#gvback')) { close(); return; }
+    if (P.at.kind === 'list' && Watch.click(e)) return;
+    // One card is open at a time and the rest fades; a click anywhere else on the page closes it first.
+    if (P.card.size && is('.gvmain') && !is('.card.open, .cpanel')) { closeCard(); return; }
+    if (is('[data-gvpick]')) { const id = is('[data-gvpick]').dataset.gvpick, at = is('.gvrail') ? '.gvrail' : '.wtabs'; P.at.id = id; P.card.clear(); P.closed.clear(); host.changed(); if (window.scrollY > 300) window.scrollTo(0, 0); $(`${at} [data-gvpick="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); return; }
+    if (is('[data-gkey]')) { const k = is('[data-gkey]').dataset.gkey; if (!P.closed.delete(k)) P.closed.add(k); host.changed(); $(`#gv [data-gkey="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); return; }
+    if (is('[data-one]')) { leave(); host.openOne(is('[data-one]').dataset.one); return; }
+    if (is('[data-card]')) { const id = +is('[data-card]').dataset.card, opening = !P.card.has(id); P.card.clear(); P.in = is('.group').dataset.group; if (opening) P.card.add(id); host.changed(); (opening && e.detail === 0 && $('#gv .cpanel') || cardAt(id))?.focus({ preventScroll: true }); }
+  }
+
+  const STYLES = `
+  /* A card row: number, name and detail, parallels. */
+  .card { position: relative; break-inside: avoid; }
+  .crow { position: relative; z-index: 1; width: 100%; min-height: 48px; display: grid; grid-template-columns: 61px 1fr auto; gap: 15px; align-items: center; padding: 9px 12px; border: 0; background: none; text-align: left; cursor: pointer; }
+  .crow .num, .slot .num, .slabel .num { flex: none; width: 34px; height: 26px; display: grid; place-items: center; border-radius: 4px; background: #EFEDE8; color: var(--muted); font: 500 14px var(--body); font-variant-numeric: tabular-nums; } .crow .num { justify-self: center; } .slot .num:empty { background: none; }
+  .crow .who, .slot .who { flex: 1; min-width: 0; }
+  .who strong { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 600; font-size: 15px; line-height: 1.25; }
+  .who small { display: block; color: var(--muted); font-size: 13px; } .who small .gone { white-space: nowrap; } .who small .gone .slash { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1.5px; }
+  .ktag { font: 800 11px var(--cond); letter-spacing: .08em; background: #EFEDE8; color: var(--ink); padding: 2px 6px; border-radius: 3px; }
+  .pbadge { flex: none; display: inline-flex; align-items: center; gap: 5px; margin-left: auto; font: 600 14px var(--body); font-variant-numeric: tabular-nums; color: var(--ink); } .pbadge b { min-width: 2ch; text-align: right; font-weight: 600; } .pglyph { width: 17px; height: 17px; display: block; }
+  .slash { width: 14px; height: 14px; flex: none; display: block; }
+  .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; column-gap: 32px; padding: 0 20px 8px; border-top: 2px solid var(--ink); }
+  /* A section: its heading, and its split around an opened card. */
+  .ghwrap { position: relative; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 0; }
+  .ghead { flex: 1; min-width: 0; width: 100%; display: flex; align-items: center; gap: 10px; padding: 14px 6px 12px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .ghead .chev { flex: none; display: inline-grid; place-items: center; font-size: 11px; color: var(--muted); transition: transform .15s; } .ghead[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .gname { min-width: 0; display: flex; flex-direction: column; } .gname small { font-size: 13px; color: var(--muted); display: flex; align-items: center; }
+  .gt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font: 800 22px/1.1 var(--cond); letter-spacing: .04em; text-transform: uppercase; color: var(--ink); } .gt .wmark .wi { width: 15px; height: 15px; }
+  .gfig { flex: none; margin-left: auto; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .gopen { flex: none; width: 24px; height: 28px; display: grid; place-items: center; margin-right: -8px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--accent); cursor: pointer; } .gopen:hover { background: var(--line); } .gopen svg { width: 7px; height: 12px; } .ghwrap .gopen { width: 32px; height: 32px; }
+  #gv .group { margin-top: 12px; border: 0; border-radius: 8px; background: var(--surface); box-shadow: 0 1px 0 #D6D2C9; overflow: visible; }
+  .group.gsplit, #gv .group.gsplit { background: none; box-shadow: none; }
+  .gpart { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; } .gpart:not(.first) { padding-top: 6px; } .gpart:not(.first) .cards { border-top: 0; } .gsplit > * + * { margin-top: 10px; }
+  /* The opened card is tinted (decided Dec 18); only its parallels box is outlined. */
+  .card.open { border-radius: 6px; background: #E6EDF5; }
+  .cpanel { position: relative; padding: 14px 18px 16px; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 2px var(--accent); } .cph { font-weight: 600; margin-bottom: 6px; } .cph span { font-weight: 400; color: var(--muted); }
+  .cpars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 24px; font-size: 13px; color: var(--muted); }
+  .cpar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border: 0; border-bottom: 1px dashed #E4E0D8; background: none; font: inherit; color: inherit; text-align: left; } button.cpar { cursor: pointer; } button.cpar:hover { color: var(--ink); } .cpar.na > span:first-child { text-decoration: line-through; }
+  .crun { display: inline-flex; align-items: center; gap: 6px; } .crun b { color: var(--ink); font-weight: 600; } .crun s { color: #6F6A61; }
+  .cfocus .group:not(.gsplit), .cfocus .gpart .ghwrap, .cfocus .card:not(.open) { opacity: .85; filter: grayscale(1); transition: opacity .15s; }
+  .cfocus { cursor: pointer; } .cfocus .card.open, .cfocus .cpanel { cursor: auto; } .cfocus .card:not(.open) .crow { color: var(--muted); } .cfocus .card:not(.open) .num { color: var(--ink); }
+  /* The page. */
+  .back { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 -8px; padding: 4px 6px 4px 0; border: 0; background: none; color: var(--accent); font: 600 15px var(--body); cursor: pointer; } .back:hover span { text-decoration: underline; } .back svg { width: 9px; height: 14px; }
+  .gvcols { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: start; padding-top: 18px; }
+  .gvrail { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 12px 0; } .gvrail h2 { margin: 0 0 4px; font: 800 15px var(--cond); letter-spacing: .08em; text-transform: uppercase; } .gvrail > .btn { margin-top: 10px; }
+  .wpickl { width: 100%; display: flex; align-items: center; gap: 9px; margin: 2px 0; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font-size: 15px; text-align: left; cursor: pointer; } .wpickl span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .wpickl b { font-weight: 400; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; } .wpickl:hover { background: rgba(255,255,255,.6); } .wpickl[aria-pressed="true"] { background: var(--surface); font-weight: 700; box-shadow: 0 1px 0 #D6D2C9; } .wpickl.off .wi { opacity: .45; }
+  .gdotc { flex: none; display: inline-block; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
+  .wtabs { display: none; }
+  .wbox { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; margin-bottom: 14px; } .wtop { display: flex; align-items: flex-end; gap: 12px 36px; padding: 18px 20px; } .wtop h2 { display: flex; align-items: center; gap: 9px; margin: 0; font: 800 26px/1.1 var(--cond); text-transform: uppercase; letter-spacing: .04em; overflow-wrap: anywhere; }
+  .wfig { margin-top: 6px; font: 800 46px/1 var(--cond); white-space: nowrap; } .wfig small { margin-left: 8px; font: 400 14px var(--body); color: var(--muted); } .wtop p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted); } .wtop .btn { margin-left: auto; white-space: nowrap; }
+  #gv .btn:not(.ghost):not(.dark):not(.wred) { border-color: var(--ink); }
+  @media (max-width: 1000px) { .cpars { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 820px) {
+    .cards { grid-template-columns: 1fr; padding: 0 14px 6px; } .cpars { grid-template-columns: 1fr 1fr; } button.cpar { min-height: 44px; } .ghwrap { padding-right: 8px; } .gopen, .ghwrap .gopen { width: 44px; height: 44px; margin-right: 0; } .ghwrap:has(> .gopen) { gap: 0; padding-right: 0; }
+    .back { min-height: 44px; margin: 4px 0 -6px; } .gvcols { display: block; padding-top: 12px; } .gvrail { display: none; }
+    .wtabs { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; } .wtabs button { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 44px; min-width: 44px; justify-content: center; padding: 0 14px; border: 1px solid #D6D2C9; border-radius: 22px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; } .wtabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .wtop { flex-wrap: wrap; padding: 16px; } .wtop > div { flex: 1 0 100%; } .wtop .btn { min-height: 44px; }
+  }
+  @media (max-width: 600px) { .crow { grid-template-columns: 54px 1fr auto; gap: 14px; } }
+  #gv[hidden], #gv + [hidden] { display: none !important; }`;
+  function injectStyles() { if (document.getElementById('gv-styles')) return; const s = document.createElement('style'); s.id = 'gv-styles'; s.textContent = STYLES; document.head.appendChild(s); }
+
+  function mount(h) {
+    host = h; injectStyles();
+    if (!$('#rainbow')) document.body.insertAdjacentHTML('afterbegin', '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="rainbow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF5E7E"/><stop offset=".25" stop-color="#FFB547"/><stop offset=".5" stop-color="#5EE6A8"/><stop offset=".75" stop-color="#5AB8FF"/><stop offset="1" stop-color="#B07CFF"/></linearGradient></defs></svg>');
+    if ($('#gv')) return;
+    const el = document.createElement('div'); el.id = 'gv'; el.hidden = true; host.main.before(el);
+    el.addEventListener('click', click);
+    for (const k of ['input', 'change', 'keydown']) el.addEventListener(k, (e) => { if (P.at && P.at.kind === 'list') Watch[k](e); });
+    // A link to a page is handled before the list it sits in, where a click may select or open something.
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest && e.target.closest('[data-gvopen]');
+      // While an opened card fades the rest of its list, a click there closes it first.
+      if (b && b.closest('.tfocus, .cfocus') && !b.closest('.tcard.open')) return;
+      if (b) { e.preventDefault(); e.stopPropagation(); const [, kind, id] = b.dataset.gvopen.match(/^(\w+):(.*)$/s); kind === 'list' ? Watch.open(id) : open(kind, id); return; }
+      // The main tabs lead away from the page, the one it was opened from included.
+      if (P.at && e.target.closest && e.target.closest('.navtabs [role="tab"]')) { leave(); host.changed(); }
+    }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && P.at && P.card.size && !MyTeams.isOpen() && !Nav.menuOpen()) closeCard(); });
+    narrow.addEventListener('change', () => { if (P.at && P.card.size) host.changed(); });
+  }
+  injectStyles();
+  window.GroupView = { mount, open, leave, render, isOpen: () => !!P.at, prepare, cardOrder, tagsOf, slotState, STATES, SLASH, inside, parallels, numFill, markedName, section, heading, openButton, tally, cardLine, onesLine, cardsIn, dot, pct, homeOf };
+})();
