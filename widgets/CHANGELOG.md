@@ -6,10 +6,11 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ### Added (Dec 21): running a break
 - **Start break** makes a run of a saved break: a copy with its spots and costs locked, so 1/1s logged mid-break and edits to the saved break don't change it. A break can be run any number of times. Its runs are listed under it in the break's menu.
-- **Selling:** each spot shows its cost and its asking price, 20% over. Select one or more and press Sold, at the asking price or another. A sold spot's price can be changed, or the sale undone.
+- **Selling:** each spot shows its cost and its asking price, 20% over. Select one or more and press Sold, at the asking price or another. Sold spots move to a list beside the ones for sale, the latest on top.
 - **Removing** an unsold spot either spreads its cost over the spots still for sale, with the new prices shown first, or keeps it, counting it as yours at cost. Either can be put back, and costs always add up to the break price.
-- **The controls bar** shows the money: sold, collected, left to collect, and what's unsold at asking prices. Fees are part of the break price and aren't tracked in a run.
-- **Each spot has a note,** shown on its card and in the record.
+- **The side** is always there while a break runs and scrolls with the page: the money with a progress bar (left to collect, collected, yours, unsold at asking prices), then the Sold list. On a phone the money comes first and the list last. The controls along the top are only for selling and removing spots. Fees are part of the break price and aren't tracked in a run.
+- **A row in the Sold list** opens to change the price, add a note or undo the sale. Notes are shown there and in the record.
+- **Green for sold:** `--sold`, `#0F7A55`, the theme's original green.
 - **Finish break** turns a run into a printable record with two results: the cash, and with kept spots counted at cost. Reopen goes back to selling.
 - **Export** copies a run as an `RN1:` code; the Customize drawer's Import takes it. Runs are kept in this browser (`cl:runs`). New shared file: `lib/runs.js`.
 
