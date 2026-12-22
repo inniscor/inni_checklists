@@ -1,6 +1,6 @@
 // Breaks: the Break tab's saved breaks, several per set, kept in this browser (localStorage "cl:breaks2"), never in the
-// doc. A break is one configuration: a name, its boxes (a count and a box price per product) and Other, its type, and
-// its custom spots.
+// doc. A break is one configuration: a name, its boxes (a count and a box price per product), Other costs (a flat amount)
+// and Fees (a percentage, added on top of the boxes and Other costs), its type, and its custom spots.
 //   Type: what a spot is by default. In a team break it's a team, in a player break a player.
 //   Custom spots: named groups of players, taken out of their default spots. Each player is in at most one. They're
 //     lists of players, not teams, so a player added to the set later goes to her default spot. They survive a change
@@ -28,10 +28,12 @@
 //   The break shown (the draft while editing, else the current break):
 //     Breaks.type() → 'team' | 'player';  Breaks.name() / Breaks.label();  Breaks.spots() → [{ id, name, color, players }]
 //     Breaks.line(id) → { qty, price, edited }   price: the typed price, else the doc's (null = none)
-//     Breaks.other() / Breaks.total() → { price, boxes, missing }   price: boxes + Other (a box with no price counts as
-//       $0); null when nothing is priced. missing: how many counted boxes have no price
+//     Breaks.other() / Breaks.fee()   the flat Other costs and the Fees percentage (null = none)
+//     Breaks.total() → { price, boxes, missing, boxCost, fees }   price: (boxes + Other costs) + Fees, a percentage of
+//       that sum; a box with no price counts as $0; null when nothing is priced. boxCost and fees: those parts in
+//       dollars. missing: how many counted boxes have no price
 //   Edit mode: Breaks.editing(), edit(), create(), save(), cancel(), dirty(), isNew()
-//     setName, setType, setQty(id, n), setPrice(id, n|null), setOther(n|null), remove(id)
+//     setName, setType, setQty(id, n), setPrice(id, n|null), setOther(n|null), setFee(pct|null), remove(id)
 //     addSpot(name, players), renameSpot(id, name), deleteSpot(id), removePlayers(names)
 //   The list: Breaks.list() → [{ id, label, type, boxes, current }], pick(id), duplicate(), destroy(id)
 (function () {
@@ -40,26 +42,27 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
   const num = (x) => { const n = Number(x); return x != null && x !== '' && Number.isFinite(n) && n >= 0 ? n : null; };
+  const pct = (x) => { const n = num(x); return n ? Math.min(100, Math.round(n * 100) / 100) : null; };
   const money = (x) => x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   let seq = 0;
   const newId = (p) => p + Date.now().toString(36) + (seq++).toString(36);
 
   // ---------- storage ----------
   // { sets: { <doc id>: { name: set name, current: break id, draft: break | null, list: [break] } } }, a break being
-  // { id, name, type, boxes: { <product name, normalized>: { qty, price } }, other, spots: [{ id, name, color, players }] }
+  // { id, name, type, boxes: { <product name, normalized>: { qty, price } }, other, fee, spots: [{ id, name, color, players }] }
   function clean(b) {
     const boxes = {};
     for (const [k, x] of Object.entries(b && b.boxes || {})) {
       const qty = Math.max(0, Math.min(99, Math.round(Number(x && x.qty) || 0))), price = num(x && x.price);
       if (qty || price != null) boxes[norm(k)] = { qty, ...(price != null ? { price } : {}) };
     }
-    const other = num(b && b.other), taken = new Set(), spots = [];
+    const other = num(b && b.other), fee = pct(b && b.fee), taken = new Set(), spots = [];
     for (const s of Array.isArray(b && b.spots) ? b.spots : []) {
       const name = String(s && s.name || '').trim().slice(0, 40);
       const players = (Array.isArray(s && s.players) ? s.players : []).map((p) => String(p).trim()).filter((p) => { const k = norm(p); if (!k || taken.has(k)) return false; taken.add(k); return true; });
       if (name && players.length) spots.push({ id: String(s.id || newId('sp')), name, color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : COLORS[spots.length % COLORS.length], players });
     }
-    return { id: String(b && b.id || newId('bk')), name: String(b && b.name || '').trim().slice(0, 60), type: b && b.type === 'player' ? 'player' : 'team', boxes, ...(other ? { other } : {}), spots };
+    return { id: String(b && b.id || newId('bk')), name: String(b && b.name || '').trim().slice(0, 60), type: b && b.type === 'player' ? 'player' : 'team', boxes, ...(other ? { other } : {}), ...(fee ? { fee } : {}), spots };
   }
   const cleanSet = (s) => {
     const list = (Array.isArray(s && s.list) ? s.list : []).map(clean);
@@ -106,9 +109,13 @@
       boxes += l.qty;
       if (l.price != null) price += l.qty * l.price; else missing += l.qty;
     }
+    const boxCost = price;
     if (b.other) price += b.other;
+    // Fees come last, on the boxes and Other costs together (owner, Dec 21).
+    const fees = b.fee ? Math.round(price * b.fee) / 100 : 0;
+    price += fees;
     // A counted box with no price counts as $0 (decided Dec 17); missing still says how many there are.
-    return { price: price > 0 ? price : null, boxes, missing };
+    return { price: price > 0 ? price : null, boxes, missing, boxCost, fees };
   }
   const boxLabel = (b) => products().map((p) => [lineOf(b, p).qty, p.name]).filter(([q]) => q).map(([q, n]) => `${q} ${n}`).join(' + ') || 'Break';
   const labelOf = (b) => b.name || boxLabel(b);
@@ -119,6 +126,7 @@
   const setPrice = (id, n) => box(id, (x) => { if (n == null) delete x.price; else x.price = n; });
   const remove = (id) => box(id, (x) => { x.qty = 0; delete x.price; });
   const setOther = (n) => edit((d) => { if (n) d.other = n; else delete d.other; });
+  const setFee = (n) => edit((d) => { const f = pct(n); if (f) d.fee = f; else delete d.fee; });
   const setName = (v) => edit((d) => { d.name = String(v || '').slice(0, 60); });
   const setType = (t) => edit((d) => { d.type = t === 'player' ? 'player' : 'team'; });
 
@@ -156,7 +164,7 @@
   function dirty() {
     if (!editing()) return false;
     const d = set().draft, b = saved(d);
-    return b ? !same(d, b) : !!(d.name || Object.keys(d.boxes).length || d.other || d.spots.length);
+    return b ? !same(d, b) : !!(d.name || Object.keys(d.boxes).length || d.other || d.fee || d.spots.length);
   }
   function saveDraft() {
     if (!editing()) return;
@@ -180,11 +188,11 @@
 
   // ---------- share codes ----------
   // "BK2:" + base64 JSON: [{ d: doc id, n: set name, b: [{ n: break name, t: type, b: [[product, count, typed price or
-  // null]], o: other, s: [[spot name, [players], color]] }] }]. Export holds the current break only (owner, Dec 18: one
+  // null]], o: other, f: fee %, s: [[spot name, [players], color]] }] }]. Export holds the current break only (owner, Dec 18: one
   // at a time); Import takes a code with several. The older "BK1:" codes hold one unnamed break per set.
   function exportCode() {
     const b = current(); if (!b) return '';
-    const x = { n: b.name, t: b.type, b: Object.entries(b.boxes).map(([k, v]) => [k, v.qty, v.price ?? null]), ...(b.other ? { o: b.other } : {}), s: b.spots.map((s) => [s.name, s.players, s.color]) };
+    const x = { n: b.name, t: b.type, b: Object.entries(b.boxes).map(([k, v]) => [k, v.qty, v.price ?? null]), ...(b.other ? { o: b.other } : {}), ...(b.fee ? { f: b.fee } : {}), s: b.spots.map((s) => [s.name, s.players, s.color]) };
     return 'BK2:' + btoa(unescape(encodeURIComponent(JSON.stringify([{ d: docKey(), n: set().name, b: [x] }]))));
   }
   function parseCode(code) {
@@ -197,7 +205,7 @@
     for (const x of data) {
       if (!x || !x.d) continue;
       for (const y of old ? [{ b: x.b, o: x.o }] : Array.isArray(x.b) ? x.b : []) {
-        const b = clean({ name: y.n, type: y.t, boxes: boxesOf(y.b), other: y.o, spots: (Array.isArray(y.s) ? y.s : []).filter(Array.isArray).map((s) => ({ name: s[0], players: s[1], color: s[2] })) });
+        const b = clean({ name: y.n, type: y.t, boxes: boxesOf(y.b), other: y.o, fee: y.f, spots: (Array.isArray(y.s) ? y.s : []).filter(Array.isArray).map((s) => ({ name: s[0], players: s[1], color: s[2] })) });
         if (Object.keys(b.boxes).length || b.other || b.spots.length) out.push([String(x.d), String(x.n || ''), b]);
       }
     }
@@ -252,7 +260,7 @@
   }
 
   window.Breaks = { mount, type: () => work().type, name: () => work().name, label: () => labelOf(work()), boxLabel: () => boxLabel(work()), spots: () => work().spots, id: () => work().id,
-    line, setQty, setPrice, setOther, setName, setType, other: () => work().other || null, total: () => totalOf(work()), remove,
+    line, setQty, setPrice, setOther, setFee, setName, setType, other: () => work().other || null, fee: () => work().fee || null, total: () => totalOf(work()), remove,
     addSpot, renameSpot, deleteSpot, removePlayers,
     editing, edit: beginEdit, create, save: saveDraft, cancel, dirty, isNew, list, pick, duplicate, destroy,
     exportCode, importCode, ready: () => !!host };
