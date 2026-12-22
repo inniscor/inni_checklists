@@ -635,7 +635,7 @@
     let lead = '', title = esc(g.name), sub = '';
     if (b === 'subset') title += tagsOf(g.first.sub) + par;
     if (b === 'player' && !isRest(g)) { const t = playerTeamOf(g.name, g.cards); title += Watch.marks(g.name); sub = `<small>${esc(t)}${t ? ' · ' : ''}${esc(count)}</small>`; }
-    return `<div class="ghwrap"><button class="ghead" data-gkey="${esc(g.key)}" aria-expanded="${open}"><span class="chev">${ICON.chev}</span>${lead}<span class="gname"><span class="gt">${title}</span>${sub}</span>${b === 'player' ? '' : `<span class="gcount">${esc(count)}</span>${Watch.counts(g.cards)}`}</button>${b === 'team' && !isRest(g) ? GroupView.openButton('team:' + g.name, g.name) : ''}${extra}</div>`;
+    return `<div class="ghwrap"><button class="ghead" data-gkey="${esc(g.key)}" aria-expanded="${open}"><span class="chev">${ICON.chev}</span>${lead}<span class="gname"><span class="gt">${title}</span>${sub}</span>${b === 'player' ? '' : `<span class="gcount">${esc(count)}</span>${Watch.counts(g.cards)}`}</button>${open && b === 'team' && !isRest(g) ? GroupView.openButton('team:' + g.name, g.name) : ''}${extra}</div>`;
   }
   const groupSection = (g, open, head, body) => `<section class="group" data-group="${esc(g.key)}">${head}${open ? body() : ''}</section>`;
   function keepFlip() { S.flip = null; $('#list').classList.remove('focus'); }

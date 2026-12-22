@@ -81,18 +81,17 @@
   function sectionHtml() {
     const card = (l) => {
       const s = summary(l), names = l.players.slice(0, 5).join(', ') + (l.players.length > 5 ? ` +${l.players.length - 5}` : '');
-      return `<div class="wg${l.on && W.on ? '' : ' off'}" data-wl="${esc(l.id)}"><div class="wgt"><label class="switch sm"><input type="checkbox" id="wlon-${esc(l.id)}" data-wlon ${l.on ? 'checked' : ''} aria-label="Use ${esc(l.name)}"></label>${icon(l, 16)}<b>${esc(l.name)}</b><strong>${s.figure}</strong></div>
+      return `<div class="wg${l.on && W.on ? '' : ' off'}" data-wl="${esc(l.id)}"><div class="wgt"><label class="switch sm"><input type="checkbox" id="wlon-${esc(l.id)}" data-wlon ${l.on ? 'checked' : ''} aria-label="Use ${esc(l.name)}"></label>${icon(l, 16)}<b>${esc(l.name)}</b><strong>${s.figure}</strong>${GroupView.openButton(`list:${l.id}`, l.name, `wlopen-${l.id}`)}</div>
         <p>${esc(names) || '0 players'}</p><p class="m">${s.away ? who(l, s) + '<br>' : ''}${[GroupView.cardLine(s.t), GroupView.onesLine(s.t)].filter(Boolean).join('<br>')}</p>
-        <div class="wgo"><button class="ctbtn" id="wlopen-${esc(l.id)}" data-wlopen aria-label="Open ${esc(l.name)}">Open</button></div></div>`;
+        </div>`;
     };
     return `<section class="ctsection" id="wlsec" aria-labelledby="wlsech"><div class="cthead"><span class="ctsec">${W.lists.length ? `<label class="switch"><input type="checkbox" id="wlall" ${W.on ? 'checked' : ''} aria-labelledby="wlsech"></label>` : ''}<h3 id="wlsech">Watchlists</h3></span></div>
       ${W.lists.map(card).join('')}<div class="ctfoot"><button class="ctbtn ctnew" id="wlnew">New list</button></div></section>`;
   }
   function open(id) { W.current = id; W.edit = null; ui.ask = null; ui.del = false; save(); GroupView.open('list', id); }
   function sectionClick(e) {
-    const t = e.target, id = t.closest('[data-wl]')?.dataset.wl;
+    const t = e.target;
     if (t.closest('#wlnew')) { create(); return true; }
-    if (t.closest('[data-wlopen]')) { open(id); return true; }
     return false;
   }
   function sectionChange(e) {
@@ -192,14 +191,14 @@
   .wcount { display: inline-flex; align-items: center; gap: 4px; flex: none; font: 600 13px var(--body); color: var(--muted); }
   .wg { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-top: 10px; } .wg.off :is(.wi, b, strong, p) { opacity: .6; }
   .wgt { display: flex; align-items: center; gap: 9px; } .wgt b { min-width: 0; font: 700 20px/1.2 var(--cond); overflow-wrap: anywhere; } .wgt strong { margin-left: auto; font: 800 26px/1 var(--cond); }
-  .wg p { margin: 8px 0 0; font-size: 14px; line-height: 1.45; } .wg p.m { margin-top: 2px; color: var(--muted); } .wgo { display: flex; justify-content: flex-end; margin-top: 8px; } .wgo .ctbtn { min-height: 36px; padding: 0 16px; border-color: var(--ink); font-weight: 600; }
+  .wg p { margin: 8px 0 0; font-size: 14px; line-height: 1.45; } .wg p.m { margin-top: 2px; color: var(--muted); }
   /* The page's editor. */
   .wed { padding: 8px 20px 18px; } .wgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; } .wf { margin-top: 12px; } .wf > label, .wf > span:first-child { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
   .wf input { width: 100%; box-sizing: border-box; height: 42px; padding: 0 12px; border: 1px solid #8A857A; border-radius: 6px; background: var(--surface); color: var(--ink); font: 400 16px var(--body); } .wadd { display: flex; gap: 8px; } .wask { margin: 6px 0 0; font-size: 14px; }
   .wpick { display: flex; flex-wrap: wrap; gap: 6px; } .wpick button { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1px solid #D6D2C9; border-radius: 6px; background: var(--surface); cursor: pointer; } .wpick button:hover { border-color: var(--ink); } .wpick button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); } .wpick i { width: 22px; height: 22px; border-radius: 50%; }
   .wchips { display: flex; flex-wrap: wrap; gap: 8px; } .wchip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid #D6D2C9; border-radius: 18px; background: var(--surface); color: var(--ink); font-size: 14px; cursor: pointer; } .wchip:hover { border-color: var(--ink); } .wchip.away { border-style: dashed; color: var(--muted); } .wchip .ico { width: 12px; height: 12px; } .wnone { color: var(--muted); }
   .wend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-top: 18px; } .wend span { display: flex; align-items: center; gap: 8px; } .wred { background: var(--red); border-color: var(--red); color: #fff; }
-  @media (max-width: 820px) { .wgo .ctbtn { min-height: 44px; } .wed { padding: 4px 16px 16px; } .wgrid { grid-template-columns: minmax(0, 1fr); } .wpick button, .wadd .btn, .wend .btn, .wchip { min-height: 44px; } .wpick button { width: 44px; } .wchip { border-radius: 22px; } }`;
+  @media (max-width: 820px) { .wed { padding: 4px 16px 16px; } .wgrid { grid-template-columns: minmax(0, 1fr); } .wpick button, .wadd .btn, .wend .btn, .wchip { min-height: 44px; } .wpick button { width: 44px; } .wchip { border-radius: 22px; } }`;
 
   function mount(h) {
     host = h;
