@@ -10,6 +10,7 @@
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
 <script src="lib/stats.js"></script>
 <script src="lib/teams.js"></script>
+<script src="lib/watchlists.js"></script>
 <script src="lib/nav.js"></script>
 <script src="lib/view.js"></script>
 <script src="lib/breaks.js"></script>
@@ -132,7 +133,6 @@
   /* "Washington Spirit - Others" wraps, so neither part is cut off. */
   .thead h2:has(.rest) { white-space: normal; line-height: 1.15; } .thead .rest { white-space: nowrap; } .thead:has(.rest) .ck { align-self: flex-start; }
   .trank { font: 700 15px var(--cond); color: var(--muted); }
-  .cgear { flex: none; display: inline-flex; color: var(--muted); align-self: center; } .cgear .ico { width: 15px; height: 15px; }
   .tfig { display: flex; align-items: baseline; justify-content: space-between; padding: 6px 14px 0; }
   .tfig b { font: 800 34px/1 var(--cond); font-variant-numeric: tabular-nums; } .tfig b small { font: 500 14px var(--body); color: var(--muted); }
   .tfig > span { font-size: 14px; color: var(--muted); }
@@ -295,8 +295,8 @@
 <body>
 <header class="band" id="band"><div class="bandin">
   <div class="bandrow"><div class="sethead" id="sethead" hidden></div>
-  <button class="custbtn" id="custbtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctdrawer" aria-label="Customize" title="Customize"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M18.55 9.53 L21.31 10.11 L21.31 13.89 L18.55 14.47 L18.38 14.89 L19.92 17.25 L17.25 19.92 L14.89 18.38 L14.47 18.55 L13.89 21.31 L10.11 21.31 L9.53 18.55 L9.11 18.38 L6.75 19.92 L4.08 17.25 L5.62 14.89 L5.45 14.47 L2.69 13.89 L2.69 10.11 L5.45 9.53 L5.62 9.11 L4.08 6.75 L6.75 4.08 L9.11 5.62 L9.53 5.45 L10.11 2.69 L13.89 2.69 L14.47 5.45 L14.89 5.62 L17.25 4.08 L19.92 6.75 L18.38 9.11 Z"/><circle cx="12" cy="12" r="3"/></svg><span class="cdot" hidden></span></button></div>
-  <div class="tabs navtabs"><nav class="tgroup" aria-label="Pages"><a class="tab xtab" id="tab-go-checklist" data-go="checklist" data-gotab="checklist" target="_top" hidden>Checklist</a><a class="tab xtab" id="tab-go-ones" data-go="checklist" data-gotab="ones" target="_top" hidden>1/1s</a></nav><span class="tsep" aria-hidden="true"></span><div class="tgroup" role="tablist" aria-label="Views"><button class="tab" role="tab" id="tab-default" aria-selected="true">Breakdown</button><button class="tab" role="tab" id="tab-break" aria-selected="false" hidden>Break</button></div></div>
+  <button class="custbtn" id="custbtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctdrawer" aria-label="Customize" title="Customize"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M18.55 9.53 L21.31 10.11 L21.31 13.89 L18.55 14.47 L18.38 14.89 L19.92 17.25 L17.25 19.92 L14.89 18.38 L14.47 18.55 L13.89 21.31 L10.11 21.31 L9.53 18.55 L9.11 18.38 L6.75 19.92 L4.08 17.25 L5.62 14.89 L5.45 14.47 L2.69 13.89 L2.69 10.11 L5.45 9.53 L5.62 9.11 L4.08 6.75 L6.75 4.08 L9.11 5.62 L9.53 5.45 L10.11 2.69 L13.89 2.69 L14.47 5.45 L14.89 5.62 L17.25 4.08 L19.92 6.75 L18.38 9.11 Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+  <div class="tabs navtabs"><nav class="tgroup" aria-label="Pages"><a class="tab xtab" id="tab-go-checklist" data-go="checklist" data-gotab="checklist" target="_top" hidden>Checklist</a><a class="tab xtab" id="tab-go-ones" data-go="checklist" data-gotab="ones" target="_top" hidden>1/1s</a><a class="tab xtab" id="tab-go-watch" data-go="checklist" data-gotab="watch" target="_top" hidden>Watchlists</a></nav><span class="tsep" aria-hidden="true"></span><div class="tgroup" role="tablist" aria-label="Views"><button class="tab" role="tab" id="tab-default" aria-selected="true">Breakdown</button><button class="tab" role="tab" id="tab-break" aria-selected="false" hidden>Break</button></div></div>
 </div></header>
 <main class="wrap" id="main">
   <!-- While a break runs, its money and sold spots sit in a second column (lib/runs.js). -->
@@ -429,14 +429,12 @@
     if (!D.mounted) {
       D.mounted = true;
       SetStats.injectStyles();
-      MyTeams.mount({
-        players: () => D.players,
-        baseTeamNames: () => D.baseTeamNames,
-        teamCards: (name) => D.cards.reduce((n, c) => n + (c.teams.includes(name) ? 1 : 0), 0),
-        toast,
-        changed: () => { applyTeams(); render(); },
-        renamed: (from, to) => { if (S.open.delete(from)) S.open.add(to); if (S.flip && S.flip.team === from) S.flip.team = to; },
-      });
+      MyTeams.mount({ toast });
+      // The lists' own tab is on the checklist page, so opening one goes there.
+      Watch.mount({ players: () => D.players, cards: () => D.cards, toast, canOpen: () => !!$('#tab-go-checklist').getAttribute('href'),
+        share: (n) => D.model.hasValue ? setShare(n) : null, changed: () => render(),
+        onesOf: (c) => { const ids = refs(c.One_of_Ones); return { all: ids.length, live: ids.filter((id) => !D.pulls.has(c.id + ':' + id)).length }; },
+        open: () => { Nav.links({ watch: true }); $('#tab-go-watch').click(); } });
       // The saved break is per doc, so it waits for the doc's id.
       try { await navReady; } catch (e) {}
       Breaks.mount({
@@ -456,13 +454,12 @@
     const typing = $('#breakbar').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
     if (typing && S.wasEditing === Breaks.editing()) updatePrice(); else renderBreakbar();
   }
-  // Custom teams (lib/teams.js) set each card's teams; the stats model is rebuilt from them. The Break tab doesn't use
-  // them (owner, Dec 21): there, each card goes to its players' spots, which are the break's custom spots, else their
+  // Every card keeps the doc's teams; watchlists only mark players (lib/watchlists.js). On the Break tab, each card goes to its players' spots, which are the break's custom spots, else their
   // teams (a team break) or their own names (a player break). So on that tab a "team" in the stats is a spot.
   function applyTeams() {
     const from = { cards: D.cards, basePlayerTeam: D.basePlayerTeam, baseTint: D.baseTint, players: D.players };
-    Object.assign(D, MyTeams.apply(from));
-    buildModel();
+    Object.assign(D, MyTeams.assign(from, []), { teamTint: new Map(D.baseTint), customColor: new Map() });
+    buildModel(); D.baseModel = D.model;
     if (brk()) {
       const spots = Breaks.spots();
       Object.assign(D, MyTeams.assign(from, spots, Breaks.type() === 'player'),
@@ -496,6 +493,11 @@
   }
   // What the cards' teams were last set from: '' off the Break tab, else the break's type and custom spots.
   const spotSig = () => brk() ? Breaks.type() + JSON.stringify(Breaks.spots()) : '';
+  // A player's share of the whole set's value, whatever the product or tab.
+  function setShare(name) {
+    if (D.shareFor !== D.baseModel) { D.shareFor = D.baseModel; D.shares = new Map(SetStats.rankRows(D.baseModel, 'player', 'value').map((r) => [r.name, r.share])); }
+    return D.shares.get(name) || 0;
+  }
   function buildModel() {
     // Value % (the Default tab) comes from the boxes where the doc's Box_Facts cover every product (lib/stats.js boxValues).
     D.model = SetStats.model({ cards: D.cards, parsBySubset: D.parsBySubset, excByKey: D.excByKey, pulls: D.pulls, products: D.products, product: null, facts: D.facts, settings: D.settings });
@@ -561,7 +563,7 @@
   // ---------- order ----------
   const teamAZ = (a, b) => (D.customNames.has(b.name) - D.customNames.has(a.name)) || a.name.localeCompare(b.name);
   // Teams or players in display order. Sorted by a number: by that number (shares, with half credit for shared cards),
-  // ranked by it, with equal numbers sharing a rank (1, 2, 2, 4). Sorted A–Z: custom teams first, then by name, with no
+  // ranked by it, with equal numbers sharing a rank (1, 2, 2, 4). Sorted A–Z: custom spots first, then by name, with no
   // rank (rank = '').
   function ordered(kind) {
     let list = SetStats.rankRows(M(), kind, metric());
@@ -596,7 +598,7 @@
     const x = D.model.player.get(name);
     return D.basePlayerTeam.get(name) || (x && x.cards[0] && x.cards[0].baseTeams[0]) || '';
   }
-  // A player's team on the breakdown: her custom team if claimed, else her own team; a player seen only on shared
+  // A player's team on the breakdown: her own team (on the Break tab, her spot); a player seen only on shared
   // cards goes under the first team of her first card. On the Break tab it's her spot.
   function homeOf(name) {
     const t = D.playerTeam.get(name); if (t) return t;
@@ -930,7 +932,7 @@
     if (editing()) pruneSel();
     S.rest = restTeams();
     if (!document.querySelector('#viewsheet[aria-expanded="true"]')) Nav.closeMenu();
-    MyTeams.render(true);
+    MyTeams.render(true); Nav.links({ watch: Watch.any() });
     renderControls(); renderChips(); renderSuggest();
     const ex = brk() && S.price != null ? { team: exactCosts('team'), player: exactCosts('player') } : null;
     S.exact = ex && ex.team ? ex : null;
@@ -944,9 +946,9 @@
   const priceNote = () => !brk() ? '' : S.price != null ? ` · ${money(S.price)} break` : '';
   const countedNote = (n, all, what) => (n === all ? `${all} ${what}` : `${n} of ${all} ${what}`) + priceNote();
   const noMatch = () => { $('#list').innerHTML = '<div class="empty"><p class="ebig">0</p><button class="btn ghost" data-clear-all>Clear filters</button></div>'; };
-  const GEAR = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M18.55 9.53 L21.31 10.11 L21.31 13.89 L18.55 14.47 L18.38 14.89 L19.92 17.25 L17.25 19.92 L14.89 18.38 L14.47 18.55 L13.89 21.31 L10.11 21.31 L9.53 18.55 L9.11 18.38 L6.75 19.92 L4.08 17.25 L5.62 14.89 L5.45 14.47 L2.69 13.89 L2.69 10.11 L5.45 9.53 L5.62 9.11 L4.08 6.75 L6.75 4.08 L9.11 5.62 L9.53 5.45 L10.11 2.69 L13.89 2.69 L14.47 5.45 L14.89 5.62 L17.25 4.08 L19.92 6.75 L18.38 9.11 Z"/><circle cx="12" cy="12" r="3"/></svg>';
   const colorOf = (t) => (D.customColor && D.customColor.get(t)) || D.baseColor.get(t) || D.teamTint.get(t) || '#D6D2C9';
-  const gearOf = (t) => D.customNames.has(t) && !brk() ? `<span class="cgear" title="Custom team">${GEAR}</span>` : '';
+  // A watched player's icons; the Break tab has none.
+  const markOf = (n) => brk() ? '' : Watch.marks(n);
   const tagOf = (t) => brk() && D.customNames.has(t) ? '<span class="ctag">Custom</span>' : '';
   // Edit mode's checkbox for a spot, and for a player in an opened spot.
   const pick = (attr, name, on) => editing() ? `<input type="checkbox" class="ck" ${attr}="${esc(name)}" aria-label="Select ${esc(spotLabel(name))}"${on ? ' checked' : ''}>` : '';
@@ -974,7 +976,7 @@
 
   // The players in an opened team or spot.
   function panelHtml(name, list, fig) {
-    return `<section class="tpanel" aria-label="${esc(spotLabel(name))} players"><h3>${esc(spotLabel(name))} · ${list.length} player${list.length === 1 ? '' : 's'}</h3><div class="tpl">${list.map((p) => `<div class="tp">${pick('data-selplayer', p.name, S.sel.players.has(p.name) || S.sel.spots.has(name))}<div class="tpn"><span class="pname">${esc(p.name)}</span><span class="tbadges">${badgesOf(p.full)}</span></div><b>${fig(p, 'player')}</b></div>`).join('') || '<div class="tp"><span>0 players</span></div>'}</div></section>`;
+    return `<section class="tpanel" aria-label="${esc(spotLabel(name))} players"><h3>${esc(spotLabel(name))} · ${list.length} player${list.length === 1 ? '' : 's'}</h3><div class="tpl">${list.map((p) => `<div class="tp">${pick('data-selplayer', p.name, S.sel.players.has(p.name) || S.sel.spots.has(name))}<div class="tpn"><span class="pname">${esc(p.name)}${markOf(p.name)}</span><span class="tbadges">${badgesOf(p.full)}</span></div><b>${fig(p, 'player')}</b></div>`).join('') || '<div class="tp"><span>0 players</span></div>'}</div></section>`;
   }
 
   // Grouped by team: a grid of team cards (decided Dec 17). Each card: rank, name, the number and a bar on one scale,
@@ -1000,12 +1002,12 @@
     if (!shown.length) return noMatch();
     const max = S.maxShare.team || 1, fig = (r, kind) => brk() && S.price != null ? dollars(S.costs[kind].get(r.name) || 0) : metric() === 'value' ? pct1(r.share) : int(r.value);
     $('#list').innerHTML = `<div class="tgrid">${shown.map(({ t, all, list, open, forced }) => {
-      const top = (forced ? list : all).slice(0, 3).map((p) => `<div class="tp"><span>${esc(p.name)}</span><span>${fig(p, 'player')}</span></div>`).join('');
+      const top = (forced ? list : all).slice(0, 3).map((p) => `<div class="tp"><span>${esc(p.name)}${markOf(p.name)}</span><span>${fig(p, 'player')}</span></div>`).join('');
       const side = smallOf(t, 'team');
       const on = editing() && S.sel.spots.has(t.name), some = editing() && !on ? all.filter((p) => S.sel.players.has(p.name)).length : 0;
       const card = `<article class="tcard group${open ? ' open' : ''}${on ? ' sel' : ''}${some ? ' some' : ''}" data-group="${esc(t.name)}" aria-label="${esc(spotLabel(t.name))}: ${said(t, 'team')}${rankSaid(t, teams.length, brk() ? 'spots' : 'teams')}">
         <span class="trule" style="background:${esc(colorOf(t.name))}" aria-hidden="true"></span>
-        <div class="thead">${t.rank !== '' ? `<span class="trank">${t.rank}</span>` : ''}<h2>${spotLabel(t.name) === t.name ? esc(t.name) : `${esc(t.name)} <span class="rest">${REST.trim()}</span>`}</h2>${gearOf(t.name)}${pick('data-selspot', t.name, on)}</div>
+        <div class="thead">${t.rank !== '' ? `<span class="trank">${t.rank}</span>` : ''}<h2>${spotLabel(t.name) === t.name ? esc(t.name) : `${esc(t.name)} <span class="rest">${REST.trim()}</span>`}</h2>${pick('data-selspot', t.name, on)}</div>
         <div class="tfig"><b>${bigOf(t, 'team')}</b>${tagOf(t.name)}${side ? `<span>${side}</span>` : ''}</div>
         <div class="ttop">${top}</div>
         <div class="tfoot">${statLine(t.full)}</div>
@@ -1052,8 +1054,8 @@
       const val = cost ? `${dollars(S.costs[kind].get(p.name) || 0)} <small>${pct1(p.share)}</small>` : pct1(p.share);
       return `<tr class="prow2 group${on ? ' sel' : ''}" data-group="${esc(p.name)}">
         ${edit ? `<td class="c-ck">${pick('data-selspot', p.name, on)}</td>` : ''}<td class="c-rank trank">${p.rank}</td>
-        <th scope="row" class="c-name"><b class="pn">${esc(p.name)}</b>${tagOf(p.name)}${!custom && D.rookies && D.rookies.has(p.name) ? '<abbr class="rc" title="Rookie">RC</abbr>' : ''}${custom || !spots ? `<span class="pt pt-m">${where}</span>` : ''}</th>
-        <td class="c-team pt">${where}${gearOf(home)}</td>
+        <th scope="row" class="c-name"><b class="pn">${esc(p.name)}</b>${markOf(p.name)}${tagOf(p.name)}${!custom && D.rookies && D.rookies.has(p.name) ? '<abbr class="rc" title="Rookie">RC</abbr>' : ''}${custom || !spots ? `<span class="pt pt-m">${where}</span>` : ''}</th>
+        <td class="c-team pt">${where}</td>
         <td class="c-num c-val pf">${val}</td>
         <td class="c-num c-cards">${int(t.cards)}</td>
         ${KCOLS.map(([key, k]) => `<td class="c-k k-${k}">${cell[key](t)}</td>`).join('')}</tr>${open ? `<tr class="pxrow"><td colspan="${5 + KCOLS.length + (edit ? 1 : 0)}">${panelHtml(p.name, by.get(p.name) || [], fig)}</td></tr>` : ''}`;
@@ -1252,7 +1254,7 @@
 
   // ---------- boot ----------
   // The shared files must match this page (a browser can keep earlier copies for a few minutes after a publish).
-  if (!window.SetStats || !window.MyTeams || !window.Nav || !window.View || !window.Breaks || !Nav.docId || !MyTeams.addSection || !SetStats.rankGroups || !SetStats.boxModel || !SetStats.boxInputs || !MyTeams.assign || !Breaks.spots || !window.Runs) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  if (!window.SetStats || !window.MyTeams || !window.Watch || !window.Nav || !window.View || !window.Breaks || !Nav.docId || !MyTeams.addSection || !SetStats.rankGroups || !SetStats.boxModel || !SetStats.boxInputs || !MyTeams.assign || !Breaks.spots || !window.Runs) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
   if (demo) { navReady = Nav.mount({ view: 'breakdown', demo, inGrist }); loadAll().catch(fail); document.addEventListener('visibilitychange', checkPulls); }
   else if (inGrist) {
     grist.ready({ requiredAccess: 'full' });

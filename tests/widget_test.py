@@ -11,6 +11,7 @@ Needs Playwright for Python (pip install playwright, then: python3 -m playwright
 Set CHROME_PATH to use an installed Chrome instead of Playwright's Chromium.
 Exits non-zero if any check fails or the page throws an error.
 """
+import base64
 import copy
 import csv
 import functools
@@ -228,23 +229,6 @@ def test_dashboard(browser):
     check("products: the pills hide on the Break tab", not pg.is_visible("#prodrow") or not pg.is_visible("#tab-break"))
     pg.close()
 
-    team = {"on": True, "teams": [{"id": "t1", "name": "Trinity Squared", "color": "#7048E8", "players": ["Trinity Rodman", "Temwa Chawinga"]}]}
-    pg = dash_page(browser, custom=team)
-    sort_by(pg, "autos")
-    rows = dash_rows(pg)
-    check("dashboard: custom teams apply (Trinity Squared leads on autos, Washington is gone)",
-          rows[0]["name"] == "Trinity Squared" and rows[0]["value"] == "2" and "Washington Spirit" not in [r["name"] for r in rows])
-    dash_open(pg, "Trinity Squared")
-    check("dashboard: a custom team opens to its claimed players", sorted(p["name"] for p in dash_players(pg, "Trinity Squared")) == ["Temwa Chawinga", "Trinity Rodman"])
-    check("dashboard: Customize shows its dot", pg.is_visible("#custbtn .cdot"))
-    pg.click("#custbtn")
-    check("dashboard: the Customize drawer opens", pg.is_visible("#ctdrawer"))
-    pg.uncheck("#cton")
-    pg.keyboard.press("Escape")
-    check("dashboard: turning custom teams off in its drawer updates the list", "Washington Spirit" in [r["name"] for r in dash_rows(pg)] and pg.is_hidden("#custbtn .cdot"))
-    check("dashboard: the change is saved for the checklist too", stored_teams(pg)["on"] is False)
-    pg.close()
-
     pg = dash_page(browser, w=390)
     dash_open(pg, "Gotham FC")
     check("dashboard: team cards and the player panel fit on a phone",
@@ -426,15 +410,6 @@ def test_value(browser):
           dash_rows(pg)[0]["small"].endswith("%") and pg.inner_text("#list .tcard .tfig b").endswith("cards") and "points" not in pg.inner_text("#list"))
     pg.close()
 
-    team = {"on": True, "teams": [{"id": "t1", "name": "Temwa Fan Club", "color": "#7048E8", "players": ["Temwa Chawinga"]}]}
-    pg = dash_page(browser, demo=valued_demo(), custom=team)
-    vals = {r["name"]: r["value"].split()[0] for r in dash_rows(pg)}
-    check("value: a custom team takes its players' points from shared cards; the other club keeps its own player's",
-          vals["Temwa Fan Club"] == "18.8%" and vals["Kansas City Current"] == "3.9%" and vals["Gotham FC"] == "18.8%")
-    check("value: a custom team's card carries the gear", pg.query_selector('.tcard[data-group="Temwa Fan Club"] .cgear') is not None
-          and pg.query_selector('.tcard[data-group="Gotham FC"] .cgear') is None)
-    pg.close()
-
     pg = demo_page(browser, "checklist", by="team", demo=valued_demo())
     check("value: the checklist has no stats button and no Sort by (decided Dec 17)", pg.query_selector(".gstats") is None and pg.is_hidden("#sortbtn"))
     pg.close()
@@ -464,19 +439,6 @@ def export_code(pg, link):
     pg.evaluate("() => { window.__clip = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (t) => { window.__clip = t; return Promise.resolve(); } } }); }")
     pg.click(link); pg.wait_for_timeout(50)
     return pg.evaluate("() => window.__clip")
-
-
-def team_export(pg, i):
-    """Export the i-th custom team (opening it first); returns its code."""
-    t = pg.query_selector_all(".ctteam")[i]
-    tg = t.query_selector("[data-cttoggle]")
-    if tg and tg.get_attribute("aria-expanded") != "true": tg.click()
-    return export_code(pg, f".ctteam >> nth={i} >> [data-ctexport]")
-
-
-def code_teams(code):
-    import base64
-    return [t["n"] for t in json.loads(base64.b64decode(code.split(":", 1)[1]).decode())["teams"]]
 
 
 def import_code(pg, code):
@@ -700,8 +662,8 @@ def test_saved_break(browser):
 
     pg.click("#custbtn")
     sec = pg.inner_text("#bksec")
-    check(f"saved break: the Customize drawer has a Break section after My teams, with this set's total and Export ({sec!r})",
-          pg.evaluate("() => [...document.querySelectorAll('#ctpanel > .ctsection')].map((x) => x.id)") == ["ctteams", "bksec"]
+    check(f"saved break: the Customize drawer has a Break section after Watchlists, with this set's total and Export ({sec!r})",
+          pg.evaluate("() => [...document.querySelectorAll('#ctpanel > .ctsection')].map((x) => x.id)") == ["wlsec", "bksec"]
           and pg.inner_text("#bktotal") == "$550" and pg.inner_text("#bkexport") == "Export" and pg.query_selector("#bksec textarea") is None)
     code = export_code(pg, "#bkexport") or "BK2:W10="
     check("saved break: Export copies a BK2 code for this set's current break alone and says so", code.startswith("BK2:") and [x["d"] for x in code_data(code)] == [DOC] and len(code_data(code)[0]["b"]) == 1
@@ -897,10 +859,7 @@ def test_spots(browser):
     names = lambda pg: [r["name"] for r in dash_rows(pg)]
     bar = lambda pg: " ".join(pg.inner_text("#esel").split())
     spots = lambda pg: {x["name"]: x["players"] for x in pg.evaluate("() => { const s = Object.values(JSON.parse(localStorage.getItem('cl:breaks2')).sets)[0]; return (s.draft || s.list.find((b) => b.id === s.current)).spots; }")}
-    team = {"on": True, "teams": [{"id": "a", "name": "Mine", "color": "#1C7ED6", "players": ["Trinity Rodman"]}]}
-    pg = dash_page(browser, w=1280, h=600, demo=boxes_demo(), custom=team, storage={"cl:breakdownTab": "break"})
-    check("spots: My teams doesn't change the Break tab", "Mine" not in names(pg) and "Washington Spirit" in names(pg))
-    pg.click("#tab-default"); check("spots: it still does on the Breakdown tab", "Mine" in names(pg)); pg.click("#tab-break")
+    pg = dash_page(browser, w=1280, h=600, demo=boxes_demo(), storage={"cl:breakdownTab": "break"})
     check("spots: outside edit mode nothing is selectable", pg.query_selector("#list .ck") is None and pg.is_hidden("#esave"))
     set_boxes(pg, 1, 4)
     start = names(pg); before = costs(pg)
@@ -1325,15 +1284,6 @@ def test_remaining(browser):
     check("editors: the status menus stay", pg.query_selector("#list button.stat .car") is not None)
     pg.close()
 
-    pg = demo_page(browser, "checklist", by="team")
-    pg.click("#custbtn"); pg.click("#ctnew")
-    pg.fill("[data-ctname]", "Rodmans")
-    pg.keyboard.press("Tab")
-    check("custom teams: Tab out of a renamed team's name moves on to the next field, not the drawer's Close",
-          pg.evaluate("() => { const a = document.activeElement; return !!a.closest('[data-ct]') && !a.matches('[data-ctname]') && a.id !== 'ctclose'; }")
-          and pg.input_value("[data-ctname]") == "Rodmans")
-    pg.close()
-
 
 def test_row_and_sheet(browser):
     """Phones: the checklist's Filters sheet holds Group by; the Breakdown's View sheet holds Group by and Sort by."""
@@ -1607,8 +1557,8 @@ DOC_TINTS = {"#F1B1A5": "#F7D5CE", "#0D2032": "#D2E3F3", "#36E882": "#CEF8E0", "
              "#F3FB00": "#F7F8CE"}
 
 
-def stored_teams(pg):
-    return pg.evaluate("() => JSON.parse(localStorage.getItem('cl:customTeams') || 'null')")
+def stored_lists(pg):
+    return pg.evaluate("() => JSON.parse(localStorage.getItem('cl:watchlists') || 'null')")
 
 
 def csv_rows(pg):
@@ -1618,181 +1568,128 @@ def csv_rows(pg):
         return list(csv.DictReader(f))
 
 
-def test_custom_teams(browser):
+def test_watchlists(browser):
+    """Watchlists (owner, Dec 22): lists of players, marked with an icon where they are; a glimpse in Customize; their own tab."""
     pg = demo_page(browser, "checklist", by="team")
     got = pg.evaluate(f"() => Object.fromEntries(Object.keys({json.dumps(DOC_TINTS)}).map((c) => [c, window.__tintOf(c)]))")
-    check("custom team tint matches the doc's Tint formula for all 16 club colors", got == DOC_TINTS)
-    check("no custom teams: Customize shows no dot", pg.is_hidden("#custbtn .cdot") and "on" not in (pg.get_attribute("#custbtn", "class") or "").split())
-    check("there's no custom-teams line in the summary", pg.query_selector("#ctnote") is None)
-    pg.close()
-
-    # Override: Rodman (Washington's only player) and Chawinga (on two shared cards) move to Trinity Squared.
-    team = {"on": True, "teams": [{"id": "t1", "name": "Trinity Squared", "color": "#7048E8", "players": ["Trinity Rodman", "temwa chawinga"]}]}
-    tint = pg_tint = None
-    pg = demo_page(browser, "checklist", by="team", custom=team)
-    tint = pg.evaluate("() => window.__tintOf('#7048E8')")
-    names = group_names(pg)
-    check("custom team is listed first when grouped by team", names[0] == "Trinity Squared")
-    check("Washington Spirit disappears once its only player is claimed", "Washington Spirit" not in names)
-    mine = cards_in_group(pg, "Trinity Squared")
-    check("custom team holds the claimed players' cards (name match ignores case)", set(mine) == {3, 10, 4, 11, 9, 13})
-    kc = cards_in_group(pg, "Kansas City Current")
-    check("claimed cards leave the real team; the shared card with an unclaimed teammate stays", 9 in kc and 4 not in kc and 11 not in kc)
-    check("shared card with one claimed player shows under the other player's team too", 13 in cards_in_group(pg, "Gotham FC"))
-    check("a claimed card's number box uses the custom team's tint", row_style(pg, 3) == f"background:{tint}")
-    st = row_style(pg, 9)
-    check("shared card blends the custom tint with the teammate's team", "gradient" in st and tint in st and "#D5F1F1" in st)
-    check("custom team header carries the gear", pg.query_selector('#list .ghead[data-gkey="tTrinity Squared"] .cgear') is not None
-          and pg.query_selector('#list .ghead[data-gkey="tGotham FC"] .cgear') is None)
-    check("Customize shows its dot while custom teams are in effect", pg.is_visible("#custbtn .cdot") and "on" in pg.get_attribute("#custbtn", "class").split())
-    rows = {r["Card Number"] + r["Subset"]: r for r in csv_rows(pg)}
-    check("CSV: a claimed card's Team is the custom team", rows["55Base"]["Team"] == "Trinity Squared")
-    check("CSV: a shared card lists both teams", rows["10Connections"]["Team"] in ("Trinity Squared / Kansas City Current", "Kansas City Current / Trinity Squared"))
-    pg.click("#fbtn")
-    check("Team filter lists the custom team and not the emptied one",
-          pg.query_selector('#filters [data-f="team"][data-v="Trinity Squared"]') is not None and pg.query_selector('#filters [data-f="team"][data-v="Washington Spirit"]') is None)
-    pg.click('#filters [data-f="team"][data-v="Trinity Squared"]')
-    pg.click("#filters [data-fdone]")
-    check("filtering on the custom team shows only its group", group_names(pg) == ["Trinity Squared"])
+    check("tints match the doc's Tint formula for all 16 club colors", got == DOC_TINTS)
+    plain = {n: cards_in_group(pg, n) for n in group_names(pg)}
+    check("watchlists: without a list there's no tab, no filter and no mark", pg.is_hidden("#tab-watch") and pg.query_selector('[data-f="watch"], .wmark, .wcount') is None)
     pg.click("#custbtn")
-    pg.uncheck("#cton")
-    pg.keyboard.press("Escape")
-    check("turning custom teams off removes the dot", pg.is_hidden("#custbtn .cdot"))
-    names = group_names(pg)
-    check("turning custom teams off restores the doc's teams", "Washington Spirit" in names and "Trinity Squared" not in names)
-    st = stored_teams(pg)
-    check("turning off keeps the team saved", st["on"] is False and st["teams"][0]["name"] == "Trinity Squared")
+    check("watchlists: Customize offers a new list and nothing to switch", pg.is_visible("#wlnew") and pg.query_selector("#wlall, .wg") is None)
     pg.close()
 
-    # Both players of a shared card claimed: the card belongs only to the custom team.
-    both = {"on": True, "teams": [{"id": "t1", "name": "Duo", "color": "#D6336C", "players": ["Esther Gonzalez", "Temwa Chawinga"]}]}
-    pg = demo_page(browser, "checklist", by="team", custom=both)
-    duo = pg.evaluate("() => window.__tintOf('#D6336C')")
-    check("card with every player claimed is only on the custom team",
-          13 in cards_in_group(pg, "Duo") and 13 not in cards_in_group(pg, "Gotham FC") and 13 not in cards_in_group(pg, "Kansas City Current"))
-    check("that card's number box uses only the custom tint", row_style(pg, 13) == f"background:{duo}")
-    pg.close()
+    marks = lambda pg: pg.evaluate("() => Object.fromEntries([...document.querySelectorAll('#list [data-card]')].filter((r) => r.querySelector('.wmark')).map((r) => [r.dataset.card, [...r.querySelectorAll('.wmark')].map((m) => m.title)]))")
+    two = {"cl:watchlists": {"on": True, "current": "a", "lists": [
+        {"id": "a", "name": "Favorites", "icon": "star", "color": "#B85A22", "players": ["Trinity Rodman", "temwa chawinga"], "on": True},
+        {"id": "b", "name": "Forwards", "icon": "bolt", "color": "#2B5C8F", "players": ["Temwa Chawinga", "Alex Morgan"], "on": True}]}}
+    pg = demo_page(browser, "checklist", by="team", w=1280, storage=two)
+    check("watchlists: every card stays with its real team", {n: cards_in_group(pg, n) for n in group_names(pg)} == plain)
+    m = marks(pg)
+    check(f"watchlists: watched players' cards carry their lists' icons, and only those ({m})",
+          set(m) == {"3", "10", "4", "11", "9", "13"} and m["3"] == ["Favorites"] and m["4"] == ["Favorites", "Forwards"])
+    shared = pg.inner_html('[data-card="13"] .who strong')
+    check("watchlists: on a shared card the icon follows the watched player", re.search(r"Chawinga<span class=\"wmark\"", shared) is not None and re.search(r"Gonzalez<span class=\"wmark\"", shared) is None)
+    check("watchlists: screen readers hear the list's name", ", Favorites" in pg.text_content('[data-card="3"] .who strong'))
+    head = pg.inner_text('.ghead[data-gkey="tWashington Spirit"] .wcount [aria-hidden="true"]:not(svg)')
+    check(f"watchlists: a group's heading counts its watched cards ({head})", head == "2" and pg.query_selector('.ghead[data-gkey="tGotham FC"] .wcount') is not None)
+    pg.click('#rail [data-f="watch"][data-v="a"]')
+    check("watchlists: the filter shows only a list's cards", pg.inner_text("#count") == "6 cards")
+    pg.click('[data-group="player"]')
+    check("watchlists: grouped by player, the filter shows only its players", [n.split(",")[0].strip() for n in group_names(pg)] == ["Temwa Chawinga", "Trinity Rodman"])
+    pg.click("#rail [data-rclear]"); pg.click('[data-group="subset"]')
+    pg.click("#tab-ones"); pg.click("#allgroups") if pg.get_attribute("#allgroups", "data-action") == "expand" else None
+    check("watchlists: the 1/1s tab marks them too", pg.query_selector(".slot .wmark") is not None)
 
-    # 1/1s tab follows too.
-    pg = demo_page(browser, "ones", by="team", custom=team)
-    check("1/1s tab groups by the custom team", "Trinity Squared" in group_names(pg) and "Washington Spirit" not in group_names(pg))
-    pg.close()
-
-    # Building a team in the panel.
-    pg = demo_page(browser, "checklist", by="team", custom={"on": True, "teams": []})
+    # The glimpse in Customize.
     pg.click("#custbtn")
-    check("Customize opens the drawer", pg.is_visible("#ctdrawer") and pg.is_visible("#ctscrim"))
-    check("drawer sits at the right edge on desktop", pg.evaluate("() => { const r = document.querySelector('#ctdrawer').getBoundingClientRect(); return Math.round(r.right) === innerWidth && r.top === 0 && r.width <= 420; }"))
-    check("Customize sits across from the set title", pg.evaluate("() => { const b = document.querySelector('#custbtn').getBoundingClientRect(), h = document.querySelector('#sethead').getBoundingClientRect(); return b.left > h.right && Math.abs(b.top - h.top) < 30; }"))
-    pg.click("#ctnew")
-    check("New team focuses its name", pg.evaluate("() => document.activeElement.matches('[data-ctname]')"))
-    pg.fill("[data-ctname]", "Gotham FC")
-    pg.press("[data-ctname]", "Enter")
-    check("a real team's name is refused", pg.input_value("[data-ctname]") == "My team")
-    pg.fill("[data-ctname]", "Rodmans")
-    pg.press("[data-ctname]", "Enter")
-    pg.fill("[data-ctadd]", "trinity rodman")
-    pg.press("[data-ctadd]", "Enter")
-    check("claiming a player adds her chip", pg.query_selector('[data-ctrm="Trinity Rodman"]') is not None)
-    check("the new team appears in the list", "Rodmans" in group_names(pg))
-    pg.fill("[data-ctadd]", "tri")
-    pg.press("[data-ctadd]", "Enter")
-    check("typed text that only one player in this set contains adds her (no question)",
-          stored_teams(pg)["teams"][0]["players"] == ["Trinity Rodman"] and pg.query_selector(".ctask") is None and "already on" in pg.inner_text("#toast"))
-    pg.fill("[data-ctadd]", "  Sam   Coffey ")
-    pg.press("[data-ctadd]", "Enter")
-    check("a name that isn't in this set asks first, and keeps the text",
-          pg.inner_text(".ctask") == "No player named “Sam Coffey” in this set. Add anyway?" and stored_teams(pg)["teams"][0]["players"] == ["Trinity Rodman"]
-          and pg.input_value("[data-ctadd]").strip() == "Sam   Coffey".replace("   ", " ") or pg.input_value("[data-ctadd]").strip() == "Sam Coffey")
-    pg.press("[data-ctadd]", "Enter")
-    check("a name that isn't in this set is added as typed (spaces tidied) on the second Enter", stored_teams(pg)["teams"][0]["players"] == ["Trinity Rodman", "Sam Coffey"])
-    check("it's shown dimmed and the notice says it isn't in this set",
-          "away" in pg.get_attribute('[data-ctrm="Sam Coffey"]', "class") and "(from another set)" in pg.inner_text("#toast")
-          and pg.get_attribute('[data-ctrm="Sam Coffey"]', "title") == "From another set")
-    check("it doesn't change the checklist", "Rodmans" in group_names(pg) and len(group_names(pg)) == 6)
-    pg.fill("[data-ctadd]", "sam coffey")
-    pg.press("[data-ctadd]", "Enter")
-    check("the same name twice is caught (case and accents ignored)", "already on" in pg.inner_text("#toast"))
-    pg.click('[data-ctrm="Sam Coffey"]')
-    check("removing a chip drops the name", stored_teams(pg)["teams"][0]["players"] == ["Trinity Rodman"])
-    pg.click("#ctnew")
-    second = pg.query_selector_all(".ctteam")[1]
-    second.query_selector("[data-ctadd]").fill("Trinity Rodman")
-    second.query_selector("[data-ctadd]").press("Enter")
-    st = stored_teams(pg)
-    check("claiming a player for another custom team moves her", st["teams"][0]["players"] == [] and st["teams"][1]["players"] == ["Trinity Rodman"])
-    check("the move is announced", "Moved Trinity Rodman" in pg.inner_text("#toast"))
-    names = [t["name"] for t in stored_teams(pg)["teams"]]
-    code = team_export(pg, 1)
-    check(f"a team's Export copies a code for that team alone ({code_teams(code or 'x:e30=') if code else None})",
-          (code or "").startswith("CT1:") and code_teams(code) == [names[1]] and pg.inner_text("#toast") == "Export code copied to clipboard")
-    pg.keyboard.press("Escape")
-    check("Escape closes the drawer", pg.is_hidden("#ctdrawer"))
-    pg.click("#custbtn")
-    first = pg.query_selector_all(".ctteam")[0]
-    first.query_selector("[data-ctdel]").click()
-    check("Delete asks once more", pg.query_selector_all(".ctteam")[0].query_selector(".ctdel.confirm") is not None)
-    pg.query_selector_all(".ctteam")[0].query_selector("[data-ctdel]").click()
-    check("confirmed Delete removes the team", len(stored_teams(pg)["teams"]) == 1)
+    g = [" ".join(x.inner_text().split()) for x in pg.query_selector_all(".wg")]
+    check(f"watchlists: Customize shows each list's players and counts, with Open ({g})", len(g) == 2 and "Trinity Rodman, temwa chawinga 6 cards" in g[0] and "1/1s live" in g[0] and g[0].endswith("Open") and "1 of 2 players in this set" in g[1])
+    check("watchlists: lists aren't edited there", pg.query_selector("#ctpanel [data-wlrm], #ctpanel #wlname, #ctpanel input[type=color]") is None)
+    pg.click('label:has(#wlon-a)')
+    check("watchlists: a list switched off loses its marks and filter, and stays saved", pg.query_selector('.wmark[title="Favorites"], [data-f="watch"][data-v="a"]') is None and stored_lists(pg)["lists"][0]["on"] is False)
+    pg.click('label:has(#wlon-a)'); pg.click('label:has(#wlall)')
+    check("watchlists: the main switch turns every mark off", pg.query_selector(".wmark") is None and pg.is_visible("#tab-watch"))
+    pg.click('label:has(#wlall)')
+    pg.click("#wlopen-b")
+    check("watchlists: Open goes to that list in the Watchlists tab", pg.is_hidden("#ctdrawer") and pg.get_attribute("#tab-watch", "aria-selected") == "true" and pg.inner_text(".wtop h2") == "FORWARDS")
+    check("watchlists: the tab has no search or filters", pg.is_hidden("#q") and pg.query_selector("#rail [data-f]") is None)
+    pg.click('#rail [data-wlpick="a"]')
+    top = " ".join(pg.inner_text(".wtop").split())
+    check(f"watchlists: the list reads as a team ({top})", "FAVORITES" in top and "2 players · 6 cards" in top)
+    check("watchlists: each player's cards are listed, open from the start", sorted(cards_in_group(pg, "Trinity Rodman")) == [3, 10] and sorted(cards_in_group(pg, "Temwa Chawinga")) == [4, 9, 11, 13])
+    check("watchlists: her other lists are marked, not the one that's shown", [x.get_attribute("title") for x in pg.query_selector_all(".ghead .wmark")] == ["Forwards"])
+    check("watchlists: cards say how their 1/1s stand", "1/1" in pg.inner_text('[data-card="3"] small'))
+    pg.click('[data-card="3"]')
+    check("watchlists: a card opens to its parallels", pg.is_visible("#cpanel-3"))
+    pg.keyboard.press("Escape"); check("watchlists: Escape closes it", pg.query_selector(".cpanel") is None)
+    pg.click('[data-gkey="pTrinity Rodman"]'); check("watchlists: a player can be closed", pg.query_selector('#list [data-card="3"]') is None and pg.query_selector('#list [data-card="4"]') is not None)
+
+    # Editing.
+    pg.click("#wledit")
+    pg.fill("#wlname", "Best"); check("watchlists: the name is saved as it's typed", stored_lists(pg)["lists"][0]["name"] == "Best" and "Best" in pg.inner_text("#rail"))
+    pg.fill("#wlname", "forwards"); pg.press("#wlname", "Enter")
+    check("watchlists: another list's name is refused", stored_lists(pg)["lists"][0]["name"] == "Best" and pg.input_value("#wlname") == "Best" and "already a list" in pg.inner_text("#toast"))
+    pg.click('[data-wlicon="crown"]'); pg.click('[data-wlcolor="#0F7A55"]')
+    l = stored_lists(pg)["lists"][0]
+    check("watchlists: icon and color", (l["icon"], l["color"]) == ("crown", "#0F7A55") and pg.evaluate("() => document.activeElement.dataset.wlcolor") == "#0F7A55")
+    pg.fill("#wladd", "gonzalez"); pg.press("#wladd", "Enter")
+    check("watchlists: text only one player contains adds her", stored_lists(pg)["lists"][0]["players"][-1] == "Esther Gonzalez" and pg.query_selector('[data-gkey="pEsther Gonzalez"]') is not None)
+    pg.fill("#wladd", " Sam   Coffey "); pg.click("#wladdgo")
+    check("watchlists: a name from outside the set asks first, keeping the text", pg.is_visible("#wlask") and pg.input_value("#wladd") == "Sam Coffey" and len(stored_lists(pg)["lists"][0]["players"]) == 3)
+    pg.press("#wladd", "Enter")
+    check("watchlists: adding again takes it, set apart", stored_lists(pg)["lists"][0]["players"][-1] == "Sam Coffey" and "away" in pg.get_attribute('[data-wlrm="Sam Coffey"]', "class"))
+    pg.fill("#wladd", "sam coffey"); pg.press("#wladd", "Enter"); check("watchlists: the same name twice is caught", "already on" in pg.inner_text("#toast"))
+    pg.click('[data-wlrm="Sam Coffey"]'); check("watchlists: a player can be removed", len(stored_lists(pg)["lists"][0]["players"]) == 3)
+    code = export_code(pg, "#wlexport") or ""
+    check("watchlists: Export copies a WL1 code for that list alone", code.startswith("WL1:") and [x["n"] for x in json.loads(base64.b64decode(code[4:]).decode())["lists"]] == ["Best"])
+    pg.click("#wldel"); pg.click("#wlkeep"); check("watchlists: Delete asks first", len(stored_lists(pg)["lists"]) == 2)
+    pg.click("#wldel"); pg.click("#wldelyes"); check("watchlists: deleting a list shows one that's left", [x["name"] for x in stored_lists(pg)["lists"]] == ["Forwards"] and pg.inner_text(".wtop h2") == "FORWARDS")
+    pg.click("#wledit"); pg.click("#wldel"); pg.click("#wldelyes")
+    check("watchlists: deleting the last one takes the tab with it", pg.is_hidden("#tab-watch") and pg.is_visible("#q"))
+    pg.click("#custbtn"); import_code(pg, code)
+    check("watchlists: an imported list comes back whole", [(x["name"], x["icon"], len(x["players"])) for x in stored_lists(pg)["lists"]] == [("Best", "crown", 3)] and pg.is_visible("#tab-watch"))
+    import_code(pg, "CT1:" + base64.b64encode(json.dumps({"teams": [{"n": "Old", "c": "#F08C00", "p": ["Trinity Rodman"]}]}).encode()).decode())
+    check("watchlists: a custom team's code imports as a list", stored_lists(pg)["lists"][-1]["name"] == "Old" and stored_lists(pg)["lists"][-1]["icon"] == "star")
+    import_code(pg, "WL1:abc"); check("watchlists: a broken code is refused", "Unrecognized code" in pg.inner_text("#toast"))
+    pg.click("#ctboxno"); pg.click("#wlnew")
+    check("watchlists: New list opens the tab on its name", pg.evaluate("() => document.activeElement.id") == "wlname" and pg.input_value("#wlname") == "Watchlist 3" and pg.is_hidden("#ctdrawer"))
+    check("watchlists: an empty list says 0 players", "0 players" in pg.evaluate("() => { document.querySelector('#wldone').click(); return document.querySelector('.wtop').innerText; }"))
     pg.close()
 
-    pg = demo_page(browser, "checklist", by="team", custom={"on": True, "teams": []})
+    # Custom teams from v13 are copied over; the old key isn't touched.
+    old = {"on": True, "teams": [{"id": "t1", "name": "Trinity Squared", "color": "#F08C00", "players": ["Trinity Rodman"]}]}
+    pg = demo_page(browser, "checklist", by="team", custom=old)
     pg.click("#custbtn")
-    check("no teams: nothing to export", pg.query_selector("[data-ctexport]") is None)
-    import_code(pg, code)
-    st = stored_teams(pg)
-    check("importing a team's code brings that team", [t["players"] for t in st["teams"]] == [["Trinity Rodman"]] and "Washington Spirit" not in group_names(pg))
+    check("watchlists: a custom team from v13 becomes a list with a star", "Trinity Squared" in pg.inner_text(".wg") and "Washington Spirit" in group_names(pg) and pg.query_selector('.ghead .wcount[title="Trinity Squared"]') is not None)
+    pg.click('label:has(#wlall)')
+    check("watchlists: v13's own custom teams are left alone", pg.evaluate("() => JSON.parse(localStorage.getItem('cl:customTeams'))") == old)
+    pg.click('label:has(#wlall)')
+    fill = pg.evaluate("() => document.querySelector('.wg .wi').getAttribute('fill')")
+    check(f"watchlists: a pale color is darkened to show on white ({fill})", fill != "#F08C00")
+    pg.keyboard.press("Escape"); check("watchlists: Escape closes Customize, focus back on its button", pg.is_hidden("#ctdrawer") and pg.evaluate("() => document.activeElement.id") == "custbtn")
     pg.close()
 
-    # Each team has its own switch; the feature switch sits above them.
-    two = {"on": True, "teams": [{"id": "a", "name": "Rodmans", "color": "#7048E8", "players": ["Trinity Rodman"]},
-                                 {"id": "b", "name": "Chawingas", "color": "#D6336C", "players": ["Temwa Chawinga"], "on": False}]}
-    pg = demo_page(browser, "checklist", by="team", custom=two)
-    names = group_names(pg)
-    check("a team that's switched off doesn't claim its players", "Chawingas" not in names and "Rodmans" in names and 4 in cards_in_group(pg, "Kansas City Current"))
-    pg.click("#custbtn")
-    for i in range(2):
-        tg = pg.query_selector_all(".ctteam")[i].query_selector("[data-cttoggle]")
-        if tg.get_attribute("aria-expanded") != "true": tg.click()
-    check("the drawer has one Import button at the top, and each opened team its own Export",
-          pg.inner_text("#ctimpbtn") == "Import" and len(pg.query_selector_all(".ctteam [data-ctexport]")) == 2 and pg.query_selector("#ctexport, #ctsharebtn") is None)
-    check("My teams has no explanation line", pg.query_selector("#ctpanel .cthint") is None and "Claim players" not in pg.inner_text("#ctpanel"))
-    pg.query_selector_all(".ctteam")[1].query_selector("[data-cton]").click()
-    pg.keyboard.press("Escape")
-    check("switching a team on applies it", "Chawingas" in group_names(pg) and 4 in cards_in_group(pg, "Chawingas"))
-    pg.click("#custbtn")
-    pg.query_selector_all(".ctteam")[0].query_selector("[data-cton]").click()
-    names = group_names(pg)
-    check("switching a team off returns its players to their teams", "Rodmans" not in names and "Washington Spirit" in names)
-    check("each team's switch is saved", [t["on"] for t in stored_teams(pg)["teams"]] == [False, True])
-    pg.uncheck("#cton")
-    check("the feature switch turns every team off", not any(n in group_names(pg) for n in ("Rodmans", "Chawingas")))
-    pg.check("#cton")
-    check("turning the feature back on restores each team's own setting", "Chawingas" in group_names(pg) and "Rodmans" not in group_names(pg))
-    codes = [team_export(pg, 0), team_export(pg, 1)]
+    # The Breakdown: marks, unchanged numbers, the glimpse. The Break tab has no marks.
+    pg = dash_page(browser, w=1280); before = dash_rows(pg); pg.close()
+    pg = dash_page(browser, w=1280, demo=boxes_demo(), storage=two)
+    check("watchlists: the Breakdown marks watched players", pg.query_selector(".tcard .wmark") is not None and pg.is_visible("#tab-go-watch"))
+    pg.click("#custbtn"); check("watchlists: Customize has the glimpse there too", len(pg.query_selector_all(".wg")) == 2)
+    pg.evaluate("() => { window.__went = 0; document.querySelector('#tab-go-watch').addEventListener('click', (e) => { e.preventDefault(); window.__went++; }); }")
+    pg.click("#wlopen-b")
+    check("watchlists: Open there goes to the checklist page's Watchlists tab, on that list", pg.evaluate("() => window.__went") == 1 and pg.evaluate("() => JSON.parse(localStorage.getItem('cl:tab'))") == "watch" and stored_lists(pg)["current"] == "b")
+    pg.keyboard.press("Escape"); pg.click("#tab-break"); set_boxes(pg, 1, 2)
+    check("watchlists: the Break tab has no marks", pg.query_selector("#list .wmark") is None)
     pg.close()
-    pg = demo_page(browser, "checklist", by="team", custom={"on": True, "teams": []})
-    pg.click("#custbtn"); import_code(pg, codes[0]); import_code(pg, codes[1])
-    check("share codes keep each team's switch", [t["on"] for t in stored_teams(pg)["teams"]] == [False, True])
+    pg = dash_page(browser, w=1280, storage=two)
+    check("watchlists: the Breakdown's numbers don't change", dash_rows(pg) == before)
     pg.close()
 
-    # A name typed in another set (lower case, no accents) claims the player here.
-    pg = demo_page(browser, "checklist", by="team", custom={"on": True, "teams": [{"id": "p", "name": "Personal Collection", "color": "#0C8599", "players": ["esther gonzalez", "Sam Coffey"]}]})
-    check("a typed name claims the matching player in this set", 2 in cards_in_group(pg, "Personal Collection"))
-    pg.close()
-
-    # A team from another set: players missing here are kept but dimmed.
-    away = {"on": True, "teams": [{"id": "t1", "name": "Mixed", "color": "#1C7ED6", "players": ["Trinity Rodman", "Alex Morgan"]}]}
-    pg = demo_page(browser, "checklist", by="team", custom=away, w=390)
-    pg.click("#custbtn")
-    check("drawer is a bottom sheet on a phone", pg.evaluate("() => { const r = document.querySelector('#ctdrawer').getBoundingClientRect(); return r.left === 0 && Math.round(r.bottom) === innerHeight && r.top > 0; }"))
-    check("a team with players starts closed, showing its count", "1 of 2 players in this set" in pg.inner_text(".ctteam") and pg.query_selector("[data-ctadd]") is None)
-    pg.click(".ctopen")
-    check("a player not in this set is kept and dimmed", "away" in pg.get_attribute('[data-ctrm="Alex Morgan"]', "class"))
-    check("the open team still says how many of its players are here", "1 of 2 players in this set" in pg.inner_text(".ctteam"))
-    pg.click("#ctclose")
-    check("Done closes the sheet and returns focus to Customize", pg.is_hidden("#ctdrawer") and pg.evaluate("() => document.activeElement.id") == "custbtn")
-    pg.screenshot(path=str(TMP / "my_teams_390.png"), full_page=True)
+    pg = demo_page(browser, "watch", w=390, storage=two)
+    check("watchlists: the tab fits on a phone, its lists above", pg.evaluate("() => document.documentElement.scrollWidth") == 390 and pg.is_visible('.wtabs [data-wlpick="b"]') and pg.is_hidden("#rail"))
+    pg.click('.wtabs [data-wlpick="b"]'); pg.click("#wledit")
+    small = pg.evaluate("() => [...document.querySelectorAll('.wed button, .wtabs button')].filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.textContent || b.getAttribute('aria-label'))")
+    check(f"watchlists: its controls are 44px tall there ({small})", not small)
     pg.close()
 
 
@@ -1847,11 +1744,6 @@ def test_stats(browser):
     check("team card: its top three players", 1 <= len(pg.query_selector_all('#list .tcard[data-group="Kansas City Current"] .ttop .tp')) <= 3)
     pg.close()
 
-    team = {"on": True, "teams": [{"id": "t1", "name": "Trinity Squared", "color": "#7048E8", "players": ["Trinity Rodman", "Temwa Chawinga"]}]}
-    pg = dash_page(browser, custom=team)
-    foot = pg.inner_text('#list .tcard[data-group="Trinity Squared"] .tfoot')
-    check(f"a custom team's card counts its claimed cards ({foot!r})", " 2 autos " in f" {foot} ".replace("·", " "))
-    pg.close()
 
 
 def open_sections(pg):
@@ -2103,7 +1995,7 @@ def main():
         groups = [(f"checklist and 1/1s at {w}px", test_checklist_and_ones, (w,)) for w in (760, 390)] + [
             ("doc without Off_Market", test_without_off_market, ()),
             ("team shading and multi-team cards", test_teams, ()),
-            ("custom teams", test_custom_teams, ()),
+            ("watchlists", test_watchlists, ()),
             ("team and player stats", test_stats, ()),
             ("dashboard", test_dashboard, ()),
             ("card-type badges", test_type_badges, ()),

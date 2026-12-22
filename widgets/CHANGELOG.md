@@ -4,6 +4,15 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Added (Dec 22): watchlists, in place of My teams
+- **A watchlist is a list of players to follow.** It marks them with its icon after their names, and changes nothing else: every card stays with its real team, and team counts, values and ranks are the set's own. A player can be on several lists.
+- **Marks** show on the Checklist, 1/1s and the Breakdown, not on Break. A Checklist or 1/1s heading counts its watched cards, so closed groups show where they are. Watchlists is a filter there too.
+- **Customize** has a glimpse of each list: a switch, its share of value, players, card counts and live 1/1s. Open goes to the list.
+- **The Watchlists tab** (checklist page, once there's a list) shows a list as if it were its own team: its numbers, then each player with her value and all her cards, which open to their parallels and say how their 1/1s stand. Lists are edited only here: name, one of eight icons, color, players, Export, Delete.
+- **Custom teams become watchlists** with a star, copied once from `cl:customTeams` to `cl:watchlists`; the old key is left for docs on v13 or older. Export codes are `WL1:`; `CT1:` codes still import.
+- On phones the row of tabs scrolls sideways when it doesn't fit.
+- New shared file: `lib/watchlists.js`. `lib/teams.js` keeps the Customize drawer and the grouping behind a break's custom spots.
+
 ### Added (Dec 21): running a break
 - **Start break** makes a run of a saved break: a copy with its spots and costs locked, so 1/1s logged mid-break and edits to the saved break don't change it. A break can be run any number of times. Its runs are listed under it in the break's menu.
 - **Selling:** each spot shows its cost and its asking price, 20% over. Select one or more and press Sold, at the asking price or another. Sold spots move to a list beside the ones for sale, the latest on top.
@@ -25,7 +34,6 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 - **Other costs and Fees are always in the break's cost form,** under the boxes. Other costs is a flat amount. Fees is a percentage of the boxes and Other costs together, added last. The form adds up in that order to the Total, which the spots split. Both are saved with the break and carried by its export code.
 
 ### Changed (Dec 21)
-- **My teams no longer changes the Break tab.** It still applies everywhere else.
 - Breaks are saved in `cl:breaks2`. A set's break from v13 or older is copied over once, as a team break; the old `cl:breaks` is left alone for docs still on those versions.
 - Export copies the current break as a `BK2:` code. Import adds the break to its set's list instead of replacing one, and still takes `BK1:` codes.
 - Clear is replaced by Delete break.

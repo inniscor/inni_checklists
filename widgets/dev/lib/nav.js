@@ -204,14 +204,14 @@
   }
   // The header's tabs that open the other page (Breakdown and Break from the checklist; Checklist and 1/1s from the
   // Breakdown): each links to that page and saves which tab it opens on. A tab whose page this doc lacks stays hidden;
-  // Break also needs the page's say-so (the owner, in a doc with player weights).
+  // Break also needs the page's say-so (the owner, in a doc with player weights), and Watchlists needs a list.
   const TAB_KEYS = { checklist: 'cl:tab', breakdown: 'cl:breakdownTab' };
-  let linkOpts = { break: false };
+  let linkOpts = { break: false, watch: false };
   function links(opts) {
     if (opts) linkOpts = { ...linkOpts, ...opts };
     for (const a of document.querySelectorAll('a.xtab[data-go]')) {
       const url = N.viewUrls[a.dataset.go];
-      a.hidden = !url || (a.dataset.gotab === 'break' && !linkOpts.break);
+      a.hidden = !url || (a.dataset.gotab === 'break' && !linkOpts.break) || (a.dataset.gotab === 'watch' && !linkOpts.watch);
       if (url) a.href = url;
       a.onclick = () => { try { localStorage.setItem(TAB_KEYS[a.dataset.go], JSON.stringify(a.dataset.gotab)); } catch (e) {} };
     }
@@ -278,6 +278,7 @@
   .navtabs .tab:hover { color: #fff; }
   .navtabs .tab[aria-selected="true"] { color: #fff; border-bottom-color: var(--mustard, #E9B824); }
   .navtabs .tsep { width: 1px; height: 18px; background: #5A5644; }
+  @media (max-width: 600px) { .navtabs { overflow-x: auto; scrollbar-width: none; } .navtabs::-webkit-scrollbar { display: none; } }
   .navtabs .tsep:first-child, .navtabs .tsep:last-child { display: none; }
   @media (max-width: 600px) { .bandin { padding: 12px 16px 0; } .setbtn { font-size: 30px; } .navtabs { gap: 14px; font-size: 14px; letter-spacing: .06em; } }
   .menu.setmenu { width: 300px; }
