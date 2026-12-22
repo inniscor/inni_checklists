@@ -1534,6 +1534,8 @@ def test_teams(browser):
     pg.close()
 
     pg = demo_page(browser, "checklist", by="player")
+    pg.fill("#q", "González")
+    check("search: accents don't matter", pg.is_visible('#suggest [data-pin="Esther Gonzalez"]') and multi in [c for n in group_names(pg) for c in cards_in_group(pg, n)])
     pg.fill("#q", "Esther")
     pg.click('#suggest [data-pin="Esther Gonzalez"]')
     pg.fill("#q", "")

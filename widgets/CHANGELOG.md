@@ -4,6 +4,11 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Changed (Dec 22): shared parts, ahead of moving the Breakdown into the checklist widget
+- **Four new shared files,** taken out of the two pages with nothing changing on screen: `lib/page.js` (theme and helpers), `lib/setdata.js` (loading a set), `lib/search.js` (search and pinned players) and `lib/ranks.js` (team and spot cards, the player table). A running break's cards are the same cards.
+- **The Checklist's search ignores accents,** as the Breakdown's did.
+- Removed what was left of the old stats flip cards.
+
 ### Added (Dec 22): pages for teams and spots, shared with watchlists
 - **A team opens as a page of its own:** its numbers, then each player with her value and all her cards, which open to their parallels and say how their 1/1s stand. The other teams are beside it. It follows the Product choice on the Breakdown and the Product filter on the Checklist and 1/1s.
 - **One icon opens a list,** wherever there is one: on an opened team on the Breakdown, an opened team heading on the Checklist and 1/1s, an opened spot on Break, and beside the Watchlists heading in Customize, where it opens the first list in use.
