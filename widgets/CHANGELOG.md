@@ -17,6 +17,9 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 - Breaks are saved in `cl:breaks2`. A set's break from v13 or older is copied over once, as a team break; the old `cl:breaks` is left alone for docs still on those versions.
 - Export copies the current break as a `BK2:` code. Import adds the break to its set's list instead of replacing one, and still takes `BK1:` codes.
 - Clear is replaced by Delete break.
+- A custom spot takes its players' team's color, or the color midway between them when they come from several teams.
+- In a team break, a team with players moved to custom spots is labeled as the rest of it: "Washington Spirit - Others".
+- In a player break, a Players column replaces Team: the player's name, or a custom spot's number of players.
 
 ## v13 — 2026-12-19
 

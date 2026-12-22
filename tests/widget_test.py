@@ -17,6 +17,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -542,7 +543,7 @@ def test_break(browser):
     check("break: a player break lists every player as a spot, ranked by value, with her cost",
           len(rows) == 9 and rows[0][0] == "Trinity Rodman" and rows[1][0] == "Temwa Chawinga" and sum(int(v[1:]) for _, v in rows) == 80
           and pg.inner_text("#count").startswith("9 spots"))
-    check("break: a player's row names her team", pg.inner_text("#list .prow2 .pt").startswith("Washington Spirit"))
+    check("break: a player's row names her again under Players", pg.inner_text("#list .prow2 td.pt").strip() == "Trinity Rodman")
     pg.fill("#q", "gotham")
     check("break: searching a team name shows its players", {n for n, _ in vals()} == {"Rose Lavelle", "Esther Gonzalez", "Jaedyn Shaw"})
     pg.fill("#q", "")
@@ -758,6 +759,9 @@ def test_spots(browser):
     check("spots: the controls stay at the top when the break's details scroll away",
           pg.evaluate("() => { const t = document.querySelector('#toolbar').getBoundingClientRect(); return t.top === 0 && document.querySelector('#beditor').getBoundingClientRect().bottom < t.bottom; }"))
 
+    rgb = lambda n: [int(x) for x in re.findall(r"\d+", pg.evaluate("(n) => getComputedStyle(document.querySelector(`.tcard[data-group='${n}'] .trule`)).backgroundColor", n))[:3]]
+    spirit = rgb("Washington Spirit")
+
     # One player on her own.
     dash_open(pg, "Washington Spirit"); pg.click('[data-selplayer="Trinity Rodman"]')
     check(f"spots: a selected player is named in the bar, with her spot and cost ({bar(pg)})", bar(pg).startswith("Trinity Rodman Washington Spirit · $") and pg.is_visible("#eadd"))
@@ -769,6 +773,8 @@ def test_spots(browser):
     after = costs(pg)
     check(f"spots: she leaves her team for the new spot, and costs still add up ({after})",
           spots(pg) == {"Rodman": ["Trinity Rodman"]} and "Rodman" in after and sum(after.values()) == 600 and after.get("Washington Spirit", 0) < before["Washington Spirit"])
+    check("spots: a spot of one team's players has the team's color", rgb("Rodman") == spirit)
+    parts = [rgb("Gotham FC"), rgb("Angel City FC")]
     check("spots: custom spots are tagged", pg.inner_text('.tcard[data-group="Rodman"] .ctag') == "Custom")
 
     # Two whole teams; cards hold their places until Save.
@@ -781,12 +787,17 @@ def test_spots(browser):
     at = min(held.index("Gotham FC"), held.index("Angel City FC"))
     want = [n for n in held if n not in ("Gotham FC", "Angel City FC")]; want.insert(at, "Coasts")
     check(f"spots: the new spot takes the first one's place and the rest stay put ({names(pg)})", names(pg) == want)
+    mix = rgb("Coasts")
+    check(f"spots: a spot from two teams has a color between theirs ({parts} → {mix})", mix not in parts and all(min(a, b) - 25 <= m <= max(a, b) + 25 for a, b, m in zip(*parts, mix)))
     check("spots: it holds every player on both teams", set(spots(pg)["Coasts"]) >= {"Rose Lavelle", "Esther Gonzalez", "Jaedyn Shaw"} and "Trinity Rodman" not in spots(pg)["Coasts"])
 
     # The type changes, the custom spots don't.
     pg.click('[data-btype="player"]')
     c = costs(pg)
     check(f"spots: custom spots survive a change to a player break ({c})", {"Rodman", "Coasts"} <= set(c) and "Rose Lavelle" not in c and "Temwa Chawinga" in c and sum(c.values()) == 600)
+    cell = lambda n: pg.inner_text(f'.ptable tr[data-group="{n}"] td.c-team').strip()
+    check("spots: a player break has a Players column: a name, or how many",
+          pg.inner_text(".ptable th.c-team").strip().lower() == "players" and cell("Temwa Chawinga") == "Temwa Chawinga" and cell("Rodman") == "Trinity Rodman" and cell("Coasts").endswith(" players"))
     pg.click('.ptable .pmore[data-toggle="Coasts"] >> visible=true')
     pg.click('[data-selplayer="Rose Lavelle"]')
     check(f"spots: a player in a custom spot can be removed from it ({bar(pg)})", "Rose Lavelle Coasts · $" in bar(pg) and pg.is_visible("#eremove"))
@@ -816,6 +827,9 @@ def test_spots(browser):
     pg.click('[data-btype="team"]')
     pg.click('[data-selspot="Coasts"]'); pg.click("#erename"); pg.fill("#ename", "Both coasts"); pg.keyboard.press("Enter")
     check("spots: a custom spot can be renamed", "Both coasts" in spots(pg) and "Both coasts" in names(pg))
+    label = lambda n: pg.inner_text(f'.tcard[data-group="{n}"] h2').lower()
+    check("spots: a team with players in custom spots is labeled as its others, and a whole team isn't",
+          label("Gotham FC") == "gotham fc - others" and label("Kansas City Current") == "kansas city current")
     pg.click("#esave")
     c = costs(pg)
     check(f"spots: Save sorts by cost and leaves edit mode ({c})", list(c.values()) == sorted(c.values(), reverse=True) and pg.query_selector("#list .ck") is None and "Both coasts" in c)
