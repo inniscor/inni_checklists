@@ -45,7 +45,7 @@
       name: text(s && s.name, 80) || 'Spot', color: /^#[0-9a-f]{6}$/i.test(s && s.color) ? s.color : '#D6D2C9', custom: !!(s && s.custom), base: Math.round(amount(s && s.base)),
       stats: Array.isArray(s && s.stats) && s.stats.length === 5 ? s.stats.map((x) => Math.round(Number(x) || 0)) : null,
       players: (Array.isArray(s && s.players) ? s.players : []).filter(Array.isArray).map((p) => [text(p[0], 80), Math.round(amount(p[1]))]),
-      state: ['sold', 'kept', 'spread'].includes(s && s.state) ? s.state : 'open', price: amount(s && s.price), note: text(s && s.note, 500) }));
+      state: ['sold', 'kept', 'spread'].includes(s && s.state) ? s.state : 'open', price: amount(s && s.price), at: Number(s && s.at) || 0, note: text(s && s.note, 500) }));
     const ok = (i) => Number.isInteger(i) && i >= 0 && i < spots.length;
     const moves = (Array.isArray(r && r.moves) ? r.moves : []).map((m) => ({ from: m && m.from, to: (Array.isArray(m && m.to) ? m.to : []).filter((i) => ok(i) && i !== m.from) }))
       .filter((m, i, all) => ok(m.from) && m.to.length && spots[m.from].state === 'spread' && all.findIndex((x) => x.from === m.from) === i);
@@ -95,7 +95,7 @@
     own().list.push(r); own().current = r.id; clearSel(); commit();
   }
   const pick = (id) => { if (own().current === id) return; own().current = id; clearSel(); commit(); };
-  function sell(r, idx, total) { const c = costsOf(r), p = split(total, idx.map((i) => ask(c[i]))); idx.forEach((i, k) => { r.spots[i].state = 'sold'; r.spots[i].price = p[k]; }); }
+  function sell(r, idx, total) { const c = costsOf(r), p = split(total, idx.map((i) => ask(c[i]))); const at = Date.now(); idx.forEach((i, k) => { Object.assign(r.spots[i], { state: 'sold', price: p[k], at }); }); }
   // Remove spots, spreading each one's cost over the spots left open, or keeping them at cost.
   function removeSpots(r, idx, how) {
     const to = openOf(r).filter((i) => !idx.includes(i));
@@ -104,10 +104,10 @@
   function putBack(r, idx) { for (const i of idx) { r.spots[i].state = 'open'; r.spots[i].price = 0; } r.moves = r.moves.filter((m) => !idx.includes(m.from)); }
 
   // ---------- what's selected and asked ----------
-  // mode: 'price' while a sold spot's price is changed, 'remove' while a removal is chosen; how: spread or kept.
+  // mode: 'remove' while a removal is chosen; how: spread or kept. row: the sold or removed spot opened in the side list.
   // asking: 'finish' or 'delete', a question in the bar above.
-  const ui = { sel: new Set(), mode: null, how: 'spread', asking: null, bar: '', noteFor: null };
-  function clearSel() { ui.sel = new Set(); ui.mode = null; ui.asking = null; }
+  const ui = { sel: new Set(), mode: null, how: 'spread', asking: null, bar: '', row: null };
+  function clearSel() { ui.sel = new Set(); ui.mode = null; ui.asking = null; ui.row = null; }
 
   const X = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   const CHEV = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.2 2.2 8 6 4.2 9.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -125,36 +125,48 @@
     return [...s.list].sort((a, b) => b.started - a.started).map((r) => { const t = totals(r); return { id: r.id, breakId: r.breakId, name: r.name, label: when(r.started), small: `${r.finished ? 'Finished' : 'Running'} · ${t.sold} of ${t.of} sold`, current: r.id === s.current }; });
   }
 
-  // ---------- the controls bar ----------
+  // ---------- the controls bar: selling and removing spots, nothing else (owner, Dec 21) ----------
   function renderBar(r, view) {
-    const t = totals(r), c = costsOf(r), cell = (l, v, cls) => `<div${cls ? ` class="${cls}"` : ''}><small>${l}</small><b>${v}</b></div>`;
-    $('#rmoney').innerHTML = cell('Sold', `${t.sold} of ${t.of}`) + cell('Collected', usd(t.collected)) + (t.kept ? cell('Yours', usd(t.kept)) : '') + (t.left > 0 ? cell('Left to collect', usd(t.left)) : cell('Over break price', usd(-t.left))) + cell('Unsold, at asking', usd(t.asking), 'r');
-    const idx = [...ui.sel], n = idx.length, all = (st) => n > 0 && idx.every((i) => r.spots[i].state === st);
-    const cost = idx.reduce((a, i) => a + c[i], 0), asking = idx.reduce((a, i) => a + ask(c[i]), 0), one = n === 1 ? r.spots[idx[0]] : null;
-    const what = (a, b) => `<span class="ewhat"><b>${esc(a)}</b><small>${esc(b)}</small></span>`, name = one ? one.name : n === 2 ? idx.map((i) => r.spots[i].name).join(', ') : `${n} spots`;
+    const c = costsOf(r), idx = [...ui.sel], n = idx.length;
+    const cost = idx.reduce((a, i) => a + c[i], 0), asking = idx.reduce((a, i) => a + ask(c[i]), 0);
+    const what = (a, b) => `<span class="ewhat"><b>${esc(a)}</b><small>${esc(b)}</small></span>`, name = n <= 2 ? idx.map((i) => r.spots[i].name).join(', ') : `${n} spots`;
     const clear = `<button class="ex" id="rclear" aria-label="Clear selection" title="Clear selection">${X}</button>`;
-    const price = (v, go) => `<label class="rpl" for="rprice">Sold for</label><input id="rprice" class="rprice" inputmode="decimal" autocomplete="off" value="${esc(usd(v))}"><button class="ego" id="rsell">${go}</button>`;
     let h = '';
     if (n && ui.mode === 'remove') {
       const rest = view.preview ? view.preview.to : [], before = rest.reduce((a, i) => a + c[i], 0);
       h = what(`Remove ${name}?`, `Cost ${usd(cost)}`)
         + (rest.length ? `<button class="ropt" data-how="spread" aria-pressed="${ui.how === 'spread'}">Spread it<small>${plural(rest.length, 'spot')} ${rest.length === 1 ? 'goes' : 'go'} up ${before ? `about ${Math.round(100 * cost / before)}%` : ''}</small></button>` : '')
         + `<button class="ropt" data-how="kept" aria-pressed="${ui.how === 'kept'}">Keep it<small>${usd(cost)} counts as yours</small></button><button class="ego" id="rremyes">Remove</button>` + clear;
-    } else if (all('open')) h = what(name, `Cost ${usd(cost)} · asking ${usd(asking)}`) + price(asking, 'Sold') + '<button id="rrem">Remove</button>' + clear;
-    else if (one && one.state === 'sold') h = what(name, `Sold for ${usd(one.price)} · cost ${usd(cost)}`) + (ui.mode === 'price' ? price(one.price, 'Change') : '<button id="rchange">Change price</button><button id="rback">Undo sale</button>') + clear;
-    else if (all('sold')) h = what(name, `Sold for ${usd(idx.reduce((a, i) => a + r.spots[i].price, 0))}`) + '<button id="rback">Undo sales</button>' + clear;
-    else if (n && idx.every((i) => r.spots[i].state === 'kept' || r.spots[i].state === 'spread')) h = what(name, one ? `${one.state === 'kept' ? 'Yours' : 'Removed'} · cost ${usd(cost)}` : 'Removed') + '<button id="rback">Put back</button>' + clear;
-    else if (n) h = what(name, '') + clear;
+    } else if (n) h = what(name, `Cost ${usd(cost)} · asking ${usd(asking)}`) + `<label class="rpl" for="rprice">Sold for</label><input id="rprice" class="rprice" inputmode="decimal" autocomplete="off" value="${esc(usd(asking))}"><button class="ego" id="rsell">Sold</button><button id="rrem">Remove</button>` + clear;
+    $('#toolbar').classList.toggle('removing', ui.mode === 'remove');
     // Redrawn only when it changes, so a price being typed keeps its text and focus.
     if (h !== ui.bar || !$('#rsel').innerHTML) { ui.bar = h; $('#rsel').innerHTML = h; }
-    const note = $('#rnote'), i = one && ui.mode !== 'remove' ? idx[0] : null, key = i == null ? null : r.id + ':' + i;
-    note.hidden = i == null;
-    if (key !== ui.noteFor || !note.innerHTML) { ui.noteFor = key; note.innerHTML = i == null ? '' : `<input id="rnotein" maxlength="500" autocomplete="off" aria-label="Note for ${esc(one.name)}" placeholder="Note for ${esc(one.name)}" value="${esc(one.note)}">`; }
+  }
+
+  // ---------- the side: the money, and the spots that are sold, kept or removed ----------
+  const matcher = (q) => { const x = norm(q); return (s) => !x || norm(s.name).includes(x) || s.players.some(([n]) => norm(n).includes(x)); };
+  function renderSide(r, c, view) {
+    const t = totals(r), top = Math.max(t.price, t.collected + t.kept) || 1, line = (l, v, k) => `<div><dt>${k ? `<i class="${k}" aria-hidden="true"></i>` : ''}${l}</dt><dd>${v}</dd></div>`;
+    $('#rmoney').innerHTML = `<div class="rbig"><small>${t.left >= 0 ? 'Left to collect' : 'Over break price'}</small><b>${usd(Math.abs(t.left))}</b></div>
+      <div class="rprog" aria-hidden="true"><i class="got" style="width:${100 * t.collected / top}%"></i><i class="own" style="width:${100 * t.kept / top}%"></i></div>
+      <dl>${line('Collected', usd(t.collected), 'got')}${t.kept ? line('Yours', usd(t.kept), 'own') : ''}${line('Unsold, at asking', usd(t.asking))}</dl>`;
+    const match = matcher(view.q), inState = (st) => r.spots.map((_, i) => i).filter((i) => r.spots[i].state === st && match(r.spots[i]));
+    const row = (i) => {
+      const s = r.spots[i], open = ui.row === i, sold = s.state === 'sold';
+      return `<li${open ? ' class="on"' : ''}><button class="rrow" data-rrow="${i}" aria-expanded="${open}"><i style="background:${esc(s.color)}" aria-hidden="true"></i><span><b>${esc(s.name)}</b><small${s.note ? ' class="rnotet"' : ''}>${s.note ? esc(s.note) : 'Add note'}</small></span><b class="rv">${usd(sold ? s.price : c[i])}</b></button>${open ? `<div class="redit">
+        ${sold ? `<label for="rsoldfor">Sold for</label><input id="rsoldfor" inputmode="decimal" autocomplete="off" value="${esc(usd(s.price))}">` : ''}<label for="rnotein">Note</label><textarea id="rnotein" rows="2" maxlength="500">${esc(s.note)}</textarea>
+        <div><button class="bbtn" id="rback">${sold ? 'Undo sale' : 'Put back'}</button><button class="bbtn dark" id="rdone">Done</button></div></div>` : ''}</li>`;
+    };
+    const sold = inState('sold').sort((a, b) => r.spots[b].at - r.spots[a].at || a - b), group = (l, idx) => idx.length ? `<h3>${l}</h3><ul>${idx.map(row).join('')}</ul>` : '';
+    // The field being typed in keeps its text, focus and cursor when the list is redrawn.
+    const el = document.activeElement, at = el && el.closest('.redit') && el.id && /^(INPUT|TEXTAREA)$/.test(el.tagName) ? [el.id, el.value, el.selectionStart, el.selectionEnd] : null;
+    $('#rsold').innerHTML = `<h2>Sold <small>${t.sold} of ${t.of}</small><b>${usd(t.collected)}</b></h2>${sold.length ? `<ul>${sold.map(row).join('')}</ul>` : ''}${group('Yours', inState('kept'))}${group('Removed', inState('spread'))}`;
+    const back = at && ui.row != null && $('#' + at[0]);
+    if (back) { back.value = at[1]; back.focus({ preventScroll: true }); back.setSelectionRange(at[2], at[3]); }
   }
 
   // ---------- the list ----------
-  const STATE = { sold: ['Sold', 'sold'], kept: ['Yours', 'kept'], spread: ['Removed', 'gone'] };
-  const tag = (s) => s.state === 'open' ? '' : `<span class="rst ${STATE[s.state][1]}">${STATE[s.state][0]}</span>`;
+  const STATE = { sold: 'Sold', kept: 'Yours', spread: 'Removed' };
   const box = (s, i) => `<input type="checkbox" class="ck" data-rpick="${i}" aria-label="Select ${esc(s.name)}"${ui.sel.has(i) ? ' checked' : ''}>`;
   // A spot's players at their share of its cost now (it changes when another spot's cost is spread).
   const share = (s, cost, p) => usd(Math.round(s.base ? p * cost / s.base : 0));
@@ -162,28 +174,27 @@
     return `<section class="tpanel" aria-label="${esc(s.name)} players"><h3>${esc(s.name)} · ${plural(s.players.length, 'player')}</h3><div class="tpl">${s.players.map(([n, p]) => `<div class="tp"><div class="tpn"><span class="pname">${esc(n)}</span></div><b>${share(s, cost, p)}</b></div>`).join('')}</div></section>`;
   }
   function renderList(r, c, view, up) {
-    const q = norm(view.q), match = (s) => !q || norm(s.name).includes(q) || s.players.some(([n]) => norm(n).includes(q));
-    let order = r.spots.map((_, i) => i).filter((i) => match(r.spots[i]));
+    const match = matcher(view.q), all = openOf(r), order = all.filter((i) => match(r.spots[i]));
     if (view.byName) order.sort((a, b) => r.spots[a].name.localeCompare(r.spots[b].name));
-    $('#count').textContent = order.length === r.spots.length ? plural(order.length, 'spot') : `${order.length} of ${r.spots.length} spots`;
+    $('#count').textContent = order.length === all.length ? `${all.length} for sale` : `${order.length} of ${all.length} for sale`;
+    if (!all.length) { $('#list').innerHTML = ''; return; }
     if (!order.length) { $('#list').innerHTML = '<div class="empty"><p class="ebig">0</p><button class="btn ghost" data-clear-all>Clear filters</button></div>'; return; }
     if (r.type === 'player') {
       $('#list').innerHTML = `<table class="ptable rtable"><thead><tr><td class="c-ck"></td><th scope="col">Spot</th><th scope="col" class="c-team">Players</th><th scope="col" class="c-num">Cost</th><th scope="col" class="c-num">Price</th></tr></thead><tbody>${order.map((i) => {
         const s = r.spots[i], many = s.players.length !== 1, open = many && view.open.has('r' + i);
         const who = many ? `<button class="pmore" data-toggle="r${i}" aria-expanded="${open}" aria-label="${esc(s.name)}: ${plural(s.players.length, 'player')}">${plural(s.players.length, 'player')}<span class="chev">${CHEV}</span></button>` : esc(s.players[0][0]);
-        const price = s.state === 'sold' ? `<b>${usd(s.price)}</b> ${tag(s)}` : s.state === 'open' ? `<b>${usd(ask(c[i]))}</b> <small${up.has(i) ? ' class="rup"' : ''}>asking</small>` : tag(s);
-        return `<tr class="group${s.state === 'open' ? '' : ' rdone'}${ui.sel.has(i) ? ' sel' : ''}" data-rspot="${i}"><td class="c-ck">${box(s, i)}</td><th scope="row" class="c-name"><b class="pn">${esc(s.name)}</b>${s.note ? `<span class="rnotet">${esc(s.note)}</span>` : ''}${many ? `<span class="pt pt-m">${who}</span>` : ''}</th><td class="c-team pt">${who}</td><td class="c-num">${usd(c[i])}</td><td class="c-num rp">${price}</td></tr>${open ? `<tr class="pxrow"><td colspan="5">${panel(s, c[i])}</td></tr>` : ''}`;
+        const price = `<b>${usd(ask(c[i]))}</b> <small${up.has(i) ? ' class="rup"' : ''}>asking</small>`;
+        return `<tr class="group${ui.sel.has(i) ? ' sel' : ''}" data-rspot="${i}"><td class="c-ck">${box(s, i)}</td><th scope="row" class="c-name"><b class="pn">${esc(s.name)}</b>${s.note ? `<span class="rnotet">${esc(s.note)}</span>` : ''}${many ? `<span class="pt pt-m">${who}</span>` : ''}</th><td class="c-team pt">${who}</td><td class="c-num">${usd(c[i])}</td><td class="c-num rp">${price}</td></tr>${open ? `<tr class="pxrow"><td colspan="5">${panel(s, c[i])}</td></tr>` : ''}`;
       }).join('')}</tbody></table>`;
       return;
     }
     $('#list').innerHTML = `<div class="tgrid">${order.map((i) => {
-      const s = r.spots[i], open = view.open.has('r' + i), on = ui.sel.has(i), big = s.state === 'sold' ? s.price : s.state === 'open' ? ask(c[i]) : c[i];
+      const s = r.spots[i], open = view.open.has('r' + i), on = ui.sel.has(i);
       const st = s.stats, foot = st ? `<div class="tfoot">${plural(st[0], 'card')} · ${plural(st[1], 'auto')} · ${plural(st[2], 'case hit')}<br>${st[3]} of ${st[4]} 1/1s live</div>` : '';
-      const said = s.state === 'sold' ? `sold for ${usd(s.price)}` : s.state === 'open' ? `asking ${usd(big)}` : STATE[s.state][0];
-      return `<article class="tcard group${open ? ' open' : ''}${on ? ' sel' : ''}${s.state === 'open' ? '' : ' rdone'}" data-rspot="${i}" aria-label="${esc(s.name)}: ${said}, cost ${usd(c[i])}">
+      return `<article class="tcard group${open ? ' open' : ''}${on ? ' sel' : ''}" data-rspot="${i}" aria-label="${esc(s.name)}: asking ${usd(ask(c[i]))}, cost ${usd(c[i])}">
         <span class="trule" style="background:${esc(s.color)}" aria-hidden="true"></span>
         <div class="thead"><h2>${/ - Others$/.test(s.name) ? `${esc(s.name.slice(0, -9))} <span class="rest">- Others</span>` : esc(s.name)}</h2>${box(s, i)}</div>
-        <div class="tfig"><b>${usd(big)}</b>${s.state === 'open' ? `<small class="rask${up.has(i) ? ' rup' : ''}">asking</small>` : tag(s)}<span>Cost ${usd(c[i])}</span></div>
+        <div class="tfig"><b>${usd(ask(c[i]))}</b><small class="rask${up.has(i) ? ' rup' : ''}">asking</small><span>Cost ${usd(c[i])}</span></div>
         <div class="ttop">${s.players.slice(0, 3).map(([n, p]) => `<div class="tp"><span>${esc(n)}</span><span>${share(s, c[i], p)}</span></div>`).join('')}</div>
         ${s.note ? `<div class="rnotet">${esc(s.note)}</div>` : ''}${foot}
         <button class="tmore" data-toggle="r${i}" aria-expanded="${open}"><span>${plural(s.players.length, 'player')}</span><span class="chev">${CHEV}</span></button></article>${open ? panel(s, c[i]) : ''}`;
@@ -195,7 +206,7 @@
   function recordHtml(r) {
     const t = totals(r), c = costsOf(r), kept = r.spots.filter((s) => s.state === 'kept'), cash = t.collected - t.price;
     const row = (a, b, cls) => `<tr${cls ? ` class="${cls}"` : ''}><th scope="row">${a}</th><td>${b}</td></tr>`;
-    const got = (s) => s.state === 'sold' ? usd(s.price) : s.state === 'open' ? 'Unsold' : STATE[s.state][0];
+    const got = (s) => s.state === 'sold' ? usd(s.price) : s.state === 'open' ? 'Unsold' : STATE[s.state];
     return `<article class="rdoc"><h2 class="rh">${esc(r.name)}</h2><p>${esc([r.set, r.boxes, r.type === 'player' ? 'Player break' : 'Team break', day(r.started)].filter(Boolean).join(' · '))}</p>
       <h3>Result</h3><table>${row('Collected', usd(t.collected))}${row('Break price', usd(-t.price))}${row('Cash', usd(cash), 'rt')}${kept.length ? row(`${esc(kept.length <= 3 ? kept.map((s) => s.name).join(', ') : plural(kept.length, 'spot'))}, kept at cost`, usd(t.kept)) + row('With kept spots', usd(cash + t.kept), 'rt') : ''}</table>
       <h3>Spots</h3><table class="rspots"><thead><tr><th scope="col">Spot</th><th scope="col">Cost</th><th scope="col">Asking</th><th scope="col">Sold for</th></tr></thead><tbody>${r.spots.map((s, i) => `<tr><th scope="row">${esc(s.name)}${s.note ? `<small>${esc(s.note)}</small>` : ''}</th><td>${usd(c[i])}</td><td>${usd(ask(c[i]))}</td><td>${got(s)}</td></tr>`).join('')}</tbody></table></article>`;
@@ -204,10 +215,12 @@
   // open: which spots show their players; q: the search; byName: sorted A–Z instead of by cost.
   function render(view) {
     const r = active(); if (!r) return;
-    for (const i of ui.sel) if (!r.spots[i]) ui.sel.delete(i);
+    for (const i of ui.sel) if (!r.spots[i] || r.spots[i].state !== 'open') ui.sel.delete(i);
+    if (ui.row != null && (!r.spots[ui.row] || r.spots[ui.row].state === 'open')) ui.row = null;
     if (!ui.sel.size) ui.mode = null;
     const done = !!r.finished;
-    $('#toolbar').hidden = $('#summary').hidden = done;
+    $('#toolbar').hidden = $('#summary').hidden = $('#rside').hidden = done;
+    $('#rcols').classList.toggle('running', !done);
     $('#list').classList.remove('tfocus');
     if (done) { $('#list').innerHTML = recordHtml(r); return; }
     // Choosing Spread shows the new prices before it's confirmed.
@@ -218,7 +231,7 @@
       if (!to.length) ui.how = 'kept';
       if (ui.how === 'spread') { const was = c; c = costsOf(r, [...r.moves, ...from.map((f) => ({ from: f, to }))]); to.forEach((i) => { if (c[i] !== was[i]) up.add(i); }); }
     }
-    renderBar(r, v); renderList(r, c, v, up);
+    renderBar(r, v); renderList(r, c, v, up); renderSide(r, costsOf(r), v);
   }
 
   // ---------- events ----------
@@ -245,8 +258,9 @@
     if (is('#rrem')) { ui.mode = 'remove'; ui.how = 'spread'; redraw(); focus('.ropt'); return true; }
     if (is('.ropt')) { ui.how = is('.ropt').dataset.how; redraw(); focus(`.ropt[data-how="${ui.how}"]`); return true; }
     if (is('#rremyes')) { removeSpots(r, [...ui.sel], ui.how); finishChange(); return true; }
-    if (is('#rchange')) { ui.mode = 'price'; redraw(); focus('#rprice'); return true; }
-    if (is('#rback')) { putBack(r, [...ui.sel]); ui.mode = null; commit(); focus('#rprice'); return true; }
+    if (is('[data-rrow]')) { const i = Number(is('[data-rrow]').dataset.rrow); ui.row = ui.row === i ? null : i; redraw(); if (ui.row == null) focus(`[data-rrow="${i}"]`); else { const n = $('#rnotein'); n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); } return true; }
+    if (is('#rback')) { putBack(r, [ui.row]); ui.row = null; commit(); focus('#q'); return true; }
+    if (is('#rdone')) { closeRow(); return true; }
     if (is('#rclear')) { clearSel(); redraw(); focus('#q'); return true; }
     const g = is('#list .group');
     if (g && !is('.tmore, .pmore')) {
@@ -257,13 +271,22 @@
     }
     return !!is('#list');
   }
-  // A note is saved as it's typed; its field keeps its place.
+  function closeRow() {
+    const i = ui.row, p = $('#rsoldfor');
+    if (p && parse(p.value) == null) { host.toast('Enter a price, like $120'); focus('#rsoldfor'); return; }
+    ui.row = null; host.changed(); focus(`[data-rrow="${i}"]`);
+  }
+  // A sold spot's price and a spot's note are saved as they're typed.
   function input(e) {
-    const r = active(); if (!r || e.target.id !== 'rnotein') return;
-    r.spots[[...ui.sel][0]].note = e.target.value.slice(0, 500); commit();
+    const r = active(), s = r && r.spots[ui.row]; if (!s) return;
+    if (e.target.id === 'rnotein') s.note = e.target.value.slice(0, 500);
+    else if (e.target.id === 'rsoldfor') { const v = parse(e.target.value); if (v == null) return; s.price = v; } else return;
+    commit();
   }
   function keydown(e) {
     if (e.target.id === 'rprice' && e.key === 'Enter') { e.preventDefault(); trySell(); }
+    else if (e.key === 'Enter' && !e.shiftKey && e.target.closest('.redit') && e.target.tagName !== 'BUTTON') { e.preventDefault(); closeRow(); }
+    else if (e.key === 'Escape' && ui.row != null && e.target.closest('#rside')) { e.stopPropagation(); closeRow(); }
     else if (e.key === 'Escape' && (ui.mode || ui.sel.size) && e.target.closest('#toolbar')) { e.stopPropagation(); if (ui.mode) ui.mode = null; else clearSel(); host.changed(); if (!ui.sel.size) focus('#q'); }
   }
 
@@ -283,25 +306,41 @@
 
   const STYLES = `
   .toolbar[hidden], .summary[hidden] { display: none !important; }
-  .toolbar.running { flex-wrap: wrap; gap: 10px; }
-  .rmoney { flex: 1 0 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 34px; padding: 0 4px 8px; border-bottom: 1px solid #57523F; box-sizing: border-box; } .rmoney[hidden], .rnote[hidden] { display: none; }
-  .rmoney div { display: flex; flex-direction: column; line-height: 1.25; } .rmoney small { font-size: 12px; color: #D8D3BC; } .rmoney b { font: 700 24px/1.15 var(--cond); font-variant-numeric: tabular-nums; } .rmoney .r { margin-left: auto; }
-  .rnote { flex: 1 0 100%; order: 5; } .rnote input, .rprice { height: 44px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; } .rnote input { width: 100%; } .rprice { width: 100px; }
+  .rprice { width: 88px; height: 44px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; }
+  .racts { flex: none; } .bchip { white-space: nowrap; } .toolbar.running .ewhat { flex: 1 1 auto; } .toolbar.running .ewhat small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rpl { font-size: 13px; color: #D8D3BC; white-space: nowrap; }
-  .esel .ropt { height: auto; min-height: 44px; padding: 5px 14px; display: flex; flex-direction: column; line-height: 1.3; text-align: left; } .ropt small { font-weight: 400; font-size: 13px; color: #D8D3BC; } .esel .ropt[aria-pressed="true"] { background: #fff; border-color: #fff; color: var(--ink); } .ropt[aria-pressed="true"] small { color: var(--muted); }
+  .esel .ropt { height: auto; min-height: 44px; padding: 3px 14px; display: flex; flex-direction: column; line-height: 1.25; text-align: left; } .ropt small { font-weight: 400; font-size: 13px; color: #D8D3BC; } .esel .ropt[aria-pressed="true"] { background: #fff; border-color: #fff; color: var(--ink); } .ropt[aria-pressed="true"] small { color: var(--muted); }
   .racts { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .tfig .rask { margin: 0 auto 0 8px; font-size: 13px; color: var(--muted); } .tfig .rup, .rtable .rup { color: var(--accent); font-weight: 700; }
-  .rst { display: inline-block; border-radius: 4px; padding: 2px 8px; font: 600 12px/1.4 var(--body); color: #fff; } .rst.sold { background: var(--accent); } .rst.kept { background: var(--olive); } .rst.gone { background: var(--muted); }
-  .tfig > .rst { align-self: center; margin: 0 auto 0 10px; font-size: 12px; color: #fff; }
-  .rdone { background: #FAF9F6; } .rdone :is(h2, .tfig b, .ttop, .ttop span, .pn, td) { color: var(--muted); } .tcard.rdone .trule { opacity: .4; }
+  /* The money and the sold list. Beside the spots on a wide screen; on a narrow one the money comes first and the list last. */
+  .rmoney, .rsold { background: var(--surface); } .rmoney { padding: 16px 16px 12px; border-radius: 8px 8px 0 0; } .rsold { border-radius: 0 0 8px 8px; overflow: hidden; }
+  .rbig small { display: block; font-size: 13px; color: var(--muted); } .rbig b { font: 800 46px/1 var(--cond); font-variant-numeric: tabular-nums; }
+  .rprog { display: flex; gap: 2px; height: 14px; margin-top: 12px; border-radius: 7px; overflow: hidden; background: var(--line); } .got { background: var(--sold); } .own { background: var(--olive); }
+  .rmoney dl { margin: 10px 0 0; } .rmoney dl div { display: flex; justify-content: space-between; padding: 4px 0; } .rmoney dt { color: var(--muted); } .rmoney dt i { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 2px; } .rmoney dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .rsold h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 9px 16px; background: var(--sold); color: #fff; font: 800 22px var(--cond); text-transform: uppercase; letter-spacing: .04em; } .rsold h2 small { font: 500 14px var(--body); text-transform: none; letter-spacing: 0; } .rsold h2 b { margin-left: auto; font: inherit; letter-spacing: 0; }
+  .rsold h3 { margin: 0; padding: 14px 16px 4px; font-size: 13px; font-weight: 700; color: var(--muted); } .rsold ul { margin: 0; padding: 0; list-style: none; } .rsold li + li { border-top: 1px solid #EFEDE8; }
+  .rrow { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 16px; border: 0; background: none; text-align: left; font-size: 15px; color: var(--ink); cursor: pointer; } .rrow:hover { background: #FAF9F6; } .rrow > i { flex: none; width: 6px; height: 26px; border-radius: 3px; } .rrow > span { flex: 1; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; } .rrow span b { font-weight: 600; } .rrow small { display: block; font-size: 13px; color: var(--muted); } .rrow small.rnotet { color: var(--ink); } .rv { font-variant-numeric: tabular-nums; }
+  .rsold li.on { background: #FAF9F6; } .redit { padding: 2px 16px 14px 32px; } .redit label { display: block; margin: 6px 0 3px; font-size: 13px; color: var(--muted); } .redit :is(input, textarea) { width: 100%; box-sizing: border-box; min-height: 40px; padding: 8px 10px; border: 1px solid #8A857A; border-radius: 6px; background: #fff; color: var(--ink); font: 400 16px/1.35 var(--body); resize: vertical; } .redit > div { display: flex; justify-content: space-between; margin-top: 10px; }
+  @media (min-width: 900px) {
+    #rcols.running { display: grid; grid-template-columns: minmax(0, 1fr) clamp(270px, 29%, 316px); gap: 16px; align-items: start; }
+    #rcols.running .tgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .rside { border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9, 0 4px 12px rgba(0,0,0,.05); }
+    .toolbar.editing.running.stuck { border-radius: 0 0 8px 8px; box-shadow: 0 8px 12px -10px rgba(20, 33, 46, .35); }
+  }
+  @media (min-width: 1001px) { .toolbar.running .search { width: 150px; } .toolbar.running.removing .search { display: none; } }
+  @media (max-width: 899px) {
+    #rcols.running { display: flex; flex-direction: column; } #rcols.running .rmain, #rcols.running .rside { display: contents; }
+    #rcols.running #breakbar { order: 1; } #rcols.running .rmoney { order: 2; margin-bottom: 10px; border-radius: 8px; } #rcols.running #toolbar { order: 3; } #rcols.running #summary { order: 4; } #rcols.running #list { order: 5; min-width: 0; } #rcols.running .rsold { order: 6; margin-top: 18px; border-radius: 8px; }
+    .redit .bbtn { min-height: 44px; }
+  }
   div.rnotet { padding: 9px 14px; border-top: 1px solid #EFEDE8; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; } span.rnotet { display: block; font-weight: 400; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
   .rtable .rp { white-space: nowrap; } .rtable .rp small { color: var(--muted); } .rtable .c-num { font-variant-numeric: tabular-nums; }
   .rdoc { max-width: 816px; margin: 0 auto; padding: 44px 52px; box-sizing: border-box; background: var(--surface); border-radius: 10px; } .rdoc .rh { margin: 0 0 4px; font: 800 38px/1.1 var(--cond); text-transform: uppercase; } .rdoc p { margin: 0; color: var(--muted); }
   .rdoc h3 { margin: 28px 0 6px; font: 800 20px var(--cond); text-transform: uppercase; letter-spacing: .06em; } .rdoc table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
   .rdoc :is(td, th) { padding: 7px 0 7px 12px; border-bottom: 1px solid #EFEDE8; text-align: right; font-weight: 400; vertical-align: top; } .rdoc tr > :first-child { padding-left: 0; text-align: left; } .rdoc thead th { font-size: 12px; font-weight: 600; color: var(--muted); } .rdoc .rt > * { font-weight: 700; } .rdoc th small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
   .rdoc tr { break-inside: avoid; }
-  @media (max-width: 600px) { .rmoney { gap: 6px 18px; } .rmoney b { font-size: 20px; } .rmoney .r { margin-left: 0; } .toolbar.running .esel { flex-wrap: wrap; } .toolbar.running .ewhat { flex: 1 0 calc(100% - 60px); } .racts { margin-left: 0; width: 100%; } .racts .bbtn, .racts .link { min-height: 44px; } .rdoc { padding: 24px 18px; } }
-  @media print { .band, .breakbar, .toolbar, .summary, .prodrow, .foot, .fab, .toast { display: none !important; } body { background: #fff; } .wrap { max-width: none; padding: 0; margin: 0; } .rdoc { max-width: none; padding: 0; } }`;
+  @media (max-width: 600px) { .toolbar.running .esel { flex-wrap: wrap; } .toolbar.running .ewhat { flex: 1 0 calc(100% - 60px); } .racts { margin-left: 0; width: 100%; } .racts .bbtn, .racts .link { min-height: 44px; } .rdoc { padding: 24px 18px; } }
+  @media print { .band, .breakbar, .toolbar, .summary, .prodrow, .rside, .foot, .fab, .toast { display: none !important; } body { background: #fff; } .wrap { max-width: none; padding: 0; margin: 0; } .rdoc { max-width: none; padding: 0; } }`;
   function mount(h) {
     host = h;
     if (!document.getElementById('run-styles')) { const s = document.createElement('style'); s.id = 'run-styles'; s.textContent = STYLES; document.head.appendChild(s); }
