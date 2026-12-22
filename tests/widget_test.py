@@ -498,9 +498,8 @@ def set_boxes(pg, pid, n):
 
 
 def set_other(pg, value):
-    """Other's amount (added from "Add a box" the first time)."""
-    if pg.query_selector("#price") is None:
-        break_add(pg, "Other")
+    """Other costs: a flat amount, always in edit mode's cost form."""
+    break_edit(pg)
     pg.fill("#price", value)
 
 
@@ -561,9 +560,11 @@ def test_break(browser):
     pg.click("#tab-break")
     line = lambda pid: f'#breakbar .bline[data-prod="{pid}"]'
     break_edit(pg)
-    check("boxes: the editor starts with no lines; Add a box offers the products and Other",
-          pg.query_selector("#breakbar .bline") is None and (pg.focus("#badd") or True)
-          and pg.evaluate("() => [...document.querySelectorAll('#baddlist li')].map((x) => x.textContent)") == ["Hobby", "Hobby FOTL", "Other amount"])
+    check("boxes: the editor starts with no lines; Add a box offers the products",
+          pg.query_selector("#breakbar .bline[data-prod]") is None and (pg.focus("#badd") or True)
+          and pg.evaluate("() => [...document.querySelectorAll('#baddlist li')].map((x) => x.textContent)") == ["Hobby", "Hobby FOTL"])
+    check("boxes: Other costs and Fees are always there, with nothing to add or remove",
+          pg.is_visible("#price") and pg.is_visible("#fee") and pg.query_selector(".bcost .brm") is None and pg.inner_text("#btotal2") == "$0")
     break_add(pg, "hob")
     check("boxes: Enter adds the first match with 1 box, its doc price, and moves to its Quantity",
           pg.input_value(line(1) + " .bprice") == "150" and pg.input_value(line(1) + " .bqty") == "1"
@@ -573,7 +574,15 @@ def test_break(browser):
     check("boxes: typing a quantity prices the break", pg.inner_text(line(1) + " .bsum") == "$300" and pg.inner_text("#btotal2") == "$300"
           and vals()[0] == ("Washington Spirit", "$104") and sum(int(v[1:]) for _, v in vals()) == 300 and "$300 break" in pg.inner_text("#count"))
     set_other(pg, "50")
-    check("boxes: Other adds to the boxes, under Price", pg.inner_text("#btotal2") == "$350")
+    check("boxes: Other costs adds to the boxes", pg.inner_text("#btotal2") == "$350" and pg.inner_text("#bboxsum") == "$300" and pg.inner_text("#pricesum") == "$50.00")
+    pg.fill("#fee", "10%")
+    rows = [int(v[1:].replace(",", "")) for _, v in vals()]
+    check(f"boxes: Fees is a percentage of the boxes and Other costs together, and the spots split the total ({sum(rows)})",
+          pg.inner_text("#feesum") == "$35.00" and pg.inner_text("#btotal2") == "$385" and sum(rows) == 385)
+    pg.fill("#fee", "250"); pg.click("#q")
+    check("boxes: Fees stops at 100%", pg.input_value("#fee") == "100" and pg.inner_text("#btotal2") == "$700")
+    pg.fill("#fee", ""); pg.click("#q")
+    check("boxes: clearing Fees takes them off", pg.inner_text("#btotal2") == "$350" and pg.inner_text("#feesum") == "$0")
     break_add(pg, "fotl")
     check("boxes: a counted box with no price counts as $0", pg.inner_text(line(2) + " .bsum") == "$0.00" and pg.inner_text("#btotal2") == "$350")
     pg.fill(line(2) + " .bprice", "200")
@@ -664,6 +673,12 @@ def test_saved_break(browser):
     check("saved break: Discard goes back to the saved break", pg.inner_text("#btotal") == "$550" and mine(pg)["draft"] is None)
 
     # Several breaks per set: the break's name opens the list.
+    pg.click("#bedit"); pg.fill("#fee", "8.25"); pg.click("#esave")
+    check(f"saved break: Fees are saved and shown in the bar ({pg.inner_text('#bsummary')!r})",
+          mine(pg)["list"][0]["fee"] == 8.25 and pg.inner_text("#btotal") == "$595" and "Fees 8.25% · $45.38" in pg.inner_text("#bsummary"))
+    pg.click("#custbtn"); fee = code_data(export_code(pg, "#bkexport"))[0]["b"][0]; pg.keyboard.press("Escape")
+    check("saved break: an export code carries Other costs and Fees", fee["o"] == 50 and fee["f"] == 8.25)
+    pg.click("#bedit"); pg.fill("#fee", ""); pg.click("#esave")
     pg.click("#bmenu"); pg.click('[data-bact="copy"]')
     check("breaks: Duplicate opens a copy to edit", pg.input_value("#bnamein") == "2 Hobby + 1 Hobby FOTL copy")
     pg.fill("#bnamein", "By player"); pg.click('[data-btype="player"]'); set_boxes(pg, 2, 0); pg.click("#esave")
@@ -676,7 +691,7 @@ def test_saved_break(browser):
     pg.click(".breakmenu [data-bpick] >> nth=0")
     check("breaks: picking another shows it", pg.inner_text("#btotal") == "$550" and len(dash_rows(pg)) == 6)
     pg.click("#bmenu"); pg.click('[data-bact="new"]')
-    check("breaks: New break starts empty", pg.query_selector("#breakbar .bline") is None and pg.input_value("#bnamein") == "")
+    check("breaks: New break starts empty", pg.query_selector("#breakbar .bline[data-prod]") is None and pg.input_value("#bnamein") == "")
     pg.click("#ecancel")
     pg.click("#bmenu"); pg.click(".breakmenu [data-bpick] >> nth=1"); pg.click("#bedit"); pg.click("#bdelete")
     check("breaks: Delete break asks first", "Delete break?" in pg.inner_text("#beditor") and len(mine(pg)["list"]) == 2)
@@ -755,7 +770,7 @@ def test_spots(browser):
     set_boxes(pg, 1, 4)
     start = names(pg); before = costs(pg)
     check("spots: in edit mode every card has a checkbox; the bar counts the spots", len(pg.query_selector_all("#list .tcard .ck")) == 6 and bar(pg) == "6 spots $600")
-    pg.evaluate("() => window.scrollTo(0, 540)"); pg.wait_for_timeout(100)
+    pg.evaluate("() => window.scrollTo(0, 9999)"); pg.wait_for_timeout(100)
     check("spots: the controls stay at the top when the break's details scroll away",
           pg.evaluate("() => { const t = document.querySelector('#toolbar').getBoundingClientRect(); return t.top === 0 && document.querySelector('#beditor').getBoundingClientRect().bottom < t.bottom; }"))
 

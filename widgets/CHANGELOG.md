@@ -12,6 +12,8 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 - Cards hold their places while spots change and sort again on Save. Changing the boxes, type or sort sorts them at once.
 - **Several breaks per set:** the break's name opens the list, with New break and Duplicate. A break without a name is called by its boxes.
 
+- **Other costs and Fees are always in the break's cost form,** under the boxes. Other costs is a flat amount. Fees is a percentage of the boxes and Other costs together, added last. The form adds up in that order to the Total, which the spots split. Both are saved with the break and carried by its export code.
+
 ### Changed (Dec 21)
 - **My teams no longer changes the Break tab.** It still applies everywhere else.
 - Breaks are saved in `cl:breaks2`. A set's break from v13 or older is copied over once, as a team break; the old `cl:breaks` is left alone for docs still on those versions.

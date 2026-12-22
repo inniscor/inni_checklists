@@ -78,7 +78,7 @@
   .money:has(input.need) { border-color: #B42318; box-shadow: 0 0 0 1px #B42318; }
   .breakbar > small { display: block; color: var(--muted); font-size: 13px; padding-top: 6px; border-top: 1px solid var(--line); }
   /* Phones: the name on its own line, then price × count = total, left to right as on wider screens. */
-  @media (max-width: 600px) { .bline { grid-template-columns: 112px auto minmax(0, 1fr); } .bline .bname { grid-column: 1 / -1; } .bline.other > span:empty { display: none; } }
+  @media (max-width: 600px) { .bline { grid-template-columns: 112px auto minmax(0, 1fr); } .bline .bname { grid-column: 1 / -1; } }
   .solo .rowmain { cursor: default; }
 
   /* Team and player cards: the header is lib/view.js's row (rank, name, the shown number with one line under it, the
@@ -180,7 +180,13 @@
   .beditor .step:focus-within { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); }
   .beditor .money input { padding: 7px 3px; }
   .brm { width: 32px; height: 32px; border: 0; background: none; border-radius: 6px; display: grid; place-items: center; color: var(--muted); cursor: pointer; } .brm:hover { background: #F3F1EC; color: var(--ink); } .brm .ico { width: 13px; height: 13px; }
-  .bfoot { display: flex; align-items: center; gap: 16px; padding-top: 12px; flex-wrap: wrap; }
+  .bfoot { display: flex; align-items: center; gap: 16px; padding-top: 12px; flex-wrap: wrap; } .bfoot .bact { margin-left: auto; }
+  .beditor .baddw { margin-top: 12px; }
+  .beditor .bhead, .btot { padding-right: 44px; } /* past the lines' × */
+  .bsub { font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* Other costs, Fees and the Total: their fields and amounts line up under the boxes' Price and totals. */
+  .bcosts { margin-top: 16px; border-top: 1px solid #EFEDE8; } .bcost label { cursor: pointer; } .bcost .bsum { grid-column: 4; } .bcost .money { padding-right: 10px; }
+  .btot { display: flex; justify-content: space-between; align-items: baseline; padding-top: 12px; } .btot h2 { margin: 0; font: 800 20px var(--cond); text-transform: uppercase; letter-spacing: .06em; } .btot b { font: 800 30px var(--cond); font-variant-numeric: tabular-nums; }
   .baddw { position: relative; width: 260px; max-width: 100%; }
   #badd { width: 100%; height: 36px; padding: 0 10px; border: 1px solid #D6D2C9; border-radius: 6px; font-size: 14px; background: var(--surface); }
   .baddlist { position: absolute; left: 0; right: 0; top: 40px; z-index: 6; margin: 0; padding: 4px 0; list-style: none; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 1px #D6D2C9, 0 10px 24px rgba(0,0,0,.12); }
@@ -195,6 +201,8 @@
     .tgrid { grid-template-columns: 1fr; gap: 8px; } .ttop .tp:nth-child(n+2), .tfoot { display: none; } .tfig b { font-size: 28px; } .tpl { columns: 1; }
     .bsummary { flex-wrap: wrap; } .bchips { order: 3; flex-basis: 100%; }
     .bcols { display: none; } .beditor { padding: 12px 14px; } .beditor .bline .bname { grid-column: 1 / -1; } .beditor .bline .bsum { display: none; } .beditor .step, .beditor .money { height: 44px; } .beditor .bline { grid-template-columns: 1fr 1fr 44px; } .brm { width: 44px; height: 44px; } #badd { height: 44px; font-size: 16px; } .baddlist { top: 48px; } #bedit { min-height: 44px; }
+    .beditor .bhead, .btot { padding-right: 0; }
+    .beditor .bline.bcost { grid-template-columns: minmax(0, 1fr) 112px 84px; } .beditor .bcost .bname { grid-column: auto; } .beditor .bcost .bsum { display: block; grid-column: auto; }
     .baddw { width: 100%; } .bact { margin-left: 0; width: 100%; justify-content: flex-end; }
   }
   /* Phones: every control is at least 44px tall to tap (review, Dec 18). */
@@ -605,10 +613,13 @@
 
   // ---------- the break (decided Dec 17 and 21) ----------
   // A summary bar (the break's name, which opens the list of saved breaks; its total; a chip per counted line; Edit
-  // break). In edit mode the break's details take its place: the name, the type, and the boxes. The box editor lists
-  // only the counted lines and Other: a price, a Quantity field (type a number; ↑/↓ for one more or fewer), the line's
-  // total and × to remove it (asks first). "Add a box" takes the other products by typing. A box with no price counts
-  // as $0.
+  // break). In edit mode the break's details take its place: the name, the type, and what it costs, added up in order:
+  //   Boxes        the counted lines only: a price, a Quantity field (type a number; ↑/↓ for one more or fewer), the
+  //                line's total and × to remove it (asks first). "Add a box" takes the other products by typing. A box
+  //                with no price counts as $0.
+  //   Other costs  a flat amount, always there (owner, Dec 21)
+  //   Fees         a percentage of the boxes and Other costs together, always there
+  //   Total        what the spots split
   const priced = () => D.products.filter((p) => String(p.Product ?? '').trim());
   const pname = (p) => String(p.Product).trim();
   const fmtPrice = (n) => n == null ? '' : n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
@@ -618,7 +629,7 @@
   const typeName = (t) => t === 'player' ? 'Player break' : 'Team break';
   function summaryHtml() {
     const t = Breaks.total(), o = Breaks.other(), any = Breaks.id() != null;
-    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${esc(pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + (o != null ? `<span class="bchip">Other · ${money(o)}</span>` : '');
+    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${esc(pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}% · ${money(t.fees)}</span>` : '');
     return `<div class="bsum1">${any ? `<button class="bnm" id="bmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Break: ${esc(Breaks.label())}"><span>${esc(Breaks.label())}</span>${CARET}</button>` : '<small>Break</small>'}<b id="btotal">${t.price != null ? money(t.price) : '$0'}</b><small>${any ? typeName(Breaks.type()) + ' · ' : ''}${boxesOf(t.boxes)}</small></div>
       <div class="bchips">${chips}</div><button class="bbtn" id="${any ? 'bedit' : 'bnew'}">${any ? 'Edit break' : 'New break'}</button>`;
   }
@@ -635,12 +646,12 @@
     };
   }
   function startEdit(how) {
-    clearSel(); S.ask = null; S.otherOn = false; S.addOpen = false; S.order = null; S.pins.clear(); S.q = ''; $('#q').value = '';
+    clearSel(); S.ask = null; S.addOpen = false; S.order = null; S.pins.clear(); S.q = ''; $('#q').value = '';
     how(); renderBreakbar(); $('#bnamein')?.focus();
   }
   // Leave edit mode: the page works as normal again, sorted by the break as it now is.
   function endEdit(how) {
-    clearSel(); S.ask = null; S.otherOn = false; S.order = null; S.q = ''; $('#q').value = '';
+    clearSel(); S.ask = null; S.order = null; S.q = ''; $('#q').value = '';
     how(); renderBreakbar(); $('#bedit, #bnew')?.focus({ preventScroll: true });
   }
   function lineHtml(p) {
@@ -654,18 +665,17 @@
       <span class="step"><button type="button" tabindex="-1" data-step="-1" aria-label="One fewer ${name} box">−</button><input class="bqty" inputmode="numeric" autocomplete="off" aria-label="${name} quantity" value="${b.qty}"><button type="button" tabindex="-1" data-step="1" aria-label="One more ${name} box">+</button></span>
       <span class="bsum"></span><button class="brm" data-rm aria-label="Remove ${name}">${XI}</button></div>`;
   }
-  function otherHtml() {
-    if (Breaks.other() == null && !S.otherOn) return '';
-    if (S.ask === 'other') return `<div class="bline ask" data-other><span class="bname"><strong>Remove Other?</strong></span><span class="bact"><button class="link" data-keep>Keep</button><button class="bbtn dark" data-rmyes>Remove</button></span></div>`;
-    return `<div class="bline" data-other><span class="bname"><strong>Other</strong></span>
-      <span class="money"><span aria-hidden="true">$</span><input type="text" id="price" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Other costs" value="${esc(fmtPrice(Breaks.other()))}"></span><span></span>
-      <span class="bsum">${Breaks.other() != null ? money(Breaks.other()) : ''}</span><button class="brm" data-rm aria-label="Remove Other">${XI}</button></div>`;
-  }
-  // What "Add a box" offers: products not counted yet, then Other amount; typing narrows the list.
+  // Other costs and Fees: always shown, so there's nothing to add or remove.
+  const costHtml = (id, name, label, value, pre, post) => `<div class="bline bcost"><label class="bname" for="${id}"><strong>${name}</strong></label>
+      <span class="money">${pre ? `<span aria-hidden="true">${pre}</span>` : ''}<input type="text" id="${id}" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="${label}" value="${esc(value)}">${post ? `<span aria-hidden="true">${post}</span>` : ''}</span>
+      <span class="bsum" id="${id}sum"></span></div>`;
+  const money0 = (x) => x ? money(x) : '$0';
+  const parsePct = (v) => { const n = parseFloat(String(v).replace(/[%\s,]/g, '')); return n > 0 ? n : null; };
+  const fmtPct = () => Breaks.fee() != null ? String(Breaks.fee()) : '';
+  // What "Add a box" offers: products not counted yet; typing narrows the list.
   function addOptions() {
     const q = MyTeams.norm($('#badd') ? $('#badd').value : '');
     const opts = priced().filter((p) => !Breaks.line(p.id).qty).map((p) => ({ id: p.id, name: pname(p) }));
-    if (Breaks.other() == null && !S.otherOn) opts.push({ id: 'other', name: 'Other amount' });
     return q ? opts.filter((o) => MyTeams.norm(o.name).includes(q)) : opts;
   }
   function addList() {
@@ -678,7 +688,6 @@
   }
   function addBox(id) {
     S.addOpen = false; S.order = null;
-    if (id === 'other') { S.otherOn = true; renderBreakbar(); $('#price')?.focus(); return; }
     Breaks.setQty(Number(id), 1); renderBreakbar();
     const q = document.querySelector(`#breakbar [data-prod="${id}"] .bqty`); if (q) { q.focus(); q.select(); }
   }
@@ -686,14 +695,16 @@
     if (!window.Breaks || !D.mounted) return;
     S.wasEditing = Breaks.editing();
     if (!Breaks.editing()) { $('#breakbar').innerHTML = `<div class="bsummary" id="bsummary">${summaryHtml()}</div>`; updatePrice(); return; }
-    const lines = counted().map(lineHtml).join('') + otherHtml(), t = Breaks.type();
+    const lines = counted().map(lineHtml).join(''), more = priced().some((p) => !Breaks.line(p.id).qty), t = Breaks.type();
     $('#breakbar').innerHTML = `<div class="beditor" id="beditor">
       <div class="bform"><label>Name<input id="bnamein" autocomplete="off" maxlength="60" value="${esc(Breaks.name())}" placeholder="${esc(Breaks.boxLabel())}"></label>
         <span class="bfield"><span id="btypel">Type</span><span class="seg" role="group" aria-labelledby="btypel"><button data-btype="team" aria-pressed="${t === 'team'}">Team</button><button data-btype="player" aria-pressed="${t === 'player'}">Player</button></span></span></div>
-      <div class="bhead"><h2 id="bhead">Boxes</h2><b id="btotal2"></b></div>
+      <div class="bhead"><h2 id="bhead">Boxes</h2><span class="bsub" id="bboxsum"></span></div>
       ${lines ? `<div class="bcols" aria-hidden="true"><span></span><span>Price</span><span>Quantity</span><span></span><span></span></div>${lines}` : ''}
-      <div class="bfoot"><div class="baddw"><input id="badd" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="baddlist" autocomplete="off" placeholder="+ Add a box" aria-label="Add a box"><ul class="baddlist" id="baddlist" role="listbox" aria-label="Boxes to add" hidden></ul></div>
-        ${Breaks.isNew() ? '' : `<span class="bact">${S.ask === 'delete' ? '<span class="bq">Delete break?</span><button class="link" data-keep>Keep</button><button class="bbtn dark" data-delyes>Delete</button>' : '<button class="link" id="bdelete">Delete break</button>'}</span>`}</div></div>`;
+      ${more ? `<div class="baddw"><input id="badd" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="baddlist" autocomplete="off" placeholder="+ Add a box" aria-label="Add a box"><ul class="baddlist" id="baddlist" role="listbox" aria-label="Boxes to add" hidden></ul></div>` : ''}
+      <div class="bcosts">${costHtml('price', 'Other costs', 'Other costs', fmtPrice(Breaks.other()), '$', '')}${costHtml('fee', 'Fees', 'Fees, percent', fmtPct(), '', '%')}
+        <div class="btot"><h2>Total</h2><b id="btotal2"></b></div></div>
+      ${Breaks.isNew() ? '' : `<div class="bfoot"><span class="bact">${S.ask === 'delete' ? '<span class="bq">Delete break?</span><button class="link" data-keep>Keep</button><button class="bbtn dark" data-delyes>Delete</button>' : '<button class="link" id="bdelete">Delete break</button>'}</span></div>`}</div>`;
     updatePrice();
   }
   // Recount the lines and the totals (inputs being typed in aren't redrawn, so they keep focus).
@@ -708,7 +719,8 @@
     const t = Breaks.total();
     S.price = t.price; S.boxCount = t.boxes;
     const sum = $('#bsummary'); if (sum && !sum.contains(document.activeElement)) sum.innerHTML = summaryHtml();
-    const t2 = $('#btotal2'); if (t2) t2.textContent = money(t.price || 0);
+    const t2 = $('#btotal2'); if (t2) t2.textContent = money0(t.price);
+    if ($('#pricesum')) { $('#bboxsum').textContent = money0(t.boxCost); $('#pricesum').textContent = money0(Breaks.other()); $('#feesum').textContent = money0(t.fees); }
     const nm = $('#bnamein'); if (nm) nm.placeholder = Breaks.boxLabel();
   }
 
@@ -1099,6 +1111,7 @@
       if (e.target.id === 'bnamein') { Breaks.setName(e.target.value); return; }
       if (e.target.id !== 'badd') S.order = null;
       if (e.target.id === 'price') Breaks.setOther(parsePrice(e.target.value));
+      else if (e.target.id === 'fee') Breaks.setFee(parsePct(e.target.value));
       else if (e.target.id === 'badd') { S.addOpen = true; S.addIdx = 0; addList(); }
       else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) Breaks.setPrice(id, parsePrice(e.target.value)); }
       else if (e.target.classList.contains('bqty')) { const id = prodOf(e.target), n = parseInt(e.target.value.replace(/\D/g, ''), 10); if (id != null && n > 0) Breaks.setQty(id, n); }
@@ -1131,8 +1144,8 @@
       const ty = t.closest('[data-btype]');
       if (ty) { if (ty.dataset.btype !== Breaks.type()) { clearSel(); resort(); S.open = new Set(); Breaks.setType(ty.dataset.btype); bar.querySelector(`[data-btype="${ty.dataset.btype}"]`)?.focus(); } return; }
       const opt = t.closest('[data-add]'); if (opt) { addBox(opt.dataset.add); return; }
-      if (t.closest('[data-rm]')) { const l = t.closest('[data-prod]'); S.ask = l ? Number(l.dataset.prod) : 'other'; renderBreakbar(); bar.querySelector('[data-rmyes]')?.focus(); return; }
-      if (t.closest('[data-rmyes]')) { resort(); const k = S.ask; S.ask = null; if (k === 'other') { S.otherOn = false; Breaks.setOther(null); } else Breaks.remove(k); renderBreakbar(); $('#badd')?.focus(); return; }
+      if (t.closest('[data-rm]')) { const l = t.closest('[data-prod]'); S.ask = Number(l.dataset.prod); renderBreakbar(); bar.querySelector('[data-rmyes]')?.focus(); return; }
+      if (t.closest('[data-rmyes]')) { resort(); const k = S.ask; S.ask = null; Breaks.remove(k); renderBreakbar(); $('#badd')?.focus(); return; }
       if (t.closest('#bdelete')) { S.ask = 'delete'; renderBreakbar(); bar.querySelector('[data-delyes]')?.focus(); return; }
       if (t.closest('[data-delyes]')) { const id = Breaks.id(); endEdit(() => Breaks.destroy(id)); return; }
       if (t.closest('[data-keep]')) { S.ask = null; renderBreakbar(); $('#badd')?.focus(); return; }
@@ -1141,6 +1154,7 @@
     });
     bar.addEventListener('focusout', (e) => {
       if (e.target.id === 'price') e.target.value = fmtPrice(Breaks.other());
+      if (e.target.id === 'fee') e.target.value = fmtPct();
       else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) e.target.value = fmtPrice(Breaks.line(id).price); }
       else if (e.target.classList.contains('bqty')) { const id = prodOf(e.target); if (id != null) e.target.value = Breaks.line(id).qty; }
     });
