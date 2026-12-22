@@ -4,6 +4,15 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Added (Dec 21): running a break
+- **Start break** makes a run of a saved break: a copy with its spots and costs locked, so 1/1s logged mid-break and edits to the saved break don't change it. A break can be run any number of times. Its runs are listed under it in the break's menu.
+- **Selling:** each spot shows its cost and its asking price, 20% over. Select one or more and press Sold, at the asking price or another. A sold spot's price can be changed, or the sale undone.
+- **Removing** an unsold spot either spreads its cost over the spots still for sale, with the new prices shown first, or keeps it, counting it as yours at cost. Either can be put back, and costs always add up to the break price.
+- **The controls bar** shows the money: sold, collected, left to collect, and what's unsold at asking prices. Fees are part of the break price and aren't tracked in a run.
+- **Each spot has a note,** shown on its card and in the record.
+- **Finish break** turns a run into a printable record with two results: the cash, and with kept spots counted at cost. Reopen goes back to selling.
+- **Export** copies a run as an `RN1:` code; the Customize drawer's Import takes it. Runs are kept in this browser (`cl:runs`). New shared file: `lib/runs.js`.
+
 ### Added (Dec 21): breaks with their own spots
 - **A spot is how players are grouped on the Break tab.** A break is by team or by player: each player's spot is her team or her own name. The break's type decides what the tab lists, so Group by is gone there.
 - **Edit mode:** Edit break (or New break) opens the break's name, type and boxes, and makes cards, rows and the players in an opened spot selectable. The controls bar joins the search box at the top and stays there while the page scrolls. Save leaves edit mode; Cancel asks before dropping changes. An unfinished edit is kept as a draft and comes back on the next visit.

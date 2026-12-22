@@ -754,6 +754,121 @@ def test_saved_break(browser):
     pg.close()
 
 
+def test_runs(browser):
+    """Running a break (owner, Dec 21): locked costs, selling, removing by spreading or keeping, notes, the record."""
+    if not DASH.exists():
+        return
+    money = lambda pg: pg.evaluate("() => Object.fromEntries([...document.querySelectorAll('#rmoney div')].map((d) => [d.querySelector('small').textContent, d.querySelector('b').textContent]))")
+    run = lambda pg: pg.evaluate("() => { const s = Object.values(JSON.parse(localStorage.getItem('cl:runs')).sets)[0]; return s.list.find((r) => r.id === s.current); }")
+    runs = lambda pg: pg.evaluate("() => Object.values(JSON.parse(localStorage.getItem('cl:runs')).sets)[0].list")
+    # {name: (state tag or '', the big number, cost)}
+    spots = lambda pg: {n: (st, int(b), int(c)) for n, st, b, c in pg.evaluate("() => [...document.querySelectorAll('#list .tcard')].map((c) => [c.querySelector('h2').textContent, c.querySelector('.rst')?.textContent || '', c.querySelector('.tfig b').textContent.replace(/[$,]/g, ''), c.querySelector('.tfig > span:last-child').textContent.replace(/[^0-9]/g, '')])")}
+    live = lambda pg: sum(c for st, _, c in spots(pg).values() if st != "Removed")
+    pick = lambda pg, n: pg.click(f'#list .tcard:has(h2:text-is("{n}")) .ck')
+    pg = dash_page(browser, w=1280, demo=boxes_demo(), storage={"cl:breakdownTab": "break"})
+    check("runs: nothing to start without a break", pg.query_selector("#bstart") is None)
+    set_boxes(pg, 1, 4); pg.fill("#fee", "10"); pg.fill("#bnamein", "Friday"); pg.click("#esave")
+    before = {r["name"]: int(r["value"][1:]) for r in dash_rows(pg)}
+    pg.click("#bstart")
+    s = spots(pg)
+    check(f"runs: Start break lists the spots at their costs, asking 20% more ({s})",
+          {n: c for n, (_, _, c) in s.items()} == before and all(b == int(c * 1.2 + 0.5) for _, b, c in s.values()))
+    check(f"runs: the bar shows what's collected and what's left of the break price, with no fees ({money(pg)})",
+          money(pg) == {"Sold": "0 of 6", "Collected": "$0", "Left to collect": "$660", "Unsold, at asking": f"${sum(b for _, b, _ in s.values())}"} and pg.is_hidden("#esave"))
+    names = list(s)
+    a, b, c, d = names[:4]
+    pick(pg, a)
+    check("runs: selecting a spot fills in its asking price", pg.input_value("#rprice") == f"${s[a][1]}" and pg.is_visible("#rnotein"))
+    pg.fill("#rnotein", "Ship Monday"); pg.fill("#rprice", "abc"); pg.focus("#rprice"); pg.keyboard.press("Enter")
+    check("runs: a price that isn't one is refused", "Enter a price" in pg.inner_text("#toast") and run(pg)["spots"][0]["state"] == "open")
+    pg.fill("#rprice", "200"); pg.keyboard.press("Enter")
+    check("runs: Enter sells it at the typed price, and the search is ready for the next",
+          spots(pg)[a][:2] == ("Sold", 200) and money(pg)["Collected"] == "$200" and money(pg)["Left to collect"] == "$460" and pg.evaluate("() => document.activeElement.id") == "q")
+    check("runs: the note shows on its card", pg.inner_text("#list .tcard .rnotet") == "Ship Monday")
+    pick(pg, a); pg.click("#rchange"); pg.fill("#rprice", "$180"); pg.click("#rsell")
+    check("runs: a sold spot's price can be changed", spots(pg)[a][1] == 180)
+    pick(pg, a); pg.click("#rback")
+    check("runs: a sale can be undone, and the note stays", spots(pg)[a][0] == "" and money(pg)["Collected"] == "$0" and run(pg)["spots"][0]["note"] == "Ship Monday")
+    pg.fill("#rprice", "180"); pg.click("#rsell")
+    pick(pg, b); pick(pg, c); pg.fill("#rprice", "101"); pg.click("#rsell")
+    s = spots(pg)
+    check(f"runs: several spots sell together, the price shared out between them ({s[b]}, {s[c]})", s[b][0] == s[c][0] == "Sold" and s[b][1] + s[c][1] == 101 and money(pg)["Collected"] == "$281")
+
+    # Removing: spread, keep, and back again.
+    pick(pg, d); pg.click("#rrem")
+    p = spots(pg)
+    check("runs: choosing Spread it shows the new prices first, only on unsold spots", all(p[n][2] > s[n][2] for n in names[4:]) and all(p[n] == s[n] for n in (a, b, c)) and run(pg)["spots"][3]["state"] == "open")
+    pg.click("#rremyes")
+    check(f"runs: its cost moves to the unsold spots and the costs still add up ({spots(pg)})", spots(pg)[d][0] == "Removed" and live(pg) == 660 and money(pg)["Left to collect"] == "$379" and money(pg)["Sold"] == "3 of 5")
+    pick(pg, names[4]); pg.click("#rrem"); pg.click("#rremyes")
+    check("runs: a second spread carries the first along", live(pg) == 660)
+    pick(pg, names[5]); pg.click("#rrem")
+    check("runs: with nothing left to spread over, only Keep is offered", pg.query_selector('[data-how="spread"]') is None and pg.get_attribute('[data-how="kept"]', "aria-pressed") == "true")
+    pg.click("#rclear")
+    pick(pg, d); pg.click("#rback"); pg.click("#rclear")
+    check("runs: putting the first one back undoes only its spread", live(pg) == 660 and spots(pg)[d] == s[d])
+    pick(pg, names[4]); pg.click("#rback"); pg.click("#rclear")
+    check("runs: with both back, every cost is as it started", {n: x[2] for n, x in spots(pg).items()} == before)
+    pick(pg, d); pg.click("#rrem"); pg.click('[data-how="kept"]'); pg.click("#rremyes")
+    k = spots(pg)
+    check("runs: Keep it counts the spot as yours at cost and moves no other price", k[d][0] == "Yours" and k[d][1] == before[d] and money(pg)["Yours"] == f"${before[d]}" and money(pg)["Left to collect"] == f"${660 - 281 - before[d]}" and all(k[n] == s[n] for n in names if n != d))
+    pg.fill("#q", "rodman")
+    check("runs: search finds a player's spot", list(spots(pg)) == ["Washington Spirit"])
+    pg.fill("#q", "")
+
+    # Locked: editing the saved break doesn't change a run, and the same break runs again.
+    held = spots(pg)
+    pg.click("#bmenu"); pg.click("[data-bpick]")
+    check("runs: the menu goes back to the saved break", pg.is_visible("#bstart") and pg.query_selector(".rst") is None and pg.is_hidden("#rmoney"))
+    set_boxes(pg, 1, 9); pg.click("#esave")
+    pg.click("#bstart")
+    check("runs: a break can be run more than once", len(runs(pg)) == 2 and money(pg)["Collected"] == "$0")
+    pg.click("#bmenu")
+    items = pg.evaluate("() => [...document.querySelectorAll('.breakmenu [data-rrun] small')].map((x) => x.textContent)")
+    check(f"runs: runs are listed under their break, newest first ({items})", items == ["Running · 0 of 6 sold", "Running · 3 of 5 sold"])
+    pg.click(".breakmenu [data-rrun] >> nth=1")
+    check("runs: editing the saved break leaves its runs as they were", spots(pg) == held)
+
+    # Finish, and the record.
+    pg.click("#rfinish")
+    check("runs: Finish asks when spots are unsold", "Finish with 2 spots unsold?" in pg.inner_text("#bsummary") and pg.query_selector(".rdoc") is None)
+    pg.click("#rfinishyes")
+    rec = pg.evaluate("() => Object.fromEntries([...document.querySelector('.rdoc table').rows].map((r) => [r.cells[0].textContent, r.cells[1].textContent]))")
+    check(f"runs: the record gives the cash, and the result with kept spots ({rec})",
+          rec["Collected"] == "$281" and rec["Break price"] == "−$660" and rec["Cash"] == "−$379" and rec["With kept spots"] == f"−${379 - before[d]}" and "Fees" not in pg.inner_text(".rdoc"))
+    check("runs: it lists every spot with its note", len(pg.query_selector_all(".rspots tbody tr")) == 6 and "Ship Monday" in pg.inner_text(".rspots") and pg.is_hidden("#toolbar"))
+    pg.emulate_media(media="print")
+    check("runs: only the record prints", pg.is_visible(".rdoc") and pg.is_hidden("#band") and pg.is_hidden("#breakbar"))
+    pg.emulate_media(media="screen")
+    code = export_code(pg, "#rexport") or ""
+    check("runs: Export copies an RN1 code", code.startswith("RN1:") and code_data(code)["r"]["name"] == "Friday")
+    pg.click("#rreopen")
+    check("runs: Reopen goes back to selling", spots(pg) == held and pg.is_visible("#rmoney"))
+    keep = pg.evaluate("() => JSON.parse(localStorage.getItem('cl:runs'))")
+    pg.click("#rdel"); check("runs: Delete asks first", "Delete this run?" in pg.inner_text("#bsummary") and len(runs(pg)) == 2)
+    pg.click("#rdelyes"); check("runs: Delete removes it and shows the saved break", len(runs(pg)) == 1 and pg.is_visible("#bstart"))
+    pg.close()
+
+    pg = dash_page(browser, w=1280, demo=boxes_demo(), storage={"cl:breakdownTab": "break"})
+    pg.click("#custbtn"); import_code(pg, code)
+    check("runs: an imported run comes back finished, in a browser without its break", pg.is_visible(".rdoc") and "Friday" in pg.inner_text("#bmenu"))
+    import_code(pg, "RN1:abc")
+    check("runs: a broken code is refused", "Unrecognized code" in pg.inner_text("#toast") and len(runs(pg)) == 1)
+    pg.close()
+
+    pg = dash_page(browser, w=390, demo=boxes_demo(), storage={"cl:breakdownTab": "break", "cl:runs": keep})
+    check("runs: a run is still there on the next visit", spots(pg) == held)
+    pick(pg, names[4])
+    check("runs: the bar fits on a phone", pg.evaluate("() => document.documentElement.scrollWidth") == 390 and pg.evaluate("() => document.querySelector('#rnote').getBoundingClientRect().top > document.querySelector('#rsel').getBoundingClientRect().top"))
+    pg.close()
+
+    pg = dash_page(browser, w=1280, demo=boxes_demo(), storage={"cl:breakdownTab": "break"})
+    set_boxes(pg, 1, 2); break_type(pg, "player"); pg.click("#esave"); pg.click("#bstart")
+    pg.click("#list .ck >> nth=0"); pg.fill("#rprice", "0"); pg.click("#rsell")
+    check("runs: a player break runs as a table, and a spot can go for $0", money(pg)["Sold"] == "1 of 9" and pg.inner_text(".rtable tbody tr .rp").split() == ["$0", "Sold"])
+    pg.close()
+
+
 def test_spots(browser):
     """Custom spots (owner, Dec 21): made and undone in edit mode, lists of players, kept when the type changes."""
     if not DASH.exists():
@@ -1978,6 +2093,7 @@ def main():
             ("break tab", test_break, ()),
             ("saved break", test_saved_break, ()),
             ("custom spots", test_spots, ()),
+            ("running a break", test_runs, ()),
             ("shared view", test_shared_view, ()),
             ("quick wins", test_quick_wins, ()),
             ("remaining review fixes", test_remaining, ()),

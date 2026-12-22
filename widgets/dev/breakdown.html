@@ -13,6 +13,7 @@
 <script src="lib/nav.js"></script>
 <script src="lib/view.js"></script>
 <script src="lib/breaks.js"></script>
+<script src="lib/runs.js"></script>
 <style>
   :root {
     --bg: #F5F3EF; --surface: #FFFFFF; --ink: #161616; --muted: #5E5A52; --line: #E3DFD7;
@@ -236,7 +237,7 @@
   /* The break's name (opens the list of breaks) and its details in edit mode (Dec 21). */
   .bnm { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; border: 0; background: none; padding: 0 0 4px; font-weight: 700; font-size: 14px; cursor: pointer; text-align: left; }
   .bnm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bsum1 { min-width: 0; }
-  .menu.breakmenu { width: 290px; } .bmsep { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
+  .menu.breakmenu { width: 290px; max-height: 70vh; overflow-y: auto; } .mrun > span:nth-child(2) { padding-left: 14px; } .mrun b { font-weight: 600; } .bmsep { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
   .bform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; padding-bottom: 16px; margin-bottom: 12px; border-bottom: 1px solid #EFEDE8; }
   .bform label, .bfield { display: flex; flex-direction: column; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
   .bform input { width: 280px; max-width: 100%; height: 40px; padding: 0 11px; border: 1px solid #D6D2C9; border-radius: 6px; background: var(--surface); font-size: 15px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink); }
@@ -264,6 +265,7 @@
   .thead .ck { margin-left: auto; align-self: center; }
   .tcard.sel { box-shadow: 0 0 0 2px var(--accent); }
   #list.tfocus .tcard:is(.sel, .some):not(.open) { opacity: 1; filter: none; }
+  .esel[hidden] { display: none; }
   .esel .sm { display: none; }
   .tsome, #list.tfocus .tcard:not(.open) .tsome { color: var(--accent); } .tcard.open .tsome { color: #fff; }
   .tcard:has(.ck), .ptable tr:has(.ck), .tp:has(.ck) { cursor: pointer; }
@@ -299,12 +301,15 @@
 <main class="wrap" id="main">
   <section class="breakbar" id="breakbar" aria-labelledby="bhead" hidden></section>
   <div class="toolbar" id="toolbar">
+  <div class="rmoney" id="rmoney" role="group" aria-label="Money" hidden></div>
   <div class="search">
     <input type="search" id="q" placeholder="Search players or teams" aria-label="Search players or teams" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" autocomplete="off">
     <ul class="suggest" id="suggest" role="listbox" aria-label="Pin a player" hidden></ul>
   </div>
   <div class="row bare" id="activebar"><button class="vsheetbtn" id="viewsheet" aria-haspopup="menu" aria-expanded="false"><span class="vsh-lab">View</span><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" style="width:12px;height:12px"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="row" id="chips" style="margin:0"></span><button class="link" id="clear">Clear all</button></div>
   <div class="esel" id="esel" role="group" aria-label="Selection" hidden></div>
+  <div class="esel" id="rsel" role="group" aria-label="Selected spots" hidden></div>
+  <div class="rnote" id="rnote" hidden></div>
   <button class="ebtn" id="ecancel" hidden>Cancel</button>
   <button class="ebtn esave" id="esave" hidden>Save</button>
   </div>
@@ -339,7 +344,7 @@
   };
   // Group by and Sort by are shared with the checklist (lib/view.js); the Breakdown groups by Team or Player.
   // The Break tab has no Group by: its break is by team or by player (lib/breaks.js).
-  const GROUPS = () => brk() ? [Breaks.type()] : ['team', 'player'];
+  const GROUPS = () => running() ? [Runs.active().type] : brk() ? [Breaks.type()] : ['team', 'player'];
   // The Break tab sorts by cost (Value %) or A–Z, so its ranks always follow its costs; a saved Autos or Cards sort
   // shows there as Value % and comes back on the Default tab and the checklist.
   const sorts = () => brk() ? ['name', 'value'] : View.SORTS.map(([k]) => k).filter((k) => (k !== 'value' || D.model.hasValue) && (!D.kinds || !(k in D.kinds) || D.kinds[k]) && (k !== 'pulled' || !D.kinds || D.kinds.ones));
@@ -364,6 +369,8 @@
   const brk = () => S.tab === 'break' && breakOn();
   const breakOn = () => D.model.hasValue && D.canBreak;
   const editing = () => brk() && Breaks.editing();
+  // A break being run (lib/runs.js) takes the break's place on the tab.
+  const running = () => brk() && !Breaks.editing() && !!Runs.active();
   // The number each row shows (and ranks by): the cost (value) on the Break tab, else the sorted number; sorted A–Z,
   // the rows keep showing Value % (Cards without weights).
   const metric = () => sortBy() !== 'name' ? sortBy() : D.model.hasValue ? 'value' : 'cards';
@@ -438,6 +445,7 @@
         // Customize drawer or another page redraws the box.
         changed: () => { redrawBreakbar(); render(); },
       });
+      Runs.mount({ doc: () => Nav.docId(), toast, changed: () => { renderBreakbar(); render(); } });
       bind();
     }
     redrawBreakbar();
@@ -627,27 +635,46 @@
   const counted = () => priced().filter((p) => Breaks.line(p.id).qty > 0);
   const boxesOf = (n) => `${n} box${n === 1 ? '' : 'es'}`;
   const typeName = (t) => t === 'player' ? 'Player break' : 'Team break';
+  const menuButton = (label) => `<button class="bnm" id="bmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Break: ${esc(label)}"><span>${esc(label)}</span>${CARET}</button>`;
   function summaryHtml() {
+    if (running()) return Runs.summaryHtml(menuButton(Runs.active().name));
     const t = Breaks.total(), o = Breaks.other(), any = Breaks.id() != null;
     const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${esc(pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}% · ${money(t.fees)}</span>` : '');
-    return `<div class="bsum1">${any ? `<button class="bnm" id="bmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Break: ${esc(Breaks.label())}"><span>${esc(Breaks.label())}</span>${CARET}</button>` : '<small>Break</small>'}<b id="btotal">${t.price != null ? money(t.price) : '$0'}</b><small>${any ? typeName(Breaks.type()) + ' · ' : ''}${boxesOf(t.boxes)}</small></div>
-      <div class="bchips">${chips}</div><button class="bbtn" id="${any ? 'bedit' : 'bnew'}">${any ? 'Edit break' : 'New break'}</button>`;
+    return `<div class="bsum1">${any ? menuButton(Breaks.label()) : '<small>Break</small>'}<b id="btotal">${t.price != null ? money(t.price) : '$0'}</b><small>${any ? typeName(Breaks.type()) + ' · ' : ''}${boxesOf(t.boxes)}</small></div>
+      <div class="bchips">${chips}</div><div class="racts"><button class="bbtn" id="${any ? 'bedit' : 'bnew'}">${any ? 'Edit break' : 'New break'}</button>${any && t.price != null ? '<button class="bbtn dark" id="bstart">Start break</button>' : ''}${!any && Runs.list().length ? menuButton('Runs') : ''}</div>`;
   }
   // The break's name opens the saved breaks for this set, New break and Duplicate.
   function breakMenu() {
-    const items = Breaks.list().map((b) => `<button class="mi" role="menuitemradio" aria-checked="${b.current}" data-bpick="${esc(b.id)}"><span class="mic"></span><span><b>${esc(b.label)}</b><small>${typeName(b.type)} · ${boxesOf(b.boxes)}</small></span>${b.current ? `<span class="mic">${CHECK}</span>` : '<span></span>'}</button>`).join('')
-      + '<button class="mi bmsep" role="menuitem" data-bact="new"><span class="mic"></span><span><b>New break</b></span><span></span></button><button class="mi" role="menuitem" data-bact="copy"><span class="mic"></span><span><b>Duplicate</b></span><span></span></button>';
+    // Each break is followed by its runs, newest first; runs of a deleted break come last, under their own names.
+    const runs = Runs.list(), on = running(), known = new Set(Breaks.list().map((b) => b.id));
+    const item = (attr, cur, a, b, cls) => `<button class="mi${cls || ''}" role="menuitemradio" aria-checked="${cur}" ${attr}><span class="mic"></span><span><b>${esc(a)}</b><small>${esc(b)}</small></span>${cur ? `<span class="mic">${CHECK}</span>` : '<span></span>'}</button>`;
+    const runItem = (r, name) => item(`data-rrun="${esc(r.id)}"`, on && r.current, name, r.small, ' mrun');
+    const items = Breaks.list().map((b) => item(`data-bpick="${esc(b.id)}"`, !on && b.current, b.label, `${typeName(b.type)} · ${boxesOf(b.boxes)}`) + runs.filter((r) => r.breakId === b.id).map((r) => runItem(r, r.label)).join('')).join('')
+      + runs.filter((r) => !known.has(r.breakId)).map((r) => runItem(r, `${r.name} · ${r.label}`)).join('')
+      + '<button class="mi bmsep" role="menuitem" data-bact="new"><span class="mic"></span><span><b>New break</b></span><span></span></button>'
+      + (known.size && !on ? '<button class="mi" role="menuitem" data-bact="copy"><span class="mic"></span><span><b>Duplicate</b></span><span></span></button>' : '');
     const box = Nav.openMenu($('#bmenu'), { label: 'Breaks', items, cls: 'breakmenu', align: 'left', sheetHead: '<div class="sh"><strong>Breaks</strong></div>' });
     if (box) box.onclick = (e) => {
       const m = e.target.closest('.mi'); if (!m) return;
       Nav.closeMenu(true);
       if (m.dataset.bact) startEdit(m.dataset.bact === 'new' ? Breaks.create : Breaks.duplicate);
-      else { Breaks.pick(m.dataset.bpick); $('#bmenu')?.focus(); }
+      else { resetView(); if (m.dataset.rrun) Runs.pick(m.dataset.rrun); else { Runs.pick(null); Breaks.pick(m.dataset.bpick); } $('#bmenu')?.focus(); }
     };
+  }
+  function resetView() { S.open = new Set(); S.pins.clear(); S.q = ''; $('#q').value = ''; }
+  // Start a run of the current break: its spots as they are now, biggest first, with their costs, players and card counts.
+  function startRun() {
+    if (!S.costs) return;
+    const by = membersBySpot(), cost = (k, n) => S.costs[k].get(n) || 0;
+    const spots = ordered('team').map((r) => { const t = r.full; return {
+      name: spotLabel(r.name), color: colorOf(r.name), custom: D.customNames.has(r.name), base: cost('team', r.name),
+      stats: [t.cards, t.autos, t.hits, t.ones.all - t.ones.pulled - t.ones.off, t.ones.all], players: (by.get(r.name) || []).map((p) => [p.name, cost('player', p.name)]) }; }).sort((a, b) => b.base - a.base);
+    const x = { name: Breaks.label(), breakId: Breaks.id(), type: Breaks.type(), set: Nav.title(), boxes: counted().map((p) => `${Breaks.line(p.id).qty} × ${pname(p)}`).join(', '), spots };
+    resetView(); Runs.start(x); $('#q').focus({ preventScroll: true });
   }
   function startEdit(how) {
     clearSel(); S.ask = null; S.addOpen = false; S.order = null; S.pins.clear(); S.q = ''; $('#q').value = '';
-    how(); renderBreakbar(); $('#bnamein')?.focus();
+    how(); Runs.pick(null); renderBreakbar(); $('#bnamein')?.focus();
   }
   // Leave edit mode: the page works as normal again, sorted by the break as it now is.
   function endEdit(how) {
@@ -856,8 +883,8 @@
   }
   function renderEditbar() {
     const on = editing(), bar = $('#toolbar');
-    bar.classList.toggle('editing', on);
-    $('#q').placeholder = on ? 'Search' : 'Search players or teams';
+    bar.classList.toggle('editing', on || running());
+    $('#q').placeholder = on || running() ? 'Search' : 'Search players or teams';
     $('#esel').hidden = $('#ecancel').hidden = $('#esave').hidden = !on;
     if (!on) { S.barHtml = ''; $('#esel').innerHTML = ''; return; }
     const { spots, players } = S.sel, priceOf = (kind, n) => S.costs ? S.costs[kind].get(n) || 0 : 0;
@@ -895,6 +922,10 @@
   let updateScroll = () => {}, updateViewBtn = () => {};
   function render() {
     if (spotSig() !== D.spotSig) applyTeams();
+    // A run draws itself: its spots are locked, so nothing here is worked out from the set.
+    const run = running();
+    $('#toolbar').classList.toggle('running', run); $('#rmoney').hidden = $('#rsel').hidden = !run;
+    if (!run) { $('#toolbar').hidden = $('#summary').hidden = false; $('#rnote').hidden = true; }
     if (editing()) pruneSel();
     S.rest = restTeams();
     if (!document.querySelector('#viewsheet[aria-expanded="true"]')) Nav.closeMenu();
@@ -904,6 +935,7 @@
     S.exact = ex && ex.team ? ex : null;
     S.costs = brk() && S.price != null ? { team: spotCosts('team', S.exact && S.exact.team), player: spotCosts('player', S.exact && S.exact.player) } : null;
     S.maxShare = Object.fromEntries(['team', 'player'].map((k) => [k, Math.max(0, ...(S.exact ? [...S.exact[k].values()].map((v) => v / S.price) : SetStats.rankRows(M(), k, metric()).map((r) => r.share)))]));
+    if (run) { renderEditbar(); $('#allgroups').hidden = true; S.groupKeys = []; Runs.render({ q: S.q, byName: sortBy() === 'name', open: S.open }); updateScroll(); return; }
     if (groupBy() === 'player') renderPlayers(); else renderTeams();
     renderEditbar();
     updateScroll();
@@ -1029,7 +1061,7 @@
 
   // Pinned players show as chips under the search box, with Clear all (which also clears the search).
   function renderChips() {
-    const none = !(S.pins.size || S.q.trim()) || editing();
+    const none = !(S.pins.size || S.q.trim()) || editing() || running();
     $('#activebar').classList.toggle('bare', none);
     $('#clear').hidden = none;
     $('#chips').innerHTML = [...S.pins].map((n) => `<button class="chip" data-player="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}<span aria-hidden="true">${XICON}</span></button>`).join('');
@@ -1037,7 +1069,7 @@
   const teamLabel = (p) => brk() ? teamOf(p) : homeOf(p);
   function renderSuggest() {
     const box = $('#suggest'), q = $('#q'), n = MyTeams.norm(S.q);
-    S.sug = n.length >= 2 && document.activeElement === q && !editing() ? D.players.filter((p) => MyTeams.norm(p).includes(n) && !S.pins.has(p)).slice(0, 8) : [];
+    S.sug = n.length >= 2 && document.activeElement === q && !editing() && !running() ? D.players.filter((p) => MyTeams.norm(p).includes(n) && !S.pins.has(p)).slice(0, 8) : [];
     if (S.sugIdx >= S.sug.length) S.sugIdx = S.sug.length - 1;
     box.hidden = !S.sug.length;
     q.setAttribute('aria-expanded', !!S.sug.length);
@@ -1102,7 +1134,7 @@
       for (const k of S.groupKeys || []) open ? S.open.add(k) : S.open.delete(k);
       render();
     };
-    const setTab = (t) => { if (t === S.tab || (t === 'break' && !breakOn())) return; S.tab = t; S.open = new Set(); clearSel(); store.set('breakdownTab', t); S.flip = null; render(); };
+    const setTab = (t) => { if (t === S.tab || (t === 'break' && !breakOn())) return; S.tab = t; S.open = new Set(); clearSel(); Runs.clearSel(); store.set('breakdownTab', t); S.flip = null; render(); };
     $('#tab-default').onclick = () => setTab('default');
     $('#tab-break').onclick = () => setTab('break');
     // The box editor: prices, Quantity fields and Other update the list as they change; inputs keep focus.
@@ -1139,6 +1171,8 @@
       const tip = t.closest('.binfo');
       if (tip) { closeTips(tip); const open = tip.getAttribute('aria-expanded') !== 'true'; tip.setAttribute('aria-expanded', open); if (open) delete tip.dataset.closed; else tip.dataset.closed = ''; return; }
       if (t.closest('#bmenu')) { breakMenu(); return; }
+      if (t.closest('#bstart')) { startRun(); return; }
+      if (running() && Runs.click(e)) return;
       if (t.closest('#bedit')) { startEdit(Breaks.edit); return; }
       if (t.closest('#bnew')) { startEdit(Breaks.create); return; }
       const ty = t.closest('[data-btype]');
@@ -1158,6 +1192,8 @@
       else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) e.target.value = fmtPrice(Breaks.line(id).price); }
       else if (e.target.classList.contains('bqty')) { const id = prodOf(e.target); if (id != null) e.target.value = Breaks.line(id).qty; }
     });
+    // A run's controls bar.
+    for (const el of [$('#rsel'), $('#rnote')]) { el.addEventListener('click', Runs.click); el.addEventListener('input', Runs.input); el.addEventListener('keydown', Runs.keydown); }
     // Edit mode's controls bar.
     $('#esave').onclick = () => { endEdit(Breaks.save); toast('Break saved'); };
     $('#ecancel').onclick = () => {
@@ -1193,6 +1229,7 @@
       if (e.target.closest('[data-clear-all]')) { $('#clear').click(); $('#q').focus(); return; }
       const t = e.target.closest('[data-toggle]');
       if (t && t.getAttribute('aria-disabled') !== 'true') { const n = t.dataset.toggle; S.open = S.open.has(n) ? new Set() : new Set([n]); render(); [...document.querySelectorAll(`[data-toggle="${CSS.escape(n)}"]`)].find((x) => x.offsetParent)?.focus(); return; }
+      if (running()) { Runs.click(e); return; }
       // Edit mode: a click on a card, a row or a player in an opened spot selects it.
       if (editing()) {
         const pl = e.target.closest('.tpanel .tp'), g = e.target.closest('.tpanel') ? null : e.target.closest('.group');
@@ -1214,7 +1251,7 @@
 
   // ---------- boot ----------
   // The shared files must match this page (a browser can keep earlier copies for a few minutes after a publish).
-  if (!window.SetStats || !window.MyTeams || !window.Nav || !window.View || !window.Breaks || !Nav.docId || !MyTeams.addSection || !SetStats.rankGroups || !SetStats.boxModel || !SetStats.boxInputs || !MyTeams.assign || !Breaks.spots) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  if (!window.SetStats || !window.MyTeams || !window.Nav || !window.View || !window.Breaks || !Nav.docId || !MyTeams.addSection || !SetStats.rankGroups || !SetStats.boxModel || !SetStats.boxInputs || !MyTeams.assign || !Breaks.spots || !window.Runs) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
   if (demo) { navReady = Nav.mount({ view: 'breakdown', demo, inGrist }); loadAll().catch(fail); document.addEventListener('visibilitychange', checkPulls); }
   else if (inGrist) {
     grist.ready({ requiredAccess: 'full' });

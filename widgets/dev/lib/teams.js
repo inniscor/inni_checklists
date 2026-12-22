@@ -290,12 +290,17 @@
       if (Breaks.importCode(v)) { ui.box = null; render(); $('#ctimpbtn')?.focus(); }
       return;
     }
+    if (/^RN1:/i.test(v)) {
+      if (!window.Runs || !Runs.ready() || !Breaks.ready()) { host.toast('Unrecognized code'); return; }
+      if (Runs.importCode(v)) { ui.box = null; render(); $('#ctimpbtn')?.focus(); }
+      return;
+    }
     importCode(v);
   }
   // Export copies the code; where the browser refuses, the code shows in the top box, selected, to copy by hand.
   function exportCopy(code) {
     const done = () => host.toast('Export code copied to clipboard');
-    const show = () => { ui.box = { mode: 'export', code }; render(); const t = $('#ctboxin'); if (t) { t.focus(); t.select(); } };
+    const show = () => { if (!ui.open) openDrawer(); ui.box = { mode: 'export', code }; render(); const t = $('#ctboxin'); if (t) { t.focus(); t.select(); } };
     try { (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(code) : Promise.reject()).then(done, show); } catch (e) { show(); }
   }
   function focusKey(el) {
