@@ -44,7 +44,6 @@
     const text = (s, n) => String(s ?? '').slice(0, n);
     const spots = (Array.isArray(r && r.spots) ? r.spots : []).map((s) => ({
       name: text(s && s.name, 80) || 'Spot', color: /^#[0-9a-f]{6}$/i.test(s && s.color) ? s.color : '#D6D2C9', custom: !!(s && s.custom), base: Math.round(amount(s && s.base)),
-      stats: Array.isArray(s && s.stats) && s.stats.length === 5 ? s.stats.map((x) => Math.round(Number(x) || 0)) : null,
       players: (Array.isArray(s && s.players) ? s.players : []).filter(Array.isArray).map((p) => [text(p[0], 80), Math.round(amount(p[1]))]),
       state: ['sold', 'kept', 'spread'].includes(s && s.state) ? s.state : 'open', price: amount(s && s.price), at: Number(s && s.at) || 0, note: text(s && s.note, 500) }));
     const ok = (i) => Number.isInteger(i) && i >= 0 && i < spots.length;
@@ -192,13 +191,12 @@
     }
     $('#list').innerHTML = `<div class="tgrid">${order.map((i) => {
       const s = r.spots[i], open = view.open.has('r' + i), on = ui.sel.has(i);
-      const st = s.stats, foot = st ? `<div class="tfoot">${plural(st[0], 'card')} · ${plural(st[1], 'auto')} · ${plural(st[2], 'case hit')}<br>${st[3]} of ${st[4]} 1/1s live</div>` : '';
       return `<article class="tcard group${open ? ' open' : ''}${on ? ' sel' : ''}" data-rspot="${i}" aria-label="${esc(s.name)}: asking ${usd(ask(c[i]))}, cost ${usd(c[i])}">
         <span class="trule" style="background:${esc(s.color)}" aria-hidden="true"></span>
         <div class="thead"><h2>${/ - Others$/.test(s.name) ? `${esc(s.name.slice(0, -9))} <span class="rest">- Others</span>` : esc(s.name)}</h2>${box(s, i)}</div>
         <div class="tfig"><b>${usd(ask(c[i]))}</b><small class="rask${up.has(i) ? ' rup' : ''}">asking</small><span>Cost ${usd(c[i])}</span></div>
         <div class="ttop">${s.players.slice(0, 3).map(([n, p]) => `<div class="tp"><span>${esc(n)}</span><span>${share(s, c[i], p)}</span></div>`).join('')}</div>
-        ${s.note ? `<div class="rnotet">${esc(s.note)}</div>` : ''}${foot}
+        ${s.note ? `<div class="rnotet">${esc(s.note)}</div>` : ''}
         <button class="tmore" data-toggle="r${i}" aria-expanded="${open}"><span>${plural(s.players.length, 'player')}</span><span class="chev">${CHEV}</span></button></article>${open ? panel(s, c[i], i) : ''}`;
     }).join('')}</div>`;
   }

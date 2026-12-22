@@ -7,6 +7,7 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 ### Added (Dec 22): pages for teams and spots, shared with watchlists
 - **A team opens as a page of its own:** its numbers, then each player with her value and all her cards, which open to their parallels and say how their 1/1s stand. The other teams are beside it. It follows the Product choice on the Breakdown and the Product filter on the Checklist and 1/1s.
 - **One icon opens a list,** wherever there is one: on an opened team on the Breakdown, an opened team heading on the Checklist and 1/1s, an opened spot on Break, a watchlist in the filters and in Customize (in place of its Open button).
+- **Cards on Break** no longer show card, auto, case hit and 1/1 counts; a spot's list has them. The Breakdown's cards keep them, for comparing teams.
 - **A break's spot opens too,** saved or running. A running break's spot shows its asking price and cost and has no selling controls. The spots selected to sell stay selected.
 - **One component draws all three pages** (new shared file, `lib/group.js`): anything added for a watchlist applies to teams and spots. The Checklist's own list uses the same card rows.
 - **A watchlist opened from the Breakdown** opens there, with no page load.

@@ -242,7 +242,10 @@
   .gname { min-width: 0; display: flex; flex-direction: column; } .gname small { font-size: 13px; color: var(--muted); display: flex; align-items: center; }
   .gt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font: 800 22px/1.1 var(--cond); letter-spacing: .04em; text-transform: uppercase; color: var(--ink); } .gt .wmark .wi { width: 15px; height: 15px; }
   .gfig { flex: none; margin-left: auto; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
-  button.gopen { color: var(--accent); } .gopen { flex: none; width: 28px; height: 28px; display: grid; place-items: center; margin-right: -8px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--accent); cursor: pointer; } .gopen:hover { background: var(--line); } .gopen svg { width: 17px; height: 17px; } .ghwrap .gopen { width: 32px; height: 32px; }
+  /* The list button: outlined, filled on hover. Its outline is drawn inside it, so on a phone it can be 44px to tap without looking it. */
+  .gopen { position: relative; flex: none; width: 32px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; } button.gopen { color: var(--accent); }
+  .gopen::before { content: ""; position: absolute; inset: 0; border: 1.5px solid var(--accent); border-radius: 6px; background: var(--surface); } .gopen svg { position: relative; width: 17px; height: 17px; }
+  .gopen:hover { color: #fff; } .gopen:hover::before { background: var(--accent); }
   #gv .group { margin-top: 12px; border: 0; border-radius: 8px; background: var(--surface); box-shadow: 0 1px 0 #D6D2C9; overflow: visible; }
   .group.gsplit, #gv .group.gsplit { background: none; box-shadow: none; }
   .gpart { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; } .gpart:not(.first) { padding-top: 6px; } .gpart:not(.first) .cards { border-top: 0; } .gsplit > * + * { margin-top: 10px; }
@@ -266,7 +269,7 @@
   #gv .btn:not(.ghost):not(.dark):not(.wred) { border-color: var(--ink); }
   @media (max-width: 1000px) { .cpars { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 820px) {
-    .cards { grid-template-columns: 1fr; padding: 0 14px 6px; } .cpars { grid-template-columns: 1fr 1fr; } button.cpar { min-height: 44px; } .ghwrap { padding-right: 8px; } .gopen, .ghwrap .gopen { width: 44px; height: 44px; margin-right: 0; } .ghwrap:has(> .gopen) { gap: 0; padding-right: 0; }
+    .cards { grid-template-columns: 1fr; padding: 0 14px 6px; } .cpars { grid-template-columns: 1fr 1fr; } button.cpar { min-height: 44px; } .ghwrap { padding-right: 8px; } .gopen, .ghwrap .gopen { width: 44px; height: 44px; } .gopen::before { inset: 5px 3px; } .ghwrap:has(> .gopen) { gap: 0; padding-right: 6px; }
     .back { min-height: 44px; margin: 4px 0 -6px; } .gvcols { display: block; padding-top: 12px; } .gvrail { display: none; }
     .wtabs { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; } .wtabs button { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 44px; min-width: 44px; justify-content: center; padding: 0 14px; border: 1px solid #D6D2C9; border-radius: 22px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; } .wtabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
     .wtop { flex-wrap: wrap; padding: 16px; } .wtop > div { flex: 1 0 100%; } .wtop .btn { min-height: 44px; }

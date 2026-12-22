@@ -142,7 +142,7 @@
   .tdot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #D6D2C9; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); margin-right: 5px; vertical-align: 0; }
   .ropt .tdot { margin-right: 0; }
   /* Card rows, sections and the pages behind the tabs are drawn and styled by lib/group.js. */
-  .wropt { display: flex; align-items: center; gap: 4px; } .wropt .ropt { flex: 1; min-width: 0; }
+  .wropt { display: flex; align-items: center; gap: 4px; } .wropt .ropt { flex: 1; min-width: 0; } @media (min-width: 821px) { .wropt { gap: 8px; } .wropt .gopen { width: 28px; height: 24px; } .wropt .gopen svg { width: 14px; height: 14px; } }
   .ghead .wcount { margin-left: 6px; }
   #list .group { scroll-margin-top: var(--stick-h, 0px); }
   #fbtn, #viewsheet { display: none; }

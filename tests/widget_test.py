@@ -859,7 +859,7 @@ def test_spots(browser):
     names = lambda pg: [r["name"] for r in dash_rows(pg)]
     bar = lambda pg: " ".join(pg.inner_text("#esel").split())
     spots = lambda pg: {x["name"]: x["players"] for x in pg.evaluate("() => { const s = Object.values(JSON.parse(localStorage.getItem('cl:breaks2')).sets)[0]; return (s.draft || s.list.find((b) => b.id === s.current)).spots; }")}
-    pg = dash_page(browser, w=1280, h=600, demo=boxes_demo(), storage={"cl:breakdownTab": "break"})
+    pg = dash_page(browser, w=1280, h=480, demo=boxes_demo(), storage={"cl:breakdownTab": "break"})
     check("spots: outside edit mode nothing is selectable", pg.query_selector("#list .ck") is None and pg.is_hidden("#esave"))
     set_boxes(pg, 1, 4)
     start = names(pg); before = costs(pg)
@@ -1704,7 +1704,7 @@ def test_group_pages(browser):
     """A team, a watchlist and a break's spot share one page (owner, Dec 22), opened by its list icon and left by its back link."""
     if not DASH.exists():
         return
-    facts = lambda pg, sel: pg.evaluate("(q) => { const c = document.querySelector(q); return [c.querySelector('.tfig b').textContent, c.querySelector('.tmore').innerText.trim(), ...c.querySelector('.tfoot').innerText.split(/ · |\\n/).filter((x) => !x.startsWith('0 '))]; }", sel)
+    facts = lambda pg, sel: pg.evaluate("(q) => { const c = document.querySelector(q); return [c.querySelector('.tfig b').textContent, c.querySelector('.tmore').innerText.trim(), ...(c.querySelector('.tfoot') || { innerText: '' }).innerText.split(/ · |\\n/).filter((x) => !x.startsWith('0 '))]; }", sel)
     top = lambda pg: pg.inner_text("#gv .wtop")
     focus = lambda pg, a: pg.evaluate("(a) => document.activeElement.getAttribute(a)", a)
 
@@ -1755,6 +1755,7 @@ def test_group_pages(browser):
         check(f"pages: no watchlist icons in {what}", pg.query_selector("#gv .wmark") is None)
         if start: check("pages: no selling controls on a spot's page", pg.is_hidden("#rsel") and pg.query_selector("#gv .ck, #gv input") is None)
         pg.click("#gvback"); pg.click(".tmore")
+    check("pages: a break's cards leave the card counts to the list", pg.query_selector(".tcard .tfoot") is None)
     check("pages: the spots selected to sell stay selected", pg.is_checked("#list .ck >> nth=1") and pg.is_visible("#rprice"))
     pg.close()
 
