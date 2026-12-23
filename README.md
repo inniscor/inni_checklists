@@ -58,11 +58,11 @@ The site is published by the **Publish site** GitHub Actions workflow on every p
 | `widgets/latest/` | Live set docs (default) | Not in the repo. Generated at publish time from the version named in `widgets/LATEST`. |
 | `widgets/v1/`, `v2/`, … | Any doc that needs a fixed version | Frozen once released. Never edit a released folder. |
 
-A widget folder can hold more than `index.html`: it also has `breakdown.html`, added to a doc as its own custom widget (up to v13 the team and player Breakdown with its Break tab, on a page named **Breakdown**; from v14 only Break, at the same address so that no widget's access is reset, on a page named **Break** or still **Breakdown**), and `lib/`, the shared components both pages load by relative path: `lib/page.js` (the theme and small helpers; load it first), `lib/setdata.js` (reads the doc's tables once, shaped the same for every page), `lib/search.js` (the search box and pinned players), `lib/ranks.js` (teams, players and spots as ranked cards or a table), `lib/breakdown.js` (the Breakdown tab), `lib/stats.js` (team and player stats), `lib/teams.js` (the Customize drawer), `lib/watchlists.js` (watchlists: their marks, their part of the drawer and their editor), `lib/steps.js` (the browser's Back and Forward), `lib/group.js` (the page of a team, a watchlist or a break's spot, and the card rows the Checklist shares with it), `lib/nav.js` (the header's view and set menus, and the popup menus), `lib/view.js` (Group by, Sort by, the sticky toolbar and Back to top, one saved choice for both pages) and `lib/breaks.js` (the Break tab's saved breaks, their custom spots, and the Customize section), and `lib/runs.js` (running a saved break: selling its spots). Break's tabs link the doc's page named **Checklist**; from v15 the Checklist doesn't link to Break, which is leaving Grist.
+A widget folder can hold more than `index.html`: it also has `breakdown.html`, which was Break inside Grist up to v14 and is no longer on any doc's page, and `lib/`, the shared components loaded by relative path: `lib/page.js` (the theme and small helpers; load it first), `lib/setdata.js` (reads the doc's tables once, shaped the same for every page), `lib/search.js` (the search box and pinned players), `lib/ranks.js` (teams, players and spots as ranked cards or a table), `lib/breakdown.js` (the Breakdown tab), `lib/stats.js` (team and player stats), `lib/teams.js` (the Customize drawer), `lib/watchlists.js` (watchlists: their marks, their part of the drawer and their editor), `lib/steps.js` (the browser's Back and Forward), `lib/group.js` (the page of a team, a watchlist or a break's spot, and the card rows the Checklist shares with it), `lib/nav.js` (the header's view and set menus, and the popup menus), `lib/view.js` (Group by, Sort by, the sticky toolbar and Back to top, one saved choice for both pages) and `lib/breaks.js` (the Break tab's saved breaks, their custom spots, and the Customize section), and `lib/runs.js` (running a saved break: selling its spots). Break's tabs link the doc's page named **Checklist**; from v15 the Checklist doesn't link to Break, which is leaving Grist.
 
 `break/` is the standalone Break page, a prototype served at `/break/`: an ordinary web page rather than a Grist widget, so a break can mix products from several sets. It reads every set listed in `sets.json` from its public Grist document (`break/lib/sets.js`), keeps breaks and runs only in the browser (`break/lib/breaks.js`), and uses the shared files of a fixed release (`widgets/v14/lib/`). It publishes with the site on every merge to `main`; it has no numbered versions. Test it with `python3 tests/break_page_test.py`.
 
-Each set in `sets.json` has `url` (its Checklist page) and may have `breakdown` (the page that was its Breakdown, and is Break from v14); from there, the set menu opens a set's `breakdown` when it has one, else its `url`. Releases copy the whole folder, so each version keeps the components it was tested with.
+Each set in `sets.json` has `url` (its Checklist page), which the set menu opens. `breakdown` pointed to its Break page, which has been deleted; only `breakdown.html` reads it. Releases copy the whole folder, so each version keeps the components it was tested with.
 
 Widget URL pattern: `https://inniscor.github.io/inni_checklists/widgets/<folder>/`
 
@@ -93,21 +93,28 @@ Set the doc's custom widget URL to a numbered folder instead of `latest/`.
 ### Rolling back
 Change `widgets/LATEST` back to the previous version and push, or pin the affected doc to the previous version.
 
+Before going back to v14 or earlier, hide `Products.Box_Price` from everyone but the owner again, with an access rule. Those versions show a Break link to anyone who can read it, and the Break pages are gone.
+
+`break/` has no versions. To undo a change there, revert it on `main`.
+
 ### Building locally
 `bash scripts/build-site.sh` writes the site to `_site/`. It fails if `LATEST` names a missing version or if a `widgets/latest/` folder was committed.
 
 ## Set list
 
-`sets.json` (at the site root) lists the checklists the widget's set switcher links to, grouped by year (`"years": [{ "year": "2026", "sets": [...] }]`). Each set has an `order` number, a `name`, an optional `sub` line, the Grist `doc` ID (used to mark the set you're in) and a `url`. Each year lists its sets by `order`, lowest first. Featured lists them highest first. Number sets in steps of 10 (10, 20, 30…) so a new set can slot in between without renumbering the rest. Sets without an `order` go last. Keep the file in ascending order too, since widgets before v5 list sets in file order (Featured included). Leave out `url` (and `doc`) for a set that isn't ready yet, such as a "Coming Soon..." entry: it's listed dimmed and can't be clicked. Add the link once the doc is ready. Add `"featured": true` to show a set in the **Featured** section at the top of the menu as well as under its year; if more than three are marked, the three with the highest `order` are shown. The menu opens with Featured expanded and the years collapsed, and only one section is open at a time. Point `url` at the doc's Checklist page with `?style=singlePage` so it opens without Grist's side panel and header. Adding a set is a one-line change here; no doc or widget change is needed. Widgets from v1 to v3 don't read it.
+`sets.json` (at the site root) lists the checklists the widget's set switcher links to, grouped by year (`"years": [{ "year": "2026", "sets": [...] }]`). Each set has an `order` number, a `name`, an optional `sub` line, the Grist `doc` ID (used to mark the set you're in) and a `url`. Each year lists its sets by `order`, lowest first. Featured lists them highest first. Number sets in steps of 10 (10, 20, 30…) so a new set can slot in between without renumbering the rest. Sets without an `order` go last. Keep the file in ascending order too, since widgets before v5 list sets in file order (Featured included). Leave out `url` (and `doc`) for a set that isn't ready yet, such as a "Coming Soon..." entry: it's listed dimmed and can't be clicked. Add the link once the doc is ready. Add `"featured": true` to show a set in the **Featured** section at the top of the menu as well as under its year; if more than three are marked, the three with the highest `order` are shown. The menu opens with Featured expanded and the years collapsed, and only one section is open at a time. Point `url` at the doc's Checklist page with `?style=singlePage` so it opens without Grist's side panel and header. Adding a set is a one-line change here; no doc or widget change is needed. Break reads the same list and offers every set in it that has a `doc`. Widgets from v1 to v3 don't read it.
 
 `sets.json` isn't versioned: a change to it reaches every doc on v4 or later as soon as the site republishes, without a widget release.
 
 ### Adding a new set
+The template is behind the live docs: it still has a Break page and an access rule that hides `Products.Box_Price`. Until it's [refreshed](#updating-the-template), delete both from a new doc.
+
 1. Import `schema/checklist-template.grist` in Grist (Add New → Import Document) and fill in the checklist data.
 2. Fill in **Teams**: one row per team exactly as written in `Cards.Team`, with its hex `Color`.
 3. Open the Checklist page and check that the custom widget has **Full document access** and loads.
 4. Share it the same way as the other set docs, and take its Checklist page link with `?style=singlePage` added.
-5. Add the set to `sets.json` under its year (order, name, sub line, doc ID, that link). Mark it `"featured": true` to show it at the top; of the featured sets, only the three with the highest `order` appear there.
+5. Fill in `Products.Box_Price` and **Box_Facts**, which Break uses to price the set's boxes.
+6. Add the set to `sets.json` under its year (order, name, sub line, doc ID, that link). Mark it `"featured": true` to show it at the top; of the featured sets, only the three with the highest `order` appear there.
 
 ## Schema
 
@@ -143,4 +150,6 @@ python3 tests/widget_test.py              # widgets/dev
 python3 tests/widget_test.py widgets/v4   # a release folder
 ```
 
-Set `CHROME_PATH` to use an installed Chrome instead. The script exits non-zero if a check fails or the page throws an error. `tests/` isn't published to the site.
+`python3 tests/break_page_test.py` does the same for the standalone Break page, with two stand-in sets.
+
+Set `CHROME_PATH` to use an installed Chrome instead. Both scripts exit non-zero if a check fails or the page throws an error. `tests/` isn't published to the site.
