@@ -1,9 +1,9 @@
 // The legend: a ? beside Customize opens every icon in use with its name (owner, Dec 22). A dropdown on wider screens, a
-// sheet on phones. It lists only what this set and this viewer's watchlists use.
+// sheet on phones. It lists only what this set has.
 //
 // A page uses it like this:
-//   Legend.mount({ data, lists })   data() → lib/setdata.js's D; lists() → the watchlists in use (left out where they
-//     don't mark anything). Adds the ? to the header, before Customize. Load after lib/ranks.js and lib/group.js.
+//   Legend.mount({ data })   data() → lib/setdata.js's D. Adds the ? to the header, before Customize. Load after
+//     lib/ranks.js and lib/group.js.
 (() => {
   const $ = (s) => document.querySelector(s), esc = Page.esc;
   let host = null, open = false; const phone = matchMedia('(max-width: 600px)');
@@ -13,9 +13,8 @@
   function groups() {
     const D = host.data(), { PGLYPH, PGLYPH_CUSTOM, SLASH, STATES } = GroupView, k = D.kinds;
     return [
-      ['Cards', [k.autos && [sq('auto'), 'Autograph'], k.mem && [sq('relic'), 'Memorabilia'], k.hits && [sq('case'), 'Case hit'], [PGLYPH, 'Parallels'], D.excByKey.size && [PGLYPH_CUSTOM, 'Parallels, custom print run'], D.rookies.size && ['<b class="rc">RC</b>', 'Rookie']]],
+      ['Cards', [k.autos && [sq('auto'), 'Autograph'], k.mem && [sq('relic'), 'Memorabilia'], k.hits && [sq('case'), 'Case hit / SSP'], [PGLYPH, 'Parallels'], D.excByKey.size && [PGLYPH_CUSTOM, 'Custom print run'], D.rookies.size && ['<b class="rc">RC</b>', 'Rookie']]],
       ['1/1s', k.ones ? [[sq('ones'), 'Live'], [SLASH.pulled, STATES.pulled[0]], D.hasOffMarket && [SLASH.off, STATES.off[0]]] : []],
-      ['Watchlists', (host.lists ? host.lists() : []).map((l) => [Watch.icon(l, 18), l.name])],
     ].map(([h, l]) => [h, l.filter(Boolean)]).filter(([, l]) => l.length);
   }
   function show(on) {

@@ -1909,7 +1909,7 @@ def test_quick_filter(browser):
     pg.close()
     for what, pg in (("the Checklist", demo_page(browser, "checklist", by="team", w=1280, storage={"cl:watchlists": {"on": True, "current": "a", "lists": [{"id": "a", "name": "Favorites", "icon": "star", "color": "#B85A22", "players": ["Trinity Rodman"], "on": True}]}})), ("Break", dash_page(browser, brk=True, demo=boxes_demo()))):
         pg.click("#lgbtn"); names = pg.evaluate("() => [...document.querySelectorAll('#legend li')].map((x) => x.textContent.trim())")
-        check(f"legend: {what} lists the icons in use, by name ({names})", all(any(n.endswith(x) for n in names) for x in ("Autograph", "Parallels", "Live", "Pulled")) and ("Favorites" in names) == (what != "Break") and pg.evaluate("() => [...document.querySelectorAll('#legend li')].every((x) => x.querySelector('.lgi').innerHTML.trim())"))
+        check(f"legend: {what} lists the icons in use, by name ({names})", all(any(n.endswith(x) for n in names) for x in ("Autograph", "Parallels", "Live", "Pulled")) and "Favorites" not in names and "Custom print run" in names and pg.evaluate("() => [...document.querySelectorAll('#legend li')].every((x) => x.querySelector('.lgi').innerHTML.trim())"))
         pg.keyboard.press("Tab"); check("legend: focus stays in it", pg.evaluate("() => document.activeElement.className") == "lgx")
         pg.keyboard.press("Escape"); check("legend: Escape closes it", pg.is_hidden("#legend") and pg.evaluate("() => document.activeElement.id") == "lgbtn")
         pg.click("#lgbtn"); pg.mouse.click(300, 500); check("legend: a click elsewhere closes it", pg.is_hidden("#legend"))

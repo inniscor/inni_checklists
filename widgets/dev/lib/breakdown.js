@@ -19,17 +19,10 @@
     const list = SetStats.rankRows(model, kind, metric());
     return sort() === 'name' ? list.map((r) => ({ ...r, rank: '' })).sort((a, b) => a.name.localeCompare(b.name)) : Ranks.ranked(list);
   }
-  // All products, or one; grouped by brand when names share a first word.
+  // All products, or one, by their full names (owner, Dec 22).
   function productRow(row) {
-    const ps = host.data().products.filter(name), on = host.state.products, first = (p) => name(p).split(/\s+/)[0], brands = new Map();
-    for (const p of ps) brands.set(first(p), (brands.get(first(p)) || 0) + 1);
-    const byBrand = ps.length > 1 && ps.every((p) => brands.get(first(p)) > 1 && name(p).includes(' '));
-    let last = null, h = `<button class="ppill" data-prodpick="" aria-pressed="${!on.size}">All products</button>`;
-    for (const p of ps) {
-      if (byBrand && first(p) !== last) { last = first(p); h += `<span class="pbrand">${esc(last)}</span>`; }
-      h += `<button class="ppill" data-prodpick="${p.id}" aria-pressed="${on.has(String(p.id))}">${esc(byBrand ? name(p).slice(first(p).length + 1) : name(p))}</button>`;
-    }
-    row.hidden = ps.length < 2; row.classList.toggle('one', brands.size === 1); row.innerHTML = h;
+    const ps = host.data().products.filter(name), on = host.state.products, pill = (id, label, chosen) => `<button class="ppill" data-prodpick="${id}" aria-pressed="${chosen}">${esc(label)}</button>`;
+    row.hidden = ps.length < 2; row.innerHTML = pill('', 'All products', !on.size) + ps.map((p) => pill(p.id, name(p), on.has(String(p.id)))).join('');
     row.onclick = (e) => {
       const b = e.target.closest('[data-prodpick]'); if (!b) return;
       on.clear(); if (b.dataset.prodpick) on.add(b.dataset.prodpick);
@@ -64,10 +57,9 @@
   const STYLES = `
   .prodrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 2px; }
   .ppill { height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid #D6D2C9; background: var(--surface); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-  /* A phone keeps them on one line, which scrolls when there are more; the brand shows only when there are several. */
-  @media (max-width: 760px) { .prodrow { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 4px -10px 2px; padding: 0 10px; } .prodrow > * { flex: none; } .ppill { height: 40px; border-radius: 20px; } .prodrow.one .pbrand { display: none; } }
-  .ppill[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .pbrand { margin-left: 10px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }`;
+  /* A phone keeps them on one line, which scrolls when there are more. */
+  @media (max-width: 760px) { .prodrow { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 4px -10px 2px; padding: 0 10px; } .prodrow > * { flex: none; } .ppill { height: 40px; border-radius: 20px; } }
+  .ppill[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }`;
   function mount(h) { host = h; const s = document.createElement('style'); s.id = 'breakdown-styles'; s.textContent = STYLES; document.head.prepend(s); }
   window.Breakdown = { products: productRow, mount, render, click, close, reset: () => { open = new Set(); }, GROUPS, sorts };
 })();

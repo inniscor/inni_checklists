@@ -391,7 +391,7 @@
     });
     mountCustomize();
     // The search, the pinned players and the product carry across the tabs; the other filters are the Checklist's and 1/1s'.
-    Legend.mount({ data: () => D, lists: () => Watch.live() });
+    Legend.mount({ data: () => D });
     Breakdown.mount({ data: () => D, state: { players: S.players, products: S.f.product, q: () => S.q }, changed: () => render(), toast });
     const togglePill = (e) => {
       const b = e.target.closest('[data-f]'); if (!b) return false;
