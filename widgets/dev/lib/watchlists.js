@@ -129,8 +129,8 @@
   }
   function openPick(name, focus) {
     const items = W.lists.map((l) => { const on = onList(l, name); return `<button class="mi" role="menuitemcheckbox" aria-checked="${on}" data-wlpickto="${esc(l.id)}">${icon(l, 16)}<span>${esc(l.name)}</span>${on ? Page.icons.check : ''}</button>`; }).join('') + `${W.lists.length ? '<div class="wlsep"></div>' : ''}<button class="mi wlnew" role="menuitem" data-wlpickto="">${PLUS}<span>New list</span></button>`;
-    const box = Nav.openMenu($('#wlpick'), { label: 'Watchlists', items, cls: 'wlmenu', sheetHead: '<div class="sh wlsh"><b>Watchlists</b><button data-wldone>Done</button></div>' }); if (!box) return;
-    if (focus) box.querySelector(`[data-wlpickto="${CSS.escape(focus)}"]`)?.focus();
+    const box = Nav.openMenu($('#wlpick'), { label: 'Watchlists', items, cls: 'wlmenu', sheetHead: '<div class="sh wlsh"><b>Watchlists</b><button class="mi" role="menuitem" data-wldone>Done</button></div>' }); if (!box) return;
+    (focus ? box.querySelector(`[data-wlpickto="${CSS.escape(focus)}"]`) : box.querySelector('[aria-checked="true"]') || box.querySelector('[data-wlpickto]'))?.focus();
     box.onclick = (e) => {
       if (e.target.closest('[data-wldone]')) { Nav.closeMenu(true); return; }
       const b = e.target.closest('[data-wlpickto]'); if (!b) return;
@@ -238,7 +238,7 @@
   /* A player's lists. */
   .wdd { flex: none; margin-left: auto; } .wddb { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; max-width: 220px; padding: 0 14px; border: 1px solid #D6D2C9; border-radius: 20px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; } .wddb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wddb:hover, .wddb[aria-expanded="true"] { border-color: var(--ink); } .wddb .ico { flex: none; width: 12px; height: 12px; color: var(--muted); }
   .menu.wlmenu { width: 250px; } .wlmenu .mi { min-height: 42px; } .wlmenu .mi span { overflow-wrap: anywhere; } .wlmenu .mi .ico { width: 14px; height: 14px; color: var(--accent); } .wlmenu .wlnew { margin-top: 4px; color: var(--accent); font-weight: 600; } .wlmenu .wlnew svg { width: 16px; height: 16px; } .wlmenu .wlsep { height: 1px; margin: 4px 6px 0; background: var(--line); }
-  .wlmenu .wlsh { display: flex; align-items: center; justify-content: space-between; } .wlsh b { font: 800 22px var(--cond); letter-spacing: .04em; text-transform: uppercase; } .wlsh button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #EFEDE8; font-weight: 600; cursor: pointer; }
+  .wlmenu .wlsh { display: flex; align-items: center; justify-content: space-between; } .wlsh b { font: 800 22px var(--cond); letter-spacing: .04em; text-transform: uppercase; } .wlmenu .wlsh .mi { width: auto; display: inline-flex; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #EFEDE8; font-weight: 600; cursor: pointer; }
   .wgo { display: inline-flex; gap: 8px; } .cthead:has(.wgo) { flex-wrap: nowrap; }
   .wsrow { display: flex; align-items: center; gap: 6px; min-height: 40px; padding-left: 10px; font-size: 15px; } .wsrow span { flex: 1; min-width: 0; margin-left: 3px; overflow-wrap: anywhere; } .wsrow .gopen:disabled { opacity: .3; pointer-events: none; }
   /* The page's editor. */

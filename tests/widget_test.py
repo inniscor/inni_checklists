@@ -163,7 +163,7 @@ def test_dashboard(browser):
           and pg.evaluate("() => [...document.querySelectorAll('#groupby button')].map((b) => b.textContent)") == ["Team", "Player"]
           and pg.get_attribute('#groupby [data-group="team"]', "aria-pressed") == "true")
     check("dashboard: Sort by offers A–Z and the stats the set has (no memorabilia or case hits here); without weights it sorts by Cards",
-          sort_options(pg) == ["A–Z", "Cards", "Autos", "Live 1/1s", "1/1s pulled"] and pg.get_attribute("#sortbtn", "data-sort-current") == "cards")
+          sort_options(pg) == ["A–Z", "Cards", "Autos", "Live 1/1s"] and pg.get_attribute("#sortbtn", "data-sort-current") == "cards")
     check("dashboard: by default teams are ranked by cards (shared cards count half; ties by numbered copies, then name)",
           [r["name"] for r in dash_rows(pg)] == ["Gotham FC", "Kansas City Current", "Angel City FC", "Washington Spirit", "Houston Dash", "Portland Thorns FC"])
     sort_by(pg, "autos")
@@ -229,6 +229,8 @@ def test_dashboard(browser):
     pg.fill("#q", "temwa"); pg.press("#q", "ArrowDown"); pg.press("#q", "Enter"); pg.evaluate("() => { window.__same = 1; }")
     pg.click("#tab-checklist")
     check("tabs: the product and the pinned player carry to the Checklist", pg.is_visible('#chips [data-player="Temwa Chawinga"]') and pg.get_attribute('#prodrow [data-prodpick="2"]', "aria-pressed") == "true" and pg.is_visible("#prodrow") and pg.query_selector('#rail [data-f="product"]') is None)
+    pg.click("#tab-ones"); live, all_ = (int(x) for x in re.match(r"(\d+) of (\d+) live", pg.inner_text("#count")).groups())
+    check(f"tabs: 1/1s are counted live, there and in the headings ({live} of {all_})", 0 < live <= all_ and all(x.endswith(" live") for x in pg.evaluate("() => [...document.querySelectorAll('#list .gcount')].map((x) => x.textContent)")))
     check("tabs: one product at a time, and the 1/1s tab has the same choice", (pg.click("#tab-ones"), pg.click('#prodrow [data-prodpick="1"]'))[1] is None and pg.evaluate("() => [...document.querySelectorAll('#prodrow [aria-pressed=\"true\"]')].map((b) => b.dataset.prodpick)") == ["1"])
     pg.click('#prodrow [data-prodpick="2"]')
     pg.click("#tab-ones"); pg.click("#tab-breakdown")
@@ -399,7 +401,7 @@ def test_value(browser):
 
     pg = dash_page(browser, demo=valued_demo())
     check("value: with weights, Value % follows A–Z in Sort by and is the default",
-          sort_options(pg) == ["A–Z", "Value %", "Cards", "Autos", "Live 1/1s", "1/1s pulled"] and pg.get_attribute("#sortbtn", "data-sort-current") == "value")
+          sort_options(pg) == ["A–Z", "Value %", "Cards", "Autos", "Live 1/1s"] and pg.get_attribute("#sortbtn", "data-sort-current") == "value")
     rows = dash_rows(pg)
     # Washington: Rodman base 11 + auto 33. KC: Temwa 4 + 12 (auto) + her half of Bethune/Temwa (4) + her part of the
     # Gotham/KC dual (4), Bethune 5. Gotham: Rose 6, Esther 3, Rose/Shaw 12, Esther's part of the dual 3.
@@ -1031,10 +1033,10 @@ def test_shared_view(browser):
 def test_quick_wins(browser):
     """UX review quick wins (Dec 8): ranks follow the sort, units, focus, live region, phone tap sizes."""
     pg = dash_page(browser)
-    sort_by(pg, "pulled")
+    sort_by(pg, "ones")
     rows = dash_rows(pg)
     live = {r["name"]: r["rank"] for r in rows}
-    check("ranks: sorted by 1/1s pulled, equal numbers share a rank and ranks follow the order",
+    check("ranks: sorted by live 1/1s, equal numbers share a rank and ranks follow the order",
           [int(r["rank"]) for r in rows] == sorted(int(r["rank"]) for r in rows) and live["Angel City FC"] == live["Washington Spirit"])
     sort_by(pg, "cards")
     check("units: a count names its unit, with its share beside it",
@@ -1864,7 +1866,7 @@ def test_player_pages(browser):
     pg.close()
 
     pg = demo_page(browser, "checklist", by="player", w=390, storage=lists); pg.click("#list .ghead >> nth=0"); pg.click("#list .gstripe"); check("players: on a phone, no row of names for her alone", pg.is_hidden(".wtabs"))
-    pg.click("#wlpick"); check("players: on a phone the lists are a sheet, 44px to tap", pg.is_visible(".sheet.wlmenu") and pg.evaluate("() => [...document.querySelectorAll('.wlmenu button')].every((b) => b.getBoundingClientRect().height >= 44)"))
+    pg.click("#wlpick"); check("players: on a phone the lists are a sheet, 44px to tap", pg.is_visible(".sheet.wlmenu") and pg.get_attribute("[data-wldone]", "role") == "menuitem" and pg.evaluate("() => [...document.querySelectorAll('.wlmenu button')].every((b) => b.getBoundingClientRect().height >= 44)"))
     pg.click("[data-wldone]"); check("players: Done closes it", pg.query_selector(".wlmenu") is None and pg.evaluate("() => document.documentElement.scrollWidth") == 390)
     pg.close()
 
@@ -1901,6 +1903,15 @@ def test_quick_filter(browser):
     pg.click(f'[data-gvfig="{k}"]'); check("filter: pressing it again shows every card", ids() == all_)
     pg.click(f'[data-gvfig="{k}"]'); pg.click("#gvback"); pg.click('.tpanel .gstripe'); check("filter: a list opened again starts with none", ids() == all_)
     pg.close()
+    pg = demo_page(browser, "checklist", by="team", w=390, demo=fotl_demo())
+    check("product: on a phone it's one button beside Filters", pg.is_visible("#prodbtn") and pg.is_hidden("#prodrow") and pg.inner_text("#prodbtn").strip() == "All products" and abs(pg.query_selector("#prodbtn").bounding_box()["y"] - pg.query_selector("#fbtn").bounding_box()["y"]) < 1)
+    pg.click("#prodbtn"); check("product: it opens a sheet of them, one chosen", pg.is_visible(".sheet.prodmenu") and pg.evaluate("() => [...document.querySelectorAll('.prodmenu .mi')].map((b) => [b.textContent.trim(), b.getAttribute('aria-checked')])") == [["All products", "true"], ["Hobby", "false"], ["Hobby FOTL", "false"]])
+    pg.click('.prodmenu [data-prodpick="2"]'); check("product: a choice closes it, back on the button", pg.query_selector(".prodmenu") is None and pg.inner_text("#prodbtn").strip() == "Hobby FOTL" and pg.evaluate("() => document.activeElement.id") == "prodbtn")
+    pg.click("#tab-breakdown"); check("product: the Breakdown has it beside View", pg.inner_text("#prodbtn").strip() == "Hobby FOTL" and pg.is_visible("#viewsheet") and len(pg.query_selector_all("#list .tcard")) == 3)
+    small = pg.evaluate("() => [...document.querySelectorAll('button, #q')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 43.5).map((b) => b.id || b.className)")
+    check(f"product: controls there are 44px tall ({small})", small == [])
+    pg.close()
+    pg = dash_page(browser, w=320, storage={"cl:view": {"groups": {"breakdown": "player"}}}); check("table: it fits a 320px phone, inside the margins", pg.evaluate("() => document.documentElement.scrollWidth") == 320 and pg.evaluate("() => document.querySelector('.ptable').getBoundingClientRect().right <= document.querySelector('#q').getBoundingClientRect().right + 1")); pg.close()
     pg = dash_page(browser, w=390); pg.click(".tcard h2 >> nth=0"); pg.click(".tpanel .gstripe")
     check("filter: on a phone the buttons are 44px tall and the page fits", pg.evaluate("() => [...document.querySelectorAll('.wquick button')].every((b) => b.getBoundingClientRect().height >= 44) && document.documentElement.scrollWidth") == 390)
     pg.click("#lgbtn"); box = pg.query_selector("#legend").bounding_box()
@@ -1909,7 +1920,7 @@ def test_quick_filter(browser):
     pg.close()
     for what, pg in (("the Checklist", demo_page(browser, "checklist", by="team", w=1280, storage={"cl:watchlists": {"on": True, "current": "a", "lists": [{"id": "a", "name": "Favorites", "icon": "star", "color": "#B85A22", "players": ["Trinity Rodman"], "on": True}]}})), ("Break", dash_page(browser, brk=True, demo=boxes_demo()))):
         pg.click("#lgbtn"); names = pg.evaluate("() => [...document.querySelectorAll('#legend li')].map((x) => x.textContent.trim())")
-        check(f"legend: {what} lists the icons in use, by name ({names})", all(any(n.endswith(x) for n in names) for x in ("Autograph", "Parallels", "Live", "Pulled")) and ("Favorites" in names) == (what != "Break") and pg.evaluate("() => [...document.querySelectorAll('#legend li')].every((x) => x.querySelector('.lgi').innerHTML.trim())"))
+        check(f"legend: {what} lists the icons in use, by name ({names})", all(any(n.endswith(x) for n in names) for x in ("Autograph", "Parallels", "Live", "Pulled")) and "Favorites" not in names and "Custom print run" in names and pg.evaluate("() => [...document.querySelectorAll('#legend li')].every((x) => x.querySelector('.lgi').innerHTML.trim())"))
         pg.keyboard.press("Tab"); check("legend: focus stays in it", pg.evaluate("() => document.activeElement.className") == "lgx")
         pg.keyboard.press("Escape"); check("legend: Escape closes it", pg.is_hidden("#legend") and pg.evaluate("() => document.activeElement.id") == "lgbtn")
         pg.click("#lgbtn"); pg.mouse.click(300, 500); check("legend: a click elsewhere closes it", pg.is_hidden("#legend"))

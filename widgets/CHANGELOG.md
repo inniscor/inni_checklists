@@ -4,6 +4,12 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Changed (Dec 22): from the second design review
+- **1/1s are counted live everywhere.** The 1/1s tab and its headings say "20 of 26 live", as the Breakdown and lists do. The "1/1s pulled" sort is gone; a saved one becomes "Live 1/1s". A single 1/1's status is still Live, Pulled or Off market, and the CSV keeps its Pulled column.
+- **On a phone the product is one button** beside Filters or View, which opens the choices as a sheet. It stays in reach while the page scrolls.
+- **Phone controls are 44px tall** throughout, the break's box editor included.
+- Fixed: the watchlist sheet's Done button is announced as part of its menu; the player table fits a 320px screen.
+
 ### Changed (Dec 22): a blue stripe opens a page
 - **A blue stripe with a chevron, at the end of an open heading, opens its page.** It replaces the outlined list icon on opened sections on the Checklist and 1/1s, the players panel under an opened card on the Breakdown and Break, and the players on team and watchlist pages. In Customize each watchlist's own header has one, so any list opens directly.
 - **The players panel is only a look:** its names aren't buttons. In the player table the whole row still opens her page, with a chevron at its end in place of the icon by her name.
@@ -11,13 +17,13 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 - **What's beside a player follows where she was opened from:** a team's players, a watchlist's, or, without a heading, those in a filtered list of up to 30. From anywhere else it's only her. Her team is plain text.
 
 ### Added (Dec 22): a legend and a quick filter
-- **The ? beside Customize names every icon** on the page: card types, parallels, 1/1 states, the list button and the watchlists in use. Only what the set has. A dropdown, or a sheet on a phone. New shared file: `lib/legend.js`.
+- **The ? beside Customize names every icon** on the page: card types, parallels and 1/1 states. Only what the set has. A dropdown, or a sheet on a phone. New shared file: `lib/legend.js`.
 - **A list's autos, relics, case hits and live 1/1s filter its cards.** They sit in a box of their own beside the main numbers: icon, number, label. One at a time; pressing it again shows every card. On teams, players, watchlists and a break's spots. It stays on while switching between the lists beside it, and Back brings it back.
 - **The main numbers are large and only inform:** value, players and cards; a player's rank; a spot's cost, share or asking price.
 
 ### Changed (Dec 22): one product choice on every tab
 - **The Checklist, 1/1s and Breakdown have the same product choice** in the same place, above the list: all products, or one. The Product filter is gone from the Checklist's filters, and Clear all leaves the product as it is.
-- On a phone it stays on one line, and the brand shows only when a set has several.
+- Products go by their full names.
 - Jumping to a 1/1 keeps the product, unless that 1/1 isn't in it.
 - **Break's section in Customize is only on Break's page.** Import still takes a break's code on any tab.
 

@@ -217,6 +217,8 @@
   @media (max-width: 760px) { .tgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tpl { columns: 2; } }
   @media (max-width: 600px) { .tgrid { grid-template-columns: 1fr; gap: 8px; } .ttop .tp:nth-child(n+2), .tfoot { display: none; } .tfig b { font-size: 28px; } .tpl { columns: 1; } }
   .ptable .c-go { width: 44px; padding: 0 6px 0 0; text-align: right; } .ptable thead .c-go { border-bottom: 2px solid var(--ink); } .pgo { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; vertical-align: middle; } .pgo svg { width: 14px; height: 14px; }
+  @media (max-width: 600px) { .tmore { height: 44px; } }
+  @media (max-width: 374px) { .ptable td, .ptable tbody th, .ptable thead th { padding-left: 2px; padding-right: 2px; } .ptable thead .c-val { font-size: 12px; } .ptable .c-val { font-size: 15px; } .ptable .c-rank { width: 16px; } .ptable:has(.c-go) .c-k { width: 22px; } .psort { min-width: 24px; padding-left: 0; padding-right: 0; } }
   tr:has(.pgo), .tcard.group { cursor: pointer; } @media (hover: hover) { .prow2:has(.pgo):hover > * { background: #EAF0F7; } }
   @media (max-width: 760px) { .ptable .c-go { width: 22px; padding: 0; } .pgo { position: relative; width: 44px; height: 44px; margin: -4px 0 -4px -22px; justify-items: end; padding-right: 7px; } .pgo svg { width: 12px; height: 12px; } .ptable:has(.c-go) .c-k { width: 26px; } }
   /* A card and a row are also a .group, which the pages style for their own lists. */

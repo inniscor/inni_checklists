@@ -47,6 +47,7 @@
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
   /* The toolbar: the search box with its suggestions, and a row of chips. lib/view.js makes it stick. */
   .search { position: relative; }
+  @media (max-width: 600px) { #q { min-height: 44px; } .btn, .bbtn { min-height: 44px; } }
   #q { width: 100%; height: 42px; padding: 9px 11px; border: 1px solid #D6D2C9; border-radius: 6px; background: var(--surface); font-size: 16px; }
   .suggest { position: absolute; z-index: 6; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(20, 33, 46, .12); }
   .suggest .shead { padding: 4px 8px 2px; font-size: 12px; color: var(--muted); }
