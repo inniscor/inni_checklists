@@ -1646,8 +1646,8 @@ def test_watchlists(browser):
     check("watchlists: Customize opens them from the Checklist too", pg.inner_text(".wtop h2") == "FORWARDS" and pg.inner_text("#gvback") == "Checklist")
     check("watchlists: its page has no search or filters", pg.is_hidden("#q") and pg.is_hidden("#rail"))
     pg.click('.gvrail [data-wlpick="a"]')
-    top = " ".join(pg.inner_text(".wtop").split())
-    check(f"watchlists: the list reads as a team ({top})", "FAVORITES" in top and "2 players · 6 cards" in top)
+    top = " ".join(pg.inner_text(".whead").split())
+    check(f"watchlists: the list reads as a team ({top})", "FAVORITES" in top and "2 players 6 cards" in top)
     check("watchlists: each player's cards are listed, open from the start", sorted(cards_in_group(pg, "Trinity Rodman", "#gv")) == [3, 10] and sorted(cards_in_group(pg, "Temwa Chawinga", "#gv")) == [4, 9, 11, 13])
     check("watchlists: her other lists are marked, not the one that's shown", [x.get_attribute("title") for x in pg.query_selector_all(".ghead .wmark")] == ["Forwards"])
     check("watchlists: cards say how their 1/1s stand", "1/1" in pg.inner_text('[data-card="3"] small'))
@@ -1685,7 +1685,7 @@ def test_watchlists(browser):
     import_code(pg, "WL1:abc"); check("watchlists: a broken code is refused", "Unrecognized code" in pg.inner_text("#toast"))
     pg.click("#ctboxno"); pg.click("#wlnew")
     check("watchlists: New list opens its page on its name", pg.evaluate("() => document.activeElement.id") == "wlname" and pg.input_value("#wlname") == "Watchlist 3" and pg.is_hidden("#ctdrawer"))
-    check("watchlists: an empty list says 0 players", "0 players" in pg.evaluate("() => { document.querySelector('#wldone').click(); return document.querySelector('.wtop').innerText; }"))
+    check("watchlists: an empty list says 0 players", "0 players" in pg.evaluate("() => { document.querySelector('#wldone').click(); return document.querySelector('.wtop').innerText.replace(/\\s+/g, ' '); }"))
     pg.close()
 
     # Custom teams from v13 are copied over; the old key isn't touched.
@@ -1751,7 +1751,7 @@ def test_group_pages(browser):
     if not DASH.exists():
         return
     facts = lambda pg, sel: pg.evaluate("(q) => { const c = document.querySelector(q); return [c.querySelector('.tfig b').textContent, c.querySelector('.tmore').innerText.trim(), ...(c.querySelector('.tfoot') || { innerText: '' }).innerText.split(/ · |\\n/).filter((x) => !x.startsWith('0 '))]; }", sel)
-    top = lambda pg: pg.inner_text("#gv .wtop")
+    top = lambda pg: " ".join(pg.inner_text("#gv .whead").split())
     focus = lambda pg, a: pg.evaluate("(a) => document.activeElement.getAttribute(a)", a)
 
     pg = dash_page(browser, w=1280, demo=boxes_demo())
@@ -1799,7 +1799,7 @@ def test_group_pages(browser):
         what = "a running break" if start else "a break"
         if start: pg.click("#bstart"); pg.click("#list .ck >> nth=1")
         f = facts(pg, ".tcard"); name = pg.inner_text(".tcard h2"); pg.click(".tmore"); pg.click(".tpanel .gopen")
-        check(f"pages: {what}'s spot opens with its card's numbers ({f})", pg.inner_text(".wtop h2") == name and all(x in top(pg) for x in f) and ("asking · cost $" if start else "of break") in top(pg))
+        check(f"pages: {what}'s spot opens with its card's numbers ({f})", pg.inner_text(".wtop h2") == name and all(x in top(pg) for x in f) and ("asking $" if start else "cost ") in top(pg))
         check(f"pages: {what}'s name leads back, its spots beside", pg.inner_text("#gvback") == "Friday" and pg.inner_text(".gvrail h2") == ("FOR SALE" if start else "SPOTS") and len(pg.query_selector_all(".gvrail [data-gvpick]")) == 6)
         check(f"pages: no watchlist icons in {what}", pg.query_selector("#gv .wmark") is None)
         if start: check("pages: no selling controls on a spot's page", pg.is_hidden("#rsel") and pg.query_selector("#gv .ck, #gv input") is None)
@@ -1827,7 +1827,7 @@ def test_group_pages(browser):
 def test_player_pages(browser):
     """A page per player, and the design review's fixes (owner, Dec 22)."""
     lists = {"cl:watchlists": {"on": True, "current": "a", "lists": [{"id": "a", "name": "Favorites", "icon": "star", "color": "#B85A22", "players": ["Trinity Rodman"], "on": True}]}}
-    head = lambda pg: " ".join(pg.inner_text(".wtop").split())
+    head = lambda pg: " ".join(pg.inner_text(".whead").split())
     pg = dash_page(browser, demo=valued_demo(), w=1280, storage={**lists, "cl:view": {"groups": {"breakdown": "player"}, "sortBy": "value"}})
     row = pg.query_selector("#list .prow2"); name = pg.inner_text("#list .pgo >> nth=0"); share = row.query_selector(".c-val").inner_text().strip(); cards = int(row.query_selector(".c-cards").inner_text())
     row.query_selector(".c-val").click()
@@ -1863,6 +1863,37 @@ def test_player_pages(browser):
     check("few: one Clear all, for pins and filters", len([x for x in pg.query_selector_all("button") if x.is_visible() and x.inner_text().strip() == "Clear all"]) == 1)
     pg.click("#clear"); check("few: it clears both, and the sections close again", pg.is_hidden("#clear") and pg.query_selector("#chips button") is None and pg.query_selector('#list .ghead[aria-expanded="true"]') is None)
     pg.close()
+
+
+def test_quick_filter(browser):
+    """The quick filter beside a list's main numbers, and the legend behind the ? (owner, Dec 22)."""
+    pg = dash_page(browser, w=1280)
+    pg.click('.tcard[data-group="Kansas City Current"] h2'); pg.click(".tpanel h3 .gopen")
+    ids = lambda: pg.evaluate("() => [...new Set([...document.querySelectorAll('#gv [data-card]')].map((r) => r.dataset.card))]")
+    all_, figs = ids(), pg.evaluate("() => [...document.querySelectorAll('.wquick button')].map((b) => [b.dataset.gvfig, +b.querySelector('b').textContent])")
+    check(f"filter: one row per kind the team has, none chosen ({figs})", len(figs) > 1 and pg.query_selector('.wf1[aria-pressed="true"]') is None and pg.query_selector(".wstats button") is None)
+    for k, n in figs:
+        pg.click(f'[data-gvfig="{k}"]'); got = ids()
+        check(f"filter: {k} shows only those cards, one filter at a time ({len(got)} of {n})", (len(got) == n if k != "ones" else 0 < len(got) <= n) and set(got) <= set(all_) and len(pg.query_selector_all('.wf1[aria-pressed="true"]')) == 1 and pg.evaluate("() => document.activeElement.dataset.gvfig") == k)
+        check(f"filter: {k} leaves the numbers alone and shows no empty players", pg.evaluate("() => [...document.querySelectorAll('.wquick button')].map((b) => [b.dataset.gvfig, +b.querySelector('b').textContent])") == figs and pg.evaluate("() => [...document.querySelectorAll('#gv .group')].every((g) => g.querySelector('[data-card]'))"))
+    k = figs[-1][0]; got = ids(); pg.click('#gv [data-gvopen^="player:"] >> nth=0'); check("filter: a player opened from it starts with none", pg.query_selector('.wf1[aria-pressed="true"]') is None)
+    pg.click("#gvback"); check("filter: Back brings the team's filter back", pg.get_attribute(f'[data-gvfig="{k}"]', "aria-pressed") == "true" and ids() == got)
+    pg.click(f'[data-gvfig="{k}"]'); check("filter: pressing it again shows every card", ids() == all_)
+    pg.click(f'[data-gvfig="{k}"]'); pg.click("#gvback"); pg.click('.tpanel h3 .gopen'); check("filter: a list opened again starts with none", ids() == all_)
+    pg.close()
+    pg = dash_page(browser, w=390); pg.click(".tcard h2 >> nth=0"); pg.click(".tpanel h3 .gopen")
+    check("filter: on a phone the buttons are 44px tall and the page fits", pg.evaluate("() => [...document.querySelectorAll('.wquick button')].every((b) => b.getBoundingClientRect().height >= 44) && document.documentElement.scrollWidth") == 390)
+    pg.click("#lgbtn"); box = pg.query_selector("#legend").bounding_box()
+    check("legend: on a phone it opens from the bottom", abs(box["y"] + box["height"] - pg.viewport_size["height"]) < 2 and box["x"] == 0 and box["width"] == 390)
+    pg.click("#legend .lgx"); check("legend: Close returns to the ?", pg.is_hidden("#legend") and pg.evaluate("() => document.activeElement.id") == "lgbtn")
+    pg.close()
+    for what, pg in (("the Checklist", demo_page(browser, "checklist", by="team", w=1280, storage={"cl:watchlists": {"on": True, "current": "a", "lists": [{"id": "a", "name": "Favorites", "icon": "star", "color": "#B85A22", "players": ["Trinity Rodman"], "on": True}]}})), ("Break", dash_page(browser, brk=True, demo=boxes_demo()))):
+        pg.click("#lgbtn"); names = pg.evaluate("() => [...document.querySelectorAll('#legend li')].map((x) => x.textContent.trim())")
+        check(f"legend: {what} lists the icons in use, by name ({names})", all(any(n.endswith(x) for n in names) for x in ("Autograph", "Parallels", "Live", "Pulled", "Open list")) and ("Favorites" in names) == (what != "Break") and pg.evaluate("() => [...document.querySelectorAll('#legend li')].every((x) => x.querySelector('.lgi').innerHTML.trim())"))
+        pg.keyboard.press("Tab"); check("legend: focus stays in it", pg.evaluate("() => document.activeElement.className") == "lgx")
+        pg.keyboard.press("Escape"); check("legend: Escape closes it", pg.is_hidden("#legend") and pg.evaluate("() => document.activeElement.id") == "lgbtn")
+        pg.click("#lgbtn"); pg.mouse.click(300, 500); check("legend: a click elsewhere closes it", pg.is_hidden("#legend"))
+        pg.close()
 
 
 def test_steps(browser):
@@ -2229,6 +2260,7 @@ def main():
             ("watchlists", test_watchlists, ()),
             ("pages of teams, lists and spots", test_group_pages, ()),
             ("player pages", test_player_pages, ()),
+            ("quick filter and legend", test_quick_filter, ()),
             ("back and forward", test_steps, ()),
             ("team and player stats", test_stats, ()),
             ("dashboard", test_dashboard, ()),
