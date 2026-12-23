@@ -8,7 +8,7 @@ These checklists help you understand a trading card set and decide what to buy f
 - [Donruss Optic](https://docs.getgrist.com/sYMudGfTRcz9/2026-Panini-Donruss-Optic-NWSL/p/10?style=singlePage) (2026 Panini, NWSL)
 - [Crown Royale](https://docs.getgrist.com/pP9URx4nq9TW/2026-Panini-Crown-Royale-NWSL/p/10?style=singlePage) (2026 Panini, NWSL)
 - [Prizm Black](https://docs.getgrist.com/pCMKPajFwTiu/2026-Panini-Prizm-Black-NWSL/p/10?style=singlePage) (2026 Panini, NWSL)
-- [CONCACAF Collection (incomplete)](https://docs.getgrist.com/aM1DBKgpoTGw/2026-Parkside-CONCACAF-Collection/p/10?style=singlePage) (2026 Parkside, CONCACAF)
+- [CONCACAF Collection](https://docs.getgrist.com/aM1DBKgpoTGw/2026-Parkside-CONCACAF-Collection/p/10?style=singlePage) (2026 Parkside, CONCACAF)
 - [USWNT Thermal](https://docs.getgrist.com/utQsUmQ8gky5/2026-Parkside-USWNT-Thermal/p/10?style=singlePage) (2026 Parkside, USWNT)
 
 Each set has three views, along the top of the page:
@@ -19,7 +19,7 @@ Each set has three views, along the top of the page:
 | 1/1s | Which one-of-ones are still out there |
 | Breakdown | How teams and players compare |
 
-Your search, pinned players and product stay with you as you move between views. The **?** button names every icon, and the set's name at the top switches to another set. On a phone, filters and grouping are behind the Filters and View buttons.
+Your search, pinned players and product stay with you as you move between views. The **?** button names every icon, and the set's name at the top switches to another set. On a phone, filters and grouping are behind the Filters and View buttons. With a keyboard, the first press of Tab on the Checklist or 1/1s offers **Skip to cards**.
 
 ### Checklist
 
@@ -127,8 +127,6 @@ Break is released apart from the widgets, in the same way:
 `sets.json` isn't versioned: a change to it reaches every doc on v4 or later as soon as the site republishes, without a widget release.
 
 ### Adding a new set
-The template is behind the live docs: it still has a Break page and an access rule that hides `Products.Box_Price`. Until it's [refreshed](#updating-the-template), delete both from a new doc.
-
 1. Import `schema/checklist-template.grist` in Grist (Add New → Import Document) and fill in the checklist data.
 2. Fill in **Teams**: one row per team exactly as written in `Cards.Team`, with its hex `Color`.
 3. Open the Checklist page and check that the custom widget has **Full document access** and loads.
