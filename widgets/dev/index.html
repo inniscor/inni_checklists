@@ -74,6 +74,12 @@
   /* Card rows, sections and the pages behind the tabs are drawn and styled by lib/group.js. */
   .ghead .wcount { margin-left: 6px; }
   #list .group { scroll-margin-top: var(--stick-h, 0px); }
+  /* An open section's heading stays under the toolbar while any of the section is on screen. --stick-h is the toolbar and 8px
+     more. The page's color fills its corners, so that rows passing behind don't show there. */
+  #list .group:has(> .slots, > .gpart) > .ghwrap { position: sticky; top: calc(var(--stick-h, 8px) - 8px); z-index: 3; border-bottom: 2px solid var(--ink); background: var(--bg); }
+  #list .group:has(> .slots, > .gpart) > .ghwrap::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 8px 8px 0 0; background: var(--surface); }
+  /* What's reached with Tab stops below that heading too. */
+  #list :is(.card, .slot, .cpanel), #list :is(.card, .slot, .cpanel) button { scroll-margin-top: calc(var(--stick-h, 0px) + 76px); }
   /* The Breakdown takes the full width: no filters, and its own product choice, sort and View sheet. */
   .cols.full { display: block; } .cols.full .rail, .cols.full #fbtn, .cols.full #activebar.bare { display: none; }
   #fbtn, .cols:not(.full) #viewsheet { display: none; }
@@ -84,7 +90,7 @@
   .gpar { font: 600 15px var(--body); letter-spacing: 0; text-transform: none; color: var(--ink); }
   .gcount { flex: none; margin-left: 4px; font-size: 14px; color: var(--muted); }
   .slabel { align-items: center; }
-  .slots { border-top: 2px solid var(--ink); padding: 0 20px 6px; }
+  .slots { padding: 0 20px 6px; }
   .slot { display: flex; align-items: center; gap: 12px; min-height: 44px; border-bottom: 1px solid #ECE8E1; }
   .slot.more { border-top: 0; }
   .slabel { display: flex; align-items: baseline; gap: 12px; padding: 10px 0 2px; border-top: 1px solid #E3DFD7; }
@@ -589,7 +595,14 @@
     // One card is open at a time and the rest of the list fades; a click anywhere else in the list closes it first.
     if (S.tab !== 'ones' && S.cardsOpen.size && !e.target.closest('.card.open, .cpanel')) { const id = [...S.cardsOpen][0]; S.cardsOpen = new Set(); render(); document.querySelector(`[data-card="${id}"]`)?.focus({ preventScroll: true }); return; }
     const gh = e.target.closest('[data-gkey]');
-    if (gh) { taps().set(gh.dataset.gkey, gh.getAttribute('aria-expanded') !== 'true'); render(); return; }
+    if (gh) {
+      // Closed from its heading while that was held under the toolbar: the list stays at that section.
+      const key = gh.dataset.gkey, open = gh.getAttribute('aria-expanded') !== 'true', above = !open && gh.closest('.group').getBoundingClientRect().top < $('#toolbar').getBoundingClientRect().bottom;
+      taps().set(key, open); render();
+      const now = document.querySelector(`#list [data-gkey="${CSS.escape(key)}"]`);
+      if (above) now?.closest('.group').scrollIntoView({ block: 'start' });
+      now?.focus({ preventScroll: true }); return;
+    }
     const st = e.target.closest('[data-status]');
     if (st) { openStatusMenu(st); return; }
     const one = e.target.closest('[data-one]');

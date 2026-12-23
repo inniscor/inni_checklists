@@ -110,7 +110,8 @@
     }).join('')}</div></div>`;
   }
   // An opened card splits its section (decided Dec 18): the rows down to its row end there, its parallels stand in their
-  // own outlined box the full width of the list, and the section picks up again below.
+  // own outlined box the full width of the list, and the section picks up again below. The heading is the section's own
+  // first part, so that it can stay in view beside every part (the checklist's list makes it sticky).
   const narrow = matchMedia('(max-width: 820px)'), perRow = () => narrow.matches ? 1 : 2;
   function section(g, open, head, v) {
     if (!open) return `<section class="group" data-group="${esc(g.key)}">${head}</section>`;
@@ -122,8 +123,8 @@
       if (here.length) { parts.push(rows); panels.push(here); rows = []; }
     }
     if (rows.length) { parts.push(rows); panels.push([]); }
-    const html = parts.map((list, i) => `<div class="gpart${i ? '' : ' first'}">${i ? '' : head}<div class="cards">${list.map((c) => cardRow(c, g, v)).join('')}</div></div>` + panels[i].map((c) => cardPanel(c, v)).join('')).join('');
-    return `<section class="group gsplit" data-group="${esc(g.key)}">${html}</section>`;
+    const html = parts.map((list, i) => `<div class="gpart${i ? '' : ' first'}"><div class="cards">${list.map((c) => cardRow(c, g, v)).join('')}</div></div>` + panels[i].map((c) => cardPanel(c, v)).join('')).join('');
+    return `<section class="group gsplit" data-group="${esc(g.key)}">${head}${html}</section>`;
   }
   const heading = (key, open, inside, extra = '') => `<div class="ghwrap"><button class="ghead" data-gkey="${esc(key)}" aria-expanded="${open}"><span class="chev">${CHEV}</span>${inside}</button>${extra}</div>`;
   // What opens a page, wherever there's one: a blue stripe with a chevron at the end of an open heading (owner, Dec 22).
@@ -297,14 +298,15 @@
   .gopen:hover { color: #fff; } .gopen:hover::before { background: var(--accent); }
   #gv .group { margin-top: 12px; border: 0; border-radius: 8px; background: var(--surface); box-shadow: 0 1px 0 #D6D2C9; overflow: visible; }
   .group.gsplit, #gv .group.gsplit { background: none; box-shadow: none; }
-  .gpart { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; } .gpart:not(.first) { padding-top: 6px; } .gpart:not(.first) .cards { border-top: 0; } .gsplit > * + * { margin-top: 10px; }
+  .gpart { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; } .gpart:not(.first) { padding-top: 6px; } .gsplit .cards { border-top: 0; } .gsplit > * + * { margin-top: 10px; }
+  .gsplit > .ghwrap { border-bottom: 2px solid var(--ink); border-radius: 8px 8px 0 0; background: var(--surface); } .gsplit > .gpart.first { margin-top: 0; border-radius: 0 0 8px 8px; }
   /* The opened card is tinted (decided Dec 18); only its parallels box is outlined. */
   .card.open { border-radius: 6px; background: #E6EDF5; }
   .cpanel { position: relative; padding: 14px 18px 16px; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 2px var(--accent); } .cph { font-weight: 600; margin-bottom: 6px; } .cph span { font-weight: 400; color: var(--muted); }
   .cpars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 24px; font-size: 13px; color: var(--muted); }
   .cpar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border: 0; border-bottom: 1px dashed #E4E0D8; background: none; font: inherit; color: inherit; text-align: left; } button.cpar { cursor: pointer; } button.cpar:hover { color: var(--ink); } .cpar.na > span:first-child { text-decoration: line-through; }
   .crun { display: inline-flex; align-items: center; gap: 6px; } .crun b { color: var(--ink); font-weight: 600; } .crun s { color: #6F6A61; }
-  .cfocus .group:not(.gsplit), .cfocus .gpart .ghwrap, .cfocus .card:not(.open) { opacity: .85; filter: grayscale(1); transition: opacity .15s; }
+  .cfocus .group:not(.gsplit), .cfocus .gsplit > .ghwrap > *, .cfocus .card:not(.open) { opacity: .85; filter: grayscale(1); transition: opacity .15s; }
   .cfocus { cursor: pointer; } .cfocus .card.open, .cfocus .cpanel { cursor: auto; } .cfocus .card:not(.open) .crow { color: var(--muted); } .cfocus .card:not(.open) .num { color: var(--ink); }
   /* The page. */
   .back { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 -8px; padding: 4px 6px 4px 0; border: 0; background: none; color: var(--accent); font: 600 15px var(--body); cursor: pointer; } .back:hover span { text-decoration: underline; } .back svg { width: 9px; height: 14px; }
