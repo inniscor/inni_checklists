@@ -157,7 +157,6 @@ def test_dashboard(browser):
     pg = dash_page(browser)
     check("breakdown: set name from sets.json; the header's Breakdown tab is selected",
           pg.inner_text("#setbtn").strip().upper() == "PRIZM BLACK" and pg.get_attribute("#tab-breakdown", "aria-selected") == "true")
-    check("dashboard: no player weights, no Break link (Break needs value)", pg.is_hidden("#tab-go-break"))
     check("dashboard: no filters; search, Group by (Team, Player) and Sort by, like the checklist",
           pg.is_hidden("#fbtn") and pg.is_hidden("#filters") and pg.is_hidden("#rail") and pg.is_hidden("#download") and pg.is_visible("#q") and pg.is_visible("#sortbtn")
           and pg.evaluate("() => [...document.querySelectorAll('#groupby button')].map((b) => b.textContent)") == ["Team", "Player"]
@@ -268,8 +267,7 @@ def test_accessibility(browser):
     pg = demo_page(browser, "checklist", by="subset", w=1280)
     check("a11y: one main landmark holds the list, and the set name is the page's h1",
           pg.evaluate("() => document.querySelectorAll('main').length === 1 && !!document.querySelector('main #list') && document.querySelector('h1')?.textContent.includes('Prizm Black') && document.querySelectorAll('header').length === 1"))
-    check("a11y: only the in-page views are tabs; the other page is a link in a nav",
-          pg.evaluate("() => [...document.querySelectorAll('[role=tablist] [role=tab]')].every((t) => t.tagName === 'BUTTON') && !!document.querySelector('nav[aria-label=Pages] a.xtab') && !document.querySelector('a[role=tab]')"))
+    check("a11y: the header's tabs are the in-page views", pg.evaluate("() => [...document.querySelectorAll('.navtabs .tab')].every((t) => t.matches('[role=tablist] [role=tab]'))"))
     pg.click('.ghead:has-text("Base")')
     pg.focus('button[data-card="1"]'); pg.keyboard.press("Enter"); pg.wait_for_timeout(100)
     check("a11y: a card opened from the keyboard moves focus into its parallels, which the card points to",
@@ -484,12 +482,9 @@ def test_break(browser):
         return
     vals = lambda: [(r["name"], r["value"]) for r in dash_rows(pg)]
     pg = dash_page(browser, demo=valued_demo())
-    check("break: the Breakdown links to Break when the doc has player weights", pg.is_visible("#tab-go-break") and pg.query_selector("#breakbar") is None)
+    check("break: the Checklist widget has no link to Break, though box prices are readable", pg.query_selector("#tab-go-break") is None and pg.query_selector("#breakbar") is None)
     pg.close()
     v = valued_demo(); del v["Products"]["Box_Price"]
-    pv = dash_page(browser, demo=v)
-    check("break: no link for anyone who can't read Products.Box_Price (owner-only)", pv.is_hidden("#tab-go-break"))
-    pv.close()
     pv = dash_page(browser, brk=True, demo=v)
     pv.evaluate("() => document.querySelector('#gobreakdown').addEventListener('click', (e) => e.preventDefault())")
     check("break: an old link to the Breakdown gives them a button to it, and nothing of Break", pv.is_visible("#gobreakdown") and "/p/10" in pv.get_attribute("#gobreakdown", "href") and pv.is_hidden("#tab-break") and pv.is_hidden("#breakbar") and pv.is_hidden("#q") and pv.is_hidden(".tsep"))
@@ -1974,13 +1969,9 @@ def test_steps(browser):
     f.fill("#q", "rodman"); f.press("#q", "ArrowDown"); f.press("#q", "Enter"); f.click(".tpanel .gstripe"); f.click('#gv [data-card="3"]'); f.click("#gv [data-one]")
     check("back: from a 1/1, back to the list it was opened from", at() == "1/1s" and back() == "Washington Spirit" and f.is_visible("#cpanel-3"))
     check("back: and then to the Breakdown, with its own pins", back() == "Breakdown" and f.evaluate("() => [...document.querySelectorAll('#chips .chip')].map((x) => x.textContent)") == ["Trinity Rodman"])
-    # Break is another page: the steps come along.
-    f.click(".tpanel .gstripe"); f.click("#tab-go-break"); pg.wait_for_url("**/p/12/**"); check("back: Break opens", at() == "Break")
-    check("back: from Break, back to the list that was open", back() == "Washington Spirit")
-    f = frame(); f.click("#gvback"); check("back: its steps are still there, the pins too", at() == "Breakdown" and f.is_visible('#chips [data-player="Trinity Rodman"]') and back() == "Checklist")
+    check("back: its steps are still there", back() == "Checklist")
     check("back: no press does nothing: the next leaves the widget", back() == "away")
-    fwd(); f = frame(); f.click("#tab-breakdown"); f.click("#tab-go-break"); pg.wait_for_url("**/p/12/**"); at(); frame().click("#tab-go-ones"); pg.wait_for_url("**/p/10/**")
-    check("back: across Break twice, each view in turn", at() == "1/1s" and back() == "Break" and back() == "Breakdown")
+    fwd()
     f = frame(); f.click("#tab-ones"); pg.reload(); check("back: a reload keeps the tab", at() == "1/1s")
     # A deleted list takes its step with it.
     f = frame(); f.click("#tab-breakdown"); f.click("#custbtn"); f.click("#wlnew"); f.click("#wldel"); f.click("#wldelyes"); check("back: a deleted list leaves no empty step", at() == "Breakdown" and back() == "1/1s")
@@ -2139,24 +2130,11 @@ def test_navigation(browser):
     pg = demo_page(browser)
     check(f"checklist: tabs Checklist (current), 1/1s and Breakdown ({tabs(pg)})",
           tabs(pg) == [["Checklist", "true"], ["1/1s", "false"], ["Breakdown", "false"]] and pg.text_content("#setbtn").strip() == "Prizm Black")
-    check("no Break link when the set has no box prices", pg.is_hidden("#tab-go-break"))
+    check("no Break link", pg.query_selector("#tab-go-break") is None)
     pg.close()
 
     pg = demo_page(browser, demo=boxes_demo())
-    check("with box prices, Break links to its own page, same tab, which was the Breakdown's", tabs(pg)[-1] == ["Break", None] and pg.get_attribute("#tab-go-break", "href") == BD and pg.get_attribute("#tab-go-break", "target") == "_top")
-    pg.close()
-    named = [{"id": 10, "name": "Checklist"}, {"id": 12, "name": "Breakdown"}, {"id": 15, "name": "Break"}]
-    pg = demo_page(browser, demo=boxes_demo(), pages=named)
-    check("a page named Break is preferred to one named Breakdown", "/p/15" in pg.get_attribute("#tab-go-break", "href"))
-    pg.close()
-
-    pg = demo_page(browser, doc="9Abbfx43q1qkGw3t1Qm9BL", name="Checklist Sandbox", url_id="9Abbfx43q1qk")
-    check("an unlisted doc (the sandbox) links its pages by name, on Grist's address for it (urlId and slug)",
-          pg.get_attribute("#tab-go-break", "href") == "https://docs.getgrist.com/9Abbfx43q1qk/Checklist-Sandbox/p/12?style=singlePage")
-    pg.close()
-
-    pg = demo_page(browser, doc="9Abbfx43q1qkGw3t1Qm9BL", name="Checklist Sandbox", demo=boxes_demo(), pages=[{"id": 10, "name": "Checklist"}])
-    check("a doc without that page: no Break link, and the Breakdown still works", pg.is_hidden("#tab-go-break") and (pg.click("#tab-breakdown") or pg.is_visible(".tcard")))
+    check(f"with public box prices, still no Break link ({tabs(pg)})", [t for t, _ in tabs(pg)] == ["Checklist", "1/1s", "Breakdown"])
     pg.close()
 
     pg = demo_page(browser, w=390, h=760)
@@ -2231,8 +2209,7 @@ def test_in_grist_frame(browser):
         check(f"in Grist (API {'ok' if api_ok else 'refused'}, doc {doc[:6]}…): title {title!r}", title == want)
         if api_ok:
             check("in Grist: the shared stats file loads from beside the widget", frame.evaluate("() => !!window.SetStats"))
-            check("in Grist: Break links to the doc's page named Breakdown, on the doc's own host",
-                  frame.get_attribute("#tab-go-break", "href") == f"https://docs.example.com/{doc[:12]}/Checklist-Sandbox/p/12?style=singlePage")
+            check("in Grist: no Break link", frame.query_selector("#tab-go-break") is None)
         pg.close()
     server.shutdown()
 

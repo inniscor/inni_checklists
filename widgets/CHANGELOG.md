@@ -4,6 +4,17 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+## v15 — 2026-12-23
+
+**Doc change for this release:** in every doc, and only **after** v15 is live, in this order. v14 shows a Break link to everyone who can read box prices.
+1. Export any saved break or run worth keeping, from the Break page. They stay in the browser, but nothing in Grist opens them once the page is gone.
+2. Delete the page named Break.
+3. Remove the access rule on `Products.Box_Price`, so box prices are public.
+
+### Removed (Dec 23)
+- **The Checklist widget has no Break.** Its link is gone, and Import no longer takes break and run codes. Break is moving to a page of its own outside Grist. The Breakdown tab is unchanged.
+- `breakdown.html` (the Break page) stays in this version, so a doc that still has the page keeps working until it's deleted.
+
 ## v14 — 2026-12-22
 
 **Doc change for this release:** nothing v14 can't run without; each doc works before and after these. Done in the Checklist Sandbox (Dec 22), and the template is refreshed from it.
