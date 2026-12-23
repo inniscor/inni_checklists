@@ -2179,21 +2179,25 @@ def test_in_grist_frame(browser):
     # Served over http, as Grist serves the widget: a file:// page can't fetch sets.json.
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(QuietHandler, directory=str(site)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    for api_ok, doc, want in ((True, "9Abbfx43q1qkGw3t1Qm9BL", "Checklist Sandbox"),
-                              (False, "9Abbfx43q1qkGw3t1Qm9BL", "Checklists"),
-                              (False, "pCMKPajFwTiuzyVLySNiMT", "Prizm Black")):
+    # Grist's address holds the doc's short id for some visitors: 12 characters of the full one that sets.json lists.
+    for api_ok, doc, short, want in ((True, "9Abbfx43q1qkGw3t1Qm9BL", False, "Checklist Sandbox"),
+                                     (False, "9Abbfx43q1qkGw3t1Qm9BL", False, "Checklists"),
+                                     (False, "pCMKPajFwTiuzyVLySNiMT", False, "Prizm Black"),
+                                     (True, "pCMKPajFwTiuzyVLySNiMT", True, "Prizm Black"),
+                                     (False, "pCMKPajFwTiuzyVLySNiMT", True, "Prizm Black"),
+                                     (True, "9Abbfx43q1qkGw3t1Qm9BL", True, "Checklist Sandbox")):
         stub = f"""<script>
-        const DATA = {json.dumps(DEMO)}, DOC = {json.dumps(doc)}, API_OK = {json.dumps(api_ok)};
+        const DATA = {json.dumps(DEMO)}, DOC = {json.dumps(doc)}, AT = {json.dumps(doc[:12] if short else doc)}, API_OK = {json.dumps(api_ok)};
         window.grist = {{ ready() {{}}, onRecords() {{}}, docApi: {{
           fetchTable: async (t) => {{
             if (t === '_grist_Views') return {{ id: [10, 12, 3], name: ['Checklist', 'Breakdown', 'Cards'] }};
             if (t === '_grist_Pages') return {{ id: [1, 2, 3], viewRef: [10, 12, 3] }};
             if (!DATA[t]) throw new Error('no table ' + t); return DATA[t]; }},
-          getAccessToken: async () => ({{ token: 'tok', baseUrl: 'https://docs.example.com/api/docs/' + DOC }}),
+          getAccessToken: async () => ({{ token: 'tok', baseUrl: 'https://docs.example.com/api/docs/' + AT }}),
           getDocName: async () => DOC, applyUserActions: async () => {{}} }} }};
         const realFetch = window.fetch;
         window.fetch = (u, o) => String(u).startsWith('https://docs.example.com/api/docs/')
-          ? Promise.resolve(API_OK ? new Response(JSON.stringify({{ name: 'Checklist Sandbox', urlId: DOC.slice(0, 12) }})) : new Response('denied', {{ status: 403 }}))
+          ? Promise.resolve(API_OK ? new Response(JSON.stringify({{ id: DOC, name: 'Checklist Sandbox', urlId: DOC.slice(0, 12) }})) : new Response('denied', {{ status: 403 }}))
           : realFetch(u, o);
         </script>"""
         (site / "widgets/w/index.html").write_text(WIDGET.read_text().replace(PLUGIN_TAG, stub))
@@ -2206,8 +2210,14 @@ def test_in_grist_frame(browser):
         frame = pg.frames[1]
         head = frame.query_selector("#sethead:not([hidden]) .setbtn")
         title = head.text_content().strip() if head else None
-        check(f"in Grist (API {'ok' if api_ok else 'refused'}, doc {doc[:6]}…): title {title!r}", title == want)
-        if api_ok:
+        check(f"in Grist (API {'ok' if api_ok else 'refused'}, {'short' if short else 'full'} id {doc[:6]}…): title {title!r}", title == want)
+        if short and want == "Prizm Black":
+            sub = frame.query_selector("#sethead .setsub")
+            frame.click("#setbtn")
+            here = frame.eval_on_selector_all('.menu.setmenu a.mi[aria-current="page"] b', "els => [...new Set(els.map((e) => e.textContent))]")
+            check(f"in Grist, short id: the set's subtitle shows, it's marked in the set menu, and its full id is used ({here})",
+                  sub is not None and sub.text_content() == "2026 Panini · NWSL" and here == [want] and frame.evaluate("() => Nav.docId()") == doc)
+        if api_ok and not short:
             check("in Grist: the shared stats file loads from beside the widget", frame.evaluate("() => !!window.SetStats"))
             check("in Grist: no Break link", frame.query_selector("#tab-go-break") is None)
         pg.close()
