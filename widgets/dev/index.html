@@ -199,7 +199,7 @@
   let navReady = Promise.resolve();
   async function reloadPulls() { SetData.setPulls(D, await fetchTable('Pulls')); render(); }
   const pullOf = (c, p) => D.pulls.get(c.id + ':' + p.id);
-  const { cardOrder, tagsOf, slotState, STATES, SLASH, numFill, markedName } = window.GroupView || {};
+  const { cardOrder, tagsOf, slotState, STATES, SLASH, numBox, markedName } = window.GroupView || {};
 
   // ---------- teams ----------
   // Every card keeps the doc's teams; watchlists only mark players (lib/watchlists.js).
@@ -556,13 +556,13 @@
     const b = by(), out = [];
     for (const c of g.cards) {
       const ps = visibleOnes(c).filter((p) => !g.par || p.id === g.par.id);
-      if (b === 'subset') { for (const p of ps) out.push(slotRow(c, p, `<span class="num" style="${numFill(c)}">${esc(c.num)}</span><span class="who"><strong>${markedName(c)}</strong><small>${c.teams.map((t) => esc(t)).join(' · ')}</small></span>`)); continue; }
+      if (b === 'subset') { for (const p of ps) out.push(slotRow(c, p, `${numBox(c)}<span class="who"><strong>${markedName(c)}</strong><small>${c.teams.map((t) => esc(t)).join(' · ')}</small></span>`)); continue; }
       if (b === 'team') {
-        out.push(`<div class="slabel"><span class="num" style="${numFill(c)}">${esc(c.num)}</span><strong>${markedName(c)}</strong><small>${esc(c.sub.Subset)}</small></div>`);
+        out.push(`<div class="slabel">${numBox(c)}<strong>${markedName(c)}</strong><small>${esc(c.sub.Subset)}</small></div>`);
         for (const p of ps) out.push(slotRow(c, p, `<span class="num"></span><span class="who"><span>${esc(p.Parallel)} 1/1</span></span>`, true));
         continue;
       }
-      ps.forEach((p, i) => out.push(slotRow(c, p, `<span class="num" style="${i ? '' : numFill(c)}">${i ? '' : esc(c.num)}</span><span class="who"><span><b>${esc(c.sub.Subset)}</b><i> · </i>${esc(p.Parallel)} 1/1</span></span>`, i > 0)));
+      ps.forEach((p, i) => out.push(slotRow(c, p, `${numBox(c, i > 0)}<span class="who"><span><b>${esc(c.sub.Subset)}</b><i> · </i>${esc(p.Parallel)} 1/1</span></span>`, i > 0)));
     }
     return out.join('');
   }
