@@ -4,10 +4,6 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
-### Added (Dec 23): a standalone Break page, outside the widgets
-- **`/break/` prices a break that mixes sets,** such as Crown Royale with Prizm Black. Each box is split by its own set's contents, weights and settings. It's a prototype beside the Grist widgets, which don't change.
-- Breaks and runs stay in the browser. Import takes the codes exported from a set's Break page.
-
 ## v14 — 2026-12-22
 
 **Doc change for this release:** nothing v14 can't run without; each doc works before and after these. Done in the Checklist Sandbox (Dec 22), and the template is refreshed from it.
