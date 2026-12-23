@@ -4,6 +4,13 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+**Doc change for this release:** in this order in every doc, or Break shows to everyone (while v14 is live) or to no one.
+1. **Before the release,** add a table named `Break_Access` with no rows, and an access rule on it: `user.Access != OWNER` → none. Add it to the Break page as a second, collapsed widget: Grist then hides that page from anyone who can't read the table.
+2. **After the release is live,** remove the access rule on `Products.Box_Price`. v14 turns Break on for anyone who can read it.
+
+### Changed (Dec 23): box prices no longer decide who sees Break
+- **Break shows to whoever can read `Break_Access`,** an empty owner-only table, instead of whoever can read box prices. So box prices can be public.
+
 ## v14 — 2026-12-22
 
 **Doc change for this release:** nothing v14 can't run without; each doc works before and after these. Done in the Checklist Sandbox (Dec 22), and the template is refreshed from it.

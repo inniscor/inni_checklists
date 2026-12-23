@@ -200,7 +200,7 @@
     // eask: a question in the controls bar; order: the spots' places, held while spots change; others: the selection
     // came from "Select the other N"; names: the list of what's selected is open.
     sel: { spots: new Set(), players: new Set() }, naming: null, eask: null, order: null, others: false, names: false };
-  // The owner's, in a doc with player weights and box prices. Anyone else gets a link to the Breakdown.
+  // The owner's (Break_Access, lib/setdata.js), in a doc with player weights. Anyone else gets a link to the Breakdown.
   const breakOn = () => D.model.hasValue && D.canBreak;
   const editing = () => breakOn() && Breaks.editing();
   // A break being run (lib/runs.js) takes the break's place on the tab.

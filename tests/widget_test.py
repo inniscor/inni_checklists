@@ -259,7 +259,8 @@ def valued_demo():
     d = copy.deepcopy(DEMO)
     d["Players"]["Weight"] = [WEIGHTS[n] for n in d["Players"]["Player_Name"]]
     d["Subsets"]["Multiplier"] = [3 if a else 1 for a in d["Subsets"]["Autograph"]]
-    d["Products"]["Box_Price"] = [None] * len(d["Products"]["id"])  # readable Box_Price = the owner
+    d["Products"]["Box_Price"] = [None] * len(d["Products"]["id"])
+    d["Break_Access"] = {"id": []}  # readable = the owner
     return d
 
 
@@ -486,9 +487,9 @@ def test_break(browser):
     pg = dash_page(browser, demo=valued_demo())
     check("break: the Breakdown links to Break when the doc has player weights", pg.is_visible("#tab-go-break") and pg.query_selector("#breakbar") is None)
     pg.close()
-    v = valued_demo(); del v["Products"]["Box_Price"]
+    v = valued_demo(); del v["Break_Access"]
     pv = dash_page(browser, demo=v)
-    check("break: no link for anyone who can't read Products.Box_Price (owner-only)", pv.is_hidden("#tab-go-break"))
+    check("break: no link for anyone who can't read Break_Access (owner-only), though box prices are public", pv.is_hidden("#tab-go-break"))
     pv.close()
     pv = dash_page(browser, brk=True, demo=v)
     pv.evaluate("() => document.querySelector('#gobreakdown').addEventListener('click', (e) => e.preventDefault())")
@@ -717,7 +718,7 @@ def test_saved_break(browser):
     check("saved break: another set with no break of its own has nothing to export", pg.query_selector("#bkexport") is None and pg.inner_text("#bktotal") == "$0")
     pg.close()
 
-    v = boxes_demo(); del v["Products"]["Box_Price"]
+    v = boxes_demo(); del v["Break_Access"]
     pg = dash_page(browser, demo=v, storage={"cl:breaks2": saved})
     pg.click("#custbtn")
     check("saved break: no Break section for anyone who can't read box prices", pg.query_selector("#bksec") is None)

@@ -19,6 +19,10 @@
     // boxes (lib/stats.js boxValues), else from card points.
     const optional = async (t) => { try { const x = await fetchTable(t); return x && x.id ? rows(x) : []; } catch (e) { return []; } };
     const [teams, facts, settings] = await Promise.all(['Teams', 'Box_Facts', 'Value_Settings'].map(optional));
+    // Break is the owner's: it shows only to someone who can read the Break_Access table, which an access rule keeps
+    // owner-only. The table holds nothing; a doc without it has no Break. Grist also hides a page from anyone who can't
+    // read one of its tables, so the Break page shows this table too.
+    const canBreak = await (async () => { try { const x = await fetchTable('Break_Access'); return !!(x && x.id); } catch (e) { return false; } })();
     D.baseTint = new Map(); D.baseColor = new Map();
     for (const t of teams) { if (t.Team && t.Tint) D.baseTint.set(text(t.Team), text(t.Tint)); if (t.Team && t.Color) D.baseColor.set(text(t.Team), text(t.Color)); }
     Object.assign(D, SetStats.boxInputs(facts, settings));
@@ -26,8 +30,7 @@
     const people = rows(plyr), nameOf = new Map(people.map((p) => [p.id, text(p.Player_Name)])), weightOf = new Map(people.map((p) => [p.id, p.Weight]));
     D.rookies = new Set(people.filter((p) => p.Rookie === true || p.Rookie === 1).map((p) => text(p.Player_Name)));
     D.subsets = rows(sub); D.products = rows(prod); D.parallels = rows(pars); D.cards = rows(cards);
-    // The Break tab is the owner's: it shows only to readers of Products.Box_Price, which access rules keep owner-only.
-    D.canBreak = Object.prototype.hasOwnProperty.call(prod || {}, 'Box_Price');
+    D.canBreak = canBreak;
     const subById = new Map(D.subsets.map((s) => [s.id, s]));
     D.parById = new Map(); D.parsBySubset = new Map(); D.subsetProducts = new Map();
     for (const p of D.parallels) {
