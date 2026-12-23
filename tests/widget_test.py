@@ -1701,7 +1701,13 @@ def test_watchlists(browser):
 
     # The lists' order: one order everywhere.
     pg = demo_page(browser, "checklist", w=1280, storage=two); names = lambda: [x["name"] for x in stored_lists(pg)["lists"]]
-    pg.click("#custbtn"); pg.click("#wlgo"); pg.click(".gvrail [data-wlsort]")
+    pg.set_viewport_size({"width": 1280, "height": 500})
+    check("filters: they scroll with the page, not by themselves", pg.evaluate("() => { const r = document.querySelector('#rail'); return r.scrollHeight === r.clientHeight && r.clientHeight > innerHeight && document.documentElement.scrollHeight >= r.getBoundingClientRect().bottom; }"))
+    pg.evaluate("() => scrollTo(0, 300)"); check("filters: scrolling the page moves them", pg.evaluate("() => document.querySelector('#rail').getBoundingClientRect().top < 0"))
+    pg.set_viewport_size({"width": 1280, "height": 900}); pg.evaluate("() => scrollTo(0, 0)")
+    pg.click("#custbtn"); pg.click("#wlgo")
+    check("watchlists: + and Reorder sit beside the heading on their page", [x.get_attribute("title") for x in pg.query_selector_all(".gvrail h2 button")] == ["New list", "Reorder"] and "New list" not in pg.inner_text(".gvrail"))
+    pg.click(".gvrail [data-wlsort]")
     check("watchlists: Reorder gives each list its arrows, the ends off", pg.query_selector(".gvrail [data-wlpick]") is None and pg.is_disabled('.gvrail [data-wlid="a"][data-wlmove="-1"]') and pg.is_disabled('.gvrail [data-wlid="b"][data-wlmove="1"]'))
     pg.click('.gvrail [data-wlid="a"][data-wlmove="1"]')
     check("watchlists: a list moves down, and focus stays with it", names() == ["Forwards", "Favorites"] and pg.evaluate("() => [document.activeElement.dataset.wlid, document.activeElement.dataset.wlmove]") == ["a", "-1"] and pg.inner_text(".wtop h2") == "FAVORITES")
@@ -1730,6 +1736,7 @@ def test_watchlists(browser):
     pg.click('.wtabs [data-wlpick="b"]'); pg.click("#wledit")
     small = pg.evaluate("() => [...document.querySelectorAll('.wed button, .wtabs button')].filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.textContent || b.getAttribute('aria-label'))")
     check(f"watchlists: its controls are 44px tall there ({small})", not small)
+    check("watchlists: + and Reorder stay in view on a phone", all(x.bounding_box()["x"] + x.bounding_box()["width"] <= 390 for x in pg.query_selector_all(".wtabrow .wgo button")) and len(pg.query_selector_all(".wtabrow .wgo button")) == 2)
     pg.click(".wtabrow [data-wlsort]"); order = lambda: [x["name"] for x in stored_lists(pg)["lists"]]
     small = pg.evaluate("() => [...document.querySelectorAll('.wsort button')].filter((b) => b.getBoundingClientRect().height < 44).length")
     pg.click('.wsort [data-wlid="b"][data-wlmove="-1"]')
@@ -1757,6 +1764,9 @@ def test_group_pages(browser):
         pg.click(f'.gvrail [data-gvpick="{t}"]')
         if any(x not in top(pg) for x in want[t]): wrong.append((t, want[t], top(pg)))
     check(f"pages: each team's numbers are its card's ({wrong})", not wrong)
+    pg.set_viewport_size({"width": 1280, "height": 300}); pg.evaluate("() => scrollTo(0, 250)")
+    check("pages: the teams beside it scroll with the page, not by themselves", pg.evaluate("() => { const r = document.querySelector('.gvrail'); return r.scrollHeight === r.clientHeight && r.getBoundingClientRect().top < 0; }"))
+    pg.set_viewport_size({"width": 1280, "height": 900}); pg.evaluate("() => scrollTo(0, 0)")
     pg.click('.gvrail [data-gvpick="Washington Spirit"]')
     check("pages: its players' cards are listed, the team named once", sorted(cards_in_group(pg, "Trinity Rodman", "#gv")) == [3, 10] and "Washington Spirit" not in pg.inner_text("#gv .group"))
     pg.click('#gv [data-card="3"]')
@@ -1838,12 +1848,18 @@ def test_steps(browser):
                 if f and f.query_selector("#list .group, #gv .group"): return f
             except Exception: pass
             pg.wait_for_timeout(100)
-    def at():
+    def at(tries=3):
         pg.wait_for_timeout(400)
+        try: return shown()
+        except Exception:  # the page was still changing
+            if tries: return at(tries - 1)
+            raise
+    def shown():
         if "start" in pg.url: return "away"
         return frame().evaluate("() => { const w = document.querySelector('.wtop h2'), t = document.querySelector('.tab[aria-selected=\"true\"]'); return w ? w.textContent : t ? t.textContent : ''; }")
-    def back(): pg.evaluate("() => { history.back(); }"); return at()
-    def fwd(): pg.evaluate("() => { history.forward(); }"); return at()
+    # Run after the call returns: leaving the page would cut the call short.
+    def back(): pg.evaluate("() => { setTimeout(() => history.back(), 0); }"); return at()
+    def fwd(): pg.evaluate("() => { setTimeout(() => history.forward(), 0); }"); return at()
     pg.goto(top + "/start.html"); pg.goto(top + "/p/10/?a"); f = frame(); pg.wait_for_timeout(300)
     f.click("#tab-breakdown"); f.click(".tmore >> nth=1"); f.click(".tpanel .gopen"); first = at(); f.click(".gvrail [data-gvpick] >> nth=3"); last = at()
     check(f"back: one press leaves a list, however many teams were looked at ({first}, {last})", first != last and back() == "Breakdown")

@@ -15,10 +15,10 @@
 //     page and returns true while one is open. openButton("team:Name", name) is the icon that opens one.
 //   GroupView.prepare(card, parById) fills in the fields the rows need: name, num, seq, ones.
 //
-// A spec: { label, items: [{ id, name, mark(size, on), figure, off, attr, live }], add, id, name, mark, figure, note,
+// A spec: { label, items: [{ id, name, mark(size, on), figure, off, attr, live }], id, name, mark, figure, note,
 //   players: [{ name, figure }], count, cards, product, plain, except, team, action, head }
-//   label, items: what's on the left (or above, on a phone); add: true for a New list button; sort, sorting: a button to
-//   put the items in order, and what replaces them meanwhile; team: true leaves out
+//   label, items: what's on the left (or above, on a phone); tools: its buttons, beside the label; sorting: what
+//   replaces the items while they're put in order; team: true leaves out
 //   each player's team; plain: true leaves out watchlist icons; head replaces the box at the top (a list's editor).
 (function () {
   const $ = (s) => document.querySelector(s);
@@ -156,7 +156,7 @@
     const l = Watch.current(); if (!l) return null;
     const s = Watch.summary(l), mark = (x) => (size, on) => Watch.icon(x, size, on ? '#fff' : '');
     const players = s.here.map((n) => ({ name: n, v: Watch.share(n), n: s.cards.filter((c) => c.playerNames.includes(n)).length })).sort((a, b) => b.v - a.v || b.n - a.n || a.name.localeCompare(b.name));
-    return { label: 'Lists', items: Watch.lists().map((x) => { const y = Watch.summary(x); return { id: x.id, name: x.name, mark: mark(x), figure: y.figure || y.cards.length, off: !Watch.live().includes(x), attr: `data-wlpick="${esc(x.id)}"`, live: true }; }), add: true, sort: Watch.sortButton(), sorting: Watch.sorting() ? Watch.sortHtml() : '',
+    return { label: 'Lists', items: Watch.lists().map((x) => { const y = Watch.summary(x); return { id: x.id, name: x.name, mark: mark(x), figure: y.figure || y.cards.length, off: !Watch.live().includes(x), attr: `data-wlpick="${esc(x.id)}"`, live: true }; }), tools: Watch.tools(), sorting: Watch.sorting() ? Watch.sortHtml() : '',
       id: l.id, name: l.name, mark: mark(l), live: true, figure: s.figure, note: 'of value', count: Watch.who(l, s), players: players.map((p) => ({ name: p.name, figure: p.v == null ? '' : pct(p.v) })), cards: s.cards, except: l.id,
       action: '<button class="btn" id="wledit">Edit list</button>', head: Watch.editing() ? Watch.editorHtml(l) : '' };
   }
@@ -206,8 +206,8 @@
     const head = s.head || `<section class="wbox wtop" aria-label="${esc(s.name)}"><div><h2>${s.mark(s.live ? 20 : 15)}${name(me)}</h2>${s.figure ? `<div class="wfig">${s.figure}<small>${esc(s.note)}</small></div>` : ''}</div><p>${[`${count} · ${cardLine(t)}`, onesLine(t)].filter(Boolean).join('<br>')}</p>${s.action || ''}</section>`;
     const wasTabs = el.querySelector('.wtabs')?.scrollLeft || 0, fresh = P.at.drawn !== s.id;
     el.innerHTML = `<button class="back" id="gvback"><svg viewBox="0 0 9 14" aria-hidden="true"><path d="M7.5 1 1.5 7l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(host.back(P.at.kind))}</span></button>
-      <div class="gvcols"><aside class="gvrail" aria-label="${esc(s.label)}"><h2>${esc(s.label)}${s.sort || ''}</h2>${s.sorting || side}${s.add && !s.sorting ? '<button class="btn" data-wlnew>New list</button>' : ''}</aside>
-      <div class="gvmain${P.card.size ? ' cfocus' : ''}"><div class="wtabrow"><div class="wtabs" role="group" aria-label="${esc(s.label)}"${s.sorting ? ' hidden' : ''}>${tabs}${s.add ? '<button data-wlnew aria-label="New list" title="New list">+</button>' : ''}</div>${s.sort || ''}</div>${s.sorting ? `<div class="wsort">${s.sorting}</div>` : ''}${head}
+      <div class="gvcols"><aside class="gvrail" aria-label="${esc(s.label)}"><h2>${esc(s.label)}${s.tools || ''}</h2>${s.sorting || side}</aside>
+      <div class="gvmain${P.card.size ? ' cfocus' : ''}"><div class="wtabrow"><div class="wtabs" role="group" aria-label="${esc(s.label)}"${s.sorting ? ' hidden' : ''}>${tabs}</div>${s.tools || ''}</div>${s.sorting ? `<div class="wsort">${s.sorting}</div>` : ''}${head}
       ${groups.map((g) => { const n = plural(g.cards.length, 'card'), where = s.team ? '' : playerTeam(g.name, g.cards);
         return section(g, isOpen(g), heading(g.key, isOpen(g), `<span class="gname"><span class="gt">${esc(g.name)}${s.plain ? '' : Watch.marks(g.name, s.except)}</span><small>${esc(where)}${where ? ' · ' : ''}${n}</small></span>${g.figure ? `<span class="gfig">${g.figure}</span>` : ''}`), v); }).join('')}</div></div>`;
     // On a phone, the chosen one's button is brought into view when it changes; otherwise the row stays where it was.
@@ -267,10 +267,10 @@
   /* The page. */
   .back { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 -8px; padding: 4px 6px 4px 0; border: 0; background: none; color: var(--accent); font: 600 15px var(--body); cursor: pointer; } .back:hover span { text-decoration: underline; } .back svg { width: 9px; height: 14px; }
   .gvcols { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: start; padding-top: 18px; }
-  .gvrail { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 12px 0; } .gvrail h2 { margin: 0 0 4px; font: 800 15px var(--cond); letter-spacing: .08em; text-transform: uppercase; } .gvrail > .btn { margin-top: 10px; }
+  .gvrail { padding: 12px 0; } .gvrail h2 { margin: 0 0 4px; font: 800 15px var(--cond); letter-spacing: .08em; text-transform: uppercase; } .gvrail > .btn { margin-top: 10px; }
   .wpickl { width: 100%; display: flex; align-items: center; gap: 9px; margin: 2px 0; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font-size: 15px; text-align: left; cursor: pointer; } .wpickl span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .wpickl b { font-weight: 400; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; } .wpickl:hover { background: rgba(255,255,255,.6); } .wpickl[aria-pressed="true"] { background: var(--surface); font-weight: 700; box-shadow: 0 1px 0 #D6D2C9; } .wpickl.off .wi { opacity: .45; }
   .gdotc { flex: none; display: inline-block; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
-  .gvrail h2:has(.gopen) { display: flex; align-items: center; justify-content: space-between; } .gvrail h2:has(.gopen) { margin-bottom: 8px; } .gvrail h2 .gopen { margin: -8px 0 0; }
+  .gvrail h2:has(.gopen) { display: flex; align-items: center; justify-content: space-between; } .gvrail h2:has(.gopen) { margin-bottom: 8px; } .gvrail h2 .wgo { margin: -8px 0 0; }
   .wtabrow, .wsort { display: none; }
   .wbox { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; margin-bottom: 14px; } .wtop { display: flex; align-items: flex-end; gap: 12px 36px; padding: 18px 20px; } .wtop h2 { display: flex; align-items: center; gap: 9px; margin: 0; font: 800 26px/1.1 var(--cond); text-transform: uppercase; letter-spacing: .04em; overflow-wrap: anywhere; }
   .wfig { margin-top: 6px; font: 800 46px/1 var(--cond); white-space: nowrap; } .wfig small { margin-left: 8px; font: 400 14px var(--body); color: var(--muted); } .wtop p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted); } .wtop .btn { margin-left: auto; white-space: nowrap; }
@@ -280,7 +280,7 @@
     .cards { grid-template-columns: 1fr; padding: 0 14px 6px; } .cpars { grid-template-columns: 1fr 1fr; } button.cpar { min-height: 44px; } .ghwrap { padding-right: 8px; } .gopen, .ghwrap .gopen { width: 44px; height: 44px; } .gopen::before { inset: 5px 3px; } .ghwrap:has(> .gopen) { gap: 0; padding-right: 6px; }
     .back { min-height: 44px; margin: 4px 0 -6px; } .gvcols { display: block; padding-top: 12px; } .gvrail { display: none; }
     .wsort { display: block; margin-bottom: 12px; padding: 6px 12px 12px; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; } .wsort .btn { min-height: 44px; margin-top: 8px; }
-    .wtabrow { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; } .wtabrow:has(> [hidden]) { display: none; } .wtabs { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; } .wtabs button:not(.gopen) { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 44px; min-width: 44px; justify-content: center; padding: 0 14px; border: 1px solid #D6D2C9; border-radius: 22px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; } .wtabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .wtabrow .wgo { flex: none; gap: 0; } .wtabrow { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; } .wtabrow:has(> [hidden]) { display: none; } .wtabs { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; } .wtabs button:not(.gopen) { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 44px; min-width: 44px; justify-content: center; padding: 0 14px; border: 1px solid #D6D2C9; border-radius: 22px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; } .wtabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
     .wtop { flex-wrap: wrap; padding: 16px; } .wtop > div { flex: 1 0 100%; } .wtop .btn { min-height: 44px; }
   }
   @media (max-width: 600px) { .crow { grid-template-columns: 54px 1fr auto; gap: 14px; } }
