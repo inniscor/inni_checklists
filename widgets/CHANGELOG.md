@@ -4,11 +4,11 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
-### Requires
-Nothing the new version can't run without: each doc works before and after these. Both are done in the Checklist Sandbox (Dec 22).
-- **The page named Breakdown becomes Break**, and so does its widget's title. In the live docs, only **after** this version is live: v13 looks for a page named Breakdown. Rename the title by hand in Grist: the connector has to resend the widget's URL with it, and that resets the widget's access to "none".
+## v14 — 2026-12-22
+
+**Doc change for this release:** nothing v14 can't run without; each doc works before and after these. Done in the Checklist Sandbox (Dec 22), and the template is refreshed from it.
+- **The page named Breakdown becomes Break**, and so does its widget's title. In the live docs, only **after** v14 is live: v13 looks for a page named Breakdown. Rename the title by hand in Grist: the connector has to resend the widget's URL with it, and that resets the widget's access to "none".
 - **`Teams.Color`'s description** no longer names the NWSL brand guidelines: "The team's official color as a hex value. Where a team has several, pick the one that keeps the tints distinct. Leave blank for no shading." In the live docs, at any time.
-- **Template:** refresh it from the Sandbox in the release PR.
 
 ### Changed (Dec 22): from the second design review
 - **1/1s are counted live everywhere.** The 1/1s tab and its headings say "20 of 26 live", as the Breakdown and lists do. The "1/1s pulled" sort is gone; a saved one becomes "Live 1/1s". A single 1/1's status is still Live, Pulled or Off market, and the CSV keeps its Pulled column.

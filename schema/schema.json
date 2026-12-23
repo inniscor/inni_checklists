@@ -442,7 +442,7 @@
         "id": "Color",
         "type": "Text",
         "kind": "data",
-        "description": "The team's official color as a hex value, from the NWSL 2026 brand guidelines (p. 24, Clubs Colors). Chosen per club so tints stay distinct. Leave blank for no shading."
+        "description": "The team's official color as a hex value. Where a team has several, pick the one that keeps the tints distinct. Leave blank for no shading."
       },
       {
         "id": "Tint",
@@ -644,12 +644,12 @@
       ]
     },
     {
-      "name": "Breakdown",
+      "name": "Break",
       "widgets": [
         {
           "type": "custom",
           "table": "Teams",
-          "title": "Breakdown",
+          "title": "Break",
           "custom_widget": {
             "url": "https://inniscor.github.io/inni_checklists/widgets/latest/breakdown.html",
             "access": "full"
