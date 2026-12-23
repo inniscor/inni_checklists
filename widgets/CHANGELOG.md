@@ -4,6 +4,12 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Requires
+Nothing the new version can't run without: each doc works before and after these. Both are done in the Checklist Sandbox (Dec 22).
+- **The page named Breakdown becomes Break**, and so does its widget's title. In the live docs, only **after** this version is live: v13 looks for a page named Breakdown. Don't change the widget's URL.
+- **`Teams.Color`'s description** no longer names the NWSL brand guidelines: "The team's official color as a hex value. Where a team has several, pick the one that keeps the tints distinct. Leave blank for no shading." In the live docs, at any time.
+- **Template:** refresh it from the Sandbox in the release PR.
+
 ### Changed (Dec 22): from the second design review
 - **1/1s are counted live everywhere.** The 1/1s tab and its headings say "20 of 26 live", as the Breakdown and lists do. The "1/1s pulled" sort is gone; a saved one becomes "Live 1/1s". A single 1/1's status is still Live, Pulled or Off market, and the CSV keeps its Pulled column.
 - **On a phone the product is one button** beside Filters or View, which opens the choices as a sheet. It stays in reach while the page scrolls.
