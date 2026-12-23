@@ -166,8 +166,8 @@
   const { $, esc, int, store, demo, inGrist, fetchTable, toast, icons: ICON } = Page;
   const TYPES = ['Base', 'Insert', 'SSP', 'Autograph', 'Memorabilia'];
   // How a type reads on screen and in downloads; SSP subsets are the set's case hits.
-  const typeLabel = (t) => ({ SSP: 'Case Hit/SSP' })[t] || t;
-  // Group by and Sort by are one choice shared by every tab and both pages (lib/view.js).
+  const typeLabel = (t) => ({ SSP: 'Case hit' })[t] || t;
+  // Each tab keeps its own Group by; Sort by is one choice shared by every tab (lib/view.js).
   const GROUPS = ['subset', 'team', 'player'];
   const by = () => View.group(GROUPS);
   const onBreakdown = () => S.tab === 'breakdown';

@@ -394,6 +394,13 @@ def test_type_badges(browser):
     check("badges: the panel's player list still reads name and number", dash_players(pg, "Gotham FC")[0]["name"] == "Esther Gonzalez")
     pg.close()
 
+    # One name for the same kind of card, wherever it's written (#110): the legend, sorts, filters, tags and the CSV.
+    pg = dash_page(browser, demo=d, w=1280)
+    sorts = sort_options(pg); pg.click("#lgbtn"); legend = pg.inner_text("#legend"); pg.keyboard.press("Escape")
+    pg.click("#tab-checklist"); types = {t for r in csv_rows(pg) for t in r["Types"].split("; ")}; body = pg.evaluate("() => document.body.innerText") + " ".join([*sorts, legend, *types])
+    check(f"case hits: one name in the legend, Sort by and the CSV ({sorts}, {types})", "Case hits" in sorts and "Case hit" in legend.splitlines() and "Case hit" in types and "SSP" not in body)
+    pg.close()
+
     pg = dash_page(browser, demo=d, w=390)
     dash_open(pg, "Gotham FC")
     pos = pg.evaluate("() => { const r = document.querySelector('#list .tpanel .tp'); const n = r.querySelector('.pname').getBoundingClientRect(), b = r.querySelector('.tbadges').getBoundingClientRect(); return [n.bottom <= b.top + 1, b.left - n.left]; }")

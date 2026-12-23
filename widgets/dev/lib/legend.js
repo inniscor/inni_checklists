@@ -13,7 +13,7 @@
   function groups() {
     const D = host.data(), { PGLYPH, PGLYPH_CUSTOM, SLASH, STATES } = GroupView, k = D.kinds;
     return [
-      ['Cards', [k.autos && [sq('auto'), 'Autograph'], k.mem && [sq('relic'), 'Memorabilia'], k.hits && [sq('case'), 'Case hit / SSP'], [PGLYPH, 'Parallels'], D.excByKey.size && [PGLYPH_CUSTOM, 'Custom print run'], D.rookies.size && ['<b class="rc">RC</b>', 'Rookie']]],
+      ['Cards', [k.autos && [sq('auto'), 'Autograph'], k.mem && [sq('relic'), 'Memorabilia'], k.hits && [sq('case'), 'Case hit'], [PGLYPH, 'Parallels'], D.excByKey.size && [PGLYPH_CUSTOM, 'Custom print run'], D.rookies.size && ['<b class="rc">RC</b>', 'Rookie']]],
       ['1/1s', k.ones ? [[sq('ones'), 'Live'], [SLASH.pulled, STATES.pulled[0]], D.hasOffMarket && [SLASH.off, STATES.off[0]]] : []],
     ].map(([h, l]) => [h, l.filter(Boolean)]).filter(([, l]) => l.length);
   }
