@@ -231,6 +231,55 @@ def test_spot_for_each(browser, base):
     check("each: a player break has no use for it", pg.locator("#eeach").count() == 0); pg.context.close()
 
 
+def test_low_costs(browser, base):
+    """A player break's low-cost players, grouped into their teams' Others by an amount (#132)."""
+    data = stand_ins()
+    # Each player's team as the set has it, and a break by player.
+    teams = {}
+    d = data[ONE]
+    for t, ps in zip(d["Cards"]["Team"], d["Cards"]["Players"]):
+        ids = [x for x in ps if x != "L"]
+        for i in ids:  # one seen only on a shared card goes with its first team
+            n = d["Players"]["Player_Name"][d["Players"]["id"].index(i)]
+            if len(ids) == 1 or n not in teams: teams[n] = t.split(" / ")[0]
+    rows = lambda pg: pg.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#list .group')].map((g) => [g.dataset.group, Number((g.textContent.match(/\\$([\\d,]+)/) || [0, '0'])[1].replace(/,/g, ''))]))""")
+    def want(cost, under):
+        low = {}
+        for n, c in cost.items():
+            if c < under: low.setdefault(teams[n], []).append(n)
+        return {f"{t} - Others": sum(cost[n] for n in l) for t, l in low.items() if len(l) > 1}, [n for l in low.values() if len(l) > 1 for n in l]
+    for w in (1280, 320):
+        pg = open_page(browser, base, data, w=w); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150)
+        check(f"low costs at {w}px: a team break doesn't offer it", pg.locator("#elow").count() == 0)
+        pg.click('[data-btype="player"]'); start = rows(pg)
+        amount = sorted(start.values())[len(start) * 2 // 3]; groups, gone = want(start, amount)
+        pg.focus("#elow"); pg.keyboard.press("Enter")
+        check(f"low costs at {w}px: it opens on the amount, ready to type over", pg.evaluate("() => document.activeElement.id === 'elowin' && getSelection().toString() === '10' || document.activeElement.selectionEnd === 2"))
+        pg.keyboard.type(str(amount)); said = pg.inner_text("#elowwhat").split("\n")
+        check(f"low costs at {w}px: it says how many players, spots and dollars first ({said}, {len(start)} players, under {amount})", len(groups) > 0 and said[0] == f"{len(gone)} players" and said[1].startswith(f"{len(groups)} spot") and said[1].endswith(f"${sum(groups.values()):,}") and rows(pg) == start)
+        check(f"low costs at {w}px: it fits", pg.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#esel *')].every((e) => e.getBoundingClientRect().right <= innerWidth)") and (w < 600 or pg.locator("#esel").bounding_box()["height"] < 60))
+        pg.keyboard.press("Enter"); after = rows(pg)
+        check(f"low costs at {w}px: each team's low-cost players are in its Others, and the rest are as they were ({sorted(set(after) - set(start))})",
+              set(after) == (set(start) - set(gone)) | set(groups) and sum(after.values()) == 900 and all(abs(after[g] - groups[g]) <= len(gone) for g in groups))
+        pg.click("#elow"); check(f"low costs at {w}px: the same amount again has nothing to change", pg.input_value("#elowin") == str(amount) and pg.is_disabled("#elowgo"))
+        pg.keyboard.press("Escape"); check(f"low costs at {w}px: Escape closes it", pg.evaluate("() => document.activeElement.id") == "elow" and pg.locator("#elowin").count() == 0)
+        pg.click("#elow"); pg.fill("#elowin", "100000"); pg.click("#elowgo"); every = rows(pg)
+        check(f"low costs at {w}px: a higher amount grows the same Others ({list(every)})", sum(n.endswith(" - Others") for n in every) == len(want(start, 1e9)[0]) and set(every) == (set(start) - set(want(start, 1e9)[1])) | set(want(start, 1e9)[0]))
+        pg.click("#elow"); pg.fill("#elowin", ""); pg.click("#elowgo"); check(f"low costs at {w}px: with no amount, everyone is back in her own spot", rows(pg) == start)
+        pg.context.close()
+    # A custom spot is left alone; after a change to a team break, the stars' team and its Others have different names.
+    pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click('[data-btype="player"]'); start = rows(pg); low = sorted(start, key=start.get)[:2]
+    for n in low: pg.click(f'#list [data-selspot="{n}"]')
+    pg.click("#eadd"); pg.fill("#ename", "Mine"); pg.click("#ecreate"); pg.click("#elow"); pg.fill("#elowin", "100000"); pg.click("#elowgo"); got = rows(pg)
+    check(f"low costs: a custom spot made by hand is left alone ({list(got)})", "Mine" in got and got["Mine"] in range(sum(start[n] for n in low) - 2, sum(start[n] for n in low) + 3))
+    pg.click("#elow"); pg.fill("#elowin", str(sorted(start.values())[len(start) * 2 // 3])); pg.click("#elowgo"); kept = rows(pg)
+    pg.click('[data-btype="team"]'); names = pg.evaluate("() => [...document.querySelectorAll('#list .tcard h2')].map((h) => h.textContent.trim())")
+    check(f"low costs: as a team break, no two spots have one name ({names})", len(names) == len(set(names)) and any(n.endswith("Others") for n in names))
+    pg.click('[data-btype="player"]'); pg.click("#esave"); again = open_page(browser, base, data, keep=pg.context); check("low costs: the Others are saved", rows(again) == kept); pg.context.close()
+    pg = open_page(browser, base, data); pg.click("#bnew"); pg.click('[data-btype="player"]'); add_box(pg, "Prizm Black Hobby", 6, 0)
+    check("low costs: with no price it isn't offered", pg.locator("#elow").count() == 0); pg.context.close()
+
+
 def test_failure(browser, base):
     broken = {TWO}; pg = open_page(browser, base, stand_ins(), broken=broken)
     check("failure: a set that can't be read is named and nothing is priced", "Crown Royale" in pg.text_content("#list") and pg.locator("#btotal").count() == 0)
@@ -281,7 +330,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_failure, test_other_costs_only, test_phone):
+        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone):
             try: fn(browser, base)
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()

@@ -29,7 +29,7 @@
 //   Edit mode: Breaks.editing(), edit(), create(), save(), cancel(), dirty(), isNew()
 //     setName, setType, setQty(id, n), setPrice(id, n|null), setOther(n|null), setFee(pct|null), remove(id)
 //     replaceLost(key, id), removeLost(key)
-//     addSpot(name, players), addSpots([{ name, players }]), renameSpot(id, name), deleteSpot(id), removePlayers(names)
+//     addSpot(name, players), addSpots([{ name, players }], ids of spots to drop first), renameSpot(id, name), deleteSpot(id), removePlayers(names)
 //   The list: Breaks.list() → [{ id, label, type, boxes, current }], pick(id), duplicate(), destroy(id)
 (function () {
   const KEY = 'bk:breaks';
@@ -142,8 +142,9 @@
     d.spots = d.spots.filter((s) => s.players.length);
   }
   // Several spots made at once are one change.
-  function addSpots(list) {
+  function addSpots(list, drop = []) {
     edit((d) => {
+      d.spots = d.spots.filter((s) => !drop.includes(s.id));
       release(d, list.flatMap((x) => x.players));
       for (const { name, players } of list) {
         const color = COLORS.find((c) => !d.spots.some((s) => s.color === c)) || COLORS[d.spots.length % COLORS.length];
