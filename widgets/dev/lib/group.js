@@ -267,7 +267,7 @@
   /* The page. */
   .back { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 -8px; padding: 4px 6px 4px 0; border: 0; background: none; color: var(--accent); font: 600 15px var(--body); cursor: pointer; } .back:hover span { text-decoration: underline; } .back svg { width: 9px; height: 14px; }
   .gvcols { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: start; padding-top: 18px; }
-  .gvrail { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 12px 0; } .gvrail h2 { margin: 0 0 4px; font: 800 15px var(--cond); letter-spacing: .08em; text-transform: uppercase; } .gvrail > .btn { margin-top: 10px; }
+  .gvrail { padding: 12px 0; } .gvrail h2 { margin: 0 0 4px; font: 800 15px var(--cond); letter-spacing: .08em; text-transform: uppercase; } .gvrail > .btn { margin-top: 10px; }
   .wpickl { width: 100%; display: flex; align-items: center; gap: 9px; margin: 2px 0; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font-size: 15px; text-align: left; cursor: pointer; } .wpickl span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .wpickl b { font-weight: 400; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; } .wpickl:hover { background: rgba(255,255,255,.6); } .wpickl[aria-pressed="true"] { background: var(--surface); font-weight: 700; box-shadow: 0 1px 0 #D6D2C9; } .wpickl.off .wi { opacity: .45; }
   .gdotc { flex: none; display: inline-block; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
   .gvrail h2:has(.gopen) { display: flex; align-items: center; justify-content: space-between; } .gvrail h2:has(.gopen) { margin-bottom: 8px; } .gvrail h2 .wgo { margin: -8px 0 0; }
