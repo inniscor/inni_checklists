@@ -228,7 +228,9 @@ def test_dashboard(browser):
     # What carries across the tabs, with no page load: the product, the search and the pinned players. Team doesn't.
     pg.fill("#q", "temwa"); pg.press("#q", "ArrowDown"); pg.press("#q", "Enter"); pg.evaluate("() => { window.__same = 1; }")
     pg.click("#tab-checklist")
-    check("tabs: the product and the pinned player carry to the Checklist", pg.is_visible('#chips [data-player="Temwa Chawinga"]') and pg.evaluate("() => [...document.querySelectorAll('#rail [data-f=\"product\"]')].map((b) => b.getAttribute('aria-checked'))") == ["false", "true"] and pg.is_hidden("#prodrow"))
+    check("tabs: the product and the pinned player carry to the Checklist", pg.is_visible('#chips [data-player="Temwa Chawinga"]') and pg.get_attribute('#prodrow [data-prodpick="2"]', "aria-pressed") == "true" and pg.is_visible("#prodrow") and pg.query_selector('#rail [data-f="product"]') is None)
+    check("tabs: one product at a time, and the 1/1s tab has the same choice", (pg.click("#tab-ones"), pg.click('#prodrow [data-prodpick="1"]'))[1] is None and pg.evaluate("() => [...document.querySelectorAll('#prodrow [aria-pressed=\"true\"]')].map((b) => b.dataset.prodpick)") == ["1"])
+    pg.click('#prodrow [data-prodpick="2"]')
     pg.click("#tab-ones"); pg.click("#tab-breakdown")
     check("tabs: and back, on the same page", pg.evaluate("() => window.__same") == 1 and [r["name"] for r in dash_rows(pg)] == ["Kansas City Current"] and pg.get_attribute('#prodrow [data-prodpick="2"]', "aria-pressed") == "true")
     pg.click("#clear"); check("tabs: Clear all on the Breakdown leaves the product", len(dash_rows(pg)) == 3)
@@ -721,8 +723,8 @@ def test_saved_break(browser):
 
     pg = demo_page(browser, "checklist", by="team", demo=boxes_demo(), storage={"cl:breaks2": saved})
     pg.click("#custbtn")
-    check("saved break: the checklist's Customize drawer has the same Break section",
-          pg.query_selector("#bksec") is not None and pg.query_selector("#bkexport") is not None)
+    check("saved break: the checklist's Customize drawer has no Break section; that's on Break",
+          pg.query_selector("#bksec") is None and pg.query_selector("#wlsec") is not None)
     pg.close()
 
 
