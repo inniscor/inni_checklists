@@ -32,11 +32,8 @@
 
   /* Search + filter pills */
   .fpanel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); padding: 2px 12px 12px; margin-top: 8px; }
-  .fbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; font-size: 14px; cursor: pointer; }
-  .fbtn[aria-expanded="true"] { border-color: var(--ink); }
+  .fbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; border: 1px solid var(--ink); font-weight: 500; background: var(--surface); border-radius: 999px; padding: 4px 12px; font-size: 14px; cursor: pointer; }
   .fbtn b { font-weight: 600; }
-  .fbtn .chev { font-size: 10px; color: var(--muted); transition: transform .15s; }
-  .fbtn[aria-expanded="true"] .chev { transform: rotate(90deg); }
   .toggle { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 11px; font-size: 14px; cursor: pointer; white-space: nowrap; }
   .toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
   /* Groups */
@@ -64,7 +61,6 @@
   .bandin { max-width: 1100px; }
   .cols { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: start; padding-top: 18px; }
   .rail { padding-bottom: 12px; } /* scrolls with the page, not by itself (owner, Dec 22) */
-  .rtop { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); min-height: 24px; }
   .rsec { padding: 12px 0; border-bottom: 1px solid var(--line); }
   .rh { margin: 0 0 4px; font: 800 15px var(--cond); letter-spacing: .08em; text-transform: uppercase; }
   .rkind { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 8px 0 2px; }
@@ -83,7 +79,6 @@
   .cols.full { display: block; } .cols.full .rail, .cols.full #fbtn, .cols.full #activebar.bare { display: none; }
   #fbtn, .cols:not(.full) #viewsheet { display: none; }
   #fbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .chip.fchip { display: none; }
   .cols:not(.full) .summary .right #viewbar .vsort { display: none; }
   .toolbar .search { display: flex; gap: 12px; }
   .group { background: var(--surface); border: 0; box-shadow: 0 1px 0 #D6D2C9; border-radius: 8px; margin-top: 12px; overflow: visible; }
@@ -111,7 +106,6 @@
     .cols { display: block; padding-top: 12px; }
     .rail { display: none; }
     .cols:not(.full) #fbtn { display: inline-flex; }
-    .chip.fchip { display: inline-flex; }
     .fpanel:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; max-height: 88vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 8px 16px 12px; border: 0; box-shadow: 0 -8px 24px rgba(0,0,0,.18); }
     .slots { padding: 0 14px 6px; }
     .stat { height: 44px; }
@@ -137,7 +131,7 @@
     <ul class="suggest" id="suggest" role="listbox" aria-label="Pin a player" hidden></ul>
   </div>
   <div class="row" id="activebar">
-    <button class="fbtn" id="fbtn" aria-expanded="false" aria-controls="filters"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h7m3 0h1M2.5 11.5h2m3 0h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="11" cy="4.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="6" cy="11.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Filters<b id="fcount"></b><span class="chev" aria-hidden="true"><svg class="ico" viewBox="0 0 12 12"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+    <button class="fbtn" id="fbtn" aria-expanded="false" aria-controls="filters"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h7m3 0h1M2.5 11.5h2m3 0h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="11" cy="4.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="6" cy="11.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Filters<b id="fcount"></b><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" style="width:12px;height:12px"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="vsheetbtn" id="viewsheet" aria-haspopup="menu" aria-expanded="false"><span class="vsh-lab">View</span><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" style="width:12px;height:12px"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <span class="row" id="chips" style="margin:0"></span><button class="link" id="clear" hidden>Clear all</button>
   </div>
@@ -230,7 +224,7 @@
     Watch.mount({ players: () => D.players, cards: () => D.cards, toast, share: (n) => D.hasValue ? shareOf(n) : null, changed: () => render() });
     // Teams and watchlists open as pages of their own (lib/group.js). A team's numbers follow the Product filter.
     GroupView.mount({ main: $('.cols'), cards: () => D.cards, pulls: () => D.pulls, parsBySubset: () => D.parsBySubset, excByKey: () => D.excByKey,
-      tint: (t) => D.teamTint.get(t), color: (t) => D.baseColor.get(t) || D.teamTint.get(t) || '#D6D2C9', homes: () => D.basePlayerTeam,
+      tint: (t) => D.teamTint.get(t), color: (t) => D.baseColor.get(t) || D.teamTint.get(t) || '#D6D2C9', homes: () => D.basePlayerTeam, pins: () => S.players,
       stats: () => ({ model: statsModel(), product: S.f.product.size ? new Set([...S.f.product].map(Number)) : null, name: D.products.filter((p) => S.f.product.has(String(p.id))).map((p) => p.Product).join(', ') }),
       back: () => ({ ones: '1/1s', breakdown: 'Breakdown' })[S.tab] || 'Checklist', changed: () => render(), openOne: showOneOfOne });
   }
@@ -296,9 +290,15 @@
     return gs.map((g, i) => [g, i]).sort(([a, i], [b, j]) => (isRest(a) - isRest(b)) || ((pos.get(a.key) ?? 1e9) - (pos.get(b.key) ?? 1e9)) || i - j).map(([g]) => g);
   }
   // Groups start closed and open or close only when the visitor clicks them (or Expand/Collapse all).
-  // Filter changes never open or close a group.
-  const taps = () => S.taps[S.tab];
-  const isOpen = (g) => taps().get(g.key) === true;
+  // Except that a search, a pin or a filter that leaves FEW cards or fewer shows them, open (owner, Dec 22). What's closed
+  // or opened then lasts until the filters change.
+  const FEW = 30;
+  function fewNow(n) {
+    const some = S.q || S.players.size || Object.values(S.f).some((x) => x.size), sig = some && n <= FEW ? JSON.stringify([S.tab, by(), S.q, [...S.players], Object.values(S.f).map((x) => [...x])]) : null;
+    if (!sig) S.few = null; else if (!S.few || S.few.sig !== sig) S.few = { sig, taps: new Map() };
+  }
+  const taps = () => S.few ? S.few.taps : S.taps[S.tab];
+  const isOpen = (g) => S.few ? S.few.taps.get(g.key) !== false : taps().get(g.key) === true;
 
   // ---------- controls ----------
   function filterGroups() {
@@ -348,20 +348,20 @@
     const groups = filterGroups();
     const active = groups.reduce((k, [key]) => k + S.f[key].size, 0);
     const shown = S.tab === 'ones' ? S.oneCount : S.cardCount;
-    $('#rail').innerHTML = `<div class="rtop"><span>${shown != null ? esc(shown) : ''}</span>${active ? '<button class="link" data-rclear>Clear all</button>' : ''}</div>` + railHtml();
+    $('#rail').innerHTML = railHtml();
     $('#filters').hidden = !S.panelOpen; $('#fscrim').hidden = !S.panelOpen;
     $('#fbtn').setAttribute('aria-expanded', S.panelOpen);
     if (S.panelOpen) $('#filters').innerHTML = `<div class="grab"></div><div class="fsh"><strong>Filters</strong>${active ? '<button class="link" data-rclear>Clear all</button>' : ''}</div>` +
       `<div class="rsec"><h2 class="rh">Group by</h2><div class="fseg" role="group" aria-label="Group by">${GROUPS.map((k) => `<button data-group="${k}" aria-pressed="${by() === k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div></div>` +
       railHtml() + `<div class="fdone"><button class="btn dark" data-fdone>Show ${esc(shown || '')}</button></div>`;
-    // Chips: pinned players everywhere; on phones, the filters too (the rail shows them on wider screens).
+    // Chips: the filters and the pinned players, with one Clear all for both.
     const chips = [];
-    for (const [key, , items] of groups) for (const [v, t] of items) if (v != null && S.f[key].has(v)) chips.push(chip(`data-f="${key}" data-v="${esc(v)}" class="fchip"`, t));
+    for (const [key, , items] of groups) for (const [v, t] of items) if (v != null && S.f[key].has(v)) chips.push(chip(`data-f="${key}" data-v="${esc(v)}"`, t));
     for (const p of S.players) chips.push(chip(`data-player="${esc(p)}"`, p));
     $('#chips').innerHTML = chips.join('');
     $('#fcount').textContent = active ? ' ' + active : '';
     $('#fbtn').classList.toggle('on', !!active);
-    $('#clear').hidden = !(S.players.size || S.q);
+    $('#clear').hidden = !(S.players.size || S.q || active);
   }
   const PIN = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14 3l7 7-3 1-4 4 1 5-2 1-4-4-5 5-1-1 5-5-4-4 1-2 5 1 4-4z"/></svg>';
   const chip = (attrs, label, pin) => `<button class="chip" ${attrs} aria-label="Remove ${esc(label)}">${pin ? PIN : ''}${esc(label)}<span aria-hidden="true">${ICON.x}</span></button>`;
@@ -410,7 +410,7 @@
       togglePill(e);
     };
     $('#filters').onclick = sheetClick;
-    $('#rail').onclick = (e) => { if (e.target.closest('[data-rclear]')) { Object.values(S.f).forEach((x) => x.clear()); render(); return; } const b = e.target.closest('[data-f]'); if (!b) return; const k = b.dataset.f, v = b.dataset.v; S.f[k].has(v) ? S.f[k].delete(v) : S.f[k].add(v); render(); $(`#rail [data-f="${k}"][data-v="${CSS.escape(v)}"]`)?.focus(); };
+    $('#rail').onclick = (e) => { const b = e.target.closest('[data-f]'); if (!b) return; const k = b.dataset.f, v = b.dataset.v; S.f[k].has(v) ? S.f[k].delete(v) : S.f[k].add(v); render(); $(`#rail [data-f="${k}"][data-v="${CSS.escape(v)}"]`)?.focus(); };
     $('#fscrim').onclick = closeFilters;
     Nav.dragClose($('#filters'), () => { S.panelOpen = false; render(); $('#fbtn').focus(); });
     $('#chips').onclick = (e) => {
@@ -446,6 +446,7 @@
 
   // ---------- rendering ----------
   function render() {
+    View.scope(S.tab);
     // An open View sheet stays open while its picks redraw the list.
     if (!document.querySelector('#viewsheet[aria-expanded="true"]')) closeMenu();
     for (const id of [...S.f.watch]) if (!Watch.live().some((l) => l.id === id)) S.f.watch.delete(id);
@@ -480,7 +481,7 @@
     let lead = '', title = esc(g.name), sub = '';
     if (b === 'subset') title += tagsOf(g.first.sub) + par;
     if (b === 'player' && !isRest(g)) { const t = playerTeamOf(g.name, g.cards); title += Watch.marks(g.name); sub = `<small>${esc(t)}${t ? ' · ' : ''}${esc(count)}</small>`; }
-    return `<div class="ghwrap"><button class="ghead" data-gkey="${esc(g.key)}" aria-expanded="${open}"><span class="chev">${ICON.chev}</span>${lead}<span class="gname"><span class="gt">${title}</span>${sub}</span>${b === 'player' ? '' : `<span class="gcount">${esc(count)}</span>${Watch.counts(g.cards)}`}</button>${open && b === 'team' && !isRest(g) ? GroupView.openButton('team:' + g.name, g.name) : ''}${extra}</div>`;
+    return `<div class="ghwrap"><button class="ghead" data-gkey="${esc(g.key)}" aria-expanded="${open}"><span class="chev">${ICON.chev}</span>${lead}<span class="gname"><span class="gt">${title}</span>${sub}</span>${b === 'player' ? '' : `<span class="gcount">${esc(count)}</span>${Watch.counts(g.cards)}`}</button>${open && b !== 'subset' && !isRest(g) ? GroupView.openButton(`${b}:${g.name}`, g.name) : ''}${extra}</div>`;
   }
   const groupSection = (g, open, head, body) => `<section class="group" data-group="${esc(g.key)}">${head}${open ? body() : ''}</section>`;
   // The numbers in use: the Product filter's products, or the whole set.
@@ -500,6 +501,7 @@
     S.current = { kind: 'cards', items: cards };
     S.cardCount = `${cards.length} card${cards.length === 1 ? '' : 's'}`;
     $('#count').textContent = S.cardCount;
+    fewNow(cards.length);
     const groups = groupCards(cards);
     setGroupControls(groups);
     renderFilters();
@@ -530,6 +532,7 @@
     const cards = base.filter((c) => visibleOnes(c).length);
     const totals = base.reduce((t, c) => { for (const p of productOnes(c)) { t.all++; if (pullOf(c, p)) t.got++; } return t; }, { all: 0, got: 0 });
     const nShown = cards.reduce((k, c) => k + visibleOnes(c).length, 0);
+    fewNow(nShown);
     S.oneCount = `${int(nShown)} 1/1${nShown === 1 ? '' : 's'}`;
     $('#count').textContent = `${int(totals.got)} of ${int(totals.all)} pulled`;
     let groups = groupCards(base).map((g) => ({ ...g, all: g.cards, cards: g.cards.filter((c) => visibleOnes(c).length) })).filter((g) => g.cards.length);
@@ -614,7 +617,7 @@
       S.f.subset.add(String(c.Subset));
       S.players.clear(); for (const n of c.playerNames) S.players.add(n);
       S.q = ''; $('#q').value = '';
-      toTab('ones');
+      toTab('ones'); View.scope('ones');
       for (const [k] of groupsOf[by()](c)) { S.taps.ones.set(k, true); S.taps.ones.set(k + ':' + pid, true); }
       render();
     }, true);
