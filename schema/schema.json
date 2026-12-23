@@ -618,13 +618,6 @@
       "condition": "user.Access != OWNER",
       "permissions": "-U",
       "memo": "A logged pull can't be changed. To fix a mistake, mark it not pulled and log it again."
-    },
-    {
-      "table": "Products",
-      "columns": "Box_Price",
-      "condition": "user.Access != OWNER",
-      "permissions": "-R",
-      "memo": "Box prices are for the owner's Break tab."
     }
   ],
   "pages": [
@@ -638,20 +631,6 @@
           "description": "Checklist and 1/1 tracker",
           "custom_widget": {
             "url": "https://inniscor.github.io/inni_checklists/widgets/latest/",
-            "access": "full"
-          }
-        }
-      ]
-    },
-    {
-      "name": "Break",
-      "widgets": [
-        {
-          "type": "custom",
-          "table": "Teams",
-          "title": "Break",
-          "custom_widget": {
-            "url": "https://inniscor.github.io/inni_checklists/widgets/latest/breakdown.html",
             "access": "full"
           }
         }
