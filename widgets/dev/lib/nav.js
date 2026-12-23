@@ -146,7 +146,7 @@
         docId = (/\/docs\/([^/?#]+)/.exec(t.baseUrl || '') || [])[1] || '';
         origin = new URL(t.baseUrl).origin;
         const r = await fetch(`${t.baseUrl}?auth=${encodeURIComponent(t.token)}`);
-        if (r.ok) { const j = await r.json(), n = String(j.name || '').trim(); if (n && n !== docId) docName = n; urlId = String(j.urlId || ''); }
+        if (r.ok) { const j = await r.json(), n = String(j.name || '').trim(); if (n && n !== docId) docName = n; urlId = String(j.urlId || ''); docId = String(j.id || docId); }
       } catch (e) {}
       // The visitor's access to the doc (owners, editors or viewers), from the same lookup with a token that isn't
       // limited to reading, so it shows the visitor's own access. Pages hide editing from viewers; null if unknown.
@@ -169,7 +169,10 @@
     N.all = years.flatMap((y) => y.sets);
     const featured = byOrder(N.all.filter((x) => x.featured === true), true).slice(0, FEATURED_MAX);
     N.sections = (featured.length ? [{ key: 'featured', title: 'Featured', sets: featured }] : []).concat(years);
-    N.current = N.all.find((x) => docId && x.doc === docId) || null;
+    // Grist's address for a doc may hold its short id (urlId), the start of the full one that sets.json lists. The full id
+    // comes from the lookup above; if that failed, a set whose id starts with the short one is this doc.
+    N.current = N.all.find((x) => docId && x.doc === docId) || (docId.length >= 12 && N.all.find((x) => String(x.doc || '').startsWith(docId))) || null;
+    if (N.current) docId = N.current.doc;
     N.docName = docName; N.docId = docId;
     // This doc's two pages: found by name in its page list; else the current set's sets.json links.
     // The doc's address: a listed set's own link (exact), else Grist's urlId and a slug of the doc's name.
