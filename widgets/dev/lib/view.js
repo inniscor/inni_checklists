@@ -5,8 +5,8 @@
 //   Sort by:  A–Z (Set order when grouped by Subset), Value %, Cards, Autos, Case Hit/SSP, Live 1/1s. The numbers are
 //             the set's stats (lib/stats.js), so a team sorts the same on every tab and page.
 //
-// It's one choice for every tab and page, saved in this browser (localStorage "cl:view"), so switching tabs, pages or
-// sets keeps the same grouping and order. Where the saved choice isn't offered, the page uses its fallback (Team for
+// Sort by is one choice for every tab and page, and each tab keeps its own Group by. Both are saved in this browser
+// (localStorage "cl:view"), so they stay the same in every set. Where the saved choice isn't offered, the page uses its fallback (Team for
 // Subset on the Breakdown; Cards for Value % in a doc without player weights) and the saved choice stays for the
 // places that offer it. Until the visitor picks, lists sort by Value % (Cards without weights).
 //
