@@ -4,6 +4,20 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Added (Dec 22): a page for each player
+- **A player's list icon opens a page of her own:** her value and rank, her team, her card counts and live 1/1s, then all her cards by kind. It's beside her name in the Breakdown's player table and in an opened team, on her opened heading on the Checklist and 1/1s, and on a team's or watchlist's page. In the Breakdown the whole row opens it too.
+- **Add her to a watchlist there,** or take her off, or start a new list with her on it. Everything else about a list is still edited on its own page.
+- **Beside her** are her teammates, or the pinned players when she's one of several pinned, so two can be compared a click apart.
+- **Her team is a link.** Going from a player to her team, or back, is a step for Back, and the back link names where it leads.
+
+### Changed (Dec 22): from the design review
+- **Sections open by themselves** when a search, pin or filter leaves 30 cards or fewer. They can still be closed.
+- **The whole card opens a team or spot,** not only the strip at its foot, and its players scroll into view.
+- **Each tab keeps its own Group by** (`cl:view` gains `groups`); a choice saved before is each tab's start.
+- **One Clear all,** beside the chips, for pins and filters. Filters show as chips at every width. The card count is only above the list.
+- **Break** sorts by Cost, not "Value %". Its cost summary is plain text. "Sold for" stays beside its price on a phone.
+- The phone's Filters and View buttons match. Cards without parallels no longer show a 0.
+
 ### Added (Dec 22): the browser's Back and Forward
 - **Moving to another tab, opening a list or jumping to a 1/1 is a step** Back undoes, to where the page was scrolled. Filters, sorting, opened sections and switching teams within a list aren't steps, so one press leaves a list however many teams were looked at. A list's own back link does the same as Back.
 - **A 1/1 opened from a list** changes the filters; Back brings back the ones that were set.

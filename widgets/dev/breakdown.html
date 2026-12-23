@@ -64,7 +64,7 @@
   .bsummary { display: flex; align-items: center; gap: 18px; padding: 14px 18px; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; }
   .bsum1 { display: flex; flex-direction: column; } .bsum1 small { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); } .bsum1 small:last-child { letter-spacing: 0; text-transform: none; font-weight: 400; font-size: 12px; }
   .bsum1 b { font: 800 34px/1 var(--cond); }
-  .bchips { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; } .bchip { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border: 1px solid #D6D2C9; border-radius: 15px; font-size: 13px; }
+  .bchips { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 18px; } .bchip { font-size: 14px; color: var(--muted); }
   .bbtn { height: 38px; padding: 0 14px; border: 1px solid var(--ink); background: var(--surface); border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .bbtn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
   .bbtn.dark { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -186,9 +186,9 @@
   const INFO_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/></svg>';
   // There's no Group by: a break is by team or by player (lib/breaks.js).
   const GROUPS = () => [running() ? Runs.active().type : Breaks.type()];
-  // Spots sort by cost (Value %) or A–Z, so their ranks always follow their costs; a saved Autos or Cards sort from the
-  // Breakdown shows here as Value %.
-  const SORTS = ['name', 'value'], sortBy = () => View.sort(SORTS);
+  // Spots sort by Cost or A–Z, so their ranks always follow their costs; a saved Autos or Cards sort from the
+  // Breakdown shows here as Cost.
+  const SORTS = ['name', 'value'], sortBy = () => View.sort(SORTS), offered = () => ({ groups: GROUPS(), sorts: SORTS, labels: { value: 'Cost' } });
 
   // ---------- data ----------
   const D = {};
@@ -502,7 +502,7 @@
 
   function renderControls() {
     $('#tab-break').hidden = !breakOn(); $('#tab-break').setAttribute('aria-selected', !GroupView.isOpen());
-    $('#viewbar').innerHTML = View.controls({ groups: GROUPS(), sorts: SORTS });
+    $('#viewbar').innerHTML = View.controls(offered());
     updateViewBtn();
   }
 
@@ -729,7 +729,7 @@
     View.bind($('#viewbar'), () => { S.order = null; render(); });
     // Phones: Group by, Sort by and Expand all in one View sheet (lib/view.js).
     updateViewBtn = View.sheetButton($('#viewsheet'), {
-      offered: () => ({ groups: GROUPS(), sorts: SORTS }), changed: () => { render(); }, actions: () => [], onAction: () => {},
+      offered, changed: () => { render(); }, actions: () => [], onAction: () => {},
     });
     View.tabs(document.querySelector('.navtabs [role="tablist"]'), $('#list'));
     View.onChange(() => render());
@@ -823,7 +823,7 @@
       const badge = e.target.closest('.tbadge'); if (badge) { toast(badge.title); return; }
       if (e.target.closest('[data-clear-all]')) { $('#clear').click(); $('#q').focus(); return; }
       const t = e.target.closest('[data-toggle]');
-      if (t && t.getAttribute('aria-disabled') !== 'true') { const n = t.dataset.toggle; S.open = S.open.has(n) ? new Set() : new Set([n]); render(); [...document.querySelectorAll(`[data-toggle="${CSS.escape(n)}"]`)].find((x) => x.offsetParent)?.focus(); return; }
+      if (t && t.getAttribute('aria-disabled') !== 'true') { const n = t.dataset.toggle; toggleOpen(n); return; }
       if (running()) { Runs.click(e); return; }
       // Edit mode: a click on a card, a row or a player in an opened spot selects it.
       if (editing()) {
@@ -832,7 +832,9 @@
         else if (g && !e.target.closest('.tmore')) toggleSpot(g.dataset.group);
         return;
       }
-      // One team is open at a time and the rest fades; a click anywhere else in the list closes it.
+      // The whole card opens a spot's players, as on the Breakdown.
+      const card = e.target.closest('.tcard:not(.open)'), more = card && card.querySelector('.tmore'); if (more) { if (more.getAttribute('aria-disabled') !== 'true') toggleOpen(more.dataset.toggle); return; }
+      // One is open at a time and the rest fades; a click anywhere else in the list closes it.
       if (S.open.size && !e.target.closest('.tcard.open, .tpanel')) closeTeam();
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open.size && !GroupView.isOpen() && !MyTeams.isOpen() && !Nav.menuOpen()) closeTeam(); });
@@ -840,6 +842,7 @@
       top: () => [...document.querySelectorAll('.tab[aria-selected="true"]')].find((t) => t.offsetParent) || $('#q') });
   }
 
+  function toggleOpen(n) { S.open = S.open.has(n) ? new Set() : new Set([n]); render(); [...document.querySelectorAll(`[data-toggle="${CSS.escape(n)}"]`)].find((x) => x.offsetParent)?.focus({ preventScroll: true }); Ranks.reveal(); }
   function closeTeam() { const n = [...S.open][0]; S.open = new Set(); render(); if (n) document.querySelector(`[data-toggle="${CSS.escape(n)}"]`)?.focus({ preventScroll: true }); }
   const fail = () => { $('#list').innerHTML = '<div class="empty">This widget needs full document access (widget settings).</div>'; };
 

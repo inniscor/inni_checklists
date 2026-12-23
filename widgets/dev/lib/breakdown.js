@@ -40,20 +40,24 @@
     const D = host.data(), model = SetData.model(D, host.state.products), kind = by(), m = metric(), label = View.SORTS.find(([k]) => k === m)[1];
     const h = { teams: rows(model, 'team'), players: rows(model, 'player'), home: GroupView.homeOf, q: host.state.q(), pins: host.state.players, open, what: 'teams',
       big: (r) => View.figure(m, r), side: (r) => m === 'value' ? '' : pct(r.share), fig: (r) => kind === 'player' || m === 'value' ? pct(r.share) : int(r.value), said: (r) => `${label} ${m === 'value' ? pct(r.share) : int(r.value)}`,
-      color: (t) => D.baseColor.get(t) || D.baseTint.get(t) || '#D6D2C9', label: (n) => ({ name: n }), mark: (n) => Watch.marks(n), tag: () => '', link: (n) => GroupView.openButton(`team:${n}`, n), counts: true, select: null,
+      color: (t) => D.baseColor.get(t) || D.baseTint.get(t) || '#D6D2C9', label: (n) => ({ name: n }), mark: (n) => Watch.marks(n), tag: () => '', player: Ranks.playerButton, link: (n) => GroupView.openButton(`team:${n}`, n), counts: true, select: null,
       sort: sort(), sorts: sorts(), kinds: D.kinds, rookies: D.rookies, spots: null };
     const n = Ranks[kind === 'player' ? 'players' : 'teams'](el, h), all = h[kind === 'player' ? 'players' : 'teams'].length, what = kind === 'player' ? 'players' : 'teams';
     return { n, text: n === all ? `${all} ${what}` : `${n} of ${all} ${what}` };
   }
   const focusOn = (n) => [...document.querySelectorAll(`[data-toggle="${CSS.escape(n)}"]`)].find((x) => x.offsetParent)?.focus({ preventScroll: true });
   function close() { const n = [...open][0]; if (!n) return false; open = new Set(); host.changed(); focusOn(n); return true; }
+  function toggle(n) { open = open.has(n) ? new Set() : new Set([n]); host.changed(); focusOn(n); Ranks.reveal(); }
   function click(e) {
     const is = (s) => e.target.closest(s);
     if (is('[data-psort]')) { const k = is('[data-psort]').dataset.psort; View.set({ sortBy: k }); host.changed(); $(`#list [data-psort="${k}"]`)?.focus(); return; }
     // A badge says what it counts when tapped: phones have no hover title.
     if (is('.tbadge')) { host.toast(is('.tbadge').title); return; }
     const t = is('[data-toggle]');
-    if (t && t.getAttribute('aria-disabled') !== 'true') { const n = t.dataset.toggle; open = open.has(n) ? new Set() : new Set([n]); host.changed(); focusOn(n); return; }
+    if (t && t.getAttribute('aria-disabled') !== 'true') { const n = t.dataset.toggle; toggle(n); return; }
+    // The whole of a player's row or tile opens her page, and the whole of a team's card opens its players.
+    const p = is('.prow2') || is('.tpanel .tp'), who = p && p.querySelector('.pgo'); if (who) { who.click(); return; }
+    if (is('.tcard') && !is('.tcard.open')) { const c = is('.tcard').querySelector('.tmore'); if (open.size) open = new Set(); if (c.getAttribute('aria-disabled') !== 'true') toggle(is('.tcard').dataset.group); return; }
     // One team is open at a time and the rest fades; a click anywhere else in the list closes it.
     if (open.size && !is('.tcard.open, .tpanel')) close();
   }

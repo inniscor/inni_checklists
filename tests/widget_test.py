@@ -187,8 +187,8 @@ def test_dashboard(browser):
     dash_open(pg, "Gotham FC")
     check("dashboard: one team open at a time", dash_players(pg, "Kansas City Current") == [] and len(dash_players(pg, "Gotham FC")) == 3)
     pg.click("#count")
-    pg.click("#list", position={"x": 5, "y": 5})
-    check("dashboard: a click elsewhere in the list closes it", pg.query_selector(".tpanel") is None and not pg.evaluate("() => document.querySelector('#list').classList.contains('tfocus')"))
+    a, z = (pg.query_selector(f".tcard >> nth={i}").bounding_box() for i in (0, 1)); pg.mouse.click((a["x"] + a["width"] + z["x"]) / 2, a["y"] + 20)
+    check("dashboard: a click between the cards closes it", pg.query_selector(".tpanel") is None and not pg.evaluate("() => document.querySelector('#list').classList.contains('tfocus')"))
     dash_open(pg, "Kansas City Current")
     pg.keyboard.press("Escape")
     check("dashboard: Escape closes it too", pg.query_selector(".tpanel") is None)
@@ -998,9 +998,9 @@ def test_shared_view(browser):
     check("view: the 1/1s tab keeps the grouping", pg.get_attribute('#groupby [data-group="team"]', "aria-pressed") == "true")
     pg.click('#groupby [data-group="player"]')
     view = pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view'))")
-    check("view: one saved choice for every tab", (view or {}).get("groupBy") == "player")
+    check("view: the choice is saved for that tab", (view or {}).get("groups", {}).get("ones") == "player")
     pg.click('#tab-checklist')
-    check("view: back on the Checklist tab, it's by Player too", pg.get_attribute('#groupby [data-group="player"]', "aria-pressed") == "true")
+    check("view: the Checklist keeps its own, by Team", pg.get_attribute('#groupby [data-group="team"]', "aria-pressed") == "true")
     pg.close()
 
     pg = dash_page(browser, storage={"cl:view": {"groupBy": "player", "sortBy": "autos"}})
@@ -1045,8 +1045,8 @@ def test_quick_wins(browser):
     pg.close()
 
     pg = dash_page(browser, brk=True, demo=boxes_demo(), storage={"cl:view": {"groupBy": "team", "sortBy": "autos"}})
-    check("break: Sort by offers A–Z and Value % only, so a saved Autos sort shows as Value % (and stays saved)",
-          sort_options(pg) == ["A–Z", "Value %"] and pg.get_attribute("#sortbtn", "data-sort-current") == "value"
+    check("break: Sort by offers A–Z and Cost only, so a saved Autos sort shows as Cost (and stays saved)",
+          sort_options(pg) == ["A–Z", "Cost"] and pg.get_attribute("#sortbtn", "data-sort-current") == "value"
           and pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view')).sortBy") == "autos")
     pg.close()
     pg = dash_page(browser, demo=boxes_demo(), storage={"cl:view": {"groupBy": "team", "sortBy": "autos"}})
@@ -1312,7 +1312,7 @@ def test_row_and_sheet(browser):
     view_pick(pg, group="player", done=False)
     check("sheet: picking a grouping applies at once and keeps the sheet open",
           pg.is_visible("#filters") and pg.get_attribute('#filters [data-group="player"]', "aria-pressed") == "true"
-          and pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view')).groupBy") == "player")
+          and pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view')).groups.checklist") == "player")
     pg.click("#filters [data-fdone]")
     check("sheet: Show N closes it", not pg.is_visible("#filters"))
     pg.close()
@@ -1622,9 +1622,9 @@ def test_watchlists(browser):
     check("watchlists: the filter shows only a list's cards", pg.inner_text("#count") == "6 cards")
     pg.click('[data-group="player"]')
     check("watchlists: grouped by player, the filter shows only its players", [n.split(",")[0].strip() for n in group_names(pg)] == ["Temwa Chawinga", "Trinity Rodman"])
-    pg.click("#rail [data-rclear]"); pg.click('[data-group="subset"]')
+    pg.click("#clear"); pg.click('[data-group="subset"]')
     pg.click("#tab-ones"); pg.click("#allgroups") if pg.get_attribute("#allgroups", "data-action") == "expand" else None
-    check("watchlists: the 1/1s tab marks them too", pg.query_selector(".slot .wmark") is not None)
+    check("watchlists: the 1/1s tab marks them too", pg.query_selector("#list .wmark") is not None)
 
     # The glimpse in Customize.
     pg.click("#custbtn")
@@ -1820,6 +1820,47 @@ def test_group_pages(browser):
         page.click("[data-gvopen] >> nth=0 >> visible=true"); wide = page.evaluate("() => document.documentElement.scrollWidth")
         check(f"pages: on a phone the list icon is 44px to tap, and the page fits ({small}, {wide})", small == 0 and wide == 390 and page.is_visible(".wtabs"))
         page.close()
+
+
+def test_player_pages(browser):
+    """A page per player, and the design review's fixes (owner, Dec 22)."""
+    lists = {"cl:watchlists": {"on": True, "current": "a", "lists": [{"id": "a", "name": "Favorites", "icon": "star", "color": "#B85A22", "players": ["Trinity Rodman"], "on": True}]}}
+    head = lambda pg: " ".join(pg.inner_text(".wtop").split())
+    pg = dash_page(browser, demo=valued_demo(), w=1280, storage={**lists, "cl:view": {"groups": {"breakdown": "player"}, "sortBy": "value"}})
+    row = pg.query_selector("#list .prow2"); name = pg.inner_text("#list .pgo >> nth=0"); share = row.query_selector(".c-val").inner_text().strip(); cards = int(row.query_selector(".c-cards").inner_text())
+    row.query_selector(".c-val").click()
+    check(f"players: a row opens her page with its own numbers ({head(pg)})", pg.inner_text(".wtop h2").strip().lower().startswith(name.lower()) and share in head(pg) and "#1 of" in head(pg) and f"{cards} card" in head(pg))
+    check("players: all her cards are there, by kind", len(pg.evaluate("() => [...new Set([...document.querySelectorAll('#gv [data-card]')].map((r) => r.dataset.card))]")) == cards and pg.query_selector_all("#gv .ghead")[0].inner_text().strip().upper().startswith("BASE"))
+    on = pg.get_attribute('[data-wltoggle="a"]', "aria-pressed") == "true"
+    pg.click('[data-wltoggle="a"]'); now = stored_lists(pg)["lists"][0]["players"]
+    check("players: a watchlist adds or removes her, focus kept", (name in now) != on and pg.get_attribute('[data-wltoggle="a"]', "aria-pressed") == str(not on).lower() and pg.evaluate("() => document.activeElement.dataset.wltoggle") == "a")
+    pg.click('[data-wltoggle="a"]'); check("players: pressing again puts it back", (name in stored_lists(pg)["lists"][0]["players"]) == on)
+    team = pg.inner_text(".wsub").strip(); pg.click(".wsub")
+    check("players: her team opens from her page, and the back link names her", pg.inner_text(".wtop h2").strip().lower() == team.lower() and pg.inner_text("#gvback") == name)
+    pg.go_back(); pg.wait_for_function("(n) => document.querySelector('.wtop h2').textContent.trim().startsWith(n)", arg=name)
+    check("players: Back returns to her", pg.inner_text("#gvback") == "Breakdown")
+    pg.click("#gvback"); pg.click('.pgo:has-text("Temwa Chawinga")'); pg.click('.gvrail [data-gvpick]:has-text("Croix Bethune")'); other = pg.inner_text(".wtop h2").strip(); pg.click("#gvback")
+    check("players: looking at a teammate isn't a step", other.lower().startswith("croix bethune") and pg.query_selector("#gvback") is None and pg.is_visible("#list .prow2"))
+    pg.click("#list .prow2 >> nth=0"); pg.click("[data-wlnewfor]")
+    check("players: + New list starts one with her on it", stored_lists(pg)["lists"][-1]["players"] == [name] and pg.evaluate("() => document.activeElement.id") == "wlname")
+    pg.close()
+
+    pg = dash_page(browser, w=1280, h=620)
+    last = pg.query_selector_all("#list .tcard")[-1]; last.query_selector("h2").click(); pg.wait_for_timeout(600)
+    box = pg.query_selector(".tpanel").bounding_box()
+    check(f"players: a card opens from anywhere on it, its players in view ({box['y']:.0f}, {box['height']:.0f})", box["y"] >= 0 and box["y"] + box["height"] <= 620)
+    who = pg.inner_text(".tpanel .pgo >> nth=0"); pg.click(".tpanel .tp >> nth=0 >> b"); check("players: a player in it opens hers", pg.inner_text(".wtop h2").strip().lower().startswith(who.strip().lower()))
+    pg.close()
+
+    pg = demo_page(browser, "checklist", by="team", w=1280)
+    check("few: with every card shown, sections start closed", pg.query_selector('#list .ghead[aria-expanded="true"]') is None)
+    pg.fill("#q", "rodman"); pg.press("#q", "ArrowDown"); pg.press("#q", "Enter"); heads = pg.query_selector_all("#list .ghead")
+    check("few: a pin that leaves a few cards opens them", len(heads) > 0 and all(x.get_attribute("aria-expanded") == "true" for x in heads) and pg.query_selector("#list [data-card]") is not None)
+    pg.click("#list .ghead >> nth=0"); check("few: a section can still be closed", pg.get_attribute("#list .ghead >> nth=0", "aria-expanded") == "false")
+    pg.click('#rail [data-f="team"] >> nth=0') if pg.query_selector('#rail [data-f="team"]') else None
+    check("few: one Clear all, for pins and filters", len([x for x in pg.query_selector_all("button") if x.is_visible() and x.inner_text().strip() == "Clear all"]) == 1)
+    pg.click("#clear"); check("few: it clears both, and the sections close again", pg.is_hidden("#clear") and pg.query_selector("#chips button") is None and pg.query_selector('#list .ghead[aria-expanded="true"]') is None)
+    pg.close()
 
 
 def test_steps(browser):
@@ -2185,6 +2226,7 @@ def main():
             ("team shading and multi-team cards", test_teams, ()),
             ("watchlists", test_watchlists, ()),
             ("pages of teams, lists and spots", test_group_pages, ()),
+            ("player pages", test_player_pages, ()),
             ("back and forward", test_steps, ()),
             ("team and player stats", test_stats, ()),
             ("dashboard", test_dashboard, ()),

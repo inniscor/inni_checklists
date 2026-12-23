@@ -12,7 +12,7 @@
 //
 //   View.group(offered)            the grouping to use, from the page's offered list, e.g. ['team', 'player']
 //   View.sort(offered)             the sort to use, from the offered sort keys
-//   View.set({ groupBy, sortBy })  save a choice
+//   View.set({ groupBy, sortBy })  save a choice; View.scope(name) first says which tab's grouping it is
 //   View.controls({ groups, sorts })  → HTML for the Group by pill and the Sort by button (put it in #viewbar)
 //   View.bind(el, changed)         clicks in that element: picks a grouping, or opens the sort menu; then changed()
 //   View.onChange(fn)              another page (or set) in this browser changed the view
@@ -41,34 +41,40 @@
       try { const old = JSON.parse(localStorage.getItem('cl:groupBy') || 'null'); if (old && old.checklist) v.groupBy = old.checklist; } catch (e) {}
     }
     if (v.sortBy === 'live') v.sortBy = 'pulled';  // 1/1s were counted live before Dec 10
+    const groups = {}; for (const [k, g] of Object.entries(v.groups || {})) if (GROUPS.some(([x]) => x === g)) groups[k] = g;
     return {
+      groups,
       groupBy: GROUPS.some(([k]) => k === v.groupBy) ? v.groupBy : null,
       sortBy: SORTS.some(([k]) => k === v.sortBy) ? v.sortBy : null,
     };
   }
-  let V = load();
-  function set(patch) {
-    V = { ...V, ...patch };
+  // Each tab keeps its own grouping (owner, Dec 22), under the name given to scope(). groupBy, the one choice every tab
+  // shared up to v13, is where a tab starts.
+  let V = load(), tab = '';
+  const scope = (name) => { tab = name; };
+  function set({ groupBy, ...patch }) {
+    V = { ...V, ...patch, ...(groupBy ? { groups: { ...V.groups, [tab]: groupBy } } : {}) };
     try { localStorage.setItem(KEY, JSON.stringify(V)); } catch (e) {}
   }
-  const group = (offered) => offered.includes(V.groupBy) ? V.groupBy : offered.includes('team') ? 'team' : offered[0];
+  const group = (offered) => offered.includes(V.groups[tab]) ? V.groups[tab] : offered.includes(V.groupBy) ? V.groupBy : offered.includes('team') ? 'team' : offered[0];
   function sort(offered) {
     if (offered.includes(V.sortBy)) return V.sortBy;
     return offered.includes('value') ? 'value' : offered.includes('cards') ? 'cards' : offered[0];
   }
-  const sortLabel = (k, by) => k === 'name' && by === 'subset' ? 'Set order' : SORTS.find(([x]) => x === k)[1];
+  // labels: a page's own names for some sorts, e.g. { value: 'Cost' }
+  const sortLabel = (k, by, labels) => labels && labels[k] ? labels[k] : k === 'name' && by === 'subset' ? 'Set order' : SORTS.find(([x]) => x === k)[1];
   const listeners = [];
   window.addEventListener('storage', (e) => { if (e.key === KEY) { V = load(); listeners.forEach((f) => f()); } });
 
   // ---------- controls ----------
   // groups / sorts: the keys this page (and tab) offers, in display order.
   let offer = { groups: [], sorts: [] };
-  function controls({ groups, sorts }) {
-    offer = { groups, sorts };
+  function controls({ groups, sorts, labels }) {
+    offer = { groups, sorts, labels };
     const by = group(groups), s = sort(sorts);
     const g = groups.length > 1 ? `<span class="vgroup"><span class="seglabel">Group by</span><span class="seg" role="group" aria-label="Group by" id="groupby">` +
       GROUPS.filter(([k]) => groups.includes(k)).map(([k, l]) => `<button data-group="${k}" aria-pressed="${by === k}">${l}</button>`).join('') + '</span></span>' : '';
-    const label = sortLabel(s, by);
+    const label = sortLabel(s, by, labels);
     return g + `<span class="vsort"><span class="seglabel">Sort by</span><button class="sortbtn" id="sortbtn" data-sort-current="${s}" aria-haspopup="menu" aria-expanded="false" aria-label="Sort by ${esc(label)}">` +
       `<span>${esc(label)}</span><span class="car">${ICON.caret}</span></button></span>`;
   }
@@ -80,7 +86,7 @@
       const btn = e.target.closest('#sortbtn');
       if (!btn || !window.Nav) return;
       const by = group(offer.groups), cur = sort(offer.sorts);
-      const items = offer.sorts.map((k) => `<button class="mi" role="menuitemradio" aria-checked="${k === cur}" data-sort="${k}"><span class="mic"></span><span><b>${esc(sortLabel(k, by))}</b></span>${k === cur ? `<span class="mic">${ICON.check}</span>` : '<span></span>'}</button>`).join('');
+      const items = offer.sorts.map((k) => `<button class="mi" role="menuitemradio" aria-checked="${k === cur}" data-sort="${k}"><span class="mic"></span><span><b>${esc(sortLabel(k, by, offer.labels))}</b></span>${k === cur ? `<span class="mic">${ICON.check}</span>` : '<span></span>'}</button>`).join('');
       const box = Nav.openMenu(btn, { label: 'Sort by', items, cls: 'sortmenu', sheetHead: '<div class="sh"><strong>Sort by</strong></div>' });
       if (box) box.onclick = (ev) => {
         const it = ev.target.closest('[data-sort]'); if (!it) return;
@@ -120,12 +126,12 @@
   // picking a grouping or a sort applies at once and keeps the sheet open, Done or a tap outside closes it.
   //   offered(): { groups, sorts } this page and tab offer; actions(): [{ id, label }]; onAction(id); changed()
   function sheetButton(btn, { offered, actions, onAction, changed }) {
-    const label = () => { const o = offered(), by = group(o.groups); return `View: ${GROUPS.find(([k]) => k === by)[1]} · ${sortLabel(sort(o.sorts), by)}`; };
+    const label = () => { const o = offered(), by = group(o.groups); const s = sortLabel(sort(o.sorts), by, o.labels); return o.groups.length > 1 ? `View: ${GROUPS.find(([k]) => k === by)[1]} · ${s}` : `Sort: ${s}`; };
     const items = () => {
       const o = offered(), by = group(o.groups), s = sort(o.sorts);
       const g = o.groups.length > 1 ? `<p class="vsh-l">Group by</p><div class="vsh-seg" role="group" aria-label="Group by">` +
         GROUPS.filter(([k]) => o.groups.includes(k)).map(([k, l]) => `<button class="mi" role="menuitemradio" aria-checked="${k === by}" data-group="${k}">${l}</button>`).join('') + '</div>' : '';
-      const so = `<p class="vsh-l">Sort by</p>` + o.sorts.map((k) => `<button class="mi" role="menuitemradio" aria-checked="${k === s}" data-sort="${k}"><span class="mic"></span><span><b>${esc(sortLabel(k, by))}</b></span>${k === s ? `<span class="mic">${ICON.check}</span>` : '<span></span>'}</button>`).join('');
+      const so = `<p class="vsh-l">Sort by</p>` + o.sorts.map((k) => `<button class="mi" role="menuitemradio" aria-checked="${k === s}" data-sort="${k}"><span class="mic"></span><span><b>${esc(sortLabel(k, by, o.labels))}</b></span>${k === s ? `<span class="mic">${ICON.check}</span>` : '<span></span>'}</button>`).join('');
       const acts = actions();
       return g + so + (acts.length ? `<div class="vsh-acts">${acts.map((a) => `<button class="mi" role="menuitem" data-act="${a.id}">${esc(a.label)}</button>`).join('')}</div>` : '');
     };
@@ -270,5 +276,5 @@
   }
   injectStyles();
 
-  window.View = { head, edge, figure, sheetButton, tabs, group, sort, set, get: () => ({ ...V }), sortLabel, controls, bind, onChange: (f) => listeners.push(f), mountScroll, injectStyles, SORTS };
+  window.View = { head, edge, figure, sheetButton, tabs, scope, group, sort, set, get: () => ({ ...V }), sortLabel, controls, bind, onChange: (f) => listeners.push(f), mountScroll, injectStyles, SORTS };
 })();

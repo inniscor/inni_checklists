@@ -114,12 +114,20 @@
   const current = () => W.lists.find((l) => l.id === W.current) || W.lists[0] || null;
   const editing = () => { const l = current(); return !!l && W.edit === l.id; };
   const taken = (name, except) => W.lists.some((l) => l.id !== except && norm(l.name) === norm(name));
-  function create() {
+  function create(player) {
     let n = W.lists.length + 1, name; do { name = 'Watchlist' + (n > 1 ? ' ' + n : ''); n++; } while (taken(name));
     const free = Object.keys(ICONS).find((k) => !W.lists.some((l) => l.icon === k)) || 'star';
-    const l = { id: newId(), name, icon: free, color: COLORS[W.lists.length % COLORS.length][1], players: [], on: true };
+    const l = { id: newId(), name, icon: free, color: COLORS[W.lists.length % COLORS.length][1], players: player ? [player] : [], on: true };
     W.lists.push(l); W.on = true; W.current = W.edit = l.id; ui.sort = false; ui.ask = null; ui.del = false; save(); MyTeams.redraw(); GroupView.open('list', l.id);
     const f = $('#wlname'); if (f) { f.focus(); f.select(); }
+  }
+  // A player's page: the lists she can be on, pressed when she is. The rest of a list is still edited on its own page.
+  const onList = (l, name) => l.players.some((p) => norm(p) === norm(name));
+  const pickHtml = (name) => `<div class="wpin" role="group" aria-label="Watchlists">${W.lists.map((l) => `<button class="wchip" data-wltoggle="${esc(l.id)}" aria-pressed="${onList(l, name)}">${icon(l, 14)}${esc(l.name)}</button>`).join('')}<button class="wchip" data-wlnewfor>+ New list</button></div>`;
+  function toggle(id, name) {
+    const l = W.lists.find((x) => x.id === id); if (!l) return;
+    const was = onList(l, name); if (was) l.players = l.players.filter((p) => norm(p) !== norm(name)); else l.players.push(name);
+    commit(); host.toast(`${name} ${was ? 'removed from' : 'added to'} ${l.name}`); [...document.querySelectorAll(`[data-wltoggle="${CSS.escape(id)}"]`)].find((x) => x.offsetParent)?.focus({ preventScroll: true });
   }
   // A typed name: a player in this set by her full name, or the only one whose name contains the text, is added at once.
   // Anything else asks first, under the box; adding again takes it as typed, for a player from another set.
@@ -234,5 +242,5 @@
     // Another page or tab changed the lists.
     window.addEventListener('storage', (e) => { if (e.key === KEY) { W = load(); byName = null; MyTeams.redraw(); host.changed(); } });
   }
-  window.Watch = { mount, open, choose, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, sorting, sortHtml, tools, marks, counts, has, summary, who, share: (name) => host.share(name), icon, editorHtml, click, input, change, keydown, importCode };
+  window.Watch = { mount, open, choose, pickHtml, toggle, createFor: create, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, sorting, sortHtml, tools, marks, counts, has, summary, who, share: (name) => host.share(name), icon, editorHtml, click, input, change, keydown, importCode };
 })();

@@ -8,7 +8,7 @@
 //   Steps.go(move, keep)   runs move(), which changes and redraws the page, as a new step. keep: Back also brings back snap()
 //   Steps.back()           the page's own back link: the same as the browser's Back. False when there's nowhere to go
 //   Steps.sync()           at the end of every render
-//   Steps.before()         the view one step back, or null
+//   Steps.before()         the view one step back (during a move, the one being left), or null
 //
 // A widget sits in Grist's page, in a frame. Leaving for another page (Break, another set) ends the frame, and its steps
 // would stay behind as presses of Back that do nothing. So before following a link out, the steps are taken back first and
@@ -17,7 +17,7 @@
 (function () {
   const same = (a, b) => JSON.stringify([a.tab, a.list && [a.list.kind, a.list.id]]) === JSON.stringify([b.tab, b.list && [b.list.kind, b.list.id]]);
   const session = { get(k) { try { return JSON.parse(sessionStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
-  let host = null, all = [], at = 0, moving = false;
+  let host = null, all = [], at = 0, moving = false, going = false;
   // loose: the browser doesn't hold these steps yet (or any more). wait: what to do once a Back asked for here arrives.
   let loose = false, wait = null, queue = [];
 
@@ -32,7 +32,7 @@
   function go(move, keep) {
     if (!host || moving) { move(); return; }
     hold(); all[at].y = window.scrollY; if (keep && host.snap) all[at].snap = host.snap();
-    moving = true; try { move(); } finally { moving = false; }
+    moving = going = true; try { move(); } finally { moving = going = false; }
     const next = host.view(); if (same(next, all[at])) { all[at] = { ...all[at], ...next }; return; }
     all = [...all.slice(0, at + 1), next]; at++; const i = at; later(() => put('pushState', i));
   }
@@ -82,5 +82,5 @@
     }
     keep();
   }
-  window.Steps = { mount, go, back, sync, before: () => at ? all[at - 1] : null };
+  window.Steps = { mount, go, back, sync, before: () => going ? all[at] : at ? all[at - 1] : null };
 })();
