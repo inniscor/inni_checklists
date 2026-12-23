@@ -175,6 +175,28 @@ def test_other_costs_only(browser, base):
     c = costs(pg); check(f"no box price: Other costs split by the boxes ({c})", sum(c.values()) == 100 and len(set(c.values())) > 1); pg.context.close()
 
 
+def test_run_bar(browser, base):
+    """The bar's name and total stay readable beside the boxes, before, during and after a run (#117)."""
+    look = """() => { const bar = document.querySelector('#bsummary'), r = (q) => bar.querySelector(q).getBoundingClientRect(), n = bar.querySelector('.bnm span'), out = r('.bsum1'), all = [out, r('.bchips'), r('.racts')];
+        const hit = (a, b) => a.width && b.width && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        const said = bar.querySelector('.bsum1 > small'), line = parseFloat(getComputedStyle(said).fontSize) * 1.9;
+        return { name: n.scrollWidth <= n.clientWidth, small: said.getBoundingClientRect().height <= line, apart: !hit(all[0], all[1]) && !hit(all[0], all[2]) && !hit(all[1], all[2]),
+                 inside: [...bar.querySelectorAll('*')].every((e) => e.getBoundingClientRect().right <= bar.getBoundingClientRect().right + 1), fits: document.documentElement.scrollWidth <= innerWidth }; }"""
+    data = stand_ins()
+    for w in (1280, 1000, 900, 620, 390, 320):
+        pg = open_page(browser, base, data, w=w); pg.click("#bnew"); pg.fill("#bnamein", "Friday night break")
+        add_box(pg, "Prizm Black Hobby", 6, 150); add_box(pg, "Crown Royale Hobby Box", 6, 110); pg.click("#esave")
+        got = {"before": pg.evaluate(look)}
+        pg.click("#bstart"); pg.wait_for_selector("#rfinish"); got["running"] = pg.evaluate(look)
+        # Four products with long names, as a run stores them.
+        pg.evaluate("() => { document.querySelector('#bsummary .bchip').textContent = '6 × Prizm Black Hobby, 6 × Crown Royale Hobby Box, 12 × Donruss Optic Hobby International, 10 × CONCACAF Collection Hobby Box'; }")
+        got["four products"] = pg.evaluate(look)
+        pg.click("#rfinish"); got["asking"] = pg.evaluate(look); pg.click("#rfinishyes"); pg.wait_for_selector("#rreopen"); got["finished"] = pg.evaluate(look)
+        bad = {k: [x for x in v if not v[x]] for k, v in got.items() if not all(v.values())}
+        check(f"bar at {w}px: name in full, nothing overlaps or runs over ({bad})", not bad)
+        pg.context.close()
+
+
 def test_phone(browser, base):
     for w in (390, 320):
         pg = open_page(browser, base, stand_ins(), w=w); pg.click("#bnew"); add_box(pg, "Crown Royale Hobby Box", 2)
@@ -190,7 +212,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_moved_player, test_codes, test_failure, test_other_costs_only, test_phone):
+        for fn in (test_mixed, test_moved_player, test_codes, test_failure, test_other_costs_only, test_run_bar, test_phone):
             try: fn(browser, base)
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()

@@ -86,6 +86,12 @@
   .bfoot { display: flex; align-items: center; gap: 16px; padding-top: 12px; flex-wrap: wrap; } .bfoot .bact { margin-left: auto; }
   .beditor .baddw { margin-top: 12px; }
   .beditor .bhead, .btot { padding-right: 44px; } /* past the lines' × */
+  /* The bar's name and total keep their room, and the boxes wrap (.bchip is kept on one line by v14's lib/runs.js). Where the
+     bar is narrow, as beside a run's money, the boxes get a row of their own. The menus and the editor's lists can't sit
+     inside a size container, so only the bar is one. */
+  .bsummary .bsum1 { flex: none; max-width: 100%; } .bsummary .bchips { min-width: 0; } .bsummary .bchip { white-space: normal; }
+  .breakbar:has(> .bsummary) { container-type: inline-size; }
+  @container (max-width: 760px) { .bsummary { flex-wrap: wrap; } .bsummary .bchips { order: 3; flex: 1 0 100%; } .bsummary .bchips:empty { display: none; } }
   .bsub { font-weight: 600; font-variant-numeric: tabular-nums; }
   /* Other costs, Fees and the Total: their fields and amounts line up under the boxes' Price and totals. */
   .bcosts { margin-top: 16px; border-top: 1px solid #EFEDE8; } .bcost label { cursor: pointer; } .bcost .bsum { grid-column: 4; } .bcost .money { padding-right: 10px; }
