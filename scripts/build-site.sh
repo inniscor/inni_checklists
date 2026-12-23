@@ -31,7 +31,7 @@ touch _site/.nojekyll
 python3 - <<'PY'
 import hashlib, pathlib, re
 site = pathlib.Path("_site")
-for page in site.glob("widgets/**/*.html"):
+for page in [*site.glob("widgets/**/*.html"), *site.glob("break/*.html")]:
     def stamp(m):
         f = page.parent / m.group(2)
         if not f.is_file():

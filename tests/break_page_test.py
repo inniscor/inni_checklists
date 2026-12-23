@@ -1,0 +1,203 @@
+"""Headless browser tests for the standalone Break page (break/index.html).
+
+Usage:
+    python3 tests/break_page_test.py
+
+Serves the repository and answers the page's requests for sets.json and Grist's tables with two small stand-in sets, so
+nothing here reaches the network. Set CHROME_PATH to use an installed Chrome instead of Playwright's Chromium.
+"""
+import base64
+import copy
+import functools
+import http.server
+import json
+import os
+import re
+import sys
+import threading
+
+from playwright.sync_api import sync_playwright
+
+sys.argv = sys.argv[:1]
+import widget_test as wt  # noqa: E402  (its sample data and expected box shares)
+
+ONE, TWO = "docOne11111111111111111", "docTwo22222222222222222"
+SETS = {"years": [{"year": "2026", "sets": [{"name": "Prizm Black", "doc": ONE, "url": "x"}, {"name": "Crown Royale (incomplete)", "doc": TWO, "url": "x"}]}]}
+FACTS = [(1, "Autos", None, 1, "Stated", False), (1, "Parallels", None, 6, "Stated", False), (1, "Inserts", None, 3, "Estimate", False)]
+results, errors = [], []
+
+
+def check(name, cond):
+    results.append(bool(cond)); print(("PASS " if cond else "FAIL ") + name)
+
+
+def stand_ins():
+    """Two sets with the same row ids. The second has other weights, its own settings and a public box price."""
+    a = wt.hobby_only_demo(FACTS); del a["Products"]["Box_Price"]; a["Products"]["Product"] = ["Prizm Black Hobby"]
+    b = wt.hobby_only_demo(FACTS); b["Products"]["Product"] = ["Hobby Box"]; b["Products"]["Box_Price"] = [110]
+    b["Players"]["Weight"] = [1 + 3 * (i % 5) for i in range(len(b["Players"]["id"]))]
+    b["Value_Settings"] = {"id": [1], "Setting": ["Autos"], "Value": [5], "Source": [""], "As_Of": [None]}
+    return {ONE: a, TWO: b}
+
+
+def open_page(browser, base, data, w=1100, storage=None, broken=None, keep=None):
+    ctx = keep or browser.new_context(viewport={"width": w, "height": 900})
+    pg = ctx.new_page(); pg.set_default_timeout(6000)
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    asked = []
+
+    def tables(route):
+        doc, t = re.search(r"/api/docs/([^/]+)/tables/([^/]+)/data", route.request.url).groups()
+        asked.append((route.request.method, doc, t))
+        if broken and doc in broken:
+            return route.fulfill(status=500, body="{}")
+        got = data[doc].get(t)
+        return route.fulfill(status=200 if got else 404, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body=json.dumps(got or {}))
+    pg.route("**/api/docs/**", tables)
+    pg.route("**/sets.json", lambda r: r.fulfill(content_type="application/json", body=json.dumps(SETS)))
+    pg.route("**/fonts.g*/**", lambda r: r.abort())
+    if storage:
+        pg.add_init_script("".join(f"if (!localStorage.getItem({json.dumps(k)})) localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});" for k, v in storage.items()))
+    pg.goto(base + "/break/")
+    pg.wait_for_selector("#bnew, #bedit, #retry, #beditor, #rfinish")
+    pg.asked = asked
+    return pg
+
+
+def add_box(pg, text, qty, price=None):
+    pg.fill("#badd", text); pg.press("#badd", "Enter")
+    line = pg.locator("#breakbar .bline[data-prod]", has_text=text)
+    line.locator(".bqty").fill(str(qty))
+    if price is not None:
+        line.locator(".bprice").fill(str(price))
+
+
+def costs(pg):
+    return pg.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#list .tcard')].map((c) =>
+        [c.dataset.group, Number(c.querySelector('.tfig b').textContent.replace(/[^0-9.]/g, ''))]))""")
+
+
+def code(prefix, x):
+    return prefix + base64.b64encode(json.dumps(x).encode()).decode()
+
+
+def import_code(pg, text):
+    pg.click("#custbtn"); pg.click("#ctimpbtn"); pg.fill("#ctboxin", text); pg.click("#ctboxgo"); pg.wait_for_timeout(100); pg.click("#ctclose")
+
+
+def expected(data, lines):
+    """Each spot's cost worked out apart from the page: every line split by its own set's box."""
+    out = {}
+    for doc, n, price in lines:
+        s = data[doc].get("Value_Settings")
+        shares = wt.hobby_box_shares(data[doc], dict(zip(s["Setting"], s["Value"])) if s and s["id"] else None)
+        for t, x in shares.items():
+            out[t] = out.get(t, 0) + x * n * price
+    return out
+
+
+def test_mixed(browser, base):
+    data = stand_ins(); pg = open_page(browser, base, data)
+    check("empty: no spots until a box is counted", pg.locator("#list .tcard").count() == 0)
+    pg.click("#bnew"); pg.click("#badd")
+    names = pg.locator("#baddlist li").all_text_contents()
+    check(f"boxes: both sets' products are offered, each saying its set once ({names})", names == ["Prizm Black Hobby", "Crown Royale Hobby Box"])
+    add_box(pg, "Prizm Black Hobby", 6, 150)
+    add_box(pg, "Crown Royale Hobby Box", 4)
+    check("boxes: a public box price is filled in", pg.locator("#breakbar .bline[data-prod]", has_text="Crown").locator(".bprice").input_value() == "110")
+    tip = pg.locator("#breakbar .btip").first.text_content()
+    check(f"boxes: the box's contents don't repeat the set's name ({tip})", "Prizm" not in tip and "auto" in tip)
+    pg.click("#esave")
+    got, want = costs(pg), expected(data, [(ONE, 6, 150), (TWO, 4, 110)])
+    check(f"mix: spots add up to the total ({sum(got.values())})", sum(got.values()) == 1340 and "1,340" in pg.text_content("#btotal"))
+    check(f"mix: each line is split by its own set's box, weights and settings ({got})", set(got) == set(want) and all(abs(got[t] - want[t]) <= 1.01 for t in want))
+    apart = expected(data, [(ONE, 6, 150)]), expected(data, [(TWO, 4, 110)])
+    check("mix: the two sets really do split differently", any(abs(apart[0][t] / 900 - apart[1][t] / 440) > 0.01 for t in want))
+    check("nothing is written to Grist", {m for m, _, _ in pg.asked} == {"GET"})
+
+    # Kept in this browser, and a pulled 1/1 is picked up from either set.
+    pg2 = open_page(browser, base, data, keep=pg.context)
+    check("saved: the break comes back after a reload", costs(pg2) == got)
+    pg2.click("#list [data-toggle]"); pg2.locator("[data-gvopen]").first.click(); pg2.wait_for_selector("#gv .csec, #gv .group, #gv section")
+    for b in pg2.locator("#gv [aria-expanded=false][data-group], #gv [aria-expanded=false][data-toggle]").all(): b.click()
+    pg2.wait_for_timeout(100)
+    text = pg2.text_content("#gv")
+    check("a spot's page lists the cards of both sets", "Prizm Black · " in text and "Crown Royale · " in text)
+
+    # Runs work as they do in the widget.
+    pg.click("#bstart"); pg.wait_for_selector("#rfinish")
+    raw = json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]
+    check(f"run: it names both sets and keeps the costs ({raw['set']})", raw["set"] == "Prizm Black + Crown Royale" and sum(s["base"] for s in raw["spots"]) == 1340)
+    pg.locator("#list .ck").first.check(); pg.click("#rsell")
+    check("run: a spot can be sold", "1 of" in pg.text_content("#rsold h2"))
+    pg.context.close()
+
+
+def test_moved_player(browser, base):
+    data = stand_ins(); d = data[TWO]
+    solo = next(i for i, p in enumerate(d["Cards"]["Players"]) if len([x for x in p if x != "L"]) == 1 and " / " not in str(d["Cards"]["Team"][i]))
+    pid = [x for x in d["Cards"]["Players"][solo] if x != "L"][0]; name = d["Players"]["Player_Name"][d["Players"]["id"].index(pid)]
+    was = d["Cards"]["Team"][solo]; now = next(t for t in d["Cards"]["Team"] if t and " / " not in t and t != was)
+    for i, p in enumerate(d["Cards"]["Players"]):
+        if [x for x in p if x != "L"] == [pid]:
+            d["Cards"]["Team"][i] = now
+    where = "(n) => [...document.querySelectorAll('#list .tpanel .tp')].some((r) => r.textContent.includes(n))"
+    for text, team in (("Prizm Black Hobby", was), ("Crown Royale Hobby Box", now)):
+        pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, text, 1, 100); pg.click("#esave")
+        pg.click(f'#list [data-toggle="{team}"]')
+        check(f"moved player: in a {text} break {name} is under {team}", pg.evaluate(where, name)); pg.context.close()
+
+
+def test_codes(browser, base):
+    data = stand_ins(); pg = open_page(browser, base, data)
+    import_code(pg, code("BK2:", [{"d": TWO, "n": "Crown Royale", "b": [{"n": "From Grist", "t": "team", "b": [["hobby box", 3, 100]], "s": []}]}]))
+    check("import: a set's own break finds its box here", "From Grist" in pg.text_content("#bmenu") and "300" in pg.text_content("#btotal"))
+    pg.click("#custbtn"); pg.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(); }"); pg.click("#bkexport"); pg.wait_for_selector("#ctboxin")
+    out = pg.input_value("#ctboxin"); pg.click("#ctclose")
+    other = open_page(browser, base, data); import_code(other, out)
+    check("export: a BK3: code opens in another browser", out.startswith("BK3:") and costs(other) == costs(pg) and sum(costs(other).values()) == 300)
+    run = {"id": "r1", "breakId": "", "name": "Old run", "set": "Crown Royale", "boxes": "3 × Hobby", "products": [1], "type": "team", "started": 1, "spots": [{"name": "Gotham FC", "base": 50, "players": [], "state": "open"}]}
+    import_code(other, code("RN1:", {"d": TWO, "r": run}))
+    kept = json.loads(other.evaluate("localStorage.getItem('cl:runs')"))["sets"]
+    check("import: a set's own run moves here, with its product", list(kept) == ["mix"] and kept["mix"]["list"][0]["products"][0] > 1e6 and other.is_visible("#rfinish"))
+    pg.context.close(); other.context.close()
+
+
+def test_failure(browser, base):
+    broken = {TWO}; pg = open_page(browser, base, stand_ins(), broken=broken)
+    check("failure: a set that can't be read is named and nothing is priced", "Crown Royale" in pg.text_content("#list") and pg.locator("#btotal").count() == 0)
+    broken.clear(); pg.click("#retry"); pg.wait_for_selector("#bnew")
+    check("failure: Try again loads the page", pg.is_visible("#bnew")); pg.context.close()
+
+
+def test_other_costs_only(browser, base):
+    pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 1); pg.fill("#price", "100")
+    c = costs(pg); check(f"no box price: Other costs split by the boxes ({c})", sum(c.values()) == 100 and len(set(c.values())) > 1); pg.context.close()
+
+
+def test_phone(browser, base):
+    for w in (390, 320):
+        pg = open_page(browser, base, stand_ins(), w=w); pg.click("#bnew"); add_box(pg, "Crown Royale Hobby Box", 2)
+        wide = lambda: pg.evaluate("document.documentElement.scrollWidth - innerWidth")
+        a = wide(); pg.click("#esave"); b = wide(); check(f"phone: no sideways scrolling at {w}px", a <= 0 and b <= 0); pg.context.close()
+
+
+def main():
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a): pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(wt.ROOT)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_port}"
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
+        for fn in (test_mixed, test_moved_player, test_codes, test_failure, test_other_costs_only, test_phone):
+            try: fn(browser, base)
+            except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
+        browser.close()
+    for e in errors: print("PAGE ERROR " + e)
+    print(f"{sum(results)}/{len(results)} checks passed")
+    sys.exit(0 if all(results) and not errors else 1)
+
+
+if __name__ == "__main__":
+    main()
