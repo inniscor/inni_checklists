@@ -5,7 +5,7 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 ## Unreleased
 
 ### Added (Dec 23)
-- **An open section's heading stays in view while you scroll,** on the Checklist and 1/1s, until the section has passed (#111). Closing the section from there keeps the list at it, and opening or closing one keeps the keyboard's focus on its heading.
+- **An open section's heading stays in view while you scroll,** on the Checklist, the 1/1s and the pages of teams, players and watchlists, until the section has passed (#111). Closing the section from there keeps the list at it, and opening or closing one keeps the keyboard's focus on its heading.
 - **Skip to cards:** the first press of Tab on the Checklist and 1/1s offers a link past the filters, to the first section (#109).
 
 ### Changed (Dec 23)
