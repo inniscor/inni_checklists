@@ -175,7 +175,7 @@ def test_other_costs_only(browser, base):
     c = costs(pg); check(f"no box price: Other costs split by the boxes ({c})", sum(c.values()) == 100 and len(set(c.values())) > 1); pg.context.close()
 
 
-def test_run_bar(browser, base):
+def check_run_bar(browser, base):
     """The bar's name and total stay readable beside the boxes, before, during and after a run (#117)."""
     look = """() => { const bar = document.querySelector('#bsummary'), r = (q) => bar.querySelector(q).getBoundingClientRect(), n = bar.querySelector('.bnm span'), out = r('.bsum1'), all = [out, r('.bchips'), r('.racts')];
         const hit = (a, b) => a.width && b.width && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
@@ -198,6 +198,7 @@ def test_run_bar(browser, base):
 
 
 def test_phone(browser, base):
+    check_run_bar(browser, base)
     for w in (390, 320):
         pg = open_page(browser, base, stand_ins(), w=w); pg.click("#bnew"); add_box(pg, "Crown Royale Hobby Box", 2)
         wide = lambda: pg.evaluate("document.documentElement.scrollWidth - innerWidth")
@@ -212,7 +213,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_moved_player, test_codes, test_failure, test_other_costs_only, test_run_bar, test_phone):
+        for fn in (test_mixed, test_moved_player, test_codes, test_failure, test_other_costs_only, test_phone):
             try: fn(browser, base)
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()
