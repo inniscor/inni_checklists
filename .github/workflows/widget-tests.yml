@@ -24,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the commit before, to see whether widgets/LATEST changed
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -33,5 +35,13 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Test widgets/dev
         run: python tests/widget_test.py widgets/dev
+      # A release: test the folder that's about to go live, too. HEAD^1 is main as it was before the change.
+      - name: Test the new release
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- widgets/LATEST; then
+            echo "widgets/LATEST is unchanged"
+          else
+            python tests/widget_test.py "widgets/$(tr -d '[:space:]' < widgets/LATEST)"
+          fi
       - name: Test the standalone Break page
         run: python tests/break_page_test.py
