@@ -63,6 +63,8 @@
   /* Phones: the name on its own line, then price × count = total, left to right as on wider screens. */
   @media (max-width: 600px) { .bline { grid-template-columns: 112px auto minmax(0, 1fr); } .bline .bname { grid-column: 1 / -1; } }
   /* ---------- Redesign (Dec 17): team cards, player list, product row, Break summary and box editor ---------- */
+  /* A long card number ("SS-AO") widens its box, as in the checklist; the box is drawn by v14's lib/group.js. */
+  #gv .crow .num { width: auto; min-width: 34px; padding: 0 5px; white-space: nowrap; }
   .summary .vgroup .seg button[aria-pressed="true"] { background: var(--accent); }
   .breakbar { background: none; border: 0; padding: 0; margin: 0 0 12px; }
   .bsummary { display: flex; align-items: center; gap: 18px; padding: 14px 18px; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; }
@@ -437,8 +439,8 @@
     how(); renderBreakbar(); $('#bedit, #bnew')?.focus({ preventScroll: true });
   }
   function lineHtml(p) {
-    const b = Breaks.line(p.id), name = esc(pname(p)), autos = Number(p.Autos_Per_Box);
-    const note = SetStats.boxNote(boxOf(p.id)).replaceAll(Sets.setOf(p.id).name + ' · ', '') || (autos > 0 ? `${autos} auto${autos === 1 ? '' : 's'} per box` : '');
+    const b = Breaks.line(p.id), name = esc(pname(p));
+    const note = SetStats.boxNote(boxOf(p.id)).replaceAll(Sets.setOf(p.id).name + ' · ', '');
     const info = note ? `<button type="button" class="binfo" aria-label="${name} box" aria-expanded="false" aria-describedby="btip-${p.id}">${INFO_ICON}</button><span class="btip" role="tooltip" id="btip-${p.id}">${esc(note)}</span>` : '';
     if (S.ask === p.id) return `<div class="bline ask" data-prod="${p.id}"><span class="bname"><strong>Remove ${name}?</strong></span><span class="bact"><button class="link" data-keep>Keep</button><button class="bbtn dark" data-rmyes>Remove</button></span></div>`;
     return `<div class="bline" data-prod="${p.id}">
