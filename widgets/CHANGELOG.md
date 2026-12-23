@@ -4,6 +4,12 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Changed (Dec 22): a blue stripe opens a page
+- **A blue stripe with a chevron, at the end of an open heading, opens its page.** It replaces the outlined list icon on opened sections on the Checklist and 1/1s, the players panel under an opened card on the Breakdown and Break, and the players on team and watchlist pages. In Customize each watchlist's own header has one, so any list opens directly.
+- **The players panel is only a look:** its names aren't buttons. In the player table the whole row still opens her page, with a chevron at its end in place of the icon by her name.
+- **A player's watchlists are one dropdown** at the right of her card (a sheet on a phone): check the lists she's on, or start a new one. It stays open while lists are picked.
+- **What's beside a player follows where she was opened from:** a team's players, a watchlist's, or, without a heading, those in a filtered list of up to 30. From anywhere else it's only her. Her team is plain text.
+
 ### Added (Dec 22): a legend and a quick filter
 - **The ? beside Customize names every icon** on the page: card types, parallels, 1/1 states, the list button and the watchlists in use. Only what the set has. A dropdown, or a sheet on a phone. New shared file: `lib/legend.js`.
 - **A list's autos, relics, case hits and live 1/1s filter its cards.** They sit in a box of their own beside the main numbers: icon, number, label. One at a time; pressing it again shows every card. On teams, players, watchlists and a break's spots. It stays on while switching between the lists beside it, and Back brings it back.

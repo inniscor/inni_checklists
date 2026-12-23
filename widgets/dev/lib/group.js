@@ -10,10 +10,11 @@
 //     color(team) its own color, for the dot by its name
 //     kinds      what else can be opened, e.g. { spot }: a function (id) → a spec (below), or null when it's gone.
 //                'team', 'player' and 'list' (the watchlist chosen in lib/watchlists.js) are built in.
-//     pins()     (optional) the pinned players, shown beside one of them on her page
+//     beside()   (optional) the players in the filtered list a player's page is opened from, or null when nothing
+//                narrows it
 //     back(kind) the back link's text, when it leads to a tab; changed() redraws the page; openOne(key) shows a 1/1 (left out: not a link)
 //   GroupView.open(kind, id), leave() (without redrawing), at() and show(at) (lib/steps.js), and render(), called in the page's own render: it draws the
-//     page and returns true while one is open. openButton("team:Name", name) is the icon that opens one.
+//     page and returns true while one is open. openButton("team:Name", name) is the stripe that opens one.
 //   GroupView.prepare(card, parById) fills in the fields the rows need: name, num, seq, ones.
 //
 // A spec: { label, items: [{ id, name, mark(size, on), figure, off, attr, live }], id, name, mark, nums,
@@ -125,9 +126,9 @@
     return `<section class="group gsplit" data-group="${esc(g.key)}">${html}</section>`;
   }
   const heading = (key, open, inside, extra = '') => `<div class="ghwrap"><button class="ghead" data-gkey="${esc(key)}" aria-expanded="${open}"><span class="chev">${CHEV}</span>${inside}</button>${extra}</div>`;
-  // The one icon that opens a list's page, wherever there's a list: a team's, a watchlist's or a spot's (owner, Dec 22).
-  const LIST = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h8M6 8h8M6 12.5h8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M2.4 3.5h.01M2.4 8h.01M2.4 12.5h.01" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
-  const openButton = (to, name, id) => `<button class="gopen"${id ? ` id="${esc(id)}"` : ''} data-gvopen="${esc(to)}" aria-label="Open ${esc(name)} list" title="Open list">${LIST}</button>`;
+  // What opens a page, wherever there's one: a blue stripe with a chevron at the end of an open heading (owner, Dec 22).
+  const GO = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.2 2 8.2 6l-4 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const openButton = (to, name) => `<button class="gstripe" data-gvopen="${esc(to)}" aria-label="Open ${esc(name)}" title="Open">${GO}</button>`;
 
   // ---------- a group's numbers ----------
   const pct = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
@@ -168,16 +169,20 @@
       action: '<button class="btn" id="wledit">Edit list</button>', head: Watch.editing() ? Watch.editorHtml(l) : '' };
   }
 
-  // A player: her value and rank, then her cards by kind. Beside her, the players pinned with her, else her team's.
+  // A player: her value and rank, then her cards by kind. Beside her is what she was opened from (owner, Dec 22): a team's
+  // players, a watchlist's, or a filtered list's without a heading. From anywhere else, only her.
+  function source(all, id) {
+    const f = P.at.src || {}, l = f.kind === 'list' && Watch.lists().find((x) => x.id === f.id), here = new Set(l ? Watch.summary(l).here : f.names || []);
+    return { label: f.kind === 'team' ? f.id : l ? l.name : '', items: all.filter((r) => r.name === id || (f.kind === 'team' ? homeOf(r.name) === f.id : here.has(r.name))) };
+  }
   const KINDS = [['Autograph', 'Autographs'], ['Memorabilia', 'Memorabilia'], ['SSP', 'Case hits'], ['Insert', 'Inserts']], ORDER = ['Base', 'Inserts', 'Case hits', 'Autographs', 'Memorabilia'];
   const kindOf = (c) => (KINDS.find(([f]) => c.sub[f]) || [0, 'Base'])[1];
   function playerSpec(id) {
     const s = host.stats(), all = Ranks.ranked(rows('player')), me = all.find((r) => r.name === id); if (!me) return null;
-    const value = s.model.hasValue, fig = (r) => value ? pct(r.share) : String(Math.round(r.value)), team = homeOf(id), pins = host.pins ? host.pins() : new Set();
-    const pinned = pins.size > 1 && pins.has(id), beside = all.filter((r) => pinned ? pins.has(r.name) : homeOf(r.name) === team), color = (n) => dot(host.color(homeOf(n)));
+    const value = s.model.hasValue, fig = (r) => value ? pct(r.share) : String(Math.round(r.value)), team = homeOf(id), src = source(all, id), color = (n) => dot(host.color(homeOf(n)));
     const cards = cardsIn((c) => c.playerNames.includes(id), s.product), by = new Map(ORDER.map((k) => [k, []])); for (const c of cards) by.get(kindOf(c)).push(c);
-    return { label: pinned ? 'Pinned' : team || 'Players', items: beside.map((r) => ({ id: r.name, name: r.name, mark: color(r.name), figure: fig(r) })), id, name: id, mark: color(id), badge: Watch.marks(id),
-      nums: [value && [fig(me), `of value${s.name ? ` in ${s.name}` : ''}`], ['#' + me.rank, `of ${plural(all.length, 'player')}`]].filter(Boolean), count: '', sub: team ? { to: `team:${team}`, name: team } : null, players: [], cards, product: s.product, self: id,
+    return { label: src.label, items: src.items.map((r) => ({ id: r.name, name: r.name, mark: color(r.name), figure: fig(r) })), id, name: id, mark: color(id),
+      nums: [value && [fig(me), `of value${s.name ? ` in ${s.name}` : ''}`], ['#' + me.rank, `of ${plural(all.length, 'player')}`]].filter(Boolean), count: '', sub: team, players: [], cards, product: s.product, self: id,
       groups: ORDER.filter((k) => by.get(k).length).map((k) => ({ key: 'k' + k, name: k, figure: '', cards: by.get(k).sort(cardOrder) })), action: Watch.pickHtml(id) };
   }
 
@@ -187,7 +192,9 @@
   function open(kind, id) {
     if (window.MyTeams && MyTeams.isOpen()) MyTeams.close();
     const deeper = !P.at || P.at.kind !== kind;
-    const move = () => { P.at = { kind, id, from: deeper ? { kind, id } : P.at.from }; if (deeper) P.fig = null; P.card.clear(); P.closed.clear();
+    // What a player is opened from: the page she's on, else the filtered list.
+    const names = !P.at && kind === 'player' && host.beside ? host.beside() : null, src = kind !== 'player' ? null : !deeper ? P.at.src : P.at ? { kind: P.at.kind, id: P.at.kind === 'list' ? Watch.current().id : P.at.id } : names ? { names } : null;
+    const move = () => { P.at = { kind, id, src, from: deeper ? { kind, id } : P.at.from }; if (deeper) P.fig = null; P.card.clear(); P.closed.clear();
     host.changed(); window.scrollTo(0, 0); $('#gvback')?.focus({ preventScroll: true }); };
     // Opening one is a step the browser's Back undoes (lib/steps.js), and so is a player from her team's page. Going from
     // one team to another isn't.
@@ -195,10 +202,10 @@
   }
   const leave = () => { P.at = null; P.fig = null; P.card.clear(); P.closed.clear(); };
   // What's open, as plain values, and going to one of those (or to none), for lib/steps.js.
-  const at = () => { if (!P.at) return null; const l = P.at.kind === 'list' && Watch.current(); return { kind: P.at.kind, id: l ? l.id : P.at.id, from: P.at.from, fig: P.fig, card: [...P.card][0] || null, in: P.in }; };
+  const at = () => { if (!P.at) return null; const l = P.at.kind === 'list' && Watch.current(); return { kind: P.at.kind, id: l ? l.id : P.at.id, src: P.at.src, from: P.at.from, fig: P.fig, card: [...P.card][0] || null, in: P.in }; };
   function show(to) {
     const f = P.at && P.at.from; leave();
-    if (to) { if (to.kind === 'list') Watch.choose(to.id); P.at = { kind: to.kind, id: to.id, from: to.from }; P.fig = to.fig || null; if (to.card) { P.card.add(to.card); P.in = to.in; } }
+    if (to) { if (to.kind === 'list') Watch.choose(to.id); P.at = { kind: to.kind, id: to.id, src: to.src, from: to.from }; P.fig = to.fig || null; if (to.card) { P.card.add(to.card); P.in = to.in; } }
     host.changed();
     const by = f && [...document.querySelectorAll(`[data-gvopen="${CSS.escape(`${f.kind}:${f.id}`)}"]`)].find((x) => x.offsetParent);
     if (f || P.at) (by || $('#gvback') || document.querySelector('.tab[aria-selected="true"]'))?.focus({ preventScroll: true });
@@ -234,12 +241,12 @@
     // The numbers that only inform, large: value, rank, players, cards.
     const split = (x) => { const m = String(x).match(/^(\S+) (.*)$/); return m ? [m[1], m[2]] : [x, '']; };
     const stats = [...s.nums || [], count && split(count), split(plural(t.cards, 'card'))].filter(Boolean);
-    const head = s.head || `<section class="wbox wtop" aria-label="${esc(s.name)}"><div><h2>${s.mark(s.live ? 20 : 15)}${name(me)}${s.badge || ''}</h2>${s.sub ? `<button class="wsub" data-gvopen="${esc(s.sub.to)}">${esc(s.sub.name)}${LIST}</button>` : ''}<div class="wstats">${stats.map(([n, w]) => `<div><b>${n}</b><span>${esc(w)}</span></div>`).join('')}</div></div>${s.action || ''}</section>`;
+    const head = s.head || `<section class="wbox wtop" aria-label="${esc(s.name)}"><div><h2>${s.mark(s.live ? 20 : 15)}${name(me)}</h2>${s.sub ? `<div class="wsub">${esc(s.sub)}</div>` : ''}<div class="wstats">${stats.map(([n, w]) => `<div><b>${n}</b><span>${esc(w)}</span></div>`).join('')}</div></div>${s.action || ''}</section>`;
     const figs = s.head ? [] : FIGS.filter(([k, , n]) => n(t) || (k === 'ones' && t.ones)), quick = figs.length ? `<section class="wbox wquick" aria-label="Filter"><h2>Filter</h2>${figs.map(([k, i, has, w]) => { const [n, l] = w(t), inner = `<span class="wfi k-${i}">${Ranks.icon(i)}</span><b>${n}</b><span>${l}</span>`; return has(t) ? `<button class="wf1" data-gvfig="${k}" aria-pressed="${P.fig === k}">${inner}</button>` : `<div class="wf1">${inner}</div>`; }).join('')}</section>` : '';
     const wasTabs = el.querySelector('.wtabs')?.scrollLeft || 0, fresh = P.at.drawn !== s.id;
     el.innerHTML = `<button class="back" id="gvback"><svg viewBox="0 0 9 14" aria-hidden="true"><path d="M7.5 1 1.5 7l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(backName())}</span></button>
-      <div class="gvcols"><aside class="gvrail" aria-label="${esc(s.label)}"><h2>${esc(s.label)}${s.tools || ''}</h2>${s.sorting || side}</aside>
-      <div class="gvmain${P.card.size ? ' cfocus' : ''}"><div class="wtabrow"><div class="wtabs" role="group" aria-label="${esc(s.label)}"${s.sorting ? ' hidden' : ''}>${tabs}</div>${s.tools || ''}</div>${s.sorting ? `<div class="wsort">${s.sorting}</div>` : ''}<div class="whead">${head}${quick}</div>
+      <div class="gvcols"><aside class="gvrail" aria-label="${esc(s.label || 'Players')}">${s.label ? `<h2>${esc(s.label)}${s.tools || ''}</h2>` : ''}${s.sorting || side}</aside>
+      <div class="gvmain${P.card.size ? ' cfocus' : ''}"><div class="wtabrow"><div class="wtabs" role="group" aria-label="${esc(s.label || 'Players')}"${s.sorting || (s.self && s.items.length < 2) ? ' hidden' : ''}>${tabs}</div>${s.tools || ''}</div>${s.sorting ? `<div class="wsort">${s.sorting}</div>` : ''}<div class="whead">${head}${quick}</div>
       ${groups.map((g) => { const n = plural(g.cards.length, 'card'), where = s.team || s.groups ? '' : playerTeam(g.name, g.cards), go = !s.groups && !s.plain && isOpen(g) && g.name !== '—';
         return section(g, isOpen(g), heading(g.key, isOpen(g), `<span class="gname"><span class="gt">${esc(g.name)}${s.plain || s.groups ? '' : Watch.marks(g.name, s.except)}</span><small>${esc(where)}${where ? ' · ' : ''}${n}</small></span>${g.figure ? `<span class="gfig">${g.figure}</span>` : ''}`, go ? openButton(`player:${g.name}`, g.name) : ''), v); }).join('')}</div></div>`;
     // On a phone, the chosen one's button is brought into view when it changes; otherwise the row stays where it was.
@@ -259,8 +266,7 @@
     if (is('[data-gvpick]')) { const id = is('[data-gvpick]').dataset.gvpick, at = is('.gvrail') ? '.gvrail' : '.wtabs'; P.at.id = id; P.card.clear(); P.closed.clear(); host.changed(); if (window.scrollY > 300) window.scrollTo(0, 0); $(`${at} [data-gvpick="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); return; }
     if (is('[data-gkey]')) { const k = is('[data-gkey]').dataset.gkey; if (!P.closed.delete(k)) P.closed.add(k); host.changed(); $(`#gv [data-gkey="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); return; }
     if (is('[data-gvfig]')) { const k = is('[data-gvfig]').dataset.gvfig; P.fig = P.fig === k ? null : k; P.card.clear(); host.changed(); $(`#gv [data-gvfig="${k}"]`)?.focus({ preventScroll: true }); return; }
-    if (is('[data-wltoggle]')) { Watch.toggle(is('[data-wltoggle]').dataset.wltoggle, P.at.id); return; }
-    if (is('[data-wlnewfor]')) { Watch.createFor(P.at.id); return; }
+    if (is('#wlpick')) { Watch.openPick(P.at.id); return; }
     if (is('[data-one]')) { leave(); host.openOne(is('[data-one]').dataset.one); return; }
     if (is('[data-card]')) { const id = +is('[data-card]').dataset.card, opening = !P.card.has(id); P.card.clear(); P.in = is('.group').dataset.group; if (opening) P.card.add(id); host.changed(); (opening && e.detail === 0 && $('#gv .cpanel') || cardAt(id))?.focus({ preventScroll: true }); }
   }
@@ -278,7 +284,8 @@
   .slash { width: 14px; height: 14px; flex: none; display: block; }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; column-gap: 32px; padding: 0 20px 8px; border-top: 2px solid var(--ink); }
   /* A section: its heading, and its split around an opened card. */
-  .ghwrap { position: relative; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 0; }
+  .ghwrap { position: relative; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 0; } .ghwrap:has(> .gstripe) { align-items: stretch; gap: 14px; padding-right: 0; }
+  .gstripe { flex: none; align-self: stretch; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: var(--accent); color: #fff; cursor: pointer; } .gstripe:hover { background: #234C76; } .gstripe svg { width: 17px; height: 17px; display: block; } .gstripe:focus-visible { outline: 2px solid #fff; outline-offset: -5px; } .ghwrap .gstripe { border-top-right-radius: 8px; }
   .ghead { flex: 1; min-width: 0; width: 100%; display: flex; align-items: center; gap: 10px; padding: 14px 6px 12px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .ghead .chev { flex: none; display: inline-grid; place-items: center; font-size: 11px; color: var(--muted); transition: transform .15s; } .ghead[aria-expanded="true"] .chev { transform: rotate(90deg); }
   .gname { min-width: 0; display: flex; flex-direction: column; } .gname small { font-size: 13px; color: var(--muted); display: flex; align-items: center; }
@@ -308,7 +315,7 @@
   .gvrail h2:has(.gopen) { display: flex; align-items: center; justify-content: space-between; } .gvrail h2:has(.gopen) { margin-bottom: 8px; } .gvrail h2 .wgo { margin: -8px 0 0; }
   .wtabrow, .wsort { display: none; }
   .wbox { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; margin-bottom: 14px; } .wtop { display: flex; align-items: flex-end; gap: 12px 36px; padding: 18px 20px; } .wtop h2 { display: flex; align-items: center; gap: 9px; margin: 0; font: 800 26px/1.1 var(--cond); text-transform: uppercase; letter-spacing: .04em; overflow-wrap: anywhere; }
-  .wsub { display: inline-flex; align-items: center; gap: 7px; margin: 3px 0 0; padding: 3px 0; border: 0; background: none; color: var(--accent); font-size: 15px; font-weight: 600; cursor: pointer; } .wsub:hover { text-decoration: underline; } .wsub svg { width: 14px; height: 14px; }
+  .wsub { margin-top: 4px; font-size: 15px; color: var(--muted); }
   .whead { display: flex; gap: 14px; align-items: stretch; margin-bottom: 14px; } .whead > .wbox { margin: 0; } .whead > .wbox:first-child { flex: 1; min-width: 0; }
   .wstats { display: flex; flex-wrap: wrap; gap: 8px 36px; margin-top: 12px; } .wstats b { display: block; font: 800 42px/1 var(--cond); white-space: nowrap; font-variant-numeric: tabular-nums; } .wstats span { display: block; margin-top: 4px; font-size: 14px; color: var(--muted); } .whead .wtop { align-items: flex-start; } .whead .wtop .btn { align-self: flex-end; } .wf1 i { font-style: normal; } .wsm { display: none; }
   .wquick { flex: none; width: 236px; padding: 14px 10px 10px; } .wquick h2 { margin: 0 8px 4px; font: 800 15px var(--cond); letter-spacing: .08em; text-transform: uppercase; }
@@ -316,16 +323,14 @@
   .wfi { --kb: var(--surface); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 5px; border: 1.5px solid #8A857A; background: var(--kb); color: var(--muted); } .wfi svg { width: 17px; height: 17px; } .wfi .cut { fill: none; stroke: var(--kb); }
   .wf1[aria-pressed="true"] { background: #EAF0F7; } .wf1[aria-pressed="true"] :is(b, span:last-child) { color: var(--accent); font-weight: 600; } .wf1[aria-pressed="true"] .wfi { --kb: var(--accent); border-color: var(--accent); color: #fff; }
   @media (max-width: 820px) { .whead { display: block; } .wstats { gap: 8px 28px; } .wstats b { font-size: 38px; } .wstats:has(> :nth-child(4)) { gap: 8px 20px; } .wstats:has(> :nth-child(4)) b { font-size: 30px; } .whead > .wbox + .wbox { margin-top: 10px; } .wquick { width: auto; display: flex; flex-wrap: wrap; padding: 6px; } .wquick h2 { display: none; } .wf1 { flex: 1 0 30%; width: auto; min-height: 56px; align-content: center; grid-template-columns: 26px 1fr; gap: 0 8px; padding: 6px 8px; } .wf1 .wfi { grid-row: 1 / 3; } .wf1 b { text-align: left; line-height: 1.2; } .wf1 > span:last-child { font-size: 13px; line-height: 1.2; white-space: nowrap; } .wlg { display: none; } .wsm { display: inline; } }
-  .wtop:has(.wpin) { flex-wrap: wrap; } .wpin { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .wpin .wchip svg { display: block; } .wpin .wchip[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
   .wtop .btn { margin-left: auto; white-space: nowrap; }
   #gv .btn:not(.ghost):not(.dark):not(.wred) { border-color: var(--ink); }
   @media (max-width: 1000px) { .cpars { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 820px) {
-    .cards { grid-template-columns: 1fr; padding: 0 14px 6px; } .cpars { grid-template-columns: 1fr 1fr; } button.cpar { min-height: 44px; } .ghwrap { padding-right: 8px; } .gopen, .ghwrap .gopen { width: 44px; height: 44px; } .gopen::before { inset: 5px 3px; } .ghwrap:has(> .gopen) { gap: 0; padding-right: 6px; }
+    .cards { grid-template-columns: 1fr; padding: 0 14px 6px; } .cpars { grid-template-columns: 1fr 1fr; } button.cpar { min-height: 44px; } .ghwrap { padding-right: 8px; } .gopen { width: 44px; height: 44px; } .gopen::before { inset: 5px 3px; } .gstripe { width: 48px; }
     .back { min-height: 44px; margin: 4px 0 -6px; } .gvcols { display: block; padding-top: 12px; } .gvrail { display: none; }
     .wsort { display: block; margin-bottom: 12px; padding: 6px 12px 12px; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; } .wsort .btn { min-height: 44px; margin-top: 8px; }
     .wtabrow .wgo { flex: none; gap: 0; } .wtabrow { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; } .wtabrow:has(> [hidden]) { display: none; } .wtabs { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; } .wtabs button:not(.gopen) { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 44px; min-width: 44px; justify-content: center; padding: 0 14px; border: 1px solid #D6D2C9; border-radius: 22px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; } .wtabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .wsub { min-height: 44px; margin: 0; }
     .wtop { flex-wrap: wrap; padding: 16px; } .wtop > div { flex: 1 0 100%; } .wtop .btn { min-height: 44px; }
   }
   @media (max-width: 600px) { .crow { grid-template-columns: 54px 1fr auto; gap: 14px; } }
@@ -350,5 +355,5 @@
     narrow.addEventListener('change', () => { if (P.at && P.card.size) host.changed(); });
   }
   injectStyles();
-  window.GroupView = { mount, open, leave, at, show, render, isOpen: () => !!P.at, prepare, cardOrder, tagsOf, slotState, STATES, SLASH, inside, parallels, numFill, markedName, section, heading, openButton, tally, cardLine, onesLine, cardsIn, dot, pct, homeOf, LIST, PGLYPH, PGLYPH_CUSTOM };
+  window.GroupView = { mount, open, leave, at, show, render, isOpen: () => !!P.at, prepare, cardOrder, tagsOf, slotState, STATES, SLASH, inside, parallels, numFill, markedName, section, heading, openButton, tally, cardLine, onesLine, cardsIn, dot, pct, homeOf, GO, PGLYPH, PGLYPH_CUSTOM };
 })();
