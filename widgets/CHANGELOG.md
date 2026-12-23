@@ -4,6 +4,20 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Added (Dec 23)
+- **An open section's heading stays in view while you scroll,** on the Checklist and 1/1s, until the section has passed (#111). Closing the section from there keeps the list at it, and opening or closing one keeps the keyboard's focus on its heading.
+- **Skip to cards:** the first press of Tab on the Checklist and 1/1s offers a link past the filters, to the first section (#109).
+
+### Changed (Dec 23)
+- **Case hits have one name everywhere,** "Case hit": the legend, Sort by, and the CSV's Types column, which said "Case Hit/SSP" (#110).
+
+### Fixed (Dec 23)
+- **The header shows the set's name, year and league for every visitor,** and the set menu marks the current set. Where Grist gave the document's short ID, it showed the document's full title (#103).
+- **Long card numbers** ("SS-AO") stay on one line inside their box (#101).
+
+### Removed (Dec 23)
+- The old stats panel and its styles in `lib/stats.js`, and the last use of `Products.Autos_Per_Box`, a note in `breakdown.html` (#107). The columns `Autos_Per_Box` and `Numbered_Per_Box` can be deleted from the docs once this version is live; older versions that still read them only lose that note.
+
 ## v15 — 2026-12-23
 
 **Doc change for this release:** in every doc, and only **after** v15 is live, in this order. v14 shows a Break link to everyone who can read box prices.
