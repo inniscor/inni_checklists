@@ -192,6 +192,45 @@ def test_lost_box(browser, base):
     check("import: a code that names its set by the short id finds its box", old.text_content("#btotal") == "$300"); pg.context.close(); old.context.close()
 
 
+def pick_players(pg, picks):
+    """In edit mode: open each spot and select players in it, by place. Returns their names."""
+    names = []
+    for spot, n in picks:
+        if not pg.locator(f'#list [data-toggle="{spot}"][aria-expanded="true"]').count(): pg.locator(f'#list [data-toggle="{spot}"]').first.click()
+        for b in pg.locator("#list .tpanel .tp .ck").all()[:n]: names.append(b.get_attribute("data-selplayer")); b.click()
+    return names
+
+
+def test_spot_for_each(browser, base):
+    """Several players of a team break get a spot each, in one step (#131)."""
+    data = stand_ins()
+    for w in (1280, 320):
+        pg = open_page(browser, base, data, w=w); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); before = costs(pg)
+        big = pg.evaluate("() => [...document.querySelectorAll('#list .tcard')].map((c) => c.dataset.group)")[:2]
+        one = pick_players(pg, [(big[0], 1)]); check(f"each at {w}px: one player selected isn't offered it", pg.locator("#eeach").count() == 0)
+        pg.click("#eclear"); names = pick_players(pg, [(big[0], 1), (big[1], 1)])
+        fits = pg.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#esel *')].every((e) => e.getBoundingClientRect().right <= innerWidth)")
+        check(f"each at {w}px: with two selected it's beside Custom spot, and fits", pg.is_visible("#eeach") and pg.is_visible("#eadd") and fits and pg.locator("#esel").bounding_box()["height"] < 60)
+        pg.focus("#eeach"); pg.keyboard.press("Enter"); after = costs(pg)
+        check(f"each at {w}px: each has her own spot, and the total is the same ({names})", len(set(names)) == 2 and set(names) <= set(after) and sum(after.values()) == 900)
+        labels = pg.evaluate("() => [...document.querySelectorAll('#list .tcard')].map((c) => c.textContent)")
+        check(f"each at {w}px: their teams keep the others, labeled so", set(big) <= set(after) and sum("Others" in x for x in labels) == 2)
+        check(f"each at {w}px: the first new spot has the focus, in view, and the selection is cleared", pg.evaluate("() => { const e = document.activeElement, r = e.getBoundingClientRect(); return [e.dataset.selspot, r.top >= 0 && r.top < innerHeight]; }")[1] and pg.evaluate("() => document.activeElement.dataset.selspot") in names and pg.locator("#eeach, #eadd").count() == 0)
+        order = pg.evaluate("() => [...document.querySelectorAll('#list .tcard')].map((c) => c.dataset.group)")
+        check(f"each at {w}px: each comes right after the spot she left ({order[:5]})", all(order.index(n) == order.index(b) + 1 for n, b in zip(names, big)))
+        pg.click("#esave"); again = open_page(browser, base, data, keep=pg.context); check(f"each at {w}px: the spots are saved", costs(again) == costs(pg) and set(names) <= set(costs(again)))
+        pg.context.close()
+    # Out of a spot they share, which is named after one of them; and one who's already on her own stays there.
+    pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150)
+    big = pg.evaluate("() => [...document.querySelectorAll('#list .tcard')].map((c) => c.dataset.group)")[:2]
+    a, b = pick_players(pg, [(big[0], 1), (big[1], 1)]); pg.click("#eadd"); pg.fill("#ename", a); pg.click("#ecreate")
+    pick_players(pg, [(a, 2)]); pg.click("#eeach"); got = costs(pg)
+    check(f"each: two in one custom spot get one each, and that spot is gone ({list(got)})", a in got and b in got and not any("(custom)" in n for n in got))
+    pick_players(pg, [(a, 1), (b, 1)]); pg.click("#eeach"); check("each: doing it again changes nothing", costs(pg) == got)
+    pg.click('[data-btype="player"]'); pg.locator("#list .ck").nth(0).click(); pg.locator("#list .ck").nth(1).click()
+    check("each: a player break has no use for it", pg.locator("#eeach").count() == 0); pg.context.close()
+
+
 def test_failure(browser, base):
     broken = {TWO}; pg = open_page(browser, base, stand_ins(), broken=broken)
     check("failure: a set that can't be read is named and nothing is priced", "Crown Royale" in pg.text_content("#list") and pg.locator("#btotal").count() == 0)
@@ -242,7 +281,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_failure, test_other_costs_only, test_phone):
+        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_failure, test_other_costs_only, test_phone):
             try: fn(browser, base)
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()

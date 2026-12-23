@@ -29,7 +29,7 @@
 //   Edit mode: Breaks.editing(), edit(), create(), save(), cancel(), dirty(), isNew()
 //     setName, setType, setQty(id, n), setPrice(id, n|null), setOther(n|null), setFee(pct|null), remove(id)
 //     replaceLost(key, id), removeLost(key)
-//     addSpot(name, players), renameSpot(id, name), deleteSpot(id), removePlayers(names)
+//     addSpot(name, players), addSpots([{ name, players }]), renameSpot(id, name), deleteSpot(id), removePlayers(names)
 //   The list: Breaks.list() → [{ id, label, type, boxes, current }], pick(id), duplicate(), destroy(id)
 (function () {
   const KEY = 'bk:breaks';
@@ -141,13 +141,17 @@
     }
     d.spots = d.spots.filter((s) => s.players.length);
   }
-  function addSpot(name, players) {
+  // Several spots made at once are one change.
+  function addSpots(list) {
     edit((d) => {
-      const color = COLORS.find((c) => !d.spots.some((s) => s.color === c)) || COLORS[d.spots.length % COLORS.length];
-      release(d, players);
-      d.spots.push({ id: newId('sp'), name: String(name).trim().slice(0, 40), color, players: [...players] });
+      release(d, list.flatMap((x) => x.players));
+      for (const { name, players } of list) {
+        const color = COLORS.find((c) => !d.spots.some((s) => s.color === c)) || COLORS[d.spots.length % COLORS.length];
+        d.spots.push({ id: newId('sp'), name: String(name).trim().slice(0, 40), color, players: [...players] });
+      }
     });
   }
+  const addSpot = (name, players) => addSpots([{ name, players }]);
   const renameSpot = (id, name) => edit((d) => { const s = d.spots.find((x) => x.id === id); if (s) s.name = String(name).trim().slice(0, 40); });
   const deleteSpot = (id) => edit((d) => { d.spots = d.spots.filter((x) => x.id !== id); });
   const removePlayers = (names) => edit((d) => release(d, names));
@@ -262,7 +266,7 @@
 
   window.Breaks = { mount, type: () => work().type, name: () => work().name, label: () => labelOf(work()), boxLabel: () => boxLabel(work()), spots: () => work().spots, id: () => work().id,
     line, setQty, setPrice, setOther, setFee, setName, setType, other: () => work().other || null, fee: () => work().fee || null, total: () => totalOf(work()), remove, lost: () => lostOf(work()), removeLost, replaceLost,
-    addSpot, renameSpot, deleteSpot, removePlayers,
+    addSpot, addSpots, renameSpot, deleteSpot, removePlayers,
     editing, edit: beginEdit, create, save: saveDraft, cancel, dirty, isNew, list, pick, duplicate, destroy,
     exportCode, importCode, ready: () => !!host };
 })();
