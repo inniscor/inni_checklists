@@ -437,8 +437,8 @@
     how(); renderBreakbar(); $('#bedit, #bnew')?.focus({ preventScroll: true });
   }
   function lineHtml(p) {
-    const b = Breaks.line(p.id), name = esc(pname(p));
-    const note = SetStats.boxNote(boxOf(p.id)).replaceAll(Sets.setOf(p.id).name + ' · ', '');
+    const b = Breaks.line(p.id), name = esc(pname(p)), autos = Number(p.Autos_Per_Box);
+    const note = SetStats.boxNote(boxOf(p.id)).replaceAll(Sets.setOf(p.id).name + ' · ', '') || (autos > 0 ? `${autos} auto${autos === 1 ? '' : 's'} per box` : '');
     const info = note ? `<button type="button" class="binfo" aria-label="${name} box" aria-expanded="false" aria-describedby="btip-${p.id}">${INFO_ICON}</button><span class="btip" role="tooltip" id="btip-${p.id}">${esc(note)}</span>` : '';
     if (S.ask === p.id) return `<div class="bline ask" data-prod="${p.id}"><span class="bname"><strong>Remove ${name}?</strong></span><span class="bact"><button class="link" data-keep>Keep</button><button class="bbtn dark" data-rmyes>Remove</button></span></div>`;
     return `<div class="bline" data-prod="${p.id}">
