@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2 # the commit before, to see whether widgets/LATEST changed
+          fetch-depth: 2 # the commit before, to see whether widgets/LATEST or break/LATEST changed
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -43,5 +43,12 @@ jobs:
           else
             python tests/widget_test.py "widgets/$(tr -d '[:space:]' < widgets/LATEST)"
           fi
-      - name: Test the standalone Break page
-        run: python tests/break_page_test.py
+      - name: Test break/dev
+        run: python tests/break_page_test.py break/dev
+      - name: Test the new Break release
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- break/LATEST; then
+            echo "break/LATEST is unchanged"
+          else
+            python tests/break_page_test.py "break/$(tr -d '[:space:]' < break/LATEST)"
+          fi
