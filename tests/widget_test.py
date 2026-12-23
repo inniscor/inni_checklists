@@ -275,6 +275,18 @@ def test_accessibility(browser):
     pg.keyboard.press("Escape"); pg.wait_for_timeout(100)
     check("a11y: Escape returns focus to the card", pg.evaluate("() => document.activeElement.dataset.card") == "1")
     pg.close()
+    for tab in ("checklist", "ones"):
+        for w in (1280, 390):
+            pg = demo_page(browser, tab, by="subset", w=w, h=600)
+            hidden = pg.evaluate("() => getComputedStyle(document.querySelector('#skip')).clipPath !== 'none'")
+            pg.keyboard.press("Tab"); shown = pg.evaluate("() => { const s = document.querySelector('#skip'), r = s.getBoundingClientRect(); return document.activeElement === s && getComputedStyle(s).clipPath === 'none' && r.top >= 0 && document.elementFromPoint(r.left + 20, r.top + 10) === s; }")
+            pg.keyboard.press("Enter"); at = pg.evaluate("() => { const e = document.activeElement, r = e.getBoundingClientRect(); return [e === document.querySelector('#list .ghead'), r.top >= document.querySelector('#toolbar').getBoundingClientRect().bottom && r.bottom <= innerHeight, getComputedStyle(e).outlineStyle !== 'none']; }")
+            pg.keyboard.press("Enter")
+            check(f"a11y: Skip to cards is the first Tab stop on {tab} at {w}px, and lands on the first section, in view and outlined ({at})", hidden and shown and all(at) and pg.get_attribute("#list .ghead", "aria-expanded") == "true")
+            pg.close()
+    pg = demo_page(browser, "checklist", by="subset", w=1280); pg.fill("#q", "zzz"); pg.focus("#skip"); pg.keyboard.press("Enter")
+    check("a11y: with 0 cards it lands on Clear filters", pg.evaluate("() => document.activeElement.hasAttribute('data-clear-filters')"))
+    pg.keyboard.press("Enter"); pg.click("#tab-breakdown"); check("a11y: the Breakdown, which has no filters before its list, has no Skip to cards", pg.is_hidden("#skip")); pg.close()
 
     d = copy.deepcopy(DEMO); x = d["PrintRunExceptions"]
     for k, v in (("id", 5), ("Card_Key", 1), ("Parallel_Key", 7), ("Print_Run", None), ("Not_Available", True), ("Label", "No Prizms Gold")): x[k].append(v)
