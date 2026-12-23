@@ -67,6 +67,9 @@
   }
   // The number box takes the card's team color: a blend for a card with two teams.
   const numFill = (c) => { const t = [...new Set(c.baseTeams)].map((x) => host.tint(x)).filter(Boolean); if (!t.length) return ''; const a = t[0], b = t[t.length - 1]; return `background:${a === b ? a : `linear-gradient(90deg, ${a}, ${b})`}`; };
+  // The number box. A number of four characters or more ("SS-AO") gets a wider box, and one of six or more narrower
+  // letters too. again: a card's second line, which keeps the box's room and leaves it empty.
+  const numBox = (c, again) => `<span class="num${c.num.length > 3 ? ' wide' : ''}${c.num.length > 5 ? ' long' : ''}" style="${again ? '' : numFill(c)}">${again ? '' : esc(c.num)}</span>`;
   // A card's name, each watched player in it followed by her lists' icons (lib/watchlists.js).
   function markedName(c) {
     let h = esc(c.name), rest = '';
@@ -92,7 +95,7 @@
     const detail = v.by === 'subset' ? c.baseTeams.map(esc).join(' · ')
       : v.by === 'team' ? esc(c.sub.Subset) + tagsOf(c.sub) : [others.length ? `with ${others.map((n) => esc(n) + (v.plain ? '' : Watch.marks(n))).join(' / ')}` : '', v.ones ? onesNote(c, v.product) : ''].filter(Boolean).join(' · ');
     return `<div class="card${open ? ' open' : ''}"><button class="crow" data-card="${c.id}" aria-expanded="${open}"${open ? ` aria-controls="cpanel-${c.id}"` : ''}>
-      <span class="num" style="${numFill(c)}">${esc(c.num)}</span><span class="who"><strong>${title}</strong>${detail ? `<small>${detail}</small>` : ''}</span>
+      ${numBox(c)}<span class="who"><strong>${title}</strong>${detail ? `<small>${detail}</small>` : ''}</span>
       ${npar ? `<span class="pbadge" role="img" aria-label="${npar} parallel${npar === 1 ? '' : 's'}${excs ? ', custom print runs' : ''}"><b>${npar}</b>${excs ? PGLYPH_CUSTOM : PGLYPH}</span>` : ''}</button></div>`;
   }
   // An opened card's parallels: a custom run shows beside the subset's, struck through; a 1/1 that's gone gets the red
@@ -274,8 +277,9 @@
   const STYLES = `
   /* A card row: number, name and detail, parallels. */
   .card { position: relative; break-inside: avoid; }
-  .crow { position: relative; z-index: 1; width: 100%; min-height: 48px; display: grid; grid-template-columns: 61px 1fr auto; gap: 15px; align-items: center; padding: 9px 12px; border: 0; background: none; text-align: left; cursor: pointer; }
+  .crow { position: relative; z-index: 1; width: 100%; min-height: 48px; display: grid; grid-template-columns: minmax(61px, max-content) 1fr auto; gap: 15px; align-items: center; padding: 9px 12px; border: 0; background: none; text-align: left; cursor: pointer; }
   .crow .num, .slot .num, .slabel .num { flex: none; width: 34px; height: 26px; display: grid; place-items: center; border-radius: 4px; background: #EFEDE8; color: var(--muted); font: 500 14px var(--body); font-variant-numeric: tabular-nums; } .crow .num { justify-self: center; } .slot .num:empty { background: none; }
+  :is(.crow, .slot, .slabel) .num.wide { width: auto; min-width: 57px; padding: 0 5px; white-space: nowrap; } :is(.crow, .slot, .slabel) .num.long { font: 600 15px var(--cond); }
   .crow .who, .slot .who { flex: 1; min-width: 0; }
   .who strong { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 600; font-size: 15px; line-height: 1.25; }
   .who small { display: block; color: var(--muted); font-size: 13px; } .who small .gone { white-space: nowrap; } .who small .gone .slash { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1.5px; }
@@ -333,7 +337,7 @@
     .wtabrow .wgo { flex: none; gap: 0; } .wtabrow { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; } .wtabrow:has(> [hidden]) { display: none; } .wtabs { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; } .wtabs button:not(.gopen) { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 44px; min-width: 44px; justify-content: center; padding: 0 14px; border: 1px solid #D6D2C9; border-radius: 22px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; } .wtabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
     .wtop { flex-wrap: wrap; padding: 16px; } .wtop > div { flex: 1 0 100%; } .wtop .btn { min-height: 44px; }
   }
-  @media (max-width: 600px) { .crow { grid-template-columns: 54px 1fr auto; gap: 14px; } }
+  @media (max-width: 600px) { .crow { grid-template-columns: minmax(54px, max-content) 1fr auto; gap: 14px; } }
   #gv[hidden], #gv + [hidden] { display: none !important; }`;
   function injectStyles() { if (document.getElementById('gv-styles')) return; const s = document.createElement('style'); s.id = 'gv-styles'; s.textContent = STYLES; document.head.appendChild(s); }
 
@@ -355,5 +359,5 @@
     narrow.addEventListener('change', () => { if (P.at && P.card.size) host.changed(); });
   }
   injectStyles();
-  window.GroupView = { mount, open, leave, at, show, render, isOpen: () => !!P.at, prepare, cardOrder, tagsOf, slotState, STATES, SLASH, inside, parallels, numFill, markedName, section, heading, openButton, tally, cardLine, onesLine, cardsIn, dot, pct, homeOf, GO, PGLYPH, PGLYPH_CUSTOM };
+  window.GroupView = { mount, open, leave, at, show, render, isOpen: () => !!P.at, prepare, cardOrder, tagsOf, slotState, STATES, SLASH, inside, parallels, numBox, markedName, section, heading, openButton, tally, cardLine, onesLine, cardsIn, dot, pct, homeOf, GO, PGLYPH, PGLYPH_CUSTOM };
 })();

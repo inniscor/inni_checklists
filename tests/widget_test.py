@@ -1342,6 +1342,16 @@ def test_sequence(browser):
     expand_all(pg)
     check(f"sequence: coded numbers show as printed in the number box ({nums(pg, 3)})", nums(pg, 3) == ["SG-TR", "SG-TC", "SG-GT"])
     check(f"sequence: cards keep the Sequence order, and a repeated printed number shows twice ({nums(pg, 1)[:3]})", nums(pg, 1)[:3] == ["6", "6", "55"])
+    # A long number stays on one line, inside its box, wherever the box is drawn (#101).
+    held = """() => { const all = [...document.querySelectorAll('.num')].filter((n) => n.offsetParent && n.textContent); return [all.filter((n) => n.textContent.length > 3).length,
+        all.every((n) => { const r = document.createRange(); r.selectNodeContents(n); const t = r.getBoundingClientRect(), b = n.getBoundingClientRect(), next = n.nextElementSibling.getBoundingClientRect();
+          return r.getClientRects().length === 1 && t.left >= b.left && t.right <= b.right && b.right <= next.left; }), document.documentElement.scrollWidth <= innerWidth]; }"""
+    long = sequence_demo(); long["Cards"]["Card_Number"] = [n + "-1998" if n.startswith("SG") else n for n in long["Cards"]["Card_Number"]]
+    for what, demo in (("5 characters", sequence_demo()), ("10 characters", long)):
+        got = []
+        for tab, by, w in [(t, b, w) for t in ("checklist", "ones") for b in ("subset", "team", "player") for w in (1280, 320)]:
+            p2 = demo_page(browser, tab, by=by, w=w, demo=demo); expand_all(p2); got.append(p2.evaluate(held)); p2.close()
+        check(f"long numbers, {what}: on one line inside the box, on both tabs, every grouping, at 1280 and 320px ({got})", all(ok and fits for _, ok, fits in got) and all(n for n, _, _ in got[:6]))
     rows = [r for r in csv_rows(pg) if r.get("Subset") == "Signatures"]
     check(f"sequence: CSV has the printed number ({[r.get('Number') or r.get('Card Number') for r in rows]})",
           [r.get("Number") or r.get("Card Number") for r in rows] == ["SG-TR", "SG-TC", "SG-GT"])
