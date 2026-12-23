@@ -149,7 +149,7 @@
   /* Narrower screens: Cancel, Search and Save on one row, the selection and its actions under them. */
   @media (max-width: 1000px) {
     .toolbar.editing { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
-    .toolbar.editing .search { order: 2; flex: 1; width: auto; min-width: 0; } #ecancel { order: 1; } #esave { order: 3; } .esel { order: 4; flex: 1 0 100%; min-height: 44px; }
+    .toolbar.editing .search { order: 2; flex: 1; width: auto; min-width: 0; } #ecancel { order: 1; } #esave { order: 3; } .esel { order: 4; flex: 1 0 100%; min-height: 44px; flex-wrap: wrap; }
     .ewhat { flex: 1; } #ename { flex: 1; }
   }
   @media (max-width: 600px) {
@@ -158,6 +158,7 @@
     .bform label { width: 100%; } .bform input { width: 100%; height: 44px; font-size: 16px; } .bform .seg button { height: 44px; }
     #bedit, #bnew { margin-left: auto; } .bnm { min-height: 44px; } #bdelete { min-height: 44px; }
   }
+  @media (max-width: 360px) { .esel { gap: 6px; } .esel button { padding: 0 9px; } .esel .ex { width: 34px; } .ewhat { min-width: 56px; padding: 0; } }
 </style>
 </head>
 <body>
@@ -540,6 +541,7 @@
   // selection. The bar is the sticky toolbar: Search, what's selected with its actions, Cancel and Save. So the break's
   // details can scroll away while the controls stay put.
   //   Custom spot       puts every player selected (a whole team, spots, or one player) in one named spot
+  //   Spot for each     (team breaks) gives every player selected a spot of her own, named after her
   //   Remove from spot  sends players back to their default spots
   //   Rename, Delete    a custom spot; deleting it sends all its players back
   //   Select the other N   (player breaks) turns the selection into every other player's spot, to group the rest
@@ -650,6 +652,21 @@
     Breaks.addSpot(name, players); showSpot(name);
     toast(`${name} · ${players.length} player${players.length === 1 ? '' : 's'}`);
   }
+  // Each player selected gets her own custom spot, right after the spot she leaves, biggest first. One who has a spot to
+  // herself keeps it.
+  function spotForEach() {
+    const alone = (p) => { const c = customWith(p); return c && c.players.length === 1; };
+    const names = ordered('player').map((r) => r.name).filter((p) => S.sel.players.has(p) && !alone(p));
+    // A spot with her name that she's in is renamed as she leaves it (lib/breaks.js); one she isn't in keeps the name.
+    const clash = names.find((p) => Breaks.spots().some((x) => MyTeams.norm(x.name) === MyTeams.norm(p) && x !== customWith(p)));
+    if (clash) { toast(`“${clash}” is already in use`); return; }
+    const all = [...S.sel.players], home = new Map(names.map((p) => [p, homeOf(p)]));
+    if (S.order) S.order = [...S.order.flatMap((n) => [n, ...names.filter((p) => home.get(p) === n)]), ...names.filter((p) => !S.order.includes(home.get(p)))];
+    clearSel(); S.open = new Set(); S.q = ''; $('#q').value = '';
+    if (names.length) Breaks.addSpots(names.map((p) => ({ name: p, players: [p] }))); else render();
+    showSpot(names[0] || customWith(all[0]).name);
+    toast(`${all.length} spots`);
+  }
   // Players going back to their default spots. A spot that wasn't there returns beside the custom spot they came from,
   // biggest first.
   function sendBack(spot, how) {
@@ -689,6 +706,7 @@
         const inCustom = !spots.size && [...players].every(customWith), many = who > 1 || Breaks.type() === 'team';
         if (inCustom) h += '<button class="ego" id="eremove">Remove from spot</button>';
         if (many) h += `<button${inCustom ? '' : ' class="ego"'} id="eadd">Custom spot</button>`;
+        if (Breaks.type() === 'team' && !spots.size && players.size > 1) h += '<button id="eeach" aria-label="Spot for each"><span class="lg">Spot for each</span><span class="sm">Each</span></button>';
         if (Breaks.type() === 'player' && spots.size && !S.others) { const rest = [...M().team.keys()].filter((x) => !spots.has(x) && !D.customNames.has(x)).length; if (rest) h += `<button id="eothers" aria-label="Select the other ${rest}"><span class="lg">Select the other</span><span class="sm">Other</span> ${rest}</button>`; }
       }
       if (S.eask !== 'spot') h += X;
@@ -830,6 +848,7 @@
       const t = e.target, is = (x) => t.closest(x);
       if (is('#eadd') || is('#erename')) { S.naming = is('#eadd') ? 'new' : 'rename'; S.names = false; renderEditbar(); $('#ename').focus(); $('#ename').select(); }
       else if (is('#ecreate')) submitName();
+      else if (is('#eeach')) spotForEach();
       else if (is('#eothers')) selectOthers();
       else if (is('#edel')) { S.eask = 'spot'; renderEditbar(); $('#edelyes').focus(); }
       else if (is('#edelyes')) { const c = customOf([...S.sel.spots][0]); if (c) sendBack(c.name, () => Breaks.deleteSpot(c.id)); }
