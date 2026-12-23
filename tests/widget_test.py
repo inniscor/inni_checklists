@@ -542,7 +542,7 @@ def test_break(browser):
 
     # Boxes from the doc's Products: added from "Add a box", each with a box price (Box_Price prefilled) and a Quantity.
     d = valued_demo()
-    d["Products"] = {"id": [1, 2], "Product": ["Hobby", "Hobby FOTL"], "Box_Price": [150, None], "Autos_Per_Box": [2, 3]}
+    d["Products"] = {"id": [1, 2], "Product": ["Hobby", "Hobby FOTL"], "Box_Price": [150, None]}
     pg = dash_page(browser, brk=True, demo=d)
     line = lambda pid: f'#breakbar .bline[data-prod="{pid}"]'
     break_edit(pg)
@@ -555,7 +555,7 @@ def test_break(browser):
     check("boxes: Enter adds the first match with 1 box, its doc price, and moves to its Quantity",
           pg.input_value(line(1) + " .bprice") == "150" and pg.input_value(line(1) + " .bqty") == "1"
           and pg.evaluate("() => document.activeElement.classList.contains('bqty')")
-          and pg.text_content(line(1) + " .btip") == "2 autos per box" and pg.is_hidden(line(1) + " .btip"))
+          and pg.query_selector(line(1) + " .binfo") is None)
     pg.keyboard.type("2")
     check("boxes: typing a quantity prices the break", pg.inner_text(line(1) + " .bsum") == "$300" and pg.inner_text("#btotal2") == "$300"
           and vals()[0] == ("Washington Spirit", "$104") and sum(int(v[1:]) for _, v in vals()) == 300 and "$300 break" in pg.inner_text("#count"))
@@ -598,7 +598,7 @@ def test_break(browser):
 
 def boxes_demo():
     d = valued_demo()
-    d["Products"] = {"id": [1, 2], "Product": ["Hobby", "Hobby FOTL"], "Box_Price": [150, None], "Autos_Per_Box": [2, 3]}
+    d["Products"] = {"id": [1, 2], "Product": ["Hobby", "Hobby FOTL"], "Box_Price": [150, None]}
     return d
 
 
@@ -1216,7 +1216,7 @@ def test_box_facts(browser):
     pg = dash_page(browser, demo=g, brk=True)
     set_boxes(pg, 1, 1); set_boxes(pg, 2, 1)
     check("box facts: a kind with no rate is named", pg.text_content(line(1) + " .btip") == "1 auto · 6 parallels · inserts —")
-    check("box facts: a product without facts or autos per box has no info button", pg.query_selector(line(2) + " .binfo") is None)
+    check("box facts: a product without facts has no info button", pg.query_selector(line(2) + " .binfo") is None)
     set_boxes(pg, 1, 0)
     plain = costs(pg)
     pg.close()
@@ -2052,41 +2052,6 @@ def test_steps(browser):
     check(f"back: to where the page was scrolled ({y})", back() == "Breakdown" and y > 0 and f.evaluate("() => scrollY") == y)
     pg.close()
     for x in servers: x.shutdown()
-
-
-def stats_panel(pg, key):
-    """Flips a group (by its key, e.g. 'tGotham FC') to its stats, waits out the animation, and returns the panel's text."""
-    pg.wait_for_function("() => !document.querySelector('.flip-out, .flip-in')")
-    if pg.get_attribute(f'.gstats[data-gstats="{key}"]', "aria-pressed") != "true":
-        pg.click(f'.gstats[data-gstats="{key}"]')
-    pg.wait_for_selector(f'.group.flipped[data-group="{key}"] .ss-panel')
-    pg.wait_for_function("() => !document.querySelector('.flip-out, .flip-in')")
-    return pg.inner_text(f'.group.flipped[data-group="{key}"] .ss-panel')
-
-
-def flip_back(pg, how):
-    if how == "button":
-        pg.click(".group.flipped .gstats")
-    elif how == "back":
-        pg.click(".group.flipped .ss-foot [data-gstats]")
-    elif how == "escape":
-        pg.keyboard.press("Escape")
-    elif how == "dimmed":
-        pg.mouse.click(30, pg.evaluate("() => { const g = document.querySelector('#list .group:not(.flipped)'); const r = g.getBoundingClientRect(); return r.top + r.height / 2; }"))
-    pg.wait_for_function("() => !document.querySelector('.group.flipped') && !document.querySelector('.flip-out, .flip-in')")
-
-
-def metric(pg, key, m):
-    """One row of a flipped group's stats panel (m: autos, hits, live, cards) as a dict of its texts and bar fill."""
-    return pg.evaluate("""([key, m]) => {
-      const r = document.querySelector(`.group.flipped[data-group="${CSS.escape(key)}"] .ss-row[data-metric="${m}"]`);
-      if (!r) return null;
-      const t = (s) => { const e = r.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; };
-      const i = r.querySelector('.ss-meter i'), tick = r.querySelector('.ss-even');
-      return { big: t('.ss-big'), rank: t('.ss-rank'), share: t('.ss-share b'), x: t('.ss-x'), count: t('.ss-count'),
-               fill: i ? Math.round(parseFloat(i.style.width)) : null,
-               tick: tick ? Math.round(100 * (tick.getBoundingClientRect().left + 1 - r.querySelector('.ss-meter').getBoundingClientRect().left) / r.querySelector('.ss-meter').getBoundingClientRect().width) : null };
-    }""", [key, m])
 
 
 def test_stats(browser):

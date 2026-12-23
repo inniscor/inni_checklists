@@ -218,7 +218,6 @@
     applyTeams();
     if (!D.mounted) {
       D.mounted = true;
-      SetStats.injectStyles();
       MyTeams.mount({ toast });
       Watch.mount({ players: () => D.players, cards: () => D.cards, toast, share: (n) => D.model.hasValue ? setShare(n) : null, changed: () => render() });
       // Watchlists and a break's spots open as pages of their own (lib/group.js).
@@ -433,8 +432,8 @@
     how(); renderBreakbar(); $('#bedit, #bnew')?.focus({ preventScroll: true });
   }
   function lineHtml(p) {
-    const b = Breaks.line(p.id), name = esc(pname(p)), autos = Number(p.Autos_Per_Box);
-    const note = SetStats.boxNote(boxOf(p.id)) || (autos > 0 ? `${autos} auto${autos === 1 ? '' : 's'} per box` : '');
+    const b = Breaks.line(p.id), name = esc(pname(p));
+    const note = SetStats.boxNote(boxOf(p.id));
     const info = note ? `<button type="button" class="binfo" aria-label="${name} box" aria-expanded="false" aria-describedby="btip-${p.id}">${INFO_ICON}</button><span class="btip" role="tooltip" id="btip-${p.id}">${esc(note)}</span>` : '';
     if (S.ask === p.id) return `<div class="bline ask" data-prod="${p.id}"><span class="bname"><strong>Remove ${name}?</strong></span><span class="bact"><button class="link" data-keep>Keep</button><button class="bbtn dark" data-rmyes>Remove</button></span></div>`;
     return `<div class="bline" data-prod="${p.id}">

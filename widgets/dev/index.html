@@ -200,7 +200,6 @@
   async function loadAll() {
     Object.assign(D, await SetData.load(fetchTable));
     applyTeams();
-    if (window.SetStats) SetStats.injectStyles();
     bind();
     render();
     Steps.mount({ page: 'checklist', sig: `${D.cards.length}:${D.players.length}:${D.players[0]}`, view: () => ({ tab: S.tab, list: GroupView.at() }), snap,
