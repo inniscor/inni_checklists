@@ -8,6 +8,7 @@
 //   Sets.settingsOf(productId) the value settings (Value_Settings) of that product's own set
 //   Sets.setOf(productId)      { doc, name }
 //   Sets.keyOf(doc, product)   what a saved break calls a product: its set and its name there
+//   Sets.nameOf(key)          that name in words, for a product that's gone: "Crown Royale Hobby Box"
 //   Sets.localize(doc, id)     a row id in one set's document → its id here
 //
 // Reading is without a login, so only what's public arrives. Nothing is ever written to Grist.
@@ -23,7 +24,14 @@
   const REF = { Cards: ['Subset'], Parallels: ['Subset'], PrintRunExceptions: ['Card_Key', 'Parallel_Key'], Pulls: ['Card_Key', 'Parallel_Key'], Box_Facts: ['Product'] };
   const REFS = { Cards: ['Players', 'One_of_Ones'], Parallels: ['ParallelProducts_Product'], Box_Facts: ['Parallels'] };
   const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
-  const keyOf = (doc, product) => norm(doc + ':' + String(product ?? '').trim());
+  // A code exported inside Grist may name its set by the document's short id, the start of the full one.
+  const setBy = (doc) => sets.find((x) => x.doc === doc) || (String(doc).length >= 12 && sets.find((x) => x.doc.startsWith(doc))) || null;
+  const keyOf = (doc, product) => norm((setBy(doc) || { doc }).doc + ':' + String(product ?? '').trim());
+  function nameOf(key) {
+    const at = key.indexOf(':'), s = sets.find((x) => norm(x.doc) === key.slice(0, at));
+    const p = key.slice(at + 1).replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+    return s ? label(s, p) : p;
+  }
   const list = (v) => Array.isArray(v) ? (v[0] === 'L' ? v.slice(1) : v) : (typeof v === 'string' && v.startsWith('[') ? JSON.parse(v) : []);
   function baseOf(doc) { let h = 2166136261; for (const c of String(doc)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 1e6 + 1) * STEP; }
 
@@ -84,5 +92,5 @@
     return changed;
   }
   const setOf = (id) => sets.find((s) => id > s.base && id < s.base + STEP) || null;
-  window.Sets = { load, fetchTable, refreshPulls, setOf, keyOf, settingsOf: (id) => (setOf(id) || {}).settings || {}, localize: (doc, id) => { const s = sets.find((x) => x.doc === doc); return s ? id + s.base : null; } };
+  window.Sets = { load, fetchTable, refreshPulls, setOf, keyOf, nameOf, settingsOf: (id) => (setOf(id) || {}).settings || {}, localize: (doc, id) => { const s = setBy(doc); return s ? id + s.base : null; } };
 })();

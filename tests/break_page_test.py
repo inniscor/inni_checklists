@@ -163,6 +163,35 @@ def test_codes(browser, base):
     pg.context.close(); other.context.close()
 
 
+def test_lost_box(browser, base):
+    """A saved box whose product was renamed or removed in Grist (#116)."""
+    data = stand_ins(); pg = open_page(browser, base, data); pg.click("#bnew"); pg.fill("#bnamein", "Friday")
+    add_box(pg, "Prizm Black Hobby", 6, 150); add_box(pg, "Crown Royale Hobby Box", 4, 120); pg.click("#esave"); before = costs(pg)
+    pg.click("#custbtn"); pg.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(); }"); pg.click("#bkexport"); pg.wait_for_selector("#ctboxin")
+    out = pg.input_value("#ctboxin"); pg.click("#ctclose")
+    data[TWO]["Products"]["Product"] = ["Hobby"]
+    for how, p in (("saved", open_page(browser, base, data, keep=pg.context)), ("imported", open_page(browser, base, data))):
+        if how == "imported": import_code(p, out)
+        chip = p.locator("#breakbar .bchip.lost")
+        check(f"lost box, {how}: named with its quantity, and counted ({chip.all_text_contents()})", chip.count() == 1 and "4 × Crown Royale Hobby Box" in chip.text_content() and "10 boxes" in p.text_content("#bsummary"))
+        check(f"lost box, {how}: no total, spot costs or Start break", p.text_content("#btotal") == "$—" and p.locator("#bstart").count() == 0 and "$" not in p.text_content("#list"))
+        p.click("#bedit"); line = p.locator("#breakbar .bline.lost")
+        check(f"lost box, {how}: it's in edit mode too, with $— as the total", line.count() == 1 and p.text_content("#btotal2") == "$—" and p.text_content("#bboxsum") == "$—")
+        p.locator(".bswap").select_option(label="Crown Royale Hobby")
+        check(f"lost box, {how}: replacing it keeps its quantity and price", p.locator(".bline.lost").count() == 0 and p.locator(".bline[data-prod]", has_text="Crown Royale").locator(".bqty").input_value() == "4" and p.text_content("#btotal2") == "$1,380")
+        p.click("#esave"); check(f"lost box, {how}: the costs are back", costs(p) == before and p.is_visible("#bstart"))
+    p.context.close()
+    old = open_page(browser, base, data, w=390, storage={"bk:breaks": {"sets": {"mix": {"current": "a", "list": [{"id": "a", "type": "team", "boxes": {f"{ONE}:prizm black hobby".lower(): {"qty": 1, "price": 100}, f"{TWO}:hobby box".lower(): {"qty": 2}}, "spots": []}]}}}})
+    check("lost box: one saved before names were kept is still named", "2 × Crown Royale Hobby Box" in old.text_content(".bchip.lost"))
+    fits = lambda: old.evaluate("[...document.querySelectorAll('#breakbar *')].every((e) => e.getBoundingClientRect().right <= innerWidth)")
+    a = fits(); old.click("#bedit"); check("lost box: it fits a phone, in the summary and in edit mode", a and fits())
+    old.click(".bline.lost [data-rm]"); old.click("[data-keep]"); check("lost box: Remove asks first", old.locator(".bline.lost").count() == 1)
+    old.click(".bline.lost [data-rm]"); old.click("[data-rmyes]"); old.click("#esave")
+    check("lost box: removing it brings the total back", old.text_content("#btotal") == "$100" and old.locator(".bchip.lost").count() == 0)
+    import_code(old, code("BK2:", [{"d": TWO[:12], "n": "", "b": [{"n": "Short id", "t": "team", "b": [["hobby", 3, 100]], "s": []}]}]))
+    check("import: a code that names its set by the short id finds its box", old.text_content("#btotal") == "$300"); pg.context.close(); old.context.close()
+
+
 def test_failure(browser, base):
     broken = {TWO}; pg = open_page(browser, base, stand_ins(), broken=broken)
     check("failure: a set that can't be read is named and nothing is priced", "Crown Royale" in pg.text_content("#list") and pg.locator("#btotal").count() == 0)
@@ -190,7 +219,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_moved_player, test_codes, test_failure, test_other_costs_only, test_phone):
+        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_failure, test_other_costs_only, test_phone):
             try: fn(browser, base)
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()
