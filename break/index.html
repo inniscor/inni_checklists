@@ -96,6 +96,11 @@
   .baddlist li { padding: 9px 12px; font-size: 14px; cursor: pointer; } .baddlist li[aria-selected="true"], .baddlist li:hover { background: #F3F1EC; font-weight: 600; }
   .bact { margin-left: auto; display: flex; align-items: center; gap: 14px; } .bq { font-weight: 600; }
   .btip { background: var(--olive); }
+  /* A box whose product was renamed or removed in its set. */
+  .bsummary .bchip.lost { white-space: normal; }
+  .bchip.lost, .bline.lost small { color: #B42318; font-weight: 600; } .bline.lost .bname { display: block; } .bline.lost small { display: block; font-size: 13px; }
+  .bline.lost .bswap { grid-column: 2 / 5; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid #B42318; border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 14px; } .bline.lost .brm { grid-column: 5; }
+  @media (max-width: 600px) { .bline.lost .bswap { grid-column: 1 / 3; height: 44px; font-size: 16px; } .bline.lost .brm { grid-column: 3; } }
   .link { color: var(--ink); font-weight: 600; }
   @media (max-width: 600px) {
     .bsummary { flex-wrap: wrap; } .bchips { order: 3; flex-basis: 100%; }
@@ -385,6 +390,8 @@
   //   Fees         a percentage of the boxes and Other costs together, always there
   //   Total        what the spots split
   const priced = () => D.products.filter((p) => String(p.Product ?? '').trim());
+  const LOST = 'Renamed or removed';
+  const total0 = (t) => t.price != null ? money(t.price) : t.lost ? '$—' : '$0';
   const pname = (p) => String(p.Product).trim();
   const fmtPrice = (n) => n == null ? '' : n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
   const counted = () => priced().filter((p) => Breaks.line(p.id).qty > 0);
@@ -394,8 +401,8 @@
   function summaryHtml() {
     if (running()) return Runs.summaryHtml(menuButton(Runs.active().name));
     const t = Breaks.total(), o = Breaks.other(), any = Breaks.id() != null;
-    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${esc(pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}% · ${money(t.fees)}</span>` : '');
-    return `<div class="bsum1">${any ? menuButton(Breaks.label()) : '<small>Break</small>'}<b id="btotal">${t.price != null ? money(t.price) : '$0'}</b><small>${any ? typeName(Breaks.type()) + ' · ' : ''}${boxesOf(t.boxes)}</small></div>
+    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${esc(pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + Breaks.lost().map((x) => `<span class="bchip lost">${x.qty} × ${esc(x.name)} · ${LOST}</span>`).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}% · ${money(t.fees)}</span>` : '');
+    return `<div class="bsum1">${any ? menuButton(Breaks.label()) : '<small>Break</small>'}<b id="btotal">${total0(t)}</b><small>${any ? typeName(Breaks.type()) + ' · ' : ''}${boxesOf(t.boxes)}</small></div>
       <div class="bchips">${chips}</div><div class="racts"><button class="bbtn" id="${any ? 'bedit' : 'bnew'}">${any ? 'Edit break' : 'New break'}</button>${any && t.price != null ? '<button class="bbtn dark" id="bstart">Start break</button>' : ''}${!any && Runs.list().length ? menuButton('Runs') : ''}</div>`;
   }
   // The break's name opens the saved breaks for this set, New break and Duplicate.
@@ -452,6 +459,14 @@
       <span class="money">${pre ? `<span aria-hidden="true">${pre}</span>` : ''}<input type="text" id="${id}" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="${label}" value="${esc(value)}">${post ? `<span aria-hidden="true">${post}</span>` : ''}</span>
       <span class="bsum" id="${id}sum"></span></div>`;
   const money0 = (x) => x ? money(x) : '$0';
+  // A box whose product was renamed or removed in its set: to replace with another, or remove. Until then the break has
+  // no total, no spot costs and no Start break.
+  function lostHtml(x) {
+    const name = esc(x.name), opts = priced().filter((p) => !Breaks.line(p.id).qty);
+    if (S.ask === x.key) return `<div class="bline ask" data-lost="${esc(x.key)}"><span class="bname"><strong>Remove ${name}?</strong></span><span class="bact"><button class="link" data-keep>Keep</button><button class="bbtn dark" data-rmyes>Remove</button></span></div>`;
+    return `<div class="bline lost" data-lost="${esc(x.key)}"><span class="bname"><strong>${x.qty} × ${name}</strong><small>${LOST}</small></span>
+      ${opts.length ? `<select class="bswap" aria-label="Replace ${name}"><option value="">Replace with…</option>${opts.map((p) => `<option value="${p.id}">${esc(pname(p))}</option>`).join('')}</select>` : ''}<button class="brm" data-rm aria-label="Remove ${name}">${XI}</button></div>`;
+  }
   const parsePct = (v) => { const n = parseFloat(String(v).replace(/[%\s,]/g, '')); return n > 0 ? n : null; };
   const fmtPct = () => Breaks.fee() != null ? String(Breaks.fee()) : '';
   // What "Add a box" offers: products not counted yet; typing narrows the list.
@@ -477,7 +492,7 @@
     if (!window.Breaks || !D.mounted) return;
     S.wasEditing = Breaks.editing();
     if (!Breaks.editing()) { $('#breakbar').innerHTML = `<div class="bsummary" id="bsummary">${summaryHtml()}</div>`; updatePrice(); return; }
-    const lines = counted().map(lineHtml).join(''), more = priced().some((p) => !Breaks.line(p.id).qty), t = Breaks.type();
+    const lines = counted().map(lineHtml).join('') + Breaks.lost().map(lostHtml).join(''), more = priced().some((p) => !Breaks.line(p.id).qty), t = Breaks.type();
     $('#breakbar').innerHTML = `<div class="beditor" id="beditor">
       <div class="bform"><label>Name<input id="bnamein" autocomplete="off" maxlength="60" value="${esc(Breaks.name())}" placeholder="${esc(Breaks.boxLabel())}"></label>
         <span class="bfield"><span id="btypel">Type</span><span class="seg" role="group" aria-labelledby="btypel"><button data-btype="team" aria-pressed="${t === 'team'}">Team</button><button data-btype="player" aria-pressed="${t === 'player'}">Player</button></span></span></div>
@@ -501,8 +516,8 @@
     const t = Breaks.total();
     S.price = t.price; S.boxCount = t.boxes;
     const sum = $('#bsummary'); if (sum && !sum.contains(document.activeElement)) sum.innerHTML = summaryHtml();
-    const t2 = $('#btotal2'); if (t2) t2.textContent = money0(t.price);
-    if ($('#pricesum')) { $('#bboxsum').textContent = money0(t.boxCost); $('#pricesum').textContent = money0(Breaks.other()); $('#feesum').textContent = money0(t.fees); }
+    const t2 = $('#btotal2'); if (t2) t2.textContent = total0(t);
+    if ($('#pricesum')) { $('#bboxsum').textContent = t.lost ? '$—' : money0(t.boxCost); $('#pricesum').textContent = money0(Breaks.other()); $('#feesum').textContent = money0(t.fees); }
     const nm = $('#bnamein'); if (nm) nm.placeholder = Breaks.boxLabel();
   }
 
@@ -746,6 +761,11 @@
       else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) Breaks.setPrice(id, parsePrice(e.target.value)); }
       else if (e.target.classList.contains('bqty')) { const id = prodOf(e.target), n = parseInt(e.target.value.replace(/\D/g, ''), 10); if (id != null && n > 0) Breaks.setQty(id, n); }
     });
+    bar.addEventListener('change', (e) => {
+      if (!e.target.classList.contains('bswap') || !e.target.value) return;
+      const id = Number(e.target.value); resort(); Breaks.replaceLost(e.target.closest('[data-lost]').dataset.lost, id); renderBreakbar();
+      bar.querySelector(`[data-prod="${id}"] .bqty`)?.focus();
+    });
     bar.addEventListener('keydown', (e) => {
       const t = e.target;
       if (t.classList.contains('bqty') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
@@ -776,8 +796,8 @@
       const ty = t.closest('[data-btype]');
       if (ty) { if (ty.dataset.btype !== Breaks.type()) { clearSel(); resort(); S.open = new Set(); Breaks.setType(ty.dataset.btype); bar.querySelector(`[data-btype="${ty.dataset.btype}"]`)?.focus(); } return; }
       const opt = t.closest('[data-add]'); if (opt) { addBox(opt.dataset.add); return; }
-      if (t.closest('[data-rm]')) { const l = t.closest('[data-prod]'); S.ask = Number(l.dataset.prod); renderBreakbar(); bar.querySelector('[data-rmyes]')?.focus(); return; }
-      if (t.closest('[data-rmyes]')) { resort(); const k = S.ask; S.ask = null; Breaks.remove(k); renderBreakbar(); $('#badd')?.focus(); return; }
+      if (t.closest('[data-rm]')) { const l = t.closest('.bline'); S.ask = l.dataset.lost || Number(l.dataset.prod); renderBreakbar(); bar.querySelector('[data-rmyes]')?.focus(); return; }
+      if (t.closest('[data-rmyes]')) { resort(); const k = S.ask; S.ask = null; typeof k === 'string' ? Breaks.removeLost(k) : Breaks.remove(k); renderBreakbar(); $('#badd')?.focus(); return; }
       if (t.closest('#bdelete')) { S.ask = 'delete'; renderBreakbar(); bar.querySelector('[data-delyes]')?.focus(); return; }
       if (t.closest('[data-delyes]')) { const id = Breaks.id(); endEdit(() => Breaks.destroy(id)); return; }
       if (t.closest('[data-keep]')) { S.ask = null; renderBreakbar(); $('#badd')?.focus(); return; }
