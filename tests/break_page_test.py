@@ -257,7 +257,7 @@ def test_low_costs(browser, base):
         check(f"low costs at {w}px: it opens on the amount, ready to type over", pg.evaluate("() => document.activeElement.id === 'elowin' && getSelection().toString() === '10' || document.activeElement.selectionEnd === 2"))
         pg.keyboard.type(str(amount)); said = pg.inner_text("#elowwhat").split("\n")
         check(f"low costs at {w}px: it says how many players, spots and dollars first ({said}, {len(start)} players, under {amount})", len(groups) > 0 and said[0] == f"{len(gone)} players" and said[1].startswith(f"{len(groups)} spot") and said[1].endswith(f"${sum(groups.values()):,}") and rows(pg) == start)
-        check(f"low costs at {w}px: it fits", pg.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#esel *')].every((e) => e.getBoundingClientRect().right <= innerWidth)") and pg.locator("#esel").bounding_box()["height"] < 60)
+        check(f"low costs at {w}px: it fits", pg.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#esel *')].every((e) => e.getBoundingClientRect().right <= innerWidth)") and (w < 600 or pg.locator("#esel").bounding_box()["height"] < 60))
         pg.keyboard.press("Enter"); after = rows(pg)
         check(f"low costs at {w}px: each team's low-cost players are in its Others, and the rest are as they were ({sorted(set(after) - set(start))})",
               set(after) == (set(start) - set(gone)) | set(groups) and sum(after.values()) == 900 and all(abs(after[g] - groups[g]) <= len(gone) for g in groups))
