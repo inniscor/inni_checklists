@@ -142,6 +142,7 @@
   .esel .enames { display: inline-flex; align-items: center; gap: 5px; height: auto; padding: 0; border: 0; font-size: 14px; font-weight: 700; }
   .esel .ex { width: 40px; padding: 0; border-color: transparent; display: grid; place-items: center; } .ex .ico { width: 16px; height: 16px; }
   #ename { flex: 0 1 200px; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; }
+  .elow { flex: none; display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; white-space: nowrap; } #elowin { width: 64px; height: 44px; padding: 0 10px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; } .esel button:disabled { opacity: .55; cursor: default; }
   .enamelist { position: absolute; z-index: 7; top: calc(100% + 12px); left: 0; width: 270px; max-width: 86vw; max-height: 300px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; background: var(--surface); color: var(--ink); border-radius: 8px; box-shadow: 0 0 0 1px #D6D2C9, 0 10px 24px rgba(0,0,0,.18); font-size: 14px; }
   .enamelist li { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 12px; } .esel .enamelist button { width: 36px; height: 36px; padding: 0; border: 0; color: var(--muted); display: grid; place-items: center; } .enamelist li:hover { background: #F3F1EC; }
   .esel[hidden] { display: none; }
@@ -158,7 +159,7 @@
     .bform label { width: 100%; } .bform input { width: 100%; height: 44px; font-size: 16px; } .bform .seg button { height: 44px; }
     #bedit, #bnew { margin-left: auto; } .bnm { min-height: 44px; } #bdelete { min-height: 44px; }
   }
-  @media (max-width: 360px) { .esel { gap: 6px; } .esel button { padding: 0 9px; } .esel .ex { width: 34px; } .ewhat { min-width: 56px; padding: 0; } }
+  @media (max-width: 360px) { .esel { gap: 6px; } .esel button { padding: 0 9px; } .esel .ex { width: 34px; } .ewhat { min-width: 52px; padding: 0; } .ewhat b { font-size: 13px; } .elow { font-size: 13px; } #elowin { width: 50px; padding: 0 7px; } }
 </style>
 </head>
 <body>
@@ -215,8 +216,8 @@
   const S = { q: '', open: new Set(), pins: new Set(), price: null, boxCount: 0, ask: null, addIdx: 0,
     // Edit mode the spots and players selected; naming: 'new' or 'rename' while a spot is being named;
     // eask: a question in the controls bar; order: the spots' places, held while spots change; others: the selection
-    // came from "Select the other N"; names: the list of what's selected is open.
-    sel: { spots: new Set(), players: new Set() }, naming: null, eask: null, order: null, others: false, names: false };
+    // came from "Select the other N"; low: the amount typed for Group low costs, while it's open; names: the list of what's selected is open.
+    sel: { spots: new Set(), players: new Set() }, naming: null, eask: null, low: null, order: null, others: false, names: false };
   const breakOn = () => D.model.hasValue;
   // Saved breaks and runs belong to no set here.
   const DOC = 'mix';
@@ -544,16 +545,17 @@
   //   Spot for each     (team breaks) gives every player selected a spot of her own, named after her
   //   Remove from spot  sends players back to their default spots
   //   Rename, Delete    a custom spot; deleting it sends all its players back
+  //   Group low costs   (player breaks, with nothing selected) puts the players under an amount in their teams' Others
   //   Select the other N   (player breaks) turns the selection into every other player's spot, to group the rest
-  function clearSel() { S.sel = { spots: new Set(), players: new Set() }; S.naming = null; S.eask = null; S.others = false; S.names = false; }
+  function clearSel() { S.sel = { spots: new Set(), players: new Set() }; S.naming = null; S.eask = null; S.low = null; S.others = false; S.names = false; }
   // In a team break, a team that has lost players of this break to custom spots holds the rest of the team, and is
   // labeled so: "Washington Spirit - Others" (owner, Dec 21). Its key stays the team's name.
-  const REST = ' - Others';
+  const REST = ' - Others', othersName = (team) => (team + REST).slice(0, 40);
   function restTeams() {
     if (Breaks.type() !== 'team') return new Set();
     return new Set([...M().player.keys()].filter((p) => D.customNames.has(homeOf(p))).map(teamOf));
   }
-  const spotLabel = (n) => S.rest && S.rest.has(n) && !D.customNames.has(n) ? n + REST : n;
+  const spotLabel = (n) => S.rest && S.rest.has(n) && !D.customNames.has(n) && !D.customNames.has(othersName(n)) ? n + REST : n;
   const customOf = (name) => Breaks.spots().find((x) => x.name === name);
   const customWith = (player) => { const k = MyTeams.norm(player); return Breaks.spots().find((x) => x.players.some((p) => MyTeams.norm(p) === k)); };
   // Each spot's players in this break, biggest first.
@@ -592,7 +594,7 @@
     for (const n of S.sel.players) if (!players.has(n)) S.sel.players.delete(n);
     if (!S.sel.spots.size && !S.sel.players.size) { S.naming = null; S.names = false; if (S.eask === 'spot') S.eask = null; }
   }
-  function changeSel(f) { f(S.sel); S.naming = null; S.eask = null; S.others = false; render(); }
+  function changeSel(f) { f(S.sel); S.naming = null; S.eask = null; S.low = null; S.others = false; render(); }
   function toggleSpot(name) {
     changeSel((x) => { if (x.spots.delete(name)) return; x.spots.add(name); for (const p of [...x.players]) if (homeOf(p) === name) x.players.delete(p); });
     $(`#list [data-selspot="${CSS.escape(name)}"]`)?.focus({ preventScroll: true });
@@ -634,6 +636,7 @@
     if (!name) { $('#ename').focus(); return; }
     if (S.naming === 'rename') {
       const old = [...S.sel.spots][0], c = customOf(old); if (!c) return;
+      if (name === old) { clearSel(); render(); showSpot(old); return; }
       if (spotNameTaken(name, c.players, c.id)) { toast(`“${name}” is already in use`); $('#ename').select(); return; }
       if (S.order) S.order = S.order.map((n) => n === old ? name : n);
       if (S.open.delete(old)) S.open.add(name);
@@ -667,6 +670,40 @@
     showSpot(names[0] || customWith(all[0]).name);
     toast(`${all.length} spots`);
   }
+  // Low-cost players grouped by team (owner, Dec 23): each one whose own spot costs less than the amount goes to her
+  // team's Others, "Washington Spirit - Others". A team with only one keeps her as she is. Others spots made before are
+  // worked out again; no other custom spot can have such a name (spotNameTaken), and none is touched.
+  function lowPlan(under) {
+    const auto = Breaks.spots().filter((x) => [...D.baseTeamNames].some((t) => othersName(t) === x.name)), names = new Set(auto.map((x) => x.name));
+    const teams = new Map();
+    let cost = 0, players = 0;
+    if (under) for (const { name } of ordered('player')) {
+      const home = homeOf(name), mine = names.has(home), t = teamOf(name);
+      if (!t || (D.customNames.has(home) && !mine)) continue;
+      // Her own cost, which stays the same whichever spot she's in.
+      const c = S.costs.player.get(name) || 0;
+      if (c < under) { if (!teams.has(t)) teams.set(t, []); teams.get(t).push([name, c]); }
+    }
+    const add = [...teams].filter(([, l]) => l.length > 1).map(([t, l]) => { players += l.length; cost += l.reduce((a, [, c]) => a + c, 0); return { name: othersName(t), players: l.map(([n]) => n) }; });
+    // Players of products this break leaves out stay in an Others that's kept.
+    const seen = new Set([...M().player.keys()].map(MyTeams.norm));
+    for (const x of add) { const old = auto.find((s) => s.name === x.name); if (old) x.players.push(...old.players.filter((p) => !seen.has(MyTeams.norm(p)))); }
+    const sig = (l) => JSON.stringify(l.map((x) => [x.name, [...x.players].sort()]).sort((a, b) => a[0].localeCompare(b[0])));
+    return { add, drop: auto.map((x) => x.id), cost, players, changes: sig(add) !== sig(auto) };
+  }
+  function lowNote() {
+    const el = $('#elowwhat'); if (!el) return;
+    const x = lowPlan(parsePrice(S.low)), n = x.add.length;
+    el.innerHTML = `<b>${x.players} player${x.players === 1 ? '' : 's'}</b><small>${n} spot${n === 1 ? '' : 's'} · ${dollars(x.cost)}</small>`;
+    $('#elowgo').disabled = !x.changes;
+  }
+  function groupLow() {
+    const x = lowPlan(parsePrice(S.low)), n = x.add.length; if (!x.changes) return;
+    S.lowLast = S.low; clearSel(); S.open = new Set(); S.order = null; S.q = ''; $('#q').value = '';
+    Breaks.addSpots(x.add, x.drop);
+    if (n) showSpot(x.add[0].name); else $('#elow')?.focus();
+    toast(`${x.players} player${x.players === 1 ? '' : 's'} in ${n} spot${n === 1 ? '' : 's'}`);
+  }
   // Players going back to their default spots. A spot that wasn't there returns beside the custom spot they came from,
   // biggest first.
   function sendBack(spot, how) {
@@ -692,7 +729,12 @@
     const X = `<button class="ex" id="eclear" aria-label="Clear selection" title="Clear selection">${XI}</button>`;
     let h;
     if (S.eask === 'discard') h = `<span class="ewhat"><b>Discard changes?</b></span><button data-ekeep>Keep editing</button><button class="ego" id="ediscard">Discard</button>`;
-    else if (!n) { const k = M().team.size; h = info(`${k} spot${k === 1 ? '' : 's'}`, S.price != null ? money(S.price) : ''); }
+    else if (!n) {
+      const k = M().team.size, can = S.price != null && Breaks.type() === 'player' && k > 1;
+      if (!can) S.low = null;
+      h = S.low != null ? `<span class="ewhat" id="elowwhat" aria-live="polite"></span><label class="elow">Under $<input id="elowin" inputmode="decimal" maxlength="6" autocomplete="off" value="${esc(S.lowLast || '10')}"></label><button class="ego" id="elowgo">Group</button><button class="ex" id="elowx" aria-label="Close" title="Close">${XI}</button>`
+        : info(`${k} spot${k === 1 ? '' : 's'}`, S.price != null ? money(S.price) : '') + (can ? '<button id="elow">Group low costs</button>' : '');
+    }
     else {
       const names = [...[...spots].map(spotLabel), ...players], one = n === 1 && [...spots, ...players][0], custom = one && spots.size && customOf(one);
       const what = !players.size ? 'spots' : !spots.size ? 'players' : 'selected';
@@ -715,6 +757,7 @@
     bar.classList.toggle('naming', !!S.naming);
     // Redrawn only when it changes, so a name being typed keeps its text and focus.
     if (h !== S.barHtml) { S.barHtml = h; $('#esel').innerHTML = h; }
+    if (S.low != null) lowNote();
   }
 
   let updateScroll = () => {}, updateViewBtn = () => {}, search = null;
@@ -849,6 +892,9 @@
       if (is('#eadd') || is('#erename')) { S.naming = is('#eadd') ? 'new' : 'rename'; S.names = false; renderEditbar(); $('#ename').focus(); $('#ename').select(); }
       else if (is('#ecreate')) submitName();
       else if (is('#eeach')) spotForEach();
+      else if (is('#elow')) { S.low = S.lowLast || '10'; S.eask = null; renderEditbar(); $('#elowin').focus(); $('#elowin').select(); }
+      else if (is('#elowgo')) groupLow();
+      else if (is('#elowx')) { S.low = null; renderEditbar(); $('#elow')?.focus(); }
       else if (is('#eothers')) selectOthers();
       else if (is('#edel')) { S.eask = 'spot'; renderEditbar(); $('#edelyes').focus(); }
       else if (is('#edelyes')) { const c = customOf([...S.sel.spots][0]); if (c) sendBack(c.name, () => Breaks.deleteSpot(c.id)); }
@@ -860,7 +906,9 @@
       else if (is('[data-unspot]')) { S.sel.spots.delete(is('[data-unspot]').dataset.unspot); S.naming = null; render(); ($('#enamelist button') || $('#eclear') || $('#q')).focus(); }
       else if (is('[data-unplayer]')) { S.sel.players.delete(is('[data-unplayer]').dataset.unplayer); S.naming = null; render(); ($('#enamelist button') || $('#eclear') || $('#q')).focus(); }
     });
+    $('#esel').addEventListener('input', (e) => { if (e.target.id === 'elowin') { S.low = e.target.value; lowNote(); } });
     $('#esel').addEventListener('keydown', (e) => {
+      if (S.low != null && (e.key === 'Escape' || (e.target.id === 'elowin' && e.key === 'Enter'))) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Enter') groupLow(); else { S.low = null; renderEditbar(); $('#elow')?.focus(); } return; }
       if (e.target.id === 'ename' && e.key === 'Enter') { e.preventDefault(); submitName(); }
       else if (e.key === 'Escape' && (S.naming || S.names || S.eask)) { e.stopPropagation(); const back = S.naming === 'new' ? '#eadd' : S.naming ? '#erename' : S.names ? '#enames' : S.eask === 'spot' ? '#edel' : '#ecancel'; S.naming = null; S.names = false; S.eask = null; renderEditbar(); $(back)?.focus(); }
     });
