@@ -6,7 +6,7 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ### Requires
 Nothing the new version can't run without: each doc works before and after these. Both are done in the Checklist Sandbox (Dec 22).
-- **The page named Breakdown becomes Break**, and so does its widget's title. In the live docs, only **after** this version is live: v13 looks for a page named Breakdown. Don't change the widget's URL.
+- **The page named Breakdown becomes Break**, and so does its widget's title. In the live docs, only **after** this version is live: v13 looks for a page named Breakdown. Rename the title by hand in Grist: the connector has to resend the widget's URL with it, and that resets the widget's access to "none".
 - **`Teams.Color`'s description** no longer names the NWSL brand guidelines: "The team's official color as a hex value. Where a team has several, pick the one that keeps the tints distinct. Leave blank for no shading." In the live docs, at any time.
 - **Template:** refresh it from the Sandbox in the release PR.
 
