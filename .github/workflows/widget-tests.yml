@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "widgets/**"
+      - "break/**"
       - "sets.json"
       - "tests/**"
       - ".github/workflows/widget-tests.yml"
@@ -11,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "widgets/**"
+      - "break/**"
       - "sets.json"
       - "tests/**"
 
@@ -31,3 +33,5 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Test widgets/dev
         run: python tests/widget_test.py widgets/dev
+      - name: Test the standalone Break page
+        run: python tests/break_page_test.py
