@@ -111,7 +111,7 @@
   }
   // An opened card splits its section (decided Dec 18): the rows down to its row end there, its parallels stand in their
   // own outlined box the full width of the list, and the section picks up again below. The heading is the section's own
-  // first part, so that it can stay in view beside every part (the checklist's list makes it sticky).
+  // first part, so that it can stay in view beside every part (index.html makes it sticky).
   const narrow = matchMedia('(max-width: 820px)'), perRow = () => narrow.matches ? 1 : 2;
   function section(g, open, head, v) {
     if (!open) return `<section class="group" data-group="${esc(g.key)}">${head}</section>`;
@@ -265,7 +265,15 @@
     // One card is open at a time and the rest fades; a click anywhere else on the page closes it first.
     if (P.card.size && is('.gvmain') && !is('.card.open, .cpanel, .wquick')) { closeCard(); return; }
     if (is('[data-gvpick]')) { const id = is('[data-gvpick]').dataset.gvpick, at = is('.gvrail') ? '.gvrail' : '.wtabs'; P.at.id = id; P.card.clear(); P.closed.clear(); host.changed(); if (window.scrollY > 300) window.scrollTo(0, 0); $(`${at} [data-gvpick="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); return; }
-    if (is('[data-gkey]')) { const k = is('[data-gkey]').dataset.gkey; if (!P.closed.delete(k)) P.closed.add(k); host.changed(); $(`#gv [data-gkey="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); return; }
+    if (is('[data-gkey]')) { 
+      // Closed from its heading while that was held at the top: the page stays at that section.
+      const b = is('[data-gkey]'), k = b.dataset.gkey, above = b.getAttribute('aria-expanded') === 'true' && b.closest('.group').getBoundingClientRect().top < 0;
+      if (!P.closed.delete(k)) P.closed.add(k);
+      host.changed();
+      const now = $(`#gv [data-gkey="${CSS.escape(k)}"]`);
+      if (above) now?.closest('.group').scrollIntoView({ block: 'start' });
+      now?.focus({ preventScroll: true }); return;
+    }
     if (is('[data-gvfig]')) { const k = is('[data-gvfig]').dataset.gvfig; P.fig = P.fig === k ? null : k; P.card.clear(); host.changed(); $(`#gv [data-gvfig="${k}"]`)?.focus({ preventScroll: true }); return; }
     if (is('#wlpick')) { Watch.openPick(P.at.id); return; }
     if (is('[data-one]')) { leave(); host.openOne(is('[data-one]').dataset.one); return; }

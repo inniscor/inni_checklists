@@ -2300,6 +2300,44 @@ def test_sticky_headings(browser):
     check(f"sticky heading: its stripe still opens the page ({name})", name in pg.text_content("#gv .wtop h2"))
     pg.close()
 
+    # The pages of a team, a player and a watchlist: their headings are held at the top of the window.
+    walk_gv = """async () => {
+        const bad = []; let held = 0;
+        for (let y = 0; y < document.documentElement.scrollHeight - innerHeight; y += 13) {
+          scrollTo(0, y); await new Promise((f) => requestAnimationFrame(f));
+          for (const g of document.querySelectorAll('#gv .group')) {
+            const h = g.querySelector('.ghwrap')?.getBoundingClientRect(), box = g.getBoundingClientRect();
+            if (!h || !g.querySelector('.gpart') || box.top >= -1 || box.bottom <= h.height) continue;
+            held++;
+            const at = document.elementFromPoint(h.left + 60, h.top + h.height / 2);
+            if (Math.abs(h.top) > 1 || !at || !at.closest('.ghead')) bad.push([y, Math.round(h.top)]);
+          }
+        }
+        return [held, bad]; }"""
+    wl = {"cl:watchlists": {"on": True, "current": "a", "lists": [{"id": "a", "name": "Favorites", "icon": "star", "color": "#B85A22", "players": ["Trinity Rodman", "Rose Lavelle", "Esther Gonzalez"], "on": True}]}}
+    for w in (1280, 390, 320):
+        pg = demo_page(browser, "checklist", by="team", w=w, h=300)
+        if not pg.is_visible('[data-gvopen="team:Gotham FC"]'): pg.click('.ghead:has-text("Gotham FC")')
+        pg.click('[data-gvopen="team:Gotham FC"]'); held, bad = pg.evaluate(walk_gv)
+        check(f"sticky heading: held at the top of a team's page at {w}px ({held}, {bad[:3]})", held > 3 and not bad)
+        pg.evaluate("() => scrollTo(0, 0)"); pg.locator("#gv .group [data-gcard], #gv .group [data-card]").first.click(); held, bad = pg.evaluate(walk_gv)
+        check(f"sticky heading: and through a section split by an opened card ({held}, {bad[:3]})", held > 3 and not bad and pg.locator("#gv .cpanel").count() == 1)
+        pg.keyboard.press("Escape")
+        pg.evaluate("() => { const g = [...document.querySelectorAll('#gv .group')].sort((a, b) => b.offsetHeight - a.offsetHeight)[0]; g.dataset.t = 1; scrollTo(0, scrollY + g.getBoundingClientRect().top + 40); }"); pg.wait_for_timeout(100)
+        head = pg.locator("#gv .group[data-t] .ghead"); key = head.get_attribute("data-gkey"); at = head.evaluate("(b) => Math.round(b.getBoundingClientRect().top)"); head.click(); pg.wait_for_timeout(100)
+        got = pg.evaluate("(k) => { const b = document.querySelector(`#gv [data-gkey=\"${k}\"]`), r = b.getBoundingClientRect(); return [b.getAttribute('aria-expanded'), r.top >= 0 && r.bottom <= innerHeight, document.activeElement === b]; }", key)
+        check(f"sticky heading: closing a player there keeps her in view, with the focus, at {w}px (was at {at}, {got})", at == 0 and got == ["false", True, True])
+        pg.close()
+        for what, link in (("a player's", "#gv .gstripe"), ("a watchlist's", '.wg [data-gvopen="list:a"]')):
+            pg = demo_page(browser, "checklist", by="team", w=w, h=300, storage=wl)
+            if what == "a player's":
+                if not pg.is_visible('[data-gvopen="team:Gotham FC"]'): pg.click('.ghead:has-text("Gotham FC")')
+                pg.click('[data-gvopen="team:Gotham FC"]')
+            else: pg.click("#custbtn")
+            pg.locator(link).first.click(); held, bad = pg.evaluate(walk_gv)
+            check(f"sticky heading: held at the top of {what} page at {w}px ({held}, {bad[:3]})", held > 0 and not bad)
+            pg.close()
+
 
 def main():
     print(f"Testing {WIDGET.relative_to(ROOT)}")

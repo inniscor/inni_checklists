@@ -73,13 +73,13 @@
   .ropt .tdot { margin-right: 0; }
   /* Card rows, sections and the pages behind the tabs are drawn and styled by lib/group.js. */
   .ghead .wcount { margin-left: 6px; }
-  #list .group { scroll-margin-top: var(--stick-h, 0px); }
-  /* An open section's heading stays under the toolbar while any of the section is on screen. --stick-h is the toolbar and 8px
-     more. The page's color fills its corners, so that rows passing behind don't show there. */
-  #list .group:has(> .slots, > .gpart) > .ghwrap { position: sticky; top: calc(var(--stick-h, 8px) - 8px); z-index: 3; border-bottom: 2px solid var(--ink); background: var(--bg); }
-  #list .group:has(> .slots, > .gpart) > .ghwrap::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 8px 8px 0 0; background: var(--surface); }
+  :is(#list, #gv) .group { scroll-margin-top: var(--stick-h, 0px); }
+  /* An open section's heading stays under the toolbar while any of the section is on screen, or at the top of a team's,
+     player's or watchlist's page, which has no toolbar. --stick-h is the toolbar (0 while it's hidden) and 8px more. The page's color fills its corners, so that rows passing behind don't show there. */
+  :is(#list, #gv) .group:has(> .slots, > .gpart) > .ghwrap { position: sticky; top: calc(var(--stick-h, 8px) - 8px); z-index: 3; border-bottom: 2px solid var(--ink); background: var(--bg); }
+  :is(#list, #gv) .group:has(> .slots, > .gpart) > .ghwrap::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 8px 8px 0 0; background: var(--surface); }
   /* What's reached with Tab stops below that heading too. */
-  #list :is(.card, .slot, .cpanel), #list :is(.card, .slot, .cpanel) button { scroll-margin-top: calc(var(--stick-h, 0px) + 76px); }
+  :is(#list, #gv) :is(.card, .slot, .cpanel), :is(#list, #gv) :is(.card, .slot, .cpanel) button { scroll-margin-top: calc(var(--stick-h, 0px) + 76px); }
   /* The Breakdown takes the full width: no filters, and its own product choice, sort and View sheet. */
   .cols.full { display: block; } .cols.full .rail, .cols.full #fbtn, .cols.full #activebar.bare { display: none; }
   #fbtn, .cols:not(.full) #viewsheet { display: none; }
