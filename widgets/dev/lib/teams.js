@@ -171,7 +171,7 @@
     .drawer { top: auto; left: 0; width: auto; max-height: 85vh; border-left: 0; border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(20, 33, 46, .18); }
     .dgrab { display: block; width: 40px; height: 4px; border-radius: 2px; background: #C9C4BA; margin: 0 auto; padding: 10px 40px 6px; background-clip: content-box; box-sizing: content-box; touch-action: none; cursor: grab; }
     .dhead { border-bottom: 0; padding: 8px 16px 4px; } .dbody { padding: 4px 16px 20px; }
-    .dclose { width: auto; padding: 8px 16px; border-radius: 999px; font-weight: 600; } .dclose .ico, .dclose .dclab { display: none; } .dclose .done { display: inline; }
+    .dclose { width: auto; height: 44px; place-content: center; padding: 8px 16px; border-radius: 999px; font-weight: 600; } .dclose .ico, .dclose .dclab { display: none; } .dclose .done { display: inline; }
   }
   .ctbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 4px 12px; font-weight: 500; font-size: 14px; cursor: pointer; white-space: nowrap; }
   .ctbtn.dark { background: var(--accent, #2B5C8F); border-color: var(--accent, #2B5C8F); color: #fff; }

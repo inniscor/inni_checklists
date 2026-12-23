@@ -2,7 +2,7 @@
 // toolbar and Back to top). Shared so the Checklist, 1/1s, Default and Break tabs all work the same way.
 //
 //   Group by: Subset, Team, Player. Each page offers what applies (the Breakdown has no Subset).
-//   Sort by:  A–Z (Set order when grouped by Subset), Value %, Cards, Autos, Case Hit/SSP, 1/1s pulled. The numbers are
+//   Sort by:  A–Z (Set order when grouped by Subset), Value %, Cards, Autos, Case Hit/SSP, Live 1/1s. The numbers are
 //             the set's stats (lib/stats.js), so a team sorts the same on every tab and page.
 //
 // It's one choice for every tab and page, saved in this browser (localStorage "cl:view"), so switching tabs, pages or
@@ -18,14 +18,14 @@
 //   View.onChange(fn)              another page (or set) in this browser changed the view
 //   View.mountScroll({ toolbar, foot, fab, top })   sticky toolbar shadow and Back to top; returns update()
 //   View.head({ rank, name, sub, big, small }) / View.edge(fraction)   one row style for every group header (below)
-//   View.figure(metric, …)          the shown number for a stats row ("34.4%", "4 cards", "2 of 4 pulled")
+//   View.figure(metric, …)          the shown number for a stats row ("34.4%", "4 cards", "2 of 4 live")
 //   View.sheetButton(el, { offered, actions, onAction, changed })   phones: one View button for Group by, Sort by and
 //                                   the page's actions (Expand all, CSV), in a bottom sheet
 (function () {
   const KEY = 'cl:view';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const GROUPS = [['subset', 'Subset'], ['team', 'Team'], ['player', 'Player']];
-  const SORTS = [['name', 'A–Z'], ['value', 'Value %'], ['cards', 'Cards'], ['autos', 'Autos'], ['mem', 'Memorabilia'], ['hits', 'Case Hit/SSP'], ['ones', 'Live 1/1s'], ['pulled', '1/1s pulled']];
+  const SORTS = [['name', 'A–Z'], ['value', 'Value %'], ['cards', 'Cards'], ['autos', 'Autos'], ['mem', 'Memorabilia'], ['hits', 'Case Hit/SSP'], ['ones', 'Live 1/1s']];
   const ICON = {
     caret: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     check: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.4 6.3 4.9 8.7 9.7 3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -40,7 +40,7 @@
       v = {};
       try { const old = JSON.parse(localStorage.getItem('cl:groupBy') || 'null'); if (old && old.checklist) v.groupBy = old.checklist; } catch (e) {}
     }
-    if (v.sortBy === 'live') v.sortBy = 'pulled';  // 1/1s were counted live before Dec 10
+    if (v.sortBy === 'live' || v.sortBy === 'pulled') v.sortBy = 'ones';  // 1/1s are counted live everywhere (owner, Dec 22)
     const groups = {}; for (const [k, g] of Object.entries(v.groups || {})) if (GROUPS.some(([x]) => x === g)) groups[k] = g;
     return {
       groups,
@@ -116,8 +116,7 @@
     if (metric === 'autos') return plural(t.autos, 'auto', 'autos');
     if (metric === 'mem') return plural(t.mem, 'memorabilia', 'memorabilia');
     if (metric === 'hits') return `${int(t.hits)}<small> Case Hit/SSP</small>`;
-    if (metric === 'ones') return `${int(t.ones.all - t.ones.pulled - t.ones.off)}<small> of ${int(t.ones.all)} live</small>`;
-    return `${int(t.ones.pulled + t.ones.off)}<small> of ${int(t.ones.all)} pulled</small>`;
+    return `${int(t.ones.all - t.ones.pulled - t.ones.off)}<small> of ${int(t.ones.all)} live</small>`;
   }
 
   // ---------- the View sheet (phones; UX review #6, option B) ----------
@@ -251,22 +250,23 @@
   .vedge i { display: block; height: 100%; background: var(--pitch); }
   .vsheetbtn { display: none; }
   @media (max-width: 600px) {
-    .vsheetbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; border: 1px solid var(--ink); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 0 12px; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .vsheetbtn:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; border: 1px solid var(--ink); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 0 12px; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     .summary .right, #allgroups { display: none !important; }
   }
   .sheet.viewsheet .vsh-head { display: flex; justify-content: space-between; align-items: center; }
-  .sheet.viewsheet .vsh-done { width: auto; min-height: 40px; padding: 0 18px; border-radius: 999px; background: var(--bg); font-weight: 600; display: inline-flex; align-items: center; }
+  .sheet.viewsheet .vsh-done { width: auto; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--bg); font-weight: 600; display: inline-flex; align-items: center; }
   .vsh-l { margin: 12px 4px 6px; font: 600 14px var(--cond); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .vsh-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--bg); border-radius: 999px; padding: 3px; }
-  .vsh-seg .mi { justify-content: center; text-align: center; min-height: 40px; border-radius: 999px; display: flex; align-items: center; }
+  .vsh-seg .mi { justify-content: center; text-align: center; min-height: 44px; border-radius: 999px; display: flex; align-items: center; }
   .vsh-seg .mi[aria-checked="true"] { background: var(--accent, #2B5C8F); color: #fff; }
   .vsh-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
   .vsh-acts .mi { justify-content: center; text-align: center; min-height: 44px; border: 1px solid var(--line); border-radius: 999px; display: flex; align-items: center; }
   @media (max-width: 600px) { .summary .left { flex-basis: 100%; } .summary .right { margin-left: 0; justify-content: flex-start; } }
-  /* Phones: controls are at least 40px tall, and the floating Back to top sits at the bottom middle, clear of the
+  /* Phones: controls are at least 44px tall, and the floating Back to top sits at the bottom middle, clear of the
      stats buttons along the right edge. */
   @media (max-width: 600px) {
-    .seg button, .sortbtn, .summary .link, .btn.ghost, .fbtn, .setbtn { min-height: 40px; }
+    .summary { margin-top: 0; }
+    .seg button, .sortbtn, .summary .link, .btn.ghost, .fbtn, .setbtn { min-height: 44px; }
     .seg button { padding: 4px 14px; }
     .fab { right: auto; left: 50%; transform: translate(-50%, 8px); } .fab.show { transform: translate(-50%, 0); }
   }`;

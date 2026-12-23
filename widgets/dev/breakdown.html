@@ -96,13 +96,13 @@
   .link { color: var(--ink); font-weight: 600; }
   @media (max-width: 600px) {
     .bsummary { flex-wrap: wrap; } .bchips { order: 3; flex-basis: 100%; }
-    .bcols { display: none; } .beditor { padding: 12px 14px; } .beditor .bline .bname { grid-column: 1 / -1; } .beditor .bline .bsum { display: none; } .beditor .step, .beditor .money { height: 44px; } .beditor .bline { grid-template-columns: 1fr 1fr 44px; } .brm { width: 44px; height: 44px; } #badd { height: 44px; font-size: 16px; } .baddlist { top: 48px; } #bedit { min-height: 44px; }
+    .bcols { display: none; } .beditor { padding: 12px 14px; } .beditor .bline .bname { grid-column: 1 / -1; } .beditor .bline .bsum { display: none; } .beditor .step, .beditor .money { height: 46px; } .beditor .money input, .bqty { height: 44px; } .beditor .bline { grid-template-columns: 1fr 1fr 44px; } .brm { width: 44px; height: 44px; } #badd { height: 44px; font-size: 16px; } .baddlist { top: 48px; } #bedit { min-height: 44px; }
     .beditor .bhead, .btot { padding-right: 0; }
     .beditor .bline.bcost { grid-template-columns: minmax(0, 1fr) 112px 84px; } .beditor .bcost .bname { grid-column: auto; } .beditor .bcost .bsum { display: block; grid-column: auto; }
     .baddw { width: 100%; } .bact { margin-left: 0; width: 100%; justify-content: flex-end; }
   }
   /* Phones: every control is at least 44px tall to tap (review, Dec 18). */
-  @media (max-width: 600px) { .beditor .step { height: 44px; } .beditor .step button { width: 40px; height: 42px; } .binfo { width: 44px; height: 44px; margin: -12px -6px; } }
+  @media (max-width: 600px) { .beditor .step { height: 46px; } .beditor .step button { width: 40px; height: 44px; } .binfo { width: 44px; height: 44px; margin: -12px -6px; } }
   /* The break's name (opens the list of breaks) and its details in edit mode (Dec 21). */
   .bnm { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; border: 0; background: none; padding: 0 0 4px; font-weight: 700; font-size: 14px; cursor: pointer; text-align: left; }
   .bnm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bsum1 { min-width: 0; }
@@ -139,7 +139,7 @@
   @media (max-width: 600px) {
     .toolbar.editing.naming .ewhat { display: none; }
     .esel button { padding: 0 12px; } .esel .lg { display: none; } .esel .sm { display: inline; } .ewhat { min-width: 70px; } .esel .enames { min-height: 26px; }
-    .bform label { width: 100%; } .bform input { width: 100%; height: 44px; font-size: 16px; } .bform .seg button { height: 40px; }
+    .bform label { width: 100%; } .bform input { width: 100%; height: 44px; font-size: 16px; } .bform .seg button { height: 44px; }
     #bedit, #bnew { margin-left: auto; } .bnm { min-height: 44px; } #bdelete { min-height: 44px; }
   }
 </style>
