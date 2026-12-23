@@ -201,7 +201,7 @@
   function spot(i) {
     const r = active(), s = r && !r.finished && r.spots[i]; if (!s || s.state !== 'open') return null;
     const c = costsOf(r), dot = (x) => GroupView.dot(x.color);
-    return { label: 'For sale', items: openOf(r).map((k) => ({ id: String(k), name: r.spots[k].name, mark: dot(r.spots[k]), figure: usd(ask(c[k])) })), id: String(i), name: s.name, mark: dot(s), figure: usd(ask(c[i])), note: `asking · cost ${usd(c[i])}`,
+    return { label: 'For sale', items: openOf(r).map((k) => ({ id: String(k), name: r.spots[k].name, mark: dot(r.spots[k]), figure: usd(ask(c[k])) })), id: String(i), name: s.name, mark: dot(s), nums: [[usd(ask(c[i])), 'asking'], [usd(c[i]), 'cost']],
       players: s.players.map(([n, p]) => ({ name: n, figure: share(s, c[i], p) })), team: s.name.replace(/ - Others$/, ''), custom: s.custom, products: r.products };
   }
 

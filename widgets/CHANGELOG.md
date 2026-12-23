@@ -4,6 +4,11 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Added (Dec 22): a legend and a quick filter
+- **The ? beside Customize names every icon** on the page: card types, parallels, 1/1 states, the list button and the watchlists in use. Only what the set has. A dropdown, or a sheet on a phone. New shared file: `lib/legend.js`.
+- **A list's autos, relics, case hits and live 1/1s filter its cards.** They sit in a box of their own beside the main numbers: icon, number, label. One at a time; pressing it again shows every card. On teams, players, watchlists and a break's spots. It stays on while switching between the lists beside it, and Back brings it back.
+- **The main numbers are large and only inform:** value, players and cards; a player's rank; a spot's cost, share or asking price.
+
 ### Changed (Dec 22): one product choice on every tab
 - **The Checklist, 1/1s and Breakdown have the same product choice** in the same place, above the list: all products, or one. The Product filter is gone from the Checklist's filters, and Clear all leaves the product as it is.
 - On a phone it stays on one line, and the brand shows only when a set has several.

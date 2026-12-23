@@ -223,5 +223,5 @@
   .tmore .chev, .pmore .chev { color: inherit; } .tcard.group:not(.open, .sel) { box-shadow: 0 1px 0 #D6D2C9, 0 4px 12px rgba(0,0,0,.05); }
   .tcard.group { margin-top: 0; border: 0; border-radius: 8px; overflow: hidden; } .ptable tr.prow2.group { margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }`;
   const s = document.createElement('style'); s.id = 'rank-styles'; s.textContent = STYLES; document.head.appendChild(s);
-  window.Ranks = { teams, players, card, panel, ranked, counts, plural, playerButton, reveal };
+  window.Ranks = { icon: (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_ICONS[k]}</svg>`, teams, players, card, panel, ranked, counts, plural, playerButton, reveal };
 })();

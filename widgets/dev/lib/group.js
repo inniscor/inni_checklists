@@ -16,8 +16,10 @@
 //     page and returns true while one is open. openButton("team:Name", name) is the icon that opens one.
 //   GroupView.prepare(card, parById) fills in the fields the rows need: name, num, seq, ones.
 //
-// A spec: { label, items: [{ id, name, mark(size, on), figure, off, attr, live }], id, name, mark, figure, note,
+// A spec: { label, items: [{ id, name, mark(size, on), figure, off, attr, live }], id, name, mark, nums,
 //   players: [{ name, figure }], count, cards, product, plain, except, team, action, head }
+//   nums: the main numbers, [["8.7%", "of value"], …], shown large; its players and cards follow them. Its autos, case
+//   hits and the like are in a box beside them that filters the cards (FIGS)
 //   label, items: what's on the left (or above, on a phone); tools: its buttons, beside the label; sorting: what
 //   replaces the items while they're put in order; team: true leaves out
 //   each player's team; plain: true leaves out watchlist icons; head replaces the box at the top (a list's editor).
@@ -130,10 +132,14 @@
   // ---------- a group's numbers ----------
   const pct = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
   function tally(cards, product) {
-    const t = { cards: cards.length, autos: 0, hits: 0, ones: 0, live: 0 };
-    for (const c of cards) { if (c.sub.Autograph) t.autos++; if (c.sub.SSP) t.hits++; for (const p of c.ones.filter(inside(product))) { t.ones++; if (slotState(c, p) === 'live') t.live++; } }
+    const t = { cards: cards.length, autos: 0, mem: 0, hits: 0, ones: 0, live: 0 };
+    for (const c of cards) { if (c.sub.Autograph) t.autos++; if (c.sub.Memorabilia) t.mem++; if (c.sub.SSP) t.hits++; for (const p of c.ones.filter(inside(product))) { t.ones++; if (slotState(c, p) === 'live') t.live++; } }
     return t;
   }
+  // A group's counts that also filter its cards, one at a time: key, icon, count, [number, words], which cards.
+  const FIGS = [['autos', 'auto', (t) => t.autos, (t) => [t.autos, t.autos === 1 ? 'auto' : 'autos'], (c) => c.sub.Autograph], ['mem', 'relic', (t) => t.mem, (t) => [t.mem, t.mem === 1 ? 'relic' : 'relics'], (c) => c.sub.Memorabilia],
+    ['hits', 'case', (t) => t.hits, (t) => [t.hits, t.hits === 1 ? 'case hit' : 'case hits'], (c) => c.sub.SSP],
+    ['ones', 'ones', (t) => t.live, (t) => [t.live, `<i class="wlg">of ${t.ones} 1/1s live</i><i class="wsm">live 1/1${t.live === 1 ? '' : 's'}</i>`], (c, product) => c.ones.filter(inside(product)).some((p) => slotState(c, p) === 'live')]];
   const cardLine = (t) => [plural(t.cards, 'card'), t.autos && plural(t.autos, 'auto'), t.hits && plural(t.hits, 'case hit')].filter(Boolean).join(' · ');
   const onesLine = (t) => t.ones ? `${t.live} of ${t.ones} 1/1s live` : '';
   const dot = (color) => (size) => `<i class="gdotc" style="width:${size}px;height:${size}px;background:${esc(color)}" aria-hidden="true"></i>`;
@@ -148,7 +154,7 @@
     const s = host.stats(), teams = rows('team'), me = teams.find((r) => r.name === id); if (!me) return null;
     const fig = (r) => s.model.hasValue ? pct(r.share) : String(Math.round(r.value));
     return { label: 'Teams', items: teams.map((r) => ({ id: r.name, name: r.name, mark: dot(host.color(r.name)), figure: fig(r) })), id, name: id, mark: dot(host.color(id)),
-      figure: s.model.hasValue ? fig(me) : '', note: `of value${s.name ? ` in ${s.name}` : ''}`, players: rows('player').filter((r) => homeOf(r.name) === id).map((r) => ({ name: r.name, figure: s.model.hasValue ? fig(r) : '' })),
+      nums: s.model.hasValue ? [[fig(me), `of value${s.name ? ` in ${s.name}` : ''}`]] : [], players: rows('player').filter((r) => homeOf(r.name) === id).map((r) => ({ name: r.name, figure: s.model.hasValue ? fig(r) : '' })),
       cards: cardsIn((c) => c.baseTeams.includes(id), s.product), product: s.product, team: true };
   }
 
@@ -158,7 +164,7 @@
     const s = Watch.summary(l), mark = (x) => (size, on) => Watch.icon(x, size, on ? '#fff' : '');
     const players = s.here.map((n) => ({ name: n, v: Watch.share(n), n: s.cards.filter((c) => c.playerNames.includes(n)).length })).sort((a, b) => b.v - a.v || b.n - a.n || a.name.localeCompare(b.name));
     return { label: 'Lists', items: Watch.lists().map((x) => { const y = Watch.summary(x); return { id: x.id, name: x.name, mark: mark(x), figure: y.figure || y.cards.length, off: !Watch.live().includes(x), attr: `data-wlpick="${esc(x.id)}"`, live: true }; }), tools: Watch.tools(), sorting: Watch.sorting() ? Watch.sortHtml() : '',
-      id: l.id, name: l.name, mark: mark(l), live: true, figure: s.figure, note: 'of value', count: Watch.who(l, s), players: players.map((p) => ({ name: p.name, figure: p.v == null ? '' : pct(p.v) })), cards: s.cards, except: l.id,
+      id: l.id, name: l.name, mark: mark(l), live: true, nums: s.figure ? [[s.figure, 'of value']] : [], count: Watch.who(l, s), players: players.map((p) => ({ name: p.name, figure: p.v == null ? '' : pct(p.v) })), cards: s.cards, except: l.id,
       action: '<button class="btn" id="wledit">Edit list</button>', head: Watch.editing() ? Watch.editorHtml(l) : '' };
   }
 
@@ -171,28 +177,28 @@
     const pinned = pins.size > 1 && pins.has(id), beside = all.filter((r) => pinned ? pins.has(r.name) : homeOf(r.name) === team), color = (n) => dot(host.color(homeOf(n)));
     const cards = cardsIn((c) => c.playerNames.includes(id), s.product), by = new Map(ORDER.map((k) => [k, []])); for (const c of cards) by.get(kindOf(c)).push(c);
     return { label: pinned ? 'Pinned' : team || 'Players', items: beside.map((r) => ({ id: r.name, name: r.name, mark: color(r.name), figure: fig(r) })), id, name: id, mark: color(id), badge: Watch.marks(id),
-      figure: value ? fig(me) : '', note: `of value${s.name ? ` in ${s.name}` : ''} · #${me.rank} of ${all.length}`, count: '', sub: team ? { to: `team:${team}`, name: team } : null, players: [], cards, product: s.product, self: id,
+      nums: [value && [fig(me), `of value${s.name ? ` in ${s.name}` : ''}`], ['#' + me.rank, `of ${plural(all.length, 'player')}`]].filter(Boolean), count: '', sub: team ? { to: `team:${team}`, name: team } : null, players: [], cards, product: s.product, self: id,
       groups: ORDER.filter((k) => by.get(k).length).map((k) => ({ key: 'k' + k, name: k, figure: '', cards: by.get(k).sort(cardOrder) })), action: Watch.pickHtml(id) };
   }
 
   // ---------- the page ----------
-  const P = { at: null, card: new Set(), in: null, closed: new Set() };
+  const P = { fig: null, at: null, card: new Set(), in: null, closed: new Set() };
   const spec = () => { const f = P.at && ({ team: teamSpec, list: listSpec, player: playerSpec }[P.at.kind] || (host.kinds || {})[P.at.kind]); return f ? f(P.at.id) : null; };
   function open(kind, id) {
     if (window.MyTeams && MyTeams.isOpen()) MyTeams.close();
     const deeper = !P.at || P.at.kind !== kind;
-    const move = () => { P.at = { kind, id, from: deeper ? { kind, id } : P.at.from }; P.card.clear(); P.closed.clear();
+    const move = () => { P.at = { kind, id, from: deeper ? { kind, id } : P.at.from }; if (deeper) P.fig = null; P.card.clear(); P.closed.clear();
     host.changed(); window.scrollTo(0, 0); $('#gvback')?.focus({ preventScroll: true }); };
     // Opening one is a step the browser's Back undoes (lib/steps.js), and so is a player from her team's page. Going from
     // one team to another isn't.
     deeper ? Steps.go(move) : move();
   }
-  const leave = () => { P.at = null; P.card.clear(); P.closed.clear(); };
+  const leave = () => { P.at = null; P.fig = null; P.card.clear(); P.closed.clear(); };
   // What's open, as plain values, and going to one of those (or to none), for lib/steps.js.
-  const at = () => { if (!P.at) return null; const l = P.at.kind === 'list' && Watch.current(); return { kind: P.at.kind, id: l ? l.id : P.at.id, from: P.at.from, card: [...P.card][0] || null, in: P.in }; };
+  const at = () => { if (!P.at) return null; const l = P.at.kind === 'list' && Watch.current(); return { kind: P.at.kind, id: l ? l.id : P.at.id, from: P.at.from, fig: P.fig, card: [...P.card][0] || null, in: P.in }; };
   function show(to) {
     const f = P.at && P.at.from; leave();
-    if (to) { if (to.kind === 'list') Watch.choose(to.id); P.at = { kind: to.kind, id: to.id, from: to.from }; if (to.card) { P.card.add(to.card); P.in = to.in; } }
+    if (to) { if (to.kind === 'list') Watch.choose(to.id); P.at = { kind: to.kind, id: to.id, from: to.from }; P.fig = to.fig || null; if (to.card) { P.card.add(to.card); P.in = to.in; } }
     host.changed();
     const by = f && [...document.querySelectorAll(`[data-gvopen="${CSS.escape(`${f.kind}:${f.id}`)}"]`)].find((x) => x.offsetParent);
     if (f || P.at) (by || $('#gvback') || document.querySelector('.tab[aria-selected="true"]'))?.focus({ preventScroll: true });
@@ -215,7 +221,9 @@
     const groups = s.players.map((p) => ({ key: 'p' + p.name, name: p.name, figure: p.figure, cards: s.cards.filter((c) => c.playerNames.includes(p.name)).sort(cardOrder) })).filter((g) => g.cards.length);
     // Cards with none of the group's players on them (a team card).
     const rest = s.cards.filter((c) => !c.playerNames.some((n) => known.has(n))).sort(cardOrder);
+    if (!FIGS.some(([k, , n]) => k === P.fig && n(t))) P.fig = null;
     if (s.groups) groups.splice(0, groups.length, ...s.groups); else if (rest.length) groups.push({ key: 'p—', name: '—', figure: '', cards: rest });
+    if (P.fig) { const ok = FIGS.find(([k]) => k === P.fig)[4]; for (const g of groups) g.cards = g.cards.filter((c) => ok(c, s.product)); groups.splice(0, groups.length, ...groups.filter((g) => g.cards.length)); }
     const isOpen = (g) => !P.closed.has(g.key);
     for (const id of P.card) if (!groups.some((g) => g.key === P.in && isOpen(g) && g.cards.some((c) => c.id === id))) P.card.delete(id);
     const v = { by: 'player', open: P.card, at: P.in, product: s.product, ones: true, plain: s.plain, self: s.self };
@@ -223,11 +231,15 @@
     const side = s.items.map((x) => `<button class="wpickl${x.off ? ' off' : ''}" ${attr(x)} aria-pressed="${x.id === s.id}">${x.mark(x.live ? 14 : 10)}${name(x)}<b>${x.figure}</b></button>`).join('');
     const tabs = s.items.map((x) => `<button ${attr(x)} aria-pressed="${x.id === s.id}">${x.mark(x.live ? 14 : 10, x.id === s.id)}${name(x)}</button>`).join('');
     const count = s.count ?? plural(s.players.length, 'player'), me = { id: s.id, name: s.name, live: s.live };
-    const head = s.head || `<section class="wbox wtop" aria-label="${esc(s.name)}"><div><h2>${s.mark(s.live ? 20 : 15)}${name(me)}${s.badge || ''}</h2>${s.sub ? `<button class="wsub" data-gvopen="${esc(s.sub.to)}">${esc(s.sub.name)}${LIST}</button>` : ''}${s.figure ? `<div class="wfig">${s.figure}<small>${esc(s.note)}</small></div>` : ''}</div><p>${[[count, cardLine(t)].filter(Boolean).join(' · '), onesLine(t)].filter(Boolean).join('<br>')}</p>${s.action || ''}</section>`;
+    // The numbers that only inform, large: value, rank, players, cards.
+    const split = (x) => { const m = String(x).match(/^(\S+) (.*)$/); return m ? [m[1], m[2]] : [x, '']; };
+    const stats = [...s.nums || [], count && split(count), split(plural(t.cards, 'card'))].filter(Boolean);
+    const head = s.head || `<section class="wbox wtop" aria-label="${esc(s.name)}"><div><h2>${s.mark(s.live ? 20 : 15)}${name(me)}${s.badge || ''}</h2>${s.sub ? `<button class="wsub" data-gvopen="${esc(s.sub.to)}">${esc(s.sub.name)}${LIST}</button>` : ''}<div class="wstats">${stats.map(([n, w]) => `<div><b>${n}</b><span>${esc(w)}</span></div>`).join('')}</div></div>${s.action || ''}</section>`;
+    const figs = s.head ? [] : FIGS.filter(([k, , n]) => n(t) || (k === 'ones' && t.ones)), quick = figs.length ? `<section class="wbox wquick" aria-label="Filter"><h2>Filter</h2>${figs.map(([k, i, has, w]) => { const [n, l] = w(t), inner = `<span class="wfi k-${i}">${Ranks.icon(i)}</span><b>${n}</b><span>${l}</span>`; return has(t) ? `<button class="wf1" data-gvfig="${k}" aria-pressed="${P.fig === k}">${inner}</button>` : `<div class="wf1">${inner}</div>`; }).join('')}</section>` : '';
     const wasTabs = el.querySelector('.wtabs')?.scrollLeft || 0, fresh = P.at.drawn !== s.id;
     el.innerHTML = `<button class="back" id="gvback"><svg viewBox="0 0 9 14" aria-hidden="true"><path d="M7.5 1 1.5 7l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(backName())}</span></button>
       <div class="gvcols"><aside class="gvrail" aria-label="${esc(s.label)}"><h2>${esc(s.label)}${s.tools || ''}</h2>${s.sorting || side}</aside>
-      <div class="gvmain${P.card.size ? ' cfocus' : ''}"><div class="wtabrow"><div class="wtabs" role="group" aria-label="${esc(s.label)}"${s.sorting ? ' hidden' : ''}>${tabs}</div>${s.tools || ''}</div>${s.sorting ? `<div class="wsort">${s.sorting}</div>` : ''}${head}
+      <div class="gvmain${P.card.size ? ' cfocus' : ''}"><div class="wtabrow"><div class="wtabs" role="group" aria-label="${esc(s.label)}"${s.sorting ? ' hidden' : ''}>${tabs}</div>${s.tools || ''}</div>${s.sorting ? `<div class="wsort">${s.sorting}</div>` : ''}<div class="whead">${head}${quick}</div>
       ${groups.map((g) => { const n = plural(g.cards.length, 'card'), where = s.team || s.groups ? '' : playerTeam(g.name, g.cards), go = !s.groups && !s.plain && isOpen(g) && g.name !== '—';
         return section(g, isOpen(g), heading(g.key, isOpen(g), `<span class="gname"><span class="gt">${esc(g.name)}${s.plain || s.groups ? '' : Watch.marks(g.name, s.except)}</span><small>${esc(where)}${where ? ' · ' : ''}${n}</small></span>${g.figure ? `<span class="gfig">${g.figure}</span>` : ''}`, go ? openButton(`player:${g.name}`, g.name) : ''), v); }).join('')}</div></div>`;
     // On a phone, the chosen one's button is brought into view when it changes; otherwise the row stays where it was.
@@ -243,9 +255,10 @@
     if (is('#gvback')) { if (!Steps.back()) show(null); return; }
     if (P.at.kind === 'list' && Watch.click(e)) return;
     // One card is open at a time and the rest fades; a click anywhere else on the page closes it first.
-    if (P.card.size && is('.gvmain') && !is('.card.open, .cpanel')) { closeCard(); return; }
+    if (P.card.size && is('.gvmain') && !is('.card.open, .cpanel, .wquick')) { closeCard(); return; }
     if (is('[data-gvpick]')) { const id = is('[data-gvpick]').dataset.gvpick, at = is('.gvrail') ? '.gvrail' : '.wtabs'; P.at.id = id; P.card.clear(); P.closed.clear(); host.changed(); if (window.scrollY > 300) window.scrollTo(0, 0); $(`${at} [data-gvpick="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); return; }
     if (is('[data-gkey]')) { const k = is('[data-gkey]').dataset.gkey; if (!P.closed.delete(k)) P.closed.add(k); host.changed(); $(`#gv [data-gkey="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); return; }
+    if (is('[data-gvfig]')) { const k = is('[data-gvfig]').dataset.gvfig; P.fig = P.fig === k ? null : k; P.card.clear(); host.changed(); $(`#gv [data-gvfig="${k}"]`)?.focus({ preventScroll: true }); return; }
     if (is('[data-wltoggle]')) { Watch.toggle(is('[data-wltoggle]').dataset.wltoggle, P.at.id); return; }
     if (is('[data-wlnewfor]')) { Watch.createFor(P.at.id); return; }
     if (is('[data-one]')) { leave(); host.openOne(is('[data-one]').dataset.one); return; }
@@ -296,8 +309,15 @@
   .wtabrow, .wsort { display: none; }
   .wbox { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; margin-bottom: 14px; } .wtop { display: flex; align-items: flex-end; gap: 12px 36px; padding: 18px 20px; } .wtop h2 { display: flex; align-items: center; gap: 9px; margin: 0; font: 800 26px/1.1 var(--cond); text-transform: uppercase; letter-spacing: .04em; overflow-wrap: anywhere; }
   .wsub { display: inline-flex; align-items: center; gap: 7px; margin: 3px 0 0; padding: 3px 0; border: 0; background: none; color: var(--accent); font-size: 15px; font-weight: 600; cursor: pointer; } .wsub:hover { text-decoration: underline; } .wsub svg { width: 14px; height: 14px; }
+  .whead { display: flex; gap: 14px; align-items: stretch; margin-bottom: 14px; } .whead > .wbox { margin: 0; } .whead > .wbox:first-child { flex: 1; min-width: 0; }
+  .wstats { display: flex; flex-wrap: wrap; gap: 8px 36px; margin-top: 12px; } .wstats b { display: block; font: 800 42px/1 var(--cond); white-space: nowrap; font-variant-numeric: tabular-nums; } .wstats span { display: block; margin-top: 4px; font-size: 14px; color: var(--muted); } .whead .wtop { align-items: flex-start; } .whead .wtop .btn { align-self: flex-end; } .wf1 i { font-style: normal; } .wsm { display: none; }
+  .wquick { flex: none; width: 236px; padding: 14px 10px 10px; } .wquick h2 { margin: 0 8px 4px; font: 800 15px var(--cond); letter-spacing: .08em; text-transform: uppercase; }
+  .wf1 { width: 100%; min-height: 40px; display: grid; grid-template-columns: 26px 26px 1fr; align-items: center; gap: 8px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--ink); font-size: 15px; text-align: left; } button.wf1 { cursor: pointer; } .wf1 b { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; } .wf1 > span:last-child { color: var(--muted); } button.wf1:hover { background: #F3F1EC; }
+  .wfi { --kb: var(--surface); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 5px; border: 1.5px solid #8A857A; background: var(--kb); color: var(--muted); } .wfi svg { width: 17px; height: 17px; } .wfi .cut { fill: none; stroke: var(--kb); }
+  .wf1[aria-pressed="true"] { background: #EAF0F7; } .wf1[aria-pressed="true"] :is(b, span:last-child) { color: var(--accent); font-weight: 600; } .wf1[aria-pressed="true"] .wfi { --kb: var(--accent); border-color: var(--accent); color: #fff; }
+  @media (max-width: 820px) { .whead { display: block; } .wstats { gap: 8px 28px; } .wstats b { font-size: 38px; } .wstats:has(> :nth-child(4)) { gap: 8px 20px; } .wstats:has(> :nth-child(4)) b { font-size: 30px; } .whead > .wbox + .wbox { margin-top: 10px; } .wquick { width: auto; display: flex; flex-wrap: wrap; padding: 6px; } .wquick h2 { display: none; } .wf1 { flex: 1 0 30%; width: auto; min-height: 56px; align-content: center; grid-template-columns: 26px 1fr; gap: 0 8px; padding: 6px 8px; } .wf1 .wfi { grid-row: 1 / 3; } .wf1 b { text-align: left; line-height: 1.2; } .wf1 > span:last-child { font-size: 13px; line-height: 1.2; white-space: nowrap; } .wlg { display: none; } .wsm { display: inline; } }
   .wtop:has(.wpin) { flex-wrap: wrap; } .wpin { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .wpin .wchip svg { display: block; } .wpin .wchip[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
-  .wfig { margin-top: 6px; font: 800 46px/1 var(--cond); white-space: nowrap; } .wfig small { margin-left: 8px; font: 400 14px var(--body); color: var(--muted); } .wtop p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted); } .wtop .btn { margin-left: auto; white-space: nowrap; }
+  .wtop .btn { margin-left: auto; white-space: nowrap; }
   #gv .btn:not(.ghost):not(.dark):not(.wred) { border-color: var(--ink); }
   @media (max-width: 1000px) { .cpars { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 820px) {
@@ -330,5 +350,5 @@
     narrow.addEventListener('change', () => { if (P.at && P.card.size) host.changed(); });
   }
   injectStyles();
-  window.GroupView = { mount, open, leave, at, show, render, isOpen: () => !!P.at, prepare, cardOrder, tagsOf, slotState, STATES, SLASH, inside, parallels, numFill, markedName, section, heading, openButton, tally, cardLine, onesLine, cardsIn, dot, pct, homeOf, LIST };
+  window.GroupView = { mount, open, leave, at, show, render, isOpen: () => !!P.at, prepare, cardOrder, tagsOf, slotState, STATES, SLASH, inside, parallels, numFill, markedName, section, heading, openButton, tally, cardLine, onesLine, cardsIn, dot, pct, homeOf, LIST, PGLYPH, PGLYPH_CUSTOM };
 })();
