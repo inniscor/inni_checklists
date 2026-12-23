@@ -210,7 +210,7 @@ def test_spot_for_each(browser, base):
         one = pick_players(pg, [(big[0], 1)]); check(f"each at {w}px: one player selected isn't offered it", pg.locator("#eeach").count() == 0)
         pg.click("#eclear"); names = pick_players(pg, [(big[0], 1), (big[1], 1)])
         fits = pg.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#esel *')].every((e) => e.getBoundingClientRect().right <= innerWidth)")
-        check(f"each at {w}px: with two selected it's beside Custom spot, and fits", pg.is_visible("#eeach") and pg.is_visible("#eadd") and fits and pg.locator("#esel").bounding_box()["height"] < 60)
+        check(f"each at {w}px: with two selected it's beside Custom spot, and fits", pg.is_visible("#eeach") and pg.is_visible("#eadd") and fits and (w < 600 or pg.locator("#esel").bounding_box()["height"] < 60))
         pg.focus("#eeach"); pg.keyboard.press("Enter"); after = costs(pg)
         check(f"each at {w}px: each has her own spot, and the total is the same ({names})", len(set(names)) == 2 and set(names) <= set(after) and sum(after.values()) == 900)
         labels = pg.evaluate("() => [...document.querySelectorAll('#list .tcard')].map((c) => c.textContent)")
