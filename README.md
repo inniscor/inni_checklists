@@ -9,6 +9,7 @@ These checklists help you understand a trading card set and decide what to buy f
 - [Crown Royale](https://docs.getgrist.com/pP9URx4nq9TW/2026-Panini-Crown-Royale-NWSL/p/10?style=singlePage) (2026 Panini, NWSL)
 - [Prizm Black](https://docs.getgrist.com/pCMKPajFwTiu/2026-Panini-Prizm-Black-NWSL/p/10?style=singlePage) (2026 Panini, NWSL)
 - [CONCACAF Collection](https://docs.getgrist.com/aM1DBKgpoTGw/2026-Parkside-CONCACAF-Collection/p/10?style=singlePage) (2026 Parkside, CONCACAF)
+- [USWNT Thermal](https://docs.getgrist.com/utQsUmQ8gky5/2026-Parkside-USWNT-Thermal/p/10?style=singlePage) (2026 Parkside, USWNT)
 
 Each set has three views, along the top of the page:
 
