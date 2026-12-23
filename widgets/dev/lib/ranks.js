@@ -218,7 +218,7 @@
   @media (max-width: 600px) { .tgrid { grid-template-columns: 1fr; gap: 8px; } .ttop .tp:nth-child(n+2), .tfoot { display: none; } .tfig b { font-size: 28px; } .tpl { columns: 1; } }
   .pgo { display: inline-flex; align-items: center; gap: 7px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .pgo svg { flex: none; width: 13px; height: 13px; color: var(--accent); } .pgo:hover, tr:hover > th .pgo, .tp:hover .pgo { text-decoration: underline; text-underline-offset: 3px; }
   tr:has(.pgo), .tp:has(.pgo), .tcard.group { cursor: pointer; }
-  @media (max-width: 760px) { .pgo { min-height: 44px; margin: -12px 0; position: relative; } .tp:has(.pgo) { min-height: 44px; } }
+  @media (max-width: 760px) { .pgo { padding: 12px 0; margin: -12px 0; min-height: 44px; position: relative; } .tp:has(.pgo) { min-height: 44px; } }
   /* A card and a row are also a .group, which the pages style for their own lists. */
   .tmore .chev, .pmore .chev { color: inherit; } .tcard.group:not(.open, .sel) { box-shadow: 0 1px 0 #D6D2C9, 0 4px 12px rgba(0,0,0,.05); }
   .tcard.group { margin-top: 0; border: 0; border-radius: 8px; overflow: hidden; } .ptable tr.prow2.group { margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }`;
