@@ -47,7 +47,7 @@
     }
   }
   async function load() {
-    const r = await fetch(new URL('../sets.json', location.href), { cache: 'no-cache' });
+    const r = await fetch(new URL('sets.json', Channel.root), { cache: 'no-cache' });
     if (!r.ok) throw new Error('The list of sets');
     const listed = ((await r.json()).years || []).flatMap((y) => y.sets || []).filter((x) => x && x.doc && x.name);
     const next = listed.map((x) => ({ doc: x.doc, name: String(x.name).replace(/\s*\([^)]*\)\s*$/, ''), base: baseOf(x.doc) }));

@@ -6,26 +6,32 @@
 <title>Break</title>
 <!-- The standalone Break page (owner, Dec 23): a prototype outside Grist, for breaks that mix sets. It starts as a copy of
      widgets/v14/breakdown.html and uses that release's shared files, so changes in widgets/dev/ don't reach it by accident.
-     Its own files: lib/sets.js (every set, joined) and lib/breaks.js (saved breaks). Everything is kept in this browser. -->
+     Its own files: lib/channel.js (dev or live, and the saved data of each), lib/sets.js (every set, joined) and
+     lib/breaks.js (saved breaks). Everything is kept in this browser. Changes are made in break/dev/; a release copies it to
+     the next numbered folder. The "../../widgets/" below is moved up a level where the live copy is made. -->
+<script src="lib/channel.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
-<script src="../widgets/v14/lib/page.js"></script>
-<script src="../widgets/v14/lib/stats.js"></script>
-<script src="../widgets/v14/lib/teams.js"></script>
-<script src="../widgets/v14/lib/watchlists.js"></script>
-<script src="../widgets/v14/lib/steps.js"></script>
-<script src="../widgets/v14/lib/group.js"></script>
-<script src="../widgets/v14/lib/setdata.js"></script>
+<script src="../../widgets/v14/lib/page.js"></script>
+<script src="../../widgets/v14/lib/stats.js"></script>
+<script src="../../widgets/v14/lib/teams.js"></script>
+<script src="../../widgets/v14/lib/watchlists.js"></script>
+<script src="../../widgets/v14/lib/steps.js"></script>
+<script src="../../widgets/v14/lib/group.js"></script>
+<script src="../../widgets/v14/lib/setdata.js"></script>
 <script src="lib/sets.js"></script>
-<script src="../widgets/v14/lib/search.js"></script>
-<script src="../widgets/v14/lib/ranks.js"></script>
-<script src="../widgets/v14/lib/legend.js"></script>
-<script src="../widgets/v14/lib/nav.js"></script>
-<script src="../widgets/v14/lib/view.js"></script>
+<script src="../../widgets/v14/lib/search.js"></script>
+<script src="../../widgets/v14/lib/ranks.js"></script>
+<script src="../../widgets/v14/lib/legend.js"></script>
+<script src="../../widgets/v14/lib/nav.js"></script>
+<script src="../../widgets/v14/lib/view.js"></script>
 <script src="lib/breaks.js"></script>
-<script src="../widgets/v14/lib/runs.js"></script>
+<script src="../../widgets/v14/lib/runs.js"></script>
 <style>
+  /* Dev says so in the header and with a line along the top of the window, which stays while the page scrolls. */
+  .devtag { display: none; } .isdev .devtag { display: inline-block; margin-left: 4px; padding: 3px 9px; border-radius: 5px; background: var(--orange, #B85A22); color: #fff; font: 700 15px var(--cond); letter-spacing: .06em; text-transform: uppercase; vertical-align: middle; }
+  .isdev body::before { content: ""; position: fixed; z-index: 60; top: 0; left: 0; right: 0; height: 5px; background: var(--orange, #B85A22); pointer-events: none; }
   .navtabs[hidden] { display: none; } .band .bandin { padding-bottom: 14px; }
   .wrap { padding-top: 18px; } #gv .back { margin-top: 0; }
   /* Pinned players show as chips under the search box, like the checklist's filter chips. The toolbar (search and
@@ -164,7 +170,7 @@
 </head>
 <body>
 <header class="band" id="band"><div class="bandin">
-  <div class="bandrow"><div class="sethead" id="sethead"><div class="setblock"><h1 class="setbtn">Break</h1></div></div>
+  <div class="bandrow"><div class="sethead" id="sethead"><div class="setblock"><h1 class="setbtn">Break <span class="devtag">Dev</span></h1></div></div>
   <button class="custbtn" id="custbtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctdrawer" aria-label="Customize" title="Customize"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M18.55 9.53 L21.31 10.11 L21.31 13.89 L18.55 14.47 L18.38 14.89 L19.92 17.25 L17.25 19.92 L14.89 18.38 L14.47 18.55 L13.89 21.31 L10.11 21.31 L9.53 18.55 L9.11 18.38 L6.75 19.92 L4.08 17.25 L5.62 14.89 L5.45 14.47 L2.69 13.89 L2.69 10.11 L5.45 9.53 L5.62 9.11 L4.08 6.75 L6.75 4.08 L9.11 5.62 L9.53 5.45 L10.11 2.69 L13.89 2.69 L14.47 5.45 L14.89 5.62 L17.25 4.08 L19.92 6.75 L18.38 9.11 Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
   <div class="tabs navtabs" hidden><div class="tgroup" role="tablist" aria-label="Views"><button class="tab" role="tab" id="tab-break" aria-selected="false">Break</button></div></div>
 </div></header>
@@ -196,7 +202,7 @@
 
 <script>
 (() => {
-  if (!window.Page || !window.SetData || !window.Search || !window.Ranks || !window.Steps) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  if (!window.Channel || !window.Page || !window.SetData || !window.Search || !window.Ranks || !window.Steps) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
   const { $, esc, toast } = Page, pct1 = Page.pct, { caret: CARET, check: CHECK, x: XI } = Page.icons;
   // Dollars: cents under $100, whole dollars from there.
   const money = (x) => x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

@@ -60,7 +60,7 @@ The site is published by the **Publish site** GitHub Actions workflow on every p
 
 A widget folder can hold more than `index.html`: it also has `breakdown.html`, which was Break inside Grist up to v14 and is no longer on any doc's page, and `lib/`, the shared components loaded by relative path: `lib/page.js` (the theme and small helpers; load it first), `lib/setdata.js` (reads the doc's tables once, shaped the same for every page), `lib/search.js` (the search box and pinned players), `lib/ranks.js` (teams, players and spots as ranked cards or a table), `lib/breakdown.js` (the Breakdown tab), `lib/stats.js` (team and player stats), `lib/teams.js` (the Customize drawer), `lib/watchlists.js` (watchlists: their marks, their part of the drawer and their editor), `lib/steps.js` (the browser's Back and Forward), `lib/group.js` (the page of a team, a watchlist or a break's spot, and the card rows the Checklist shares with it), `lib/nav.js` (the header's view and set menus, and the popup menus), `lib/view.js` (Group by, Sort by, the sticky toolbar and Back to top; each tab keeps its own Group by, and Sort by is shared), `lib/breaks.js` (the Break tab's saved breaks, their custom spots, and the Customize section), and `lib/runs.js` (running a saved break: selling its spots). Break's tabs link the doc's page named **Checklist**; from v15 the Checklist doesn't link to Break, which is leaving Grist.
 
-`break/` is the standalone Break page, a prototype served at `/break/`: an ordinary web page rather than a Grist widget, so a break can mix products from several sets. It reads every set listed in `sets.json` from its public Grist document (`break/lib/sets.js`), keeps breaks and runs only in the browser (`break/lib/breaks.js`), and uses the shared files of a fixed release (`widgets/v14/lib/`). It publishes with the site on every merge to `main`; it has no numbered versions. Test it with `python3 tests/break_page_test.py`.
+`break/` is the standalone Break page, a prototype served at `/break/`: an ordinary web page rather than a Grist widget, so a break can mix products from several sets. It reads every set listed in `sets.json` from its public Grist document, keeps breaks and runs only in the browser, and uses the shared files of a fixed widget release (`widgets/v14/lib/`). It has its own dev folder and releases: see [Break](#break).
 
 Each set in `sets.json` has `url` (its Checklist page), which the set menu opens. `breakdown` pointed to its Break page, which has been deleted; only `breakdown.html` reads it. Releases copy the whole folder, so each version keeps the components it was tested with.
 
@@ -95,10 +95,29 @@ Change `widgets/LATEST` back to the previous version and push, or pin the affect
 
 Before going back to v14 or earlier, hide `Products.Box_Price` from everyone but the owner again, with an access rule. Those versions show a Break link to anyone who can read it, and the Break pages are gone.
 
-`break/` has no versions. To undo a change there, revert it on `main`.
+Break has its own versions: see [Break](#break).
+
+### Break
+Break is released apart from the widgets, in the same way:
+
+| Folder | Address | Rule |
+|---|---|---|
+| `break/dev/` | [`/break/dev/`](https://inniscor.github.io/inni_checklists/break/dev/) | Work happens here. Changes with every merge. May break. |
+| Not in the repo | [`/break/`](https://inniscor.github.io/inni_checklists/break/) | Live. Generated at publish time from the version named in `break/LATEST`. |
+| `break/v1/`, … | `/break/v1/`, … | Frozen once released. Never edit a released folder. |
+
+- **Dev and live don't share breaks.** They're on one web address, so dev puts `dev:` before every name it saves in the browser (`lib/channel.js`). To try a real break in dev, export it from live and import its code there. Dev says so in its header, and has an orange line along the top.
+- **All numbered versions share live's saved data.** A new version has to open what the last one saved, and shouldn't save it in a way that the last one can't read, or rolling back would lose breaks.
+- **`sets.json` and Grist are shared.** A change there reaches dev and live alike.
+
+**To change Break,** edit `break/dev/`, run `python3 tests/break_page_test.py`, and note the change under **Unreleased** in `break/CHANGELOG.md`.
+
+**To release,** open one PR that copies `break/dev/` to the next numbered folder, names it in `break/LATEST`, and turns **Unreleased** in `break/CHANGELOG.md` into that version and date, with a fresh **Unreleased** above it. The copy needs no edits. Run `python3 tests/break_page_test.py break/v2` on the new folder first.
+
+**To roll back,** change `break/LATEST` to the previous version.
 
 ### Building locally
-`bash scripts/build-site.sh` writes the site to `_site/`. It fails if `LATEST` names a missing version or if a `widgets/latest/` folder was committed.
+`bash scripts/build-site.sh` writes the site to `_site/`. It fails if either `LATEST` names a missing version, or if `widgets/latest/` or a file it makes in `break/` was committed.
 
 ## Set list
 
@@ -150,6 +169,6 @@ python3 tests/widget_test.py              # widgets/dev
 python3 tests/widget_test.py widgets/v4   # a release folder
 ```
 
-`python3 tests/break_page_test.py` does the same for the standalone Break page, with two stand-in sets.
+`python3 tests/break_page_test.py` does the same for Break, with two stand-in sets: `break/dev` unless you name another folder. It also builds the site and checks that dev and live keep their saved breaks apart.
 
 Set `CHROME_PATH` to use an installed Chrome instead. Both scripts exit non-zero if a check fails or the page throws an error. `tests/` isn't published to the site.

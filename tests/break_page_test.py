@@ -1,7 +1,10 @@
-"""Headless browser tests for the standalone Break page (break/index.html).
+"""Headless browser tests for the standalone Break page.
 
 Usage:
-    python3 tests/break_page_test.py
+    python3 tests/break_page_test.py             # break/dev
+    python3 tests/break_page_test.py break/v2    # a numbered version
+
+Also builds the site (scripts/build-site.sh, from the files git knows) and checks that dev and live keep apart there.
 
 Serves the repository and answers the page's requests for sets.json and Grist's tables with two small stand-in sets, so
 nothing here reaches the network. Set CHROME_PATH to use an installed Chrome instead of Playwright's Chromium.
@@ -13,11 +16,13 @@ import http.server
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 
 from playwright.sync_api import sync_playwright
 
+FOLDER = (sys.argv[1] if len(sys.argv) > 1 else "break/dev").strip("/")
 sys.argv = sys.argv[:1]
 import widget_test as wt  # noqa: E402  (its sample data and expected box shares)
 
@@ -40,7 +45,8 @@ def stand_ins():
     return {ONE: a, TWO: b}
 
 
-def open_page(browser, base, data, w=1100, storage=None, broken=None, keep=None):
+def open_page(browser, base, data, w=1100, storage=None, broken=None, keep=None, at=None):
+    at = at or FOLDER
     ctx = keep or browser.new_context(viewport={"width": w, "height": 900})
     pg = ctx.new_page(); pg.set_default_timeout(6000)
     pg.on("pageerror", lambda e: errors.append(str(e)))
@@ -56,9 +62,11 @@ def open_page(browser, base, data, w=1100, storage=None, broken=None, keep=None)
     pg.route("**/api/docs/**", tables)
     pg.route("**/sets.json", lambda r: r.fulfill(content_type="application/json", body=json.dumps(SETS)))
     pg.route("**/fonts.g*/**", lambda r: r.abort())
+    if storage and at.endswith("/dev"):
+        storage = {"dev:" + k: v for k, v in storage.items()}
     if storage:
         pg.add_init_script("".join(f"if (!localStorage.getItem({json.dumps(k)})) localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});" for k, v in storage.items()))
-    pg.goto(base + "/break/")
+    pg.goto(f"{base}/{at}/")
     pg.wait_for_selector("#bnew, #bedit, #retry, #beditor, #rfinish")
     pg.asked = asked
     return pg
@@ -322,15 +330,58 @@ def test_phone(browser, base):
         a = wide(); pg.click("#esave"); b = wide(); check(f"phone: no sideways scrolling at {w}px", a <= 0 and b <= 0); pg.context.close()
 
 
+def test_dev_and_live(browser, base):
+    """On the built site, dev and live are different copies with their own saved data (#118)."""
+    root = str(wt.ROOT); built = subprocess.run(["bash", "scripts/build-site.sh"], cwd=root, capture_output=True, text=True)
+    check(f"site: it builds ({(built.stdout + built.stderr).strip()[-160:]})", built.returncode == 0)
+    if built.returncode: return
+    site, version = wt.ROOT / "_site", (wt.ROOT / "break/LATEST").read_text().strip()
+    live, numbered = (site / "break/index.html").read_text(), (site / f"break/{version}/index.html").read_text()
+    check(f"site: /break/ is {version}, apart from its paths", live == numbered.replace('src="../../widgets/', 'src="../widgets/') and all((site / "break/lib" / f.name).read_text() == f.read_text() for f in (wt.ROOT / f"break/{version}/lib").iterdir()))
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(site))); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base, data = f"http://127.0.0.1:{srv.server_port}", stand_ins()
+    raw = lambda pg: pg.evaluate("() => { const f = document.createElement('iframe'); f.src = 'about:blank'; document.body.append(f); const l = f.contentWindow.localStorage, o = {}; for (let i = 0; i < l.length; i++) o[l.key(i)] = l.getItem(l.key(i)); f.remove(); return o; }")
+    of = lambda pg, dev: {k: v for k, v in raw(pg).items() if k.startswith("dev:") == dev}
+    def make(pg, name, n):
+        pg.click("#bnew"); pg.fill("#bnamein", name); add_box(pg, "Prizm Black Hobby", n, 100); pg.click("#esave")
+    # A break saved before the split opens on live, and dev starts empty.
+    old = {"bk:breaks": {"sets": {"mix": {"current": "a", "list": [{"id": "a", "name": "Before", "type": "team", "boxes": {f"{ONE}:prizm black hobby".lower(): {"qty": 2, "price": 100}}, "spots": []}]}}}}
+    pub = open_page(browser, base, data, storage=old, at="break"); dev = open_page(browser, base, data, keep=pub.context, at="break/dev")
+    check("live: a break saved before the split still opens", "Before" in pub.text_content("#bsummary") and pub.text_content("#btotal") == "$200")
+    check("dev: it starts empty", dev.locator("#bnew").count() == 1 and "Before" not in dev.text_content("#breakbar"))
+    check("dev: it says Dev in the header and the title, and live doesn't", dev.is_visible(".devtag") and "dev" in dev.title() and not pub.is_visible(".devtag") and pub.title() == "Break")
+    was = of(pub, False)
+    make(dev, "Test", 5); dev.click("#bstart"); dev.wait_for_selector("#rfinish"); dev.locator("#list .ck").first.check(); dev.click("#rsell")
+    check(f"dev: a break and a run there are saved under dev's own names ({sorted(of(dev, True))})", {"dev:bk:breaks", "dev:cl:runs"} <= set(of(dev, True)))
+    check("dev: and leave live's saved data exactly as it was", of(pub, False) == was and "Before" in pub.text_content("#bsummary") and pub.locator("#rfinish").count() == 0)
+    mine = of(dev, True)
+    pub.click("#bstart"); pub.wait_for_selector("#rfinish"); pub.wait_for_timeout(150)
+    check("live: a run there leaves dev's as it was", of(dev, True) == mine and "Test" in dev.text_content("#bsummary") and "cl:runs" in of(pub, False))
+    # Two tabs of dev keep in step, as two of live do.
+    a = open_page(browser, base, data, at="break/dev"); b = open_page(browser, base, data, keep=a.context, at="break/dev"); make(a, "Both", 1); b.wait_for_timeout(200)
+    check("dev: another tab of dev picks up a change", "Both" in (b.text_content("#breakbar") or "")); a.context.close()
+    # A code from live opens in dev.
+    c = open_page(browser, base, data, storage=old, at="break"); d = open_page(browser, base, data, keep=c.context, at="break/dev")
+    c.click("#custbtn"); c.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(); }"); c.click("#bkexport"); c.wait_for_selector("#ctboxin"); import_code(d, c.input_value("#ctboxin"))
+    check("dev: a break exported from live opens there", "Before" in d.text_content("#bsummary") and d.text_content("#btotal") == "$200"); c.context.close()
+    n = open_page(browser, base, data, keep=pub.context, at=f"break/{version}")
+    check(f"/break/{version}/ shares live's saved data", "Before" in n.text_content("#bsummary") and not n.is_visible(".devtag"))
+    phone = open_page(browser, base, data, w=320, at="break/dev"); check("dev: its mark fits a phone", phone.evaluate("document.documentElement.scrollWidth <= innerWidth") and phone.is_visible(".devtag"))
+    phone.context.close(); pub.context.close(); srv.shutdown()
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+
 def main():
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, *a): pass
+    print(f"Testing {FOLDER}")
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(wt.ROOT)))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone):
+        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_dev_and_live):
             try: fn(browser, base)
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()
