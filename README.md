@@ -1,6 +1,53 @@
 # inni_checklists
 Checklist widget to serve as a frontend for a grist table
 
+## User guide
+
+These checklists help you understand a trading card set and decide what to buy from it. You don't need an account. Open a set to start:
+
+- [Donruss Optic](https://docs.getgrist.com/sYMudGfTRcz9/2026-Panini-Donruss-Optic-NWSL/p/10?style=singlePage) (2026 Panini, NWSL)
+- [Crown Royale](https://docs.getgrist.com/pP9URx4nq9TW/2026-Panini-Crown-Royale-NWSL/p/10?style=singlePage) (2026 Panini, NWSL)
+- [Prizm Black](https://docs.getgrist.com/pCMKPajFwTiu/2026-Panini-Prizm-Black-NWSL/p/10?style=singlePage) (2026 Panini, NWSL)
+- [CONCACAF Collection (incomplete)](https://docs.getgrist.com/aM1DBKgpoTGw/2026-Parkside-CONCACAF-Collection/p/10?style=singlePage) (2026 Parkside, CONCACAF)
+
+Each set has three views, along the top of the page:
+
+| View | What it tells you |
+|---|---|
+| Checklist | Which cards exist, and in which parallels |
+| 1/1s | Which one-of-ones are still out there |
+| Breakdown | How teams and players compare |
+
+Your search, pinned players and product stay with you as you move between views. The **?** button names every icon, and the set's name at the top switches to another set. On a phone, filters and grouping are behind the Filters and View buttons.
+
+### Checklist
+
+Group the cards by subset, team or player, and narrow them with the filters. Click a card to see its parallels and print runs. A crossed-out number means the card has a different print run from the rest of its subset, or doesn't come in that parallel. **CSV** downloads the cards you're looking at.
+
+![The Checklist, with one card opened to its parallels](docs/user-guide/checklist.png)
+
+### 1/1s
+
+Every card with only one copy is Live, Pulled or Off market. Live means nobody has reported pulling it, so "20 of 26 live" is what's still unreported. If a status has a small arrow beside it, click it to change the status. You can undo a change for a few seconds.
+
+![1/1s for Gotham FC, with the status menu open](docs/user-guide/ones.png)
+
+### Breakdown
+
+Rank teams or players by Value %, or by a count such as autographs or live 1/1s. Click a team for a quick look at its players, or group by Player for a sortable table.
+
+![The Breakdown, with Washington Spirit opened to its players](docs/user-guide/breakdown.png)
+
+**Value %** is a team's or player's share of what the set's boxes hold. It's an estimate for comparing cards within one set. It isn't a price, and it can't be compared between sets.
+
+### Team pages, player pages and watchlists
+
+A blue stripe with an arrow opens a page with all of a team's or player's cards. In the player table, click anywhere on a row.
+
+![A player's page](docs/user-guide/player.png)
+
+A watchlist marks the players you follow with an icon wherever they appear, without changing the counts or values of their team. Add someone from her page, and manage your lists in **Customize**, the gear button. Watchlists are saved in your browser and work across every set. To move one to another device, export it while editing the list, then import it in Customize.
+
 ## Widget channels
 
 The site is published by the **Publish site** GitHub Actions workflow on every push to `main` (repo setting: Settings → Pages → Source → GitHub Actions). Each Grist doc points its custom widget at one of these folders:
