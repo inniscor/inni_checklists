@@ -63,8 +63,6 @@
   /* Phones: the name on its own line, then price × count = total, left to right as on wider screens. */
   @media (max-width: 600px) { .bline { grid-template-columns: 112px auto minmax(0, 1fr); } .bline .bname { grid-column: 1 / -1; } }
   /* ---------- Redesign (Dec 17): team cards, player list, product row, Break summary and box editor ---------- */
-  /* A long card number ("SS-AO") widens its box, as in the checklist; the box is drawn by v14's lib/group.js. */
-  #gv .crow .num { width: auto; min-width: 34px; padding: 0 5px; white-space: nowrap; }
   .summary .vgroup .seg button[aria-pressed="true"] { background: var(--accent); }
   .breakbar { background: none; border: 0; padding: 0; margin: 0 0 12px; }
   .bsummary { display: flex; align-items: center; gap: 18px; padding: 14px 18px; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; }
