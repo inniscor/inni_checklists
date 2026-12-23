@@ -4,6 +4,12 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Changed (Dec 22): one product choice on every tab
+- **The Checklist, 1/1s and Breakdown have the same product choice** in the same place, above the list: all products, or one. The Product filter is gone from the Checklist's filters, and Clear all leaves the product as it is.
+- On a phone it stays on one line, and the brand shows only when a set has several.
+- Jumping to a 1/1 keeps the product, unless that 1/1 isn't in it.
+- **Break's section in Customize is only on Break's page.** Import still takes a break's code on any tab.
+
 ### Added (Dec 22): a page for each player
 - **A player's list icon opens a page of her own:** her value and rank, her team, her card counts and live 1/1s, then all her cards by kind. It's beside her name in the Breakdown's player table and in an opened team, on her opened heading on the Checklist and 1/1s, and on a team's or watchlist's page. In the Breakdown the whole row opens it too.
 - **Add her to a watchlist there,** or take her off, or start a new list with her on it. Everything else about a list is still edited on its own page.

@@ -22,9 +22,10 @@
 // player weights).
 //
 // A page uses it like this:
-//   Breaks.mount({ doc, title, products, enabled, changed, toast })   once its data has loaded
+//   Breaks.mount({ doc, title, products, enabled, changed, toast, section })   once its data has loaded
 //     doc(): this doc's id; title(): the set's name; products(): [{ id, name, docPrice }];
-//     enabled(): whether the Break tab is available; changed(): a break changed (redraw)
+//     enabled(): whether the Break tab is available; changed(): a break changed (redraw);
+//     section: false leaves Customize without its Break section
 //   The break shown (the draft while editing, else the current break):
 //     Breaks.type() → 'team' | 'player';  Breaks.name() / Breaks.label();  Breaks.spots() → [{ id, name, color, players }]
 //     Breaks.line(id) → { qty, price, edited }   price: the typed price, else the doc's (null = none)
@@ -254,7 +255,7 @@
   function mount(h) {
     host = h;
     if (!document.getElementById('bk-styles')) { const s = document.createElement('style'); s.id = 'bk-styles'; s.textContent = STYLES; document.head.appendChild(s); }
-    if (window.MyTeams && MyTeams.addSection) MyTeams.addSection({ html, click });
+    if (h.section !== false && window.MyTeams && MyTeams.addSection) MyTeams.addSection({ html, click });
     // Another page (or another set's tab) changed a break: pick it up.
     window.addEventListener('storage', (e) => { if (e.key === KEY) { B = load(); ui.dirty = true; host.changed(); redraw(); } });
   }

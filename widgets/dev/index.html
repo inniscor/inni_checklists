@@ -195,13 +195,13 @@
     render();
     Steps.mount({ page: 'checklist', sig: `${D.cards.length}:${D.players.length}:${D.players[0]}`, view: () => ({ tab: S.tab, list: GroupView.at() }), snap,
       show: (v) => { if (v.snap) unsnap(v.snap); if (v.tab !== S.tab) toTab(v.tab); GroupView.show(v.list); } });
-    // The Customize drawer's Break section (lib/breaks.js): the owner's saved break for this set, here as on the
-    // Breakdown. It needs the doc's id, which the header finds.
+    // Only so that Import takes a break's or a run's code here too: Break's part of Customize is on Break's own page
+    // (owner, Dec 22). Both need the doc's id, which the header finds.
     if (window.Breaks) {
       try { await navReady; } catch (e) {}
-      Breaks.mount({ doc: () => Nav.docId(), title: () => Nav.title(), enabled: () => D.canBreak && D.hasValue, toast, changed: () => {},
+      Breaks.mount({ doc: () => Nav.docId(), title: () => Nav.title(), enabled: () => D.canBreak && D.hasValue, section: false, toast, changed: () => {},
         products: () => D.products.filter((p) => String(p.Product ?? '').trim()).map((p) => ({ id: p.id, name: String(p.Product).trim(), docPrice: p.Box_Price })) });
-      Runs.mount({ doc: () => Nav.docId(), toast, changed: () => {} }); // so that Import takes a run's code here too
+      Runs.mount({ doc: () => Nav.docId(), toast, changed: () => {} });
     }
   }
   let navReady = Promise.resolve();
@@ -294,23 +294,15 @@
   // or opened then lasts until the filters change.
   const FEW = 30;
   function fewNow(n) {
-    const some = S.q || S.players.size || Object.values(S.f).some((x) => x.size), sig = some && n <= FEW ? JSON.stringify([S.tab, by(), S.q, [...S.players], Object.values(S.f).map((x) => [...x])]) : null;
+    const some = S.q || S.players.size || Object.entries(S.f).some(([k, x]) => k !== 'product' && x.size), sig = some && n <= FEW ? JSON.stringify([S.tab, by(), S.q, [...S.players], Object.values(S.f).map((x) => [...x])]) : null;
     if (!sig) S.few = null; else if (!S.few || S.few.sig !== sig) S.few = { sig, taps: new Map() };
   }
+  // The product isn't one of the filters: it's chosen above the list on every tab, and Clear all leaves it.
+  const clearFilters = () => { for (const k in S.f) if (k !== 'product') S.f[k].clear(); };
   const taps = () => S.few ? S.few.taps : S.taps[S.tab];
   const isOpen = (g) => S.few ? S.few.taps.get(g.key) !== false : taps().get(g.key) === true;
 
   // ---------- controls ----------
-  function filterGroups() {
-    const g = [
-      ['team', 'Team', D.teams.map((t) => [t, t])],
-      ['type', 'Type', TYPES.map((t) => [t, typeLabel(t)])],
-      ['subset', 'Subset', D.subsets.map((s) => [String(s.id), s.Subset])],
-      ['product', 'Product', D.products.map((p) => [String(p.id), p.Product])],
-    ];
-    if (S.tab === 'ones') g.push(['status', 'Status', stateKeys().map((k) => [k, STATES[k][0]])]);
-    return g;
-  }
   // Filters live in a side rail on wider screens and in a sheet behind the Filters button on phones (decided Dec 17).
   // Subset is grouped by kind, which replaces the old Type filter: a subset in two kinds (an autographed relic) is
   // listed under both, as one choice. Custom teams come first in Team, with the gear. Counts are the whole set's.
@@ -328,7 +320,6 @@
     const other = D.subsets.filter((x) => !KINDS.some(([f]) => x[f]));
     if (other.length) subs.push(...(subs.length ? [[null, 'Other']] : []), ...other.map((x) => [String(x.id), x.Subset, n((c) => c.Subset === x.id)]));
     g.push(['subset', 'Subset', subs]);
-    g.push(['product', 'Product', D.products.filter((p) => String(p.Product ?? '').trim()).map((p) => [String(p.id), p.Product, n((c) => (D.subsetProducts.get(c.Subset) || new Set()).has(p.id))])]);
     const lists = Watch.live();
     if (lists.length) g.push(['watch', 'Watchlists', lists.map((l) => [l.id, l.name, n((c) => Watch.has(l, c)), l])]);
     if (ones) {
@@ -403,7 +394,7 @@
       return true;
     };
     const sheetClick = (e) => {
-      if (e.target.closest('[data-rclear]')) { Object.values(S.f).forEach((x) => x.clear()); render(); return; }
+      if (e.target.closest('[data-rclear]')) { clearFilters(); render(); return; }
       if (e.target.closest('[data-fdone]')) { S.panelOpen = false; render(); $('#fbtn').focus(); return; }
       const gb = e.target.closest('[data-group]');
       if (gb) { View.set({ groupBy: gb.dataset.group }); render(); $(`#filters [data-group="${gb.dataset.group}"]`)?.focus(); return; }
@@ -426,7 +417,7 @@
     });
     View.tabs(document.querySelector('.navtabs [role="tablist"]'), $('#list'));
     View.onChange(() => render());
-    const clearAll = () => { if (!onBreakdown()) Object.values(S.f).forEach((s) => s.clear()); S.players.clear(); S.q = ''; $('#q').value = ''; render(); };
+    const clearAll = () => { if (!onBreakdown()) clearFilters(); S.players.clear(); S.q = ''; $('#q').value = ''; render(); };
     $('#clear').onclick = clearAll;
     $('#list').addEventListener('click', (e) => { if (e.target.closest('[data-clear-filters]')) clearAll(); });
     $('#allgroups').onclick = () => {
@@ -455,7 +446,7 @@
     document.querySelectorAll('.tab[data-tab]').forEach((b) => b.setAttribute('aria-selected', !page && b.dataset.tab === S.tab));
     if (window.MyTeams) MyTeams.render(true); renderViewbar(); search.render();
     Nav.links && Nav.links({ break: D.canBreak && D.hasValue });
-    $('.cols').classList.toggle('full', onBreakdown()); $('#prodrow').hidden = true;
+    $('.cols').classList.toggle('full', onBreakdown()); if (page) $('#prodrow').hidden = true; else Breakdown.products($('#prodrow'));
     if (page) { $('#list').innerHTML = ''; $('#filters').hidden = $('#fscrim').hidden = true; } else if (onBreakdown()) renderBreakdown(); else if (S.tab === 'checklist') renderChecklist(); else renderOnes();
     updateScrollUi(); Steps.sync();
   }
@@ -490,7 +481,7 @@
   function renderBreakdown() {
     S.panelOpen = false; $('#filters').hidden = $('#fscrim').hidden = $('#download').hidden = $('#allgroups').hidden = true; S.groupKeys = [];
     $('#list').classList.remove('cfocus');
-    const { n, text } = Breakdown.render($('#list'), $('#prodrow')); $('#count').textContent = text;
+    const { n, text } = Breakdown.render($('#list')); $('#count').textContent = text;
     const some = S.players.size > 0 || !!S.q;
     $('#chips').innerHTML = [...S.players].map((p) => chip(`data-player="${esc(p)}"`, p)).join(''); $('#clear').hidden = !some; $('#activebar').classList.toggle('bare', !some);
     if (!n) empty('0', true);
@@ -613,7 +604,7 @@
     const [cid, pid] = key.split(':');
     const c = D.cards.find((x) => x.id === +cid); if (!c) return;
     Steps.go(() => {
-      Object.values(S.f).forEach((set) => set.clear());
+      clearFilters(); if (!parInProduct(D.parById.get(+pid))) S.f.product.clear();
       S.f.subset.add(String(c.Subset));
       S.players.clear(); for (const n of c.playerNames) S.players.add(n);
       S.q = ''; $('#q').value = '';
