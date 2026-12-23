@@ -225,7 +225,7 @@
     Watch.mount({ players: () => D.players, cards: () => D.cards, toast, share: (n) => D.hasValue ? shareOf(n) : null, changed: () => render() });
     // Teams and watchlists open as pages of their own (lib/group.js). A team's numbers follow the Product filter.
     GroupView.mount({ main: $('.cols'), cards: () => D.cards, pulls: () => D.pulls, parsBySubset: () => D.parsBySubset, excByKey: () => D.excByKey,
-      tint: (t) => D.teamTint.get(t), color: (t) => D.baseColor.get(t) || D.teamTint.get(t) || '#D6D2C9', homes: () => D.basePlayerTeam, pins: () => S.players,
+      tint: (t) => D.teamTint.get(t), color: (t) => D.baseColor.get(t) || D.teamTint.get(t) || '#D6D2C9', homes: () => D.basePlayerTeam, beside: besideHer,
       stats: () => ({ model: statsModel(), product: S.f.product.size ? new Set([...S.f.product].map(Number)) : null, name: D.products.filter((p) => S.f.product.has(String(p.id))).map((p) => p.Product).join(', ') }),
       back: () => ({ ones: '1/1s', breakdown: 'Breakdown' })[S.tab] || 'Checklist', changed: () => render(), openOne: showOneOfOne });
   }
@@ -295,11 +295,18 @@
   // or opened then lasts until the filters change.
   const FEW = 30;
   function fewNow(n) {
-    const some = S.q || S.players.size || Object.entries(S.f).some(([k, x]) => k !== 'product' && x.size), sig = some && n <= FEW ? JSON.stringify([S.tab, by(), S.q, [...S.players], Object.values(S.f).map((x) => [...x])]) : null;
+    const some = narrowed(), sig = some && n <= FEW ? JSON.stringify([S.tab, by(), S.q, [...S.players], Object.values(S.f).map((x) => [...x])]) : null;
     if (!sig) S.few = null; else if (!S.few || S.few.sig !== sig) S.few = { sig, taps: new Map() };
   }
   // The product isn't one of the filters: it's chosen above the list on every tab, and Clear all leaves it.
   const clearFilters = () => { for (const k in S.f) if (k !== 'product') S.f[k].clear(); };
+  const narrowed = () => S.q || S.players.size || Object.entries(S.f).some(([k, x]) => k !== 'product' && x.size);
+  // The players in the list a player is opened from, when something narrows it to 30 or fewer (owner, Dec 22).
+  function besideHer() {
+    if (!(onBreakdown() ? S.q || S.players.size : narrowed())) return null;
+    const names = onBreakdown() ? [...document.querySelectorAll('#list .prow2')].map((r) => r.dataset.group) : by() === 'player' ? (S.groupKeys || []).filter((k) => k[0] === 'p' && k !== 'p—').map((k) => k.slice(1)) : [];
+    return names.length > 1 && names.length <= FEW ? names : null;
+  }
   const taps = () => S.few ? S.few.taps : S.taps[S.tab];
   const isOpen = (g) => S.few ? S.few.taps.get(g.key) !== false : taps().get(g.key) === true;
 

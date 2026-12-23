@@ -8,7 +8,7 @@
 //     h.big(r, kind), h.side(r, kind), h.fig(r, kind), h.said(r, kind)   the main number, the small one beside it, the one
 //                          beside a player, and how a screen reader hears it; kind is 'team' or 'player'
 //     h.color(name), h.label(name) → { name, rest }, h.mark(player), h.tag(name)   color, shown name, icons, "Custom"
-//     h.player(name)       (optional) a player's name as the button that opens her page; its row or tile does too
+//     h.player(name)       (optional) the button at the end of a player's row that opens her page; the whole row does too
 //     h.link(name)         the button that opens its list; h.counts: true for the cards' counts line
 //     h.select             { spots, players } (Sets) while spots are being selected, else null
 //     for the table: h.sort, h.sorts, h.kinds, h.rookies, and h.spots when its rows are a break's: { custom(name) → is
@@ -53,11 +53,11 @@
   }
   // The players in an opened card or row: [{ name, mark, badges, figure, check }], all but the name as HTML.
   function panel({ name, players, link = '' }) {
-    return `<section class="tpanel" aria-label="${esc(name)} players"><h3>${esc(name)} · ${plural(players.length, 'player')}${link}</h3><div class="tpl">${players.map((p) => `<div class="tp">${p.check || ''}<div class="tpn"><span class="pname">${p.html || esc(p.name)}${p.mark || ''}</span>${p.badges ? `<span class="tbadges">${p.badges}</span>` : ''}</div><b>${p.figure}</b></div>`).join('') || '<div class="tp"><span>0 players</span></div>'}</div></section>`;
+    return `<section class="tpanel" aria-label="${esc(name)} players"><h3><span>${esc(name)} · ${plural(players.length, 'player')}</span>${link}</h3><div class="tpl">${players.map((p) => `<div class="tp">${p.check || ''}<div class="tpn"><span class="pname">${esc(p.name)}${p.mark || ''}</span>${p.badges ? `<span class="tbadges">${p.badges}</span>` : ''}</div><b>${p.figure}</b></div>`).join('') || '<div class="tp"><span>0 players</span></div>'}</div></section>`;
   }
   const full = (l) => l.rest ? `${l.name} ${l.rest}` : l.name;
   const panelOf = (h, name, list) => panel({ name: full(h.label(name)), link: h.select ? '' : h.link(name),
-    players: list.map((p) => ({ name: p.name, html: h.player && h.player(p.name), mark: h.mark(p.name), badges: badges(p.full), figure: h.fig(p, 'player'), check: h.select ? check('data-selplayer', p.name, p.name, h.select.players.has(p.name) || h.select.spots.has(name)) : '' })) });
+    players: list.map((p) => ({ name: p.name, mark: h.mark(p.name), badges: badges(p.full), figure: h.fig(p, 'player'), check: h.select ? check('data-selplayer', p.name, p.name, h.select.players.has(p.name) || h.select.spots.has(name)) : '' })) });
   const byHome = (h) => { const m = new Map(); for (const p of h.players) { const t = h.home(p.name); if (!m.has(t)) m.set(t, []); m.get(t).push(p); } return m; };
 
   // Grouped by team: a grid of cards (decided Dec 17). A search or a pin leaves only the cards it matches, opened to the
@@ -103,23 +103,23 @@
     };
     const head = (h.select ? '<td class="c-ck"></td>' : '') + '<th scope="col" class="c-rank"><span aria-hidden="true">#</span><span class="vh">Rank</span></th>' + th('name', h.spots ? 'Spot' : 'Player', 'c-name') + th('', h.spots ? 'Players' : 'Team', 'c-team')
       + th('value', h.cost ? 'Cost' : 'Value<span class="lg"> %</span>', 'c-num c-val') + th('cards', 'Cards', 'c-num c-cards')
-      + cols.map(([key, k, name]) => th(key, `<span class="ksq k-${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_ICONS[k]}</svg></span>`, `c-k k-${k}`, name)).join('');
+      + cols.map(([key, k, name]) => th(key, `<span class="ksq k-${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_ICONS[k]}</svg></span>`, `c-k k-${k}`, name)).join('') + (h.player ? '<td class="c-go"></td>' : '');
     el.innerHTML = `<table class="ptable"><thead><tr>${head}</tr></thead><tbody>${shown.map((p) => {
       const custom = !!h.spots && h.spots.custom(p.name), names = inside(p), n = names.length, open = custom && h.open.has(p.name), on = !!h.select && h.select.spots.has(p.name);
       const where = custom ? `<button class="pmore" data-toggle="${esc(p.name)}" aria-expanded="${open}" aria-label="${esc(p.name)}: ${plural(n, 'player')}">${n === 1 ? esc(names[0]) : `${n} players`}<span class="chev">${icons.chev}</span></button>` : esc(h.spots ? p.name : h.home(p.name));
       return `<tr class="prow2 group${on ? ' sel' : ''}" data-group="${esc(p.name)}">
         ${h.select ? `<td class="c-ck">${check('data-selspot', p.name, full(h.label(p.name)), on)}</td>` : ''}<td class="c-rank trank">${p.rank}</td>
-        <th scope="row" class="c-name"><b class="pn">${h.player ? h.player(p.name) : esc(p.name)}</b>${h.mark(p.name)}${h.tag(p.name)}${!custom && h.rookies && h.rookies.has(p.name) ? '<abbr class="rc" title="Rookie">RC</abbr>' : ''}${custom || !h.spots ? `<span class="pt pt-m">${where}</span>` : ''}</th>
+        <th scope="row" class="c-name"><b class="pn">${esc(p.name)}</b>${h.mark(p.name)}${h.tag(p.name)}${!custom && h.rookies && h.rookies.has(p.name) ? '<abbr class="rc" title="Rookie">RC</abbr>' : ''}${custom || !h.spots ? `<span class="pt pt-m">${where}</span>` : ''}</th>
         <td class="c-team pt">${where}</td>
         <td class="c-num c-val pf">${h.cost ? `${h.fig(p, kind)} <small>${pct(p.share)}</small>` : pct(p.share)}</td>
         <td class="c-num c-cards">${int(p.full.cards)}</td>
-        ${cols.map(([, k, , of]) => `<td class="c-k k-${k}">${Math.round(of(p.full)) || ''}</td>`).join('')}</tr>${open ? `<tr class="pxrow"><td colspan="${5 + cols.length + (h.select ? 1 : 0)}">${panelOf(h, p.name, members.get(p.name) || [])}</td></tr>` : ''}`;
+        ${cols.map(([, k, , of]) => `<td class="c-k k-${k}">${Math.round(of(p.full)) || ''}</td>`).join('')}${h.player ? `<td class="c-go">${h.player(p.name)}</td>` : ''}</tr>${open ? `<tr class="pxrow"><td colspan="${5 + cols.length + (h.select ? 1 : 0)}">${panelOf(h, p.name, members.get(p.name) || [])}</td></tr>` : ''}`;
     }).join('')}</tbody></table>`;
     return shown.length;
   }
 
-  // A name that opens a player's page, with the list icon beside it.
-  const playerButton = (name) => `<button class="pgo" data-gvopen="player:${esc(name)}" title="Open list">${esc(name)}${GroupView.LIST}</button>`;
+  // Opens a player's page, at the end of her row.
+  const playerButton = (name) => `<button class="pgo" data-gvopen="player:${esc(name)}" aria-label="Open ${esc(name)}" title="Open">${GroupView.GO}</button>`;
   // After a card opens: scroll just enough to see its players, without losing the card.
   function reveal() {
     const p = document.querySelector('#list .tpanel, #list .pxrow'), c = p && document.querySelector('#list .tcard.open, #list tr:has(+ .pxrow)'); if (!p || !c) return;
@@ -156,8 +156,8 @@
   .tmore .chev { transform: rotate(90deg); transition: transform .15s; } .tmore[aria-expanded="true"] .chev { transform: rotate(-90deg); }
   .tmore[aria-expanded="true"] { background: var(--accent); color: #fff; }
   #list.tfocus .tcard:not(.open) { opacity: .85; filter: grayscale(1); transition: opacity .15s; } #list.tfocus { cursor: pointer; } #list.tfocus .tcard.open, #list.tfocus .tpanel { cursor: auto; }
-  .tpanel { grid-column: 1 / -1; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 2px var(--accent); padding: 14px 18px 16px; }
-  .tpanel h3 { margin: 0 0 6px; font: 800 18px var(--cond); text-transform: uppercase; letter-spacing: .04em; }
+  .tpanel { grid-column: 1 / -1; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 2px var(--accent); overflow: hidden; } .tpanel .tpl { padding: 8px 18px 14px; }
+  .tpanel h3 { display: flex; align-items: stretch; gap: 12px; min-height: 46px; margin: 0; padding-left: 18px; border-bottom: 1px solid var(--line); font: 800 18px var(--cond); text-transform: uppercase; letter-spacing: .04em; }
   .tpl { columns: 4; column-gap: 28px; } .tpl .tp { padding: 6px 0; border-bottom: 1px solid #EFEDE8; break-inside: avoid; } .tpl .tp b { font-weight: 600; }
   /* Card-type badges under each player's name (decided Dec 18): number first, then a solid icon, in the type's color. */
   .tpl .tp { align-items: center; } .tpn { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
@@ -167,7 +167,7 @@
   .tbadge svg { width: 15px; height: 15px; flex: none; } .tbadge .cut { fill: none; stroke: var(--kb); }
   .tbadge.k-relic { --kb: var(--pitch); } .tbadge.k-case { --kb: var(--mustard); color: var(--olive); } .tbadge.k-ones { --kb: var(--olive); }
   /* An opened team or spot has the icon that opens its list (lib/group.js). */
-  .tpanel h3:has(.gopen) { display: flex; align-items: center; gap: 8px; } .tpanel h3 .gopen { margin: -4px 0 -4px auto; }
+  .tpanel h3 > span { flex: 1; align-self: center; padding: 8px 12px 8px 0; }
   .prow2 .pn { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .prow2 .pt { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; }
   .prow2 .pf { text-align: right; font-weight: 700; } .prow2 .pf small, .prow2 .ps { font-size: 12px; color: var(--muted); font-weight: 400; } .prow2 .ps { text-align: right; }
@@ -216,9 +216,9 @@
   @media (max-width: 1000px) { .tgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tpl { columns: 3; } }
   @media (max-width: 760px) { .tgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tpl { columns: 2; } }
   @media (max-width: 600px) { .tgrid { grid-template-columns: 1fr; gap: 8px; } .ttop .tp:nth-child(n+2), .tfoot { display: none; } .tfig b { font-size: 28px; } .tpl { columns: 1; } }
-  .pgo { display: inline-flex; align-items: center; gap: 7px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .pgo svg { flex: none; width: 13px; height: 13px; color: var(--accent); } .pgo:hover, tr:hover > th .pgo, .tp:hover .pgo { text-decoration: underline; text-underline-offset: 3px; }
-  tr:has(.pgo), .tp:has(.pgo), .tcard.group { cursor: pointer; }
-  @media (max-width: 760px) { .pgo { padding: 12px 0; margin: -12px 0; min-height: 44px; position: relative; } .tp:has(.pgo) { min-height: 44px; } }
+  .ptable .c-go { width: 44px; padding: 0 6px 0 0; text-align: right; } .ptable thead .c-go { border-bottom: 2px solid var(--ink); } .pgo { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; vertical-align: middle; } .pgo svg { width: 14px; height: 14px; }
+  tr:has(.pgo), .tcard.group { cursor: pointer; } @media (hover: hover) { .prow2:has(.pgo):hover > * { background: #EAF0F7; } }
+  @media (max-width: 760px) { .ptable .c-go { width: 22px; padding: 0; } .pgo { position: relative; width: 44px; height: 44px; margin: -4px 0 -4px -22px; justify-items: end; padding-right: 7px; } .pgo svg { width: 12px; height: 12px; } .ptable:has(.c-go) .c-k { width: 26px; } }
   /* A card and a row are also a .group, which the pages style for their own lists. */
   .tmore .chev, .pmore .chev { color: inherit; } .tcard.group:not(.open, .sel) { box-shadow: 0 1px 0 #D6D2C9, 0 4px 12px rgba(0,0,0,.05); }
   .tcard.group { margin-top: 0; border: 0; border-radius: 8px; overflow: hidden; } .ptable tr.prow2.group { margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }`;
