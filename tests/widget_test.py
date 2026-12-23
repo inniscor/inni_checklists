@@ -1596,6 +1596,57 @@ def test_teams(browser):
     pg.close()
 
 
+def national_demo():
+    """The sample data as a national-team set, like CONCACAF: accents in a team's and in players' names, a card shared by
+    two countries, and teams with nearly the same tint (Canada's and Costa Rica's reds give the same one)."""
+    d = copy.deepcopy(DEMO)
+    teams = {"Gotham FC": ("Canada", "#D80621", "#F8CED3"), "Washington Spirit": ("Costa Rica", "#CE1126", "#F8CED3"), "Kansas City Current": ("Curaçao", "#002B7F", "#CEDCF8"),
+             "Angel City FC": ("Barbados", "#00267F", "#CEDBF8"), "Portland Thorns FC": ("Mexico", "#006847", "#CEF8EB"), "Houston Dash": ("El Salvador", "#0F47AF", "#CEDDF8")}
+    players = {"Rose Lavelle": "Cloé Lacasse", "Esther Gonzalez": "Kédie Johnson", "Trinity Rodman": "Inés Navarrete", "Temwa Chawinga": "Nérilia Mondésir", "Sophia Wilson": "Diana Ordóñez", "Kiki Van Zanten": "Ivonne Gutiérrez"}
+    swap = lambda text, names: " / ".join(names.get(x, x) for x in text.split(" / "))
+    t = d["Teams"]; new = [teams[x] for x in t["Team"]]
+    t["Team"], t["Color"], t["Tint"] = ([x[i] for x in new] for i in range(3))
+    d["Cards"]["Team"] = [swap(x, {k: v[0] for k, v in teams.items()}) for x in d["Cards"]["Team"]]
+    d["Cards"]["Card_Name"] = [swap(x, players) for x in d["Cards"]["Card_Name"]]
+    d["Players"]["Player_Name"] = [players.get(x, x) for x in d["Players"]["Player_Name"]]
+    return d
+
+
+def test_national_teams(browser):
+    """A national-team set: accented names, a card shared by two countries, and teams whose tints are nearly the same."""
+    d = national_demo(); shared = next(i for i, t in zip(d["Cards"]["id"], d["Cards"]["Team"]) if " / " in t)
+    pg = demo_page(browser, "checklist", by="team", w=1280, demo=d)
+    names = group_names(pg)
+    check(f"national teams: one group per country, A–Z, none merged or combined ({names})", names == ["Barbados", "Canada", "Costa Rica", "Curaçao", "El Salvador", "Mexico"])
+    check("national teams: the shared card is under both countries", shared in cards_in_group(pg, "Canada") and shared in cards_in_group(pg, "Curaçao"))
+    st = row_style(pg, shared).lower()
+    check(f"national teams: its number box blends the two ({st})", "gradient" in st and "#f8ced3" in st and "#cedcf8" in st)
+    dots = pg.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#rail [data-f="team"]')].map((b) => [b.dataset.v, b.querySelector('.tdot')?.getAttribute('style') || '']))""")
+    check(f"national teams: every country has its filter and dot ({dots})", list(dots) == names and all(dots.values()))
+    pg.click('#rail [data-f="team"][data-v="Canada"]')
+    check("national teams: filtering one doesn't bring in the other with the same tint", group_names(pg) == ["Canada"])
+    pg.click("#clear"); pg.click('#rail [data-f="team"][data-v="Curaçao"]')
+    check("national teams: an accented team can be filtered, and its chip names it", group_names(pg) == ["Curaçao"] and pg.inner_text("#chips .chip").strip() == "Curaçao")
+    pg.click("#clear"); pg.fill("#q", "curacao")
+    found = sorted({c for n in group_names(pg) for c in cards_in_group(pg, n)}); want = sorted(i for i, t in zip(d["Cards"]["id"], d["Cards"]["Team"]) if "Curaçao" in t)
+    check(f"national teams: typing curacao finds Curaçao's cards ({found})", found == want)
+    for typed, player in (("ordonez", "Diana Ordóñez"), ("NÉRILIA", "Nérilia Mondésir")):
+        pg.fill("#q", typed); check(f"national teams: typing {typed} offers {player}", pg.is_visible(f'#suggest [data-pin="{player}"]'))
+    pg.click('#suggest [data-pin="Nérilia Mondésir"]')
+    check("national teams: she can be pinned", pg.is_visible('#chips [data-player="Nérilia Mondésir"]') and shared in [c for n in group_names(pg) for c in cards_in_group(pg, n)])
+    pg.click("#clear"); rows = csv_rows(pg)
+    check("national teams: the CSV keeps the accents", any("Curaçao" in str(r) for r in rows) and any("Diana Ordóñez" in str(r) for r in rows))
+    if not pg.is_visible('[data-gvopen="team:Curaçao"]'): pg.click('.ghead:has-text("Curaçao")')
+    pg.click('[data-gvopen="team:Curaçao"]')
+    check("national teams: an accented team's page opens, with its players", "Curaçao" in pg.text_content("#gv .wtop h2") and "Nérilia Mondésir" in pg.text_content("#gv"))
+    pg.click("#gv [data-gvopen='player:Nérilia Mondésir']")
+    check("national teams: and so does an accented player's", "Nérilia Mondésir" in pg.text_content("#gv .wtop h2") and "Curaçao" in pg.text_content("#gv .wtop"))
+    pg.close()
+    pg = dash_page(browser, w=1280, demo=d)
+    check(f"national teams: the Breakdown ranks all six ({[r['name'] for r in dash_rows(pg)]})", sorted(r["name"] for r in dash_rows(pg)) == names)
+    pg.close()
+
+
 # The 16 NWSL club colors and the tints the sandbox's Teams.Tint formula gives them (Nov 2026).
 DOC_TINTS = {"#F1B1A5": "#F7D5CE", "#0D2032": "#D2E3F3", "#36E882": "#CEF8E0", "#3AB5E8": "#CEECF8", "#20604E": "#D5F1E9",
              "#000000": "#E0E0E0", "#FF6900": "#F8DFCE", "#62CBC9": "#D5F1F1", "#AB0033": "#F8CEDA", "#61259E": "#E3D2F4",
@@ -2380,6 +2431,7 @@ def main():
         groups = [(f"checklist and 1/1s at {w}px", test_checklist_and_ones, (w,)) for w in (760, 390)] + [
             ("doc without Off_Market", test_without_off_market, ()),
             ("team shading and multi-team cards", test_teams, ()),
+            ("national teams", test_national_teams, ()),
             ("watchlists", test_watchlists, ()),
             ("pages of teams, lists and spots", test_group_pages, ()),
             ("player pages", test_player_pages, ()),
