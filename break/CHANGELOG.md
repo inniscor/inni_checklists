@@ -10,6 +10,7 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 - Deleting a run that's still going brings back the break's setup. Deleting a finished break removes its setup too, unless another run used it.
 - An imported break is shown at once, even when a run was open.
 - Saved breaks now keep when they were last saved, and the browser keeps the last breaks opened (`bk:recent`). v1 can still read everything saved.
+- **The header is drawn by the shared navigation** (`nav/`), which has versions of its own (#144). Nothing looks or works differently. A release of Break has to load `nav/latest/` in place of `nav/dev/`, so the navigation needs a release first.
 
 ## v1 — 2026-12-23
 
