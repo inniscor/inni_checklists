@@ -4,6 +4,8 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+## v17 — 2026-12-24
+
 **No doc changes are needed.**
 
 ### Changed
