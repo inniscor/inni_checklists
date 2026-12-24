@@ -15,6 +15,7 @@ import functools
 import http.server
 import json
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -481,6 +482,13 @@ def test_dev_and_live(browser, base):
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
+
+    # nav/latest/ is only made when the site is published; here it's the version it would be made from.
+    def translate_path(self, path):
+        latest = pathlib.Path(self.directory) / "nav/LATEST"
+        if path.startswith("/nav/latest/") and latest.is_file():
+            path = f"/nav/{latest.read_text().strip()}/" + path[len("/nav/latest/"):]
+        return super().translate_path(path)
 
 
 def main():

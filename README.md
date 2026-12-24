@@ -96,7 +96,7 @@ Change `widgets/LATEST` back to the previous version and push, or pin the affect
 
 Before going back to v14 or earlier, hide `Products.Box_Price` from everyone but the owner again, with an access rule. Those versions show a Break link to anyone who can read it, and the Break pages are gone.
 
-Break has its own versions: see [Break](#break).
+Break and the navigation have their own versions: see [Break](#break) and [Navigation](#navigation).
 
 ### Break
 Break is released apart from the widgets, in the same way:
@@ -117,8 +117,27 @@ Break is released apart from the widgets, in the same way:
 
 **To roll back,** change `break/LATEST` to the previous version.
 
+### Navigation
+`nav/` is the header, its row of tabs, and the menus and sheets that open over a page. It has versions of its own, so it can change without releasing the pages that use it.
+
+| Folder | Who loads it | Rule |
+|---|---|---|
+| `nav/dev/` | The Sandbox (`widgets/dev/`) and `break/dev/` | Work happens here. Changes with every merge. |
+| `nav/latest/` | Released pages (default) | Not in the repo. Generated at publish time from the version named in `nav/LATEST`. |
+| `nav/v1/`, … | A page a newer version doesn't suit | Frozen once released. Never edit a released folder. |
+
+- **A new version only adds.** Released pages can't be changed, and they get every new version at once. So nothing a page can call or pass in may be removed, renamed or made to mean something else. The top of `nav.js` lists it all, and `tests/nav_test.py` checks it. A change that can't keep to this needs a new address, which pages move to when they're next released.
+- **A released page never loads `nav/dev/`.** When you copy a dev folder to a numbered one, change its `nav/dev/` to `nav/latest/`. The site doesn't build until you do.
+- Widgets up to v16 and Break v1 have a navigation of their own (`lib/nav.js`), which this doesn't reach.
+
+**To change it,** edit `nav/dev/`, run `python3 tests/nav_test.py` and the tests of the pages that use it, and note the change under **Unreleased** in `nav/CHANGELOG.md`.
+
+**To release,** open one PR that copies `nav/dev/` to the next numbered folder, names it in `nav/LATEST`, and turns **Unreleased** into that version and date, with a fresh **Unreleased** above it. The PR's tests also run the live widgets and Break with it, and the release before each (`scripts/test-nav-release.sh`).
+
+**To roll back,** change `nav/LATEST` to the previous version. To hold back one page, release it with a numbered folder in place of `nav/latest/`.
+
 ### Building locally
-`bash scripts/build-site.sh` writes the site to `_site/`. It fails if either `LATEST` names a missing version, or if `widgets/latest/` or a file it makes in `break/` was committed.
+`bash scripts/build-site.sh` writes the site to `_site/`. It fails if a `LATEST` names a missing version, if a released page loads `nav/dev/`, or if `widgets/latest/`, `nav/latest/` or a file it makes in `break/` was committed.
 
 ## Set list
 
@@ -170,4 +189,6 @@ python3 tests/widget_test.py widgets/v4   # a release folder
 
 `python3 tests/break_page_test.py` does the same for Break, with two stand-in sets: `break/dev` unless you name another folder. It also builds the site and checks that dev and live keep their saved breaks apart.
 
-Set `CHROME_PATH` to use an installed Chrome instead. Both scripts exit non-zero if a check fails or the page throws an error. `tests/` isn't published to the site.
+`python3 tests/nav_test.py` tests the shared navigation by itself: `nav/dev` unless you name another folder.
+
+Set `CHROME_PATH` to use an installed Chrome instead. The scripts exit non-zero if a check fails or the page throws an error. `tests/` isn't published to the site.

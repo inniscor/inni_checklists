@@ -12,7 +12,7 @@
 // The page tells it what to show, and it does the drawing:
 //   Nav.mount(el, { tools, fitted })   once: makes el, an empty <header>, the page's header
 //     tools: buttons at the right, [{ id, label, icon: 'gear', controls }]; controls is the id of the dialog it opens
-//     fitted(tight): called when the row of tabs runs out of room, or has it again
+//     fitted(tight): called when the row of tabs runs out of room, or has it again, but not for the first header drawn
 //   Nav.header(state)   draws the header, as often as needed: only what changed is redrawn, and the focus stays. A part
 //                       that's left out isn't shown.
 //     title, sub        the name, and a small line above it
@@ -29,9 +29,9 @@
 //   Nav.menu(button, { label, groups, cls, align, under })   a menu under a button; a bottom sheet on phones
 //     groups: [{ items, heading, line, fold, note, open, key }]   heading: a small title. line: a line above.
 //       fold: a title that opens and closes the group, with its note beside it; one is open at a time
-//     items: [{ label, note, current, href, pick, more, icon }]   current: marked as the one shown (true or false: the
+//     items: [{ label, note, current, href, pick, more, icon, key }]   current: marked as the one shown (true or false: the
 //       items are a choice of one). href or pick(): what it does. more: it leads to a page, with its note beside it.
-//       icon: 'plus', or '' to line up with one that has it
+//       icon: 'plus', or '' to line up with one that has it. key: a name for it in the page (data-key)
 //   Nav.sets(data) / Nav.loadSets()   the checklists: from sets.json's contents, or by reading the site's own
 //     Both give { years: [{ title, sets }], featured, all }, in the order they're listed
 //   Nav.setGroups({ featured, current })   the groups for Nav.menu that list the sets. featured: with a Featured group
@@ -71,6 +71,7 @@
   // Opens a menu for `anchor` (or closes it if it's already open). `align`: 'right' (under the anchor's right edge) or
   // 'left'. `under`: the element the dropdown sits below (default: the anchor). Returns the menu box, or null.
   function openMenu(anchor, { label, items, sheetHead = '', align = 'right', cls = '', under = null }) {
+    injectStyles();
     const reopen = menuEl && menuEl.anchor === anchor;
     closeMenu();
     if (reopen) return null;
@@ -146,7 +147,7 @@
   function menu(button, { label, groups, cls = '', align = 'left', under = null }) {
     const picks = [], phone = matchMedia('(max-width: 600px)').matches;
     const item = (x) => {
-      const n = picks.push(x) - 1, small = x.note ? `<small>${esc(x.note)}</small>` : '', name = `<b>${esc(x.label)}</b>`;
+      const n = `${picks.push(x) - 1}"${x.key ? ` data-key="${esc(x.key)}` : ''}`, small = x.note ? `<small>${esc(x.note)}</small>` : '', name = `<b>${esc(x.label)}</b>`;
       const look = x.more ? ['msec', `<b>${esc(x.label)}${small}</b><span class="chev" aria-hidden="true">${ICON.chev}</span>`]
         : x.icon != null ? ['mact', `${ICON[x.icon] || '<i></i>'}<span>${esc(x.label)}</span>`]
         : ['si', `<span>${name}${small}</span>${x.current ? `<span class="mic">${ICON.check}</span>` : ''}`];
@@ -161,7 +162,7 @@
       const body = g.heading ? `<div role="group" aria-labelledby="mhd-${i}"><div class="mhd" id="mhd-${i}">${esc(g.heading)}</div>${inner}</div>` : inner;
       return g.line ? `<div class="mpart" role="none">${body}</div>` : body;
     }).join('');
-    const box = openMenu(button, { label, items, align, cls: `navmenu ${cls}`, under });
+    const box = openMenu(button, { label, items, align, cls: `navmenu ${cls}`, under: under || button.closest('.setblock') });
     if (!box) return null;
     box.addEventListener('click', (e) => {
       const b = e.target.closest('.mi'); if (!b) return;
@@ -209,7 +210,7 @@
   }
 
   // ---------- the header ----------
-  let el = null, opts = {}, drawn = null, titled = '', linked = '', narrow = false;
+  let el = null, opts = {}, drawn = null, titled = '', linked = '', narrow = null;
   const part = (q) => el.querySelector(q);
   function mount(header, o = {}) {
     injectStyles(); el = header; opts = o;
@@ -283,7 +284,7 @@
     row.classList.remove('tight');
     narrow = matchMedia('(max-width: 600px)').matches || (!row.hidden && row.scrollWidth > row.clientWidth + 1);
     row.classList.toggle('tight', narrow);
-    if (was !== narrow && opts.fitted) opts.fitted(narrow);
+    if (was !== null && was !== narrow && opts.fitted) opts.fitted(narrow);
   }
 
   const STYLES = `
@@ -338,7 +339,7 @@
   .navtabs .sm, .navtabs.tight .lg, .navtabs.tight .nlinks { display: none; } .navtabs.tight .sm { display: inline; }
   .nact { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px; border: 1px solid #8D8872; border-radius: 6px; background: none; color: #fff; font: 600 14px var(--body); letter-spacing: 0; text-transform: none; cursor: pointer; } .nact:hover { border-color: #fff; }
   @media (max-width: 600px) {
-    .band .custbtn { width: 44px; height: 44px; } .setbtn.long { font-size: 24px; } .setblock:first-child button.setbtn { min-height: 44px; } .navtabs.more .tab { min-height: 44px; padding: 8px 0 7px; } .nact { height: 44px; margin-bottom: 6px; }
+    .band .custbtn { width: 44px; height: 44px; } .setbtn.long { font-size: 24px; } button.setbtn { min-height: 44px; } .navtabs.more .tab { min-height: 44px; padding: 8px 0 7px; } .nact { height: 44px; margin-bottom: 6px; }
     .nact.short { width: 44px; padding: 0; justify-content: center; } .nact.short span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
   @media (max-width: 360px) { .navtabs.more { gap: 0 10px; flex-wrap: wrap; } .nact:not(.short) { padding: 0 9px; } }
@@ -348,5 +349,5 @@
     const s = document.createElement('style'); s.id = 'nav-styles'; s.textContent = STYLES; document.head.appendChild(s);
   }
 
-  window.Nav = { mount, header, tight: () => narrow, menu, sets, loadSets, setGroups, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, dragClose, injectStyles };
+  window.Nav = { mount, header, tight: () => !!narrow, menu, sets, loadSets, setGroups, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, dragClose, injectStyles };
 })();
