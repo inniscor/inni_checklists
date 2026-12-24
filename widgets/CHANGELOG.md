@@ -4,6 +4,12 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+**No doc changes are needed.**
+
+### Changed
+- **The header, its menus and the page's popups come from the shared navigation** (`nav/`), the one Break uses, which has versions of its own (#145). A released version loads `nav/latest/`, so a new navigation reaches it without a widget release. The header looks and works as before, except that the keyboard's focus outline in it is yellow, as on Break.
+- Which set a document is, and the visitor's access to it, moved to `lib/setdoc.js`. The widget no longer reads the document's list of pages.
+
 ## v16 — 2026-12-23
 
 **No doc changes are needed for this release.** The template for new sets is refreshed from the Sandbox: it no longer has the Break page or the rule that hid box prices.

@@ -29,6 +29,9 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 WIDGET = ROOT / (sys.argv[1] if len(sys.argv) > 1 else "widgets/dev") / "index.html"
+# The shared navigation it loads (nav/): the folder itself, or for nav/latest/ the one named in nav/LATEST.
+NAV = re.search(r'src="\.\./\.\./(nav/(\w+))/nav\.js"', WIDGET.read_text())
+NAV_DIR = NAV and ROOT / "nav" / ((ROOT / "nav/LATEST").read_text().strip() if NAV[2] == "latest" else NAV[2])
 DEMO = json.loads((ROOT / "tests/fixtures/demo.json").read_text())
 SETS = json.loads((ROOT / "sets.json").read_text())
 PLUGIN_TAG = '<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>'
@@ -60,7 +63,7 @@ def demo_page(browser, tab="checklist", by="subset", w=760, h=900, demo=None, se
         js += f"localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});"
     f = TMP / f"demo_{tab}_{w}.html"
     # The page is written to a temp folder, so files beside the widget (lib/) are loaded from the widget folder itself.
-    f.write_text(WIDGET.read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/'))
+    f.write_text(WIDGET.read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/').replace('src="../../nav/', f'src="{(ROOT / "nav").as_uri()}/').replace("nav/latest/", f"nav/{NAV_DIR.name}/" if NAV_DIR else "nav/latest/"))
     pg = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
     pg.set_default_timeout(5000)
     pg.on("pageerror", lambda e: page_errors.append(str(e)))
@@ -82,7 +85,7 @@ def dash_page(browser, w=760, h=900, demo=None, custom=None, doc="pCMKPajFwTiuzy
     for k, v in (storage or {}).items():
         js += f"localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});"
     f = TMP / f"dash_{w}{'_break' if brk else ''}.html"
-    f.write_text((DASH if brk else WIDGET).read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/'))
+    f.write_text((DASH if brk else WIDGET).read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/').replace('src="../../nav/', f'src="{(ROOT / "nav").as_uri()}/').replace("nav/latest/", f"nav/{NAV_DIR.name}/" if NAV_DIR else "nav/latest/"))
     pg = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
     pg.set_default_timeout(5000)
     pg.on("pageerror", lambda e: page_errors.append(str(e)))
@@ -267,7 +270,7 @@ def test_accessibility(browser):
     pg = demo_page(browser, "checklist", by="subset", w=1280)
     check("a11y: one main landmark holds the list, and the set name is the page's h1",
           pg.evaluate("() => document.querySelectorAll('main').length === 1 && !!document.querySelector('main #list') && document.querySelector('h1')?.textContent.includes('Prizm Black') && document.querySelectorAll('header').length === 1"))
-    check("a11y: the header's tabs are the in-page views", pg.evaluate("() => [...document.querySelectorAll('.navtabs .tab')].every((t) => t.matches('[role=tablist] [role=tab]'))"))
+    check("a11y: the header's tabs are the in-page views", pg.evaluate("() => [...document.querySelectorAll('.navtabs .tab')].filter((t) => t.offsetParent).every((t) => t.matches('[role=tablist] [role=tab]'))"))
     pg.click('.ghead:has-text("Base")')
     pg.focus('button[data-card="1"]'); pg.keyboard.press("Enter"); pg.wait_for_timeout(100)
     check("a11y: a card opened from the keyboard moves focus into its parallels, which the card points to",
@@ -2008,6 +2011,7 @@ def test_steps(browser):
         return
     import http.server, shutil, threading
     site = TMP / "steps"; shutil.rmtree(site, ignore_errors=True); shutil.copytree(WIDGET.parent, site / "w")
+    if NAV: shutil.copytree(NAV_DIR, site / NAV[1])
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *a, **k): super().__init__(*a, directory=str(site), **k)
         def log_message(self, *a): pass
@@ -2167,6 +2171,16 @@ def test_set_switcher(browser):
     pg.close()
 
 
+def pg_loaded(browser):
+    """Before the cards arrive the tabs are shown and do nothing; the header drawn again keeps the keyboard's focus."""
+    pg = demo_page(browser)
+    out = pg.evaluate("""() => { const b = document.querySelector('#setbtn'); b.focus();
+      const doc = SetDoc.shown(), was = { ...doc }; doc.sub = 'Changed'; document.querySelector('#tab-ones').click();
+      return [typeof Nav.header, document.querySelector('.setsub').textContent, document.activeElement.id, was.title]; }""")
+    pg.close()
+    return out == ["function", "Changed", "setbtn", "Prizm Black"] and (NAV_DIR / "nav.js").is_file()
+
+
 def test_navigation(browser):
     """The header band: the set menu, and the tabs, which link the Checklist's page and Break's; switching sets keeps the page."""
     BD = "https://docs.getgrist.com/pCMKPajFwTiu/2026-Panini-Prizm-Black-NWSL/p/12?style=singlePage"
@@ -2186,6 +2200,9 @@ def test_navigation(browser):
     check("[phone] the tabs and the set name fit the screen",
           pg.evaluate("() => [...document.querySelectorAll('.navtabs .tab:not([hidden]), #setbtn, #custbtn')].every((e) => e.getBoundingClientRect().right <= innerWidth)"))
     pg.close()
+
+    if NAV:
+        check("the header is the shared navigation's, and its folder is there", pg_loaded(browser))
 
     # From Break, a set with that page opens there; one without opens on its Checklist.
     sets = json.loads(json.dumps(SETS))
@@ -2221,6 +2238,8 @@ def test_in_grist_frame(browser):
     (site / "sets.json").write_text(json.dumps(SETS))
     if (WIDGET.parent / "lib").is_dir():
         shutil.copytree(WIDGET.parent / "lib", site / "widgets/w/lib", dirs_exist_ok=True)
+    if NAV:
+        shutil.copytree(NAV_DIR, site / NAV[1], dirs_exist_ok=True)
     # Served over http, as Grist serves the widget: a file:// page can't fetch sets.json.
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(QuietHandler, directory=str(site)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -2261,7 +2280,7 @@ def test_in_grist_frame(browser):
             frame.click("#setbtn")
             here = frame.eval_on_selector_all('.menu.setmenu a.mi[aria-current="page"] b', "els => [...new Set(els.map((e) => e.textContent))]")
             check(f"in Grist, short id: the set's subtitle shows, it's marked in the set menu, and its full id is used ({here})",
-                  sub is not None and sub.text_content() == "2026 Panini · NWSL" and here == [want] and frame.evaluate("() => Nav.docId()") == doc)
+                  sub is not None and sub.text_content() == "2026 Panini · NWSL" and here == [want] and frame.evaluate("() => window.SetDoc ? SetDoc.shown().id : Nav.docId()") == doc)
         if api_ok and not short:
             check("in Grist: the shared stats file loads from beside the widget", frame.evaluate("() => !!window.SetStats"))
             check("in Grist: no Break link", frame.query_selector("#tab-go-break") is None)

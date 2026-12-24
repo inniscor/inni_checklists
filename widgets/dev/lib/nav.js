@@ -1,5 +1,5 @@
-// Navigation shared by every widget page in this folder: the page header's two menus, and the popup they (and the
-// checklist's 1/1 status menu) open in.
+// The navigation of breakdown.html, which was Break inside Grist and is no longer on any doc's page. The widget itself uses
+// the shared one (nav/). This is the page header's two menus, and the popup they open in.
 //
 //   Nav.mount({ view, demo, inGrist })   once; view is 'checklist' or 'break'. Fills <header id="sethead">.
 //   Nav.openMenu / closeMenu / placeMenu / menuOpen   the popup, for other menus on the page
