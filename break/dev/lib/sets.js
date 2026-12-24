@@ -9,6 +9,8 @@
 //   Sets.setOf(productId)      { doc, name }
 //   Sets.keyOf(doc, product)   what a saved break calls a product: its set and its name there
 //   Sets.nameOf(key)          that name in words, for a product that's gone: "Crown Royale Hobby Box"
+//   Sets.named(keys)          the names of the sets those products are from, in the site's order
+//   Sets.years()               [{ year, sets: [{ doc, name, sub, url }] }], as sets.json has them: the checklists to link to
 //   Sets.localize(doc, id)     a row id in one set's document → its id here
 //
 // Reading is without a login, so only what's public arrives. Nothing is ever written to Grist.
@@ -32,10 +34,11 @@
     const p = key.slice(at + 1).replace(/(^|\s)\S/g, (c) => c.toUpperCase());
     return s ? label(s, p) : p;
   }
+  const named = (keys) => sets.filter((s) => keys.some((k) => k.startsWith(norm(s.doc) + ':'))).map((s) => s.name);
   const list = (v) => Array.isArray(v) ? (v[0] === 'L' ? v.slice(1) : v) : (typeof v === 'string' && v.startsWith('[') ? JSON.parse(v) : []);
   function baseOf(doc) { let h = 2166136261; for (const c of String(doc)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 1e6 + 1) * STEP; }
 
-  let sets = [];
+  let sets = [], years = [];
   async function read(doc, table) {
     for (let tries = 0; ; tries++) {
       try {
@@ -49,7 +52,7 @@
   async function load() {
     const r = await fetch(new URL('sets.json', Channel.root), { cache: 'no-cache' });
     if (!r.ok) throw new Error('The list of sets');
-    const listed = ((await r.json()).years || []).flatMap((y) => y.sets || []).filter((x) => x && x.doc && x.name);
+    const file = (await r.json()).years || [], listed = file.flatMap((y) => y.sets || []).filter((x) => x && x.doc && x.name);
     const next = listed.map((x) => ({ doc: x.doc, name: String(x.name).replace(/\s*\([^)]*\)\s*$/, ''), base: baseOf(x.doc) }));
     if (new Set(next.map((s) => s.base)).size < next.length) throw new Error('Two sets share an id');
     await Promise.all(next.map(async (s) => {
@@ -58,6 +61,8 @@
       s.settings = SetStats.boxInputs([], rows(s.tables.Value_Settings)).settings;
     }));
     sets = next;
+    const n = (x) => Number.isFinite(x.order) ? x.order : Infinity;
+    years = file.map((y) => ({ year: String(y.year ?? ''), sets: (y.sets || []).filter((x) => x && x.name && x.url).map((x, i) => [x, i]).sort(([a, i], [b, j]) => n(a) === n(b) ? i - j : n(a) - n(b)).map(([x]) => ({ doc: x.doc, name: String(x.name), sub: String(x.sub || ''), url: x.url })) })).filter((y) => y.year && y.sets.length);
   }
   const rows = (cols) => (cols.id || []).map((id, i) => { const o = { id }; for (const k in cols) o[k] = cols[k][i]; return o; });
 
@@ -92,5 +97,5 @@
     return changed;
   }
   const setOf = (id) => sets.find((s) => id > s.base && id < s.base + STEP) || null;
-  window.Sets = { load, fetchTable, refreshPulls, setOf, keyOf, nameOf, settingsOf: (id) => (setOf(id) || {}).settings || {}, localize: (doc, id) => { const s = setBy(doc); return s ? id + s.base : null; } };
+  window.Sets = { load, fetchTable, refreshPulls, setOf, keyOf, nameOf, named, years: () => years, settingsOf: (id) => (setOf(id) || {}).settings || {}, localize: (doc, id) => { const s = setBy(doc); return s ? id + s.base : null; } };
 })();
