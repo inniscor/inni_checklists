@@ -127,6 +127,7 @@
   @media (max-width: 600px) { .beditor .step { height: 46px; } .beditor .step button { width: 40px; height: 44px; } .binfo { width: 44px; height: 44px; margin: -12px -6px; } }
   /* The break's details in edit mode (Dec 21). */
   .bsum1 { min-width: 0; }
+  /* With no break to show, and until the sets have loaded: what opens may have no search, as a finished break doesn't. */
   #rcols.none :is(#breakbar, #toolbar, #summary) { display: none; }
   .bform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; padding-bottom: 16px; margin-bottom: 12px; border-bottom: 1px solid #EFEDE8; }
   .bform label, .bfield { display: flex; flex-direction: column; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
@@ -173,7 +174,7 @@
   <!-- What the tabs show: a break, or one of the lists (lib/breaknav.js). -->
   <div id="bpanel">
   <!-- While a break runs, its money and sold spots sit in a second column (lib/runs.js). -->
-  <div id="rcols"><div class="rmain">
+  <div id="rcols" class="none"><div class="rmain">
   <section class="breakbar" id="breakbar" aria-labelledby="bhead" hidden></section>
   <div class="toolbar" id="toolbar">
   <div class="search">
