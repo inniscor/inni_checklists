@@ -17,7 +17,7 @@ Each set has three views, along the top of the page:
 |---|---|
 | Checklist | Which cards exist, and in which parallels |
 | 1/1s | Which one-of-ones are still out there |
-| Breakdown | How teams and players compare |
+| Rankings | How teams and players compare |
 
 Your search, pinned players and product stay with you as you move between views. The **?** button names every icon, and the set's name at the top switches to another set. On a phone, filters and grouping are behind the Filters and View buttons. With a keyboard, the first press of Tab on the Checklist or 1/1s offers **Skip to cards**.
 
@@ -33,11 +33,11 @@ Every card with only one copy is Live, Pulled or Off market. Live means nobody h
 
 ![1/1s for Gotham FC, with the status menu open](docs/user-guide/ones.png)
 
-### Breakdown
+### Rankings
 
 Rank teams or players by Value %, or by a count such as autographs or live 1/1s. Click a team for a quick look at its players, or group by Player for a sortable table.
 
-![The Breakdown, with Washington Spirit opened to its players](docs/user-guide/breakdown.png)
+![Rankings, with Washington Spirit opened to its players](docs/user-guide/breakdown.png)
 
 **Value %** is a team's or player's share of what the set's boxes hold. It's an estimate for comparing cards within one set. It isn't a price, and it can't be compared between sets.
 
@@ -59,7 +59,7 @@ The site is published by the **Publish site** GitHub Actions workflow on every p
 | `widgets/latest/` | Live set docs (default) | Not in the repo. Generated at publish time from the version named in `widgets/LATEST`. |
 | `widgets/v1/`, `v2/`, … | Any doc that needs a fixed version | Frozen once released. Never edit a released folder. |
 
-A widget folder can hold more than `index.html`: it also has `lib/`, the shared components loaded by relative path: `lib/page.js` (the theme and small helpers; load it first), `lib/setdata.js` (reads the doc's tables once, shaped the same for every page), `lib/search.js` (the search box and pinned players), `lib/ranks.js` (teams, players and spots as ranked cards or a table), `lib/breakdown.js` (the Breakdown tab), `lib/stats.js` (team and player stats), `lib/teams.js` (the Customize drawer), `lib/watchlists.js` (watchlists: their marks, their part of the drawer and their editor), `lib/steps.js` (the browser's Back and Forward), `lib/group.js` (the page of a team, a watchlist or a break's spot, and the card rows the Checklist shares with it), `lib/setdoc.js` (which set the document is, and the visitor's access to it), `lib/view.js` (Group by, Sort by, the sticky toolbar and Back to top; each tab keeps its own Group by, and Sort by is shared). The header and the popups are the shared navigation's (see [Navigation](#navigation)). Folders up to v16 also have `breakdown.html`, which was Break inside Grist up to v14, with files of its own in `lib/`.
+A widget folder can hold more than `index.html`: it also has `lib/`, the shared components loaded by relative path: `lib/page.js` (the theme and small helpers; load it first), `lib/setdata.js` (reads the doc's tables once, shaped the same for every page), `lib/search.js` (the search box and pinned players), `lib/ranks.js` (teams, players and spots as ranked cards or a table), `lib/breakdown.js` (the Rankings tab, called Breakdown up to v17), `lib/stats.js` (team and player stats), `lib/teams.js` (the Customize drawer), `lib/watchlists.js` (watchlists: their marks, their part of the drawer and their editor), `lib/steps.js` (the browser's Back and Forward), `lib/group.js` (the page of a team, a watchlist or a break's spot, and the card rows the Checklist shares with it), `lib/setdoc.js` (which set the document is, and the visitor's access to it), `lib/view.js` (Group by, Sort by, the sticky toolbar and Back to top; each tab keeps its own Group by, and Sort by is shared). The header and the popups are the shared navigation's (see [Navigation](#navigation)). Folders up to v16 also have `breakdown.html`, which was Break inside Grist up to v14, with files of its own in `lib/`.
 
 `break/` is the standalone Break page, a prototype served at `/break/`: an ordinary web page rather than a Grist widget, so a break can mix products from several sets. It reads every set listed in `sets.json` from its public Grist document (first the products of every set and the sets the open break uses, then the rest), keeps breaks and runs only in the browser, and uses the shared files of a fixed widget release (`widgets/v14/lib/`). It has its own dev folder and releases: see [Break](#break).
 

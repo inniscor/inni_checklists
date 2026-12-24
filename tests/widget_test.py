@@ -34,6 +34,9 @@ NAV = re.search(r'src="\.\./\.\./(nav/(\w+))/nav\.js"', WIDGET.read_text())
 NAV_DIR = NAV and ROOT / "nav" / ((ROOT / "nav/LATEST").read_text().strip() if NAV[2] == "latest" else NAV[2])
 DEMO = json.loads((ROOT / "tests/fixtures/demo.json").read_text())
 SETS = json.loads((ROOT / "sets.json").read_text())
+# The label of the tab that ranks teams and players: Breakdown up to v17, which is still tested with each navigation release.
+VERSION = re.fullmatch(r"v(\d+)", WIDGET.parent.name)
+RANKINGS = "Breakdown" if VERSION and int(VERSION[1]) <= 17 else "Rankings"
 PLUGIN_TAG = '<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>'
 TMP = Path(tempfile.mkdtemp(prefix="widget-test-"))
 
@@ -1045,7 +1048,7 @@ def test_watchlists(browser):
     check("watchlists: the main switch turns every mark off", pg.query_selector(".wmark") is None and pg.query_selector('[data-f="watch"]') is None)
     pg.click('label:has(#wlall)'); pg.click('label:has(#wlon-a)'); pg.click('.wg [data-gvopen="list:b"]')
     check("watchlists: a list's stripe opens it, behind the tabs, focus on its back link", pg.is_hidden("#ctdrawer") and pg.query_selector('.tab[aria-selected="true"]') is None and pg.inner_text(".wtop h2") == "FORWARDS" and pg.evaluate("() => document.activeElement.id") == "gvback")
-    check("watchlists: Watchlists isn't one of the tabs, which stay reachable by keyboard", [t.inner_text().strip().lower() for t in pg.query_selector_all('.navtabs [role="tab"]')] == ["checklist", "1/1s", "breakdown"] and pg.evaluate("() => document.querySelector('#tab-checklist').tabIndex") == 0)
+    check("watchlists: Watchlists isn't one of the tabs, which stay reachable by keyboard", [t.inner_text().strip().lower() for t in pg.query_selector_all('.navtabs [role="tab"]')] == ["checklist", "1/1s", RANKINGS.lower()] and pg.evaluate("() => document.querySelector('#tab-checklist').tabIndex") == 0)
     check("watchlists: the back link names where it was opened from, and returns there", pg.inner_text("#gvback") == "1/1s")
     pg.click("#gvback"); pg.click("#custbtn"); pg.click('label:has(#wlon-a)'); pg.keyboard.press("Escape"); check("watchlists: back on 1/1s", pg.get_attribute("#tab-ones", "aria-selected") == "true" and pg.query_selector("#gvback") is None and pg.is_visible("#q"))
     pg.click("#tab-checklist"); check("watchlists: the filters come last, with no button", pg.query_selector_all("#rail .rh")[-1].inner_text().upper() == "WATCHLISTS" and pg.query_selector("#rail .gopen") is None); pg.click("#custbtn"); pg.click(".wg .gstripe >> nth=0"); pg.click('.gvrail [data-wlpick="b"]')
@@ -1130,7 +1133,7 @@ def test_watchlists(browser):
     check("watchlists: the Breakdown marks watched players", pg.query_selector(".tcard .wmark") is not None and "Watchlists" not in pg.inner_text(".navtabs"))
     pg.click("#custbtn"); check("watchlists: Customize has the glimpse there too", len(pg.query_selector_all(".wg")) == 2)
     pg.click(".wg .gstripe >> nth=0"); pg.click('.gvrail [data-wlpick="b"]')
-    check("watchlists: a list opens there too, without leaving the page", pg.inner_text(".wtop h2") == "FORWARDS" and pg.inner_text("#gvback") == "Breakdown" and pg.is_hidden("#q") and stored_lists(pg)["current"] == "b")
+    check("watchlists: a list opens there too, without leaving the page", pg.inner_text(".wtop h2") == "FORWARDS" and pg.inner_text("#gvback") == RANKINGS and pg.is_hidden("#q") and stored_lists(pg)["current"] == "b")
     pg.click("#gvback"); check("watchlists: back on the Breakdown, on its tab", pg.get_attribute("#tab-breakdown", "aria-selected") == "true" and pg.is_visible(".tcard"))
     pg.close()
     pg = dash_page(browser, w=1280, storage=two)
@@ -1161,7 +1164,7 @@ def test_group_pages(browser):
     want = {t: facts(pg, f'.tcard[data-group="{t}"]') for t in teams}
     check("pages: a closed card has no list icon", pg.query_selector("#list [data-gvopen]") is None)
     pg.click(".tmore >> nth=1"); pg.click(".tpanel .gstripe")
-    check("pages: an opened team's list icon opens its page, behind the tabs", pg.inner_text(".wtop h2") == teams[1].upper() and pg.inner_text("#gvback") == "Breakdown" and pg.is_hidden(".tcard") and pg.query_selector('.tab[aria-selected="true"]') is None and pg.evaluate("() => document.activeElement.id") == "gvback")
+    check("pages: an opened team's list icon opens its page, behind the tabs", pg.inner_text(".wtop h2") == teams[1].upper() and pg.inner_text("#gvback") == RANKINGS and pg.is_hidden(".tcard") and pg.query_selector('.tab[aria-selected="true"]') is None and pg.evaluate("() => document.activeElement.id") == "gvback")
     check("pages: every team is beside it, in the Breakdown's order", pg.evaluate("() => [...document.querySelectorAll('.gvrail [data-gvpick]')].map((b) => b.dataset.gvpick)") == teams)
     wrong = []
     for t in teams:
@@ -1235,7 +1238,7 @@ def test_player_pages(browser):
     check(f"players: from a team, her teammates are on the left under its name ({side()})", side()[0] == "Kansas City Current" and "Croix Bethune" in side()[1] and pg.inner_text("#gvback") == "Kansas City Current")
     pg.click('.gvrail [data-gvpick]:has-text("Croix Bethune")'); check("players: another one keeps the list", pg.inner_text(".wtop h2").strip() == "CROIX BETHUNE" and side()[0] == "Kansas City Current")
     pg.go_back(); pg.wait_for_function("() => document.querySelector('.wtop h2').textContent.trim() === 'Kansas City Current'")
-    check("players: looking at a teammate isn't a step", pg.inner_text("#gvback") == "Breakdown"); pg.click("#gvback")
+    check("players: looking at a teammate isn't a step", pg.inner_text("#gvback") == RANKINGS); pg.click("#gvback")
     pg.click('#groupby [data-group="player"]')
     for q in ("temwa", "rodman"): pg.fill("#q", q); pg.press("#q", "ArrowDown"); pg.press("#q", "Enter")
     pg.click('#list .prow2:has-text("Temwa")')
@@ -1349,21 +1352,21 @@ def test_steps(browser):
     def fwd(): pg.evaluate("() => { setTimeout(() => history.forward(), 0); }"); return at()
     pg.goto(top + "/start.html"); pg.goto(top + "/p/10/?a"); f = frame(); pg.wait_for_timeout(300)
     f.click("#tab-breakdown"); f.click(".tmore >> nth=1"); f.click(".tpanel .gstripe"); first = at(); f.click(".gvrail [data-gvpick] >> nth=3"); last = at()
-    check(f"back: one press leaves a list, however many teams were looked at ({first}, {last})", first != last and back() == "Breakdown")
+    check(f"back: one press leaves a list, however many teams were looked at ({first}, {last})", first != last and back() == RANKINGS)
     check("back: Forward returns to the last of them", fwd() == last)
-    f.click("#gvback"); check("back: the page's own back link is the same step", at() == "Breakdown" and back() == "Checklist" and fwd() == "Breakdown")
+    f.click("#gvback"); check("back: the page's own back link is the same step", at() == RANKINGS and back() == "Checklist" and fwd() == RANKINGS)
     # A 1/1 opened from a list changes the filters; Back brings back the list, and then the page as it was.
     f.fill("#q", "rodman"); f.press("#q", "ArrowDown"); f.press("#q", "Enter"); f.click(".tpanel .gstripe"); f.click('#gv [data-card="3"]'); f.click("#gv [data-one]")
     check("back: from a 1/1, back to the list it was opened from", at() == "1/1s" and back() == "Washington Spirit" and f.is_visible("#cpanel-3"))
-    check("back: and then to the Breakdown, with its own pins", back() == "Breakdown" and f.evaluate("() => [...document.querySelectorAll('#chips .chip')].map((x) => x.textContent)") == ["Trinity Rodman"])
+    check("back: and then to the Breakdown, with its own pins", back() == RANKINGS and f.evaluate("() => [...document.querySelectorAll('#chips .chip')].map((x) => x.textContent)") == ["Trinity Rodman"])
     check("back: its steps are still there", back() == "Checklist")
     check("back: no press does nothing: the next leaves the widget", back() == "away")
     fwd()
     f = frame(); f.click("#tab-ones"); pg.reload(); check("back: a reload keeps the tab", at() == "1/1s")
     # A deleted list takes its step with it.
-    f = frame(); f.click("#tab-breakdown"); f.click("#custbtn"); f.click("#wlnew"); f.click("#wldel"); f.click("#wldelyes"); check("back: a deleted list leaves no empty step", at() == "Breakdown" and back() == "1/1s")
+    f = frame(); f.click("#tab-breakdown"); f.click("#custbtn"); f.click("#wlnew"); f.click("#wldel"); f.click("#wldelyes"); check("back: a deleted list leaves no empty step", at() == RANKINGS and back() == "1/1s")
     f.click("#tab-breakdown"); f.click(".tmore >> nth=5"); y = f.evaluate("() => { scrollTo(0, 200); return scrollY; }"); f.evaluate("() => document.querySelector('.tpanel .gstripe').click()"); at()
-    check(f"back: to where the page was scrolled ({y})", back() == "Breakdown" and y > 0 and f.evaluate("() => scrollY") == y)
+    check(f"back: to where the page was scrolled ({y})", back() == RANKINGS and y > 0 and f.evaluate("() => scrollY") == y)
     pg.close()
     for x in servers: x.shutdown()
 
@@ -1488,13 +1491,13 @@ def test_navigation(browser):
     """The header band: the set menu and the tabs."""
     tabs = lambda pg: pg.evaluate("() => [...document.querySelectorAll('.navtabs .tab')].filter((t) => !t.hidden).map((t) => [t.textContent, t.getAttribute('aria-selected')])")
     pg = demo_page(browser)
-    check(f"checklist: tabs Checklist (current), 1/1s and Breakdown ({tabs(pg)})",
-          tabs(pg) == [["Checklist", "true"], ["1/1s", "false"], ["Breakdown", "false"]] and pg.text_content("#setbtn").strip() == "Prizm Black")
+    check(f"checklist: tabs Checklist (current), 1/1s and {RANKINGS} ({tabs(pg)})",
+          tabs(pg) == [["Checklist", "true"], ["1/1s", "false"], [RANKINGS, "false"]] and pg.text_content("#setbtn").strip() == "Prizm Black")
     check("no Break link", pg.query_selector("#tab-go-break") is None)
     pg.close()
 
     pg = demo_page(browser, demo=boxes_demo())
-    check(f"with public box prices, still no Break link ({tabs(pg)})", [t for t, _ in tabs(pg)] == ["Checklist", "1/1s", "Breakdown"])
+    check(f"with public box prices, still no Break link ({tabs(pg)})", [t for t, _ in tabs(pg)] == ["Checklist", "1/1s", RANKINGS])
     pg.close()
 
     pg = demo_page(browser, w=390, h=760)
