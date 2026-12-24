@@ -46,29 +46,51 @@ def stand_ins():
     return {ONE: a, TWO: b}
 
 
-def open_page(browser, base, data, w=1100, storage=None, broken=None, keep=None, at=None):
+def open_page(browser, base, data, w=1100, storage=None, broken=None, keep=None, at=None, hold=None, wait=True):
+    """broken: documents that fail (and "list", for sets.json). hold: which requests wait for pg.release(), a test of (doc, table)."""
     at = at or FOLDER
     ctx = keep or browser.new_context(viewport={"width": w, "height": 900})
     pg = ctx.new_page(); pg.set_default_timeout(6000)
     pg.on("pageerror", lambda e: errors.append(str(e)))
-    asked = []
+    asked, held = [], []
 
     def tables(route):
         doc, t = re.search(r"/api/docs/([^/]+)/tables/([^/]+)/data", route.request.url).groups()
         asked.append((route.request.method, doc, t))
+        if hold and hold(doc, t):
+            return held.append((doc, t, route))
+        answer(doc, t, route)
+
+    def answer(doc, t, route):
         if broken and doc in broken:
             return route.fulfill(status=500, body="{}")
         got = data[doc].get(t)
         return route.fulfill(status=200 if got else 404, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body=json.dumps(got or {}))
     pg.route("**/api/docs/**", tables)
-    pg.route("**/sets.json", lambda r: r.fulfill(content_type="application/json", body=json.dumps(SETS)))
+
+    def listed(route):
+        asked.append(("GET", "list", "")); held.append(("list", "", route)) if hold and hold("list", "") else list_now(route)
+
+    def list_now(route):
+        route.fulfill(status=500, body="{}") if broken and "list" in broken else route.fulfill(content_type="application/json", body=json.dumps(SETS))
+
+    def release(which=lambda doc, t: True):
+        nonlocal hold
+        was = hold; hold = lambda doc, t: bool(was and was(doc, t)) and not which(doc, t)
+        for x in [x for x in held if which(x[0], x[1])]:
+            held.remove(x); list_now(x[2]) if x[0] == "list" else answer(*x)
+        pg.wait_for_timeout(250)
+    pg.release = release
+    pg.route("**/sets.json", listed)
     pg.route("**/fonts.g*/**", lambda r: r.abort())
     if storage and at.endswith("/dev"):
         storage = {"dev:" + k: v for k, v in storage.items()}
     if storage:
         pg.add_init_script("".join(f"if (!localStorage.getItem({json.dumps(k)})) localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});" for k, v in storage.items()))
     pg.goto(f"{base}/{at}/")
-    pg.wait_for_selector(":is(#bnew, #bedit, #retry, #beditor, #rfinish):visible")
+    pg.wait_for_selector(":is(#bnew, #bedit, #beditor, #rfinish):visible")
+    if wait:
+        pg.wait_for_function("() => !document.querySelector('main').textContent.includes('Loading…')")
     pg.asked = asked
     return pg
 
@@ -290,10 +312,35 @@ def test_low_costs(browser, base):
 
 
 def test_failure(browser, base):
-    broken = {TWO}; pg = open_page(browser, base, stand_ins(), broken=broken)
-    check("failure: a set that can't be read is named and nothing is priced", "Crown Royale" in pg.text_content("#list") and pg.locator("#btotal").count() == 0)
-    broken.clear(); pg.click("#retry"); pg.wait_for_selector("#bnew")
-    check("failure: Try again loads the page", pg.is_visible("#bnew")); pg.context.close()
+    """A set that can't be read stops only the breaks that use it."""
+    data = stand_ins(); first = open_page(browser, base, data)
+    new_break(first, "One", ("Prizm Black Hobby", 6, 150)); one = costs(first)
+    new_break(first, "Both", ("Prizm Black Hobby", 6, 150), ("Crown Royale Hobby Box", 4, 110)); both = costs(first)
+    broken = {TWO}; pg = open_page(browser, base, data, broken=broken, keep=first.context)
+    check("failure: the break that uses the set names it", pg.text_content("#list").startswith("Loading failed: Crown Royale") and "Prizm" not in pg.text_content("#list"))
+    check("failure: its boxes are listed, with no total, costs or Start break", "4 × Crown Royale Hobby Box" in pg.text_content("#bsummary") and "10 boxes" in pg.text_content("#bsummary") and pg.text_content("#btotal") == "$—" and pg.locator("#bstart").count() == 0 and "Renamed" not in pg.text_content("#bsummary"))
+    pg.evaluate("BreakNav.go('active')")
+    text = pg.text_content("#blists")
+    check(f"failure: the list has every break, and names the set ({text})", "One" in text and "$900" in text and "$—" in text and "Loading failed: Crown Royale" in text)
+    pg.locator("#blists [data-open]", has_text="One").click(); pg.wait_for_selector("#list .tcard")
+    check("failure: a break without it works", costs(pg) == one and pg.locator("#bstart").count() == 1)
+    pg.click("#bnew"); pg.click("#badd")
+    check("failure: a new break offers the other set's boxes, and names the set", pg.locator("#baddlist li").all_text_contents() == ["Prizm Black Hobby"] and "Loading failed: Crown Royale" in pg.text_content("#beditor"))
+    pg.fill("#bnamein", "Typed"); broken.clear(); pg.click("[data-retry]"); pg.wait_for_function("() => !document.querySelector('[data-retry]')"); pg.click("#badd")
+    check("failure: Try again brings them, and keeps what's typed", pg.locator("#baddlist li").all_text_contents() == ["Prizm Black Hobby", "Crown Royale Hobby Box"] and pg.input_value("#bnamein") == "Typed")
+    pg.click("#ecancel"); pg.click("#ediscard"); pg.close()
+
+    # Only the cards fail: the boxes and their prices are known, the costs aren't.
+    pg = open_page(browser, base, data, keep=first.context, hold=lambda d, t: d == TWO and t == "Cards", wait=False); pg.wait_for_timeout(300)
+    pg.evaluate("Breaks.pick(Breaks.list().find((b) => b.label === 'Both').id)"); pg.wait_for_timeout(200)
+    check("failure: with only the cards missing there's no total or cost either", pg.text_content("#btotal") == "$—" and "$" not in pg.text_content("#list"))
+    pg.release(); check("failure: then the costs are the same", costs(pg) == both); pg.close()
+
+    # The list of sets itself.
+    broken = {"list"}; pg = open_page(browser, base, data, broken=broken, keep=first.context)
+    check("failure: without the list of sets, the break is there and Checklists is named", "Both" in pg.text_content("#bmenu") and "Loading failed: Checklists" in pg.text_content("#list"))
+    broken.clear(); pg.click("[data-retry]"); pg.wait_for_selector("#list .tcard"); check("failure: Try again finishes it", costs(pg) == both)
+    pg.context.close()
 
 
 def test_other_costs_only(browser, base):
@@ -411,18 +458,106 @@ def test_run_before(browser, base):
     check("before: deleting one run keeps the break for the others", [b["id"] for b in kept] == ["a", "b"] and pg.is_visible("#bmenu")); pg.context.close()
 
 
+ALL = lambda doc, t: True  # noqa: E731
+
+
 def test_loading(browser, base):
-    """While the sets load, the search and the sort aren't shown: what's opened may have neither (a finished break, or no breaks)."""
+    """Each view opens with only what it needs, and nothing changes as the rest arrives (#150)."""
     data = stand_ins(); first = open_page(browser, base, data)
-    def during(what, after):
-        pg = first.context.new_page(); held = []
-        pg.route("**/api/docs/**", lambda r: held.append(r)); pg.route("**/sets.json", lambda r: r.fulfill(content_type="application/json", body=json.dumps(SETS))); pg.route("**/fonts.g*/**", lambda r: r.abort())
-        pg.goto(f"{base}/{FOLDER}/"); pg.wait_for_timeout(300); shown = [q for q in ("#q", "#summary", "#breakbar") if pg.is_visible(q)]
-        check(f"loading, {what}: only Loading is shown ({shown})", not shown and "Loading" in pg.text_content("#list"))
-        for r in held: r.abort()
+    pg = open_page(browser, base, data, hold=ALL, wait=False)
+    check("loading, no breaks: says so at once, without the search", "0 breaks" in pg.text_content("#list") and not pg.is_visible("#q")); pg.context.close()
+
+    new_break(first, "One", ("Prizm Black Hobby", 6, 150)); one = costs(first)
+    new_break(first, "Both", ("Prizm Black Hobby", 6, 150), ("Crown Royale Hobby Box", 4, 110)); both = costs(first)
+    keep = first.context
+
+    # A setup: its name at once; its costs once both of its sets are there, in either order.
+    for late in (ONE, TWO):
+        pg = open_page(browser, base, data, keep=keep, hold=ALL, wait=False)
+        text = pg.text_content("#bsummary")
+        check(f"loading, a setup, {late[:6]}: its name and boxes are there at once ({text})", "Both" in pg.text_content("#bmenu") and "10 boxes" in text and "$—" in text and pg.text_content("#list") == "Loading…" and pg.is_visible("#q"))
+        pg.release(lambda d, t: d == "list"); pg.release(lambda d, t: d != late)
+        text = pg.text_content("#bsummary")
+        check(f"loading, a setup, {late[:6]}: no total or costs with one set missing, and no box called removed", "$—" in text and "Renamed" not in text and pg.locator("#bstart").count() == 0 and pg.text_content("#list") == "Loading…")
+        pg.fill("#q", "a"); pg.release()
+        check(f"loading, a setup, {late[:6]}: what's typed stays and is used", pg.input_value("#q") == "a" and pg.locator("#list .tcard").count() > 0 and pg.evaluate("document.activeElement.id") == "q")
+        pg.fill("#q", ""); check(f"loading, a setup, {late[:6]}: the costs are the same", costs(pg) == both and pg.text_content("#btotal") == "$1,340"); pg.close()
+
+    # A setup waits only for its own set, and what follows changes nothing.
+    first.evaluate("Breaks.pick(Breaks.list().find((b) => b.label === 'One').id)")
+    pg = open_page(browser, base, data, keep=keep, hold=lambda d, t: d == TWO, wait=False); pg.wait_for_selector("#list .tcard")
+    check("loading, one set: open without the other", costs(pg) == one and pg.text_content("#btotal") == "$900")
+    pg.locator("#list [data-toggle]").first.focus(); pg.locator("#list [data-toggle]").first.click(); pg.evaluate("document.querySelector('#list').mine = document.querySelector('#list .tcard')")
+    pg.set_viewport_size({"width": 1100, "height": 400}); pg.evaluate("window.scrollTo(0, 120)"); pg.release()
+    check("loading, one set: the other's arrival leaves the page as it is", pg.evaluate("document.querySelector('#list').mine === document.querySelector('#list .tcard') && !!document.activeElement.dataset.toggle && document.querySelector('.tcard.open') != null && window.scrollY === 120") and costs(pg) == one)
+    n = [d for _, d, t in pg.asked if t == "Cards"]; check(f"loading, one set: its set is read first ({n})", n == [ONE, TWO]); pg.close()
+
+    # Editing: typed, chosen and opened stay.
+    pg = open_page(browser, base, data, keep=keep, hold=lambda d, t: d == TWO, wait=False); pg.wait_for_selector("#list .tcard")
+    pg.click("#bedit"); pg.fill("#bnamein", "One more"); pg.locator("#badd").type("o"); pg.wait_for_timeout(50)
+    check(f"loading, editing: more boxes are on their way ({pg.locator('#baddlist li').all_text_contents()})", pg.locator("#baddlist li").all_text_contents() == ["Loading…"])
+    pg.release(lambda d, t: t == "Products")
+    check("loading, editing: they join the open list, and what's typed stays in focus", pg.locator("#baddlist li").all_text_contents() == ["Crown Royale Hobby Box"] and pg.input_value("#badd") == "o" and pg.input_value("#bnamein") == "One more" and pg.evaluate("document.activeElement.id") == "badd")
+    pg.press("#badd", "Enter"); pg.locator(".bline[data-prod]", has_text="Crown").locator(".bqty").fill("4")
+    check("loading, editing: a box whose cards are missing takes the total and costs away", pg.text_content("#btotal2") == "$—" and pg.text_content("#bboxsum") == "$—" and pg.text_content("#list") == "Loading…")
+    pg.release()
+    check("loading, editing: then they're the same, with the quantity still in focus", costs(pg) == both and pg.text_content("#btotal2") == "$1,340" and pg.evaluate("document.activeElement.classList.contains('bqty') && document.activeElement.value") == "4")
+    check("loading, editing: and the box says what's in it", pg.locator(".bline[data-prod]", has_text="Crown").locator(".binfo").count() == 1)
+    pg.click("#ecancel"); pg.click("#ediscard"); pg.close()
+
+    # A draft whose own box is still on its way.
+    first.evaluate("Breaks.pick(Breaks.list().find((b) => b.label === 'Both').id)"); first.click("#bedit")
+    pg = open_page(browser, base, data, keep=keep, hold=ALL, wait=False)
+    check("loading, a draft: its boxes are there, on their way", pg.locator(".bline.waits").count() == 2 and "Loading…" in pg.locator(".bline.waits").first.text_content() and pg.locator(".bswap").count() == 0 and pg.text_content("#btotal2") == "$—")
+    pg.fill("#bnamein", "Both now"); pg.evaluate("document.querySelector('#bnamein').setSelectionRange(2, 2)"); pg.release(); pg.release()
+    check("loading, a draft: then they're ordinary lines, and the caret hasn't moved", pg.locator(".bline[data-prod]").count() == 2 and pg.locator(".bline.waits").count() == 0 and pg.evaluate("[document.activeElement.id, document.activeElement.value, document.activeElement.selectionStart]") == ["bnamein", "Both now", 2] and costs(pg) == both)
+    pg.click("#ecancel"); pg.click("#ediscard"); pg.close(); first.wait_for_timeout(200)
+
+    # A run needs nothing.
+    first.click("#bstart"); first.wait_for_selector("#rfinish"); left = len(both)
+    for how, args in (("held back", {"hold": ALL}), ("offline", {"broken": {ONE, TWO, "list"}})):
+        pg = open_page(browser, base, data, keep=keep, wait=False, **args); pg.wait_for_timeout(100)
+        check(f"loading, a run, {how}: every spot is there at once", pg.locator("#list .group").count() == left and "Loading" not in pg.text_content("main") and "Both" in pg.text_content("#bmenu"))
+        pg.locator("#list .ck:not(:checked)").first.click(); pg.click("#rsell")
+        check(f"loading, a run, {how}: a spot can be sold", re.search(r"[12] of", pg.text_content("#rsold h2")) is not None); left -= 1
+        if how == "offline":
+            pg.click("#custbtn"); pg.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(); }")
+            pg.locator("#ctdrawer .ctexport").last.click(); pg.wait_for_selector("#ctboxin"); out = pg.input_value("#ctboxin"); pg.click("#ctclose")
+            check("loading, a run, offline: it can be exported", re.match(r"(RN1|BK3):", out) is not None)
         pg.close()
-        pg = open_page(browser, base, data, keep=first.context); check(f"loading, {what}: then the search is {'there' if after else 'left out'}", pg.is_visible("#q") == after); pg.close()
-    during("no breaks", False); new_break(first, "One", ("Prizm Black Hobby", 6, 150)); during("a break", True); finish(first); during("a finished break", False); first.context.close()
+
+    # A spot's page: its sets, and it stays open while they come.
+    pg = open_page(browser, base, data, keep=keep, hold=lambda d, t: d == TWO, wait=False)
+    pg.locator("#list [data-toggle]:visible").first.click(); pg.locator("#list [data-gvopen]").first.click()
+    text = pg.text_content("#gv"); check(f"loading, a run's spot: open, with its cards on their way", "Loading…" in text and "0 cards" not in text and pg.is_visible("#gvback") and not pg.is_visible("#rcols"))
+    pg.release(); text = pg.text_content("#gv")
+    check("loading, a run's spot: then the cards of both sets", "Loading" not in text and "Prizm Black · " in text and "Crown Royale · " in text); pg.close()
+    broken = {TWO}; pg = open_page(browser, base, data, keep=keep, broken=broken, wait=False)
+    pg.locator("#list [data-toggle]:visible").first.click(); pg.locator("#list [data-gvopen]").first.click(); pg.wait_for_selector("#gv [data-retry]")
+    check("loading, a run's spot: a set that fails is named there", "Loading failed: Crown Royale" in pg.text_content("#gv"))
+    broken.clear(); pg.click("#gv [data-retry]"); pg.wait_for_selector("#gv .group"); check("loading, a run's spot: Try again brings them", "Crown Royale · " in pg.text_content("#gv")); pg.close()
+
+    # The lists need only the products, for the totals of what's set up.
+    pg = open_page(browser, base, data, keep=keep, hold=lambda d, t: t != "Products", wait=False)
+    pg.release(lambda d, t: d == "list"); pg.evaluate("BreakNav.go('active')"); pg.wait_for_timeout(100); text = pg.text_content("#blists")
+    check(f"loading, the lists: totals from the products alone ({text})", "$900" in text and "$1,340" in text and "Prizm Black, Crown Royale" in text and "Loading" not in text); pg.close()
+    first.click("#rfinish"); first.click("#rfinishyes"); first.wait_for_selector("#rreopen")
+    pg = open_page(browser, base, data, keep=keep, broken={ONE, TWO, "list"}, wait=False); pg.wait_for_timeout(100)
+    check("loading, a finished break, offline: it's all there, without the search", pg.locator("#rsold").count() == 1 and "$" in pg.text_content("main") and "Loading" not in pg.text_content("main") and not pg.is_visible("#q")); pg.close()
+    keep.close()
+
+
+def test_loading_back(browser, base):
+    """The browser's Back to a spot's page: the card opened there and the place on the page are kept while the cards come."""
+    data = stand_ins(); pg = open_page(browser, base, data, w=390); new_break(pg, "Both", ("Prizm Black Hobby", 6, 150), ("Crown Royale Hobby Box", 4, 110))
+    pg.locator("#list [data-toggle]:visible").first.click(); pg.locator("#list [data-gvopen]").first.click(); pg.wait_for_selector("#gv .group")
+    pg.locator("#gv [data-card]").nth(3).click(); pg.evaluate("window.scrollTo(0, 400)"); at = pg.evaluate("[document.querySelector('#gv .card.open [data-card]').dataset.card, window.scrollY]")
+    pg.evaluate("() => { const a = document.createElement('a'); a.href = '/nav/dev/nav.js'; a.target = '_top'; document.body.append(a); a.click(); }"); pg.wait_for_url("**/nav.js")
+    # A checklist visited in between adds itself to the trail.
+    pg.evaluate("() => { const k = Object.keys(sessionStorage).find((x) => x.endsWith('cl:trail')), t = JSON.parse(sessionStorage.getItem(k)); t.list[++t.pos] = { page: 'cards', sig: 'x', all: [{ tab: 'cards', list: null }] }; sessionStorage.setItem(k, JSON.stringify(t)); sessionStorage.removeItem(k.replace('trail', 'arrive')); }")
+    pg.go_back(); pg.wait_for_selector("#gv .card.open"); pg.wait_for_timeout(200)
+    now = pg.evaluate("[document.querySelector('#gv .card.open [data-card]').dataset.card, window.scrollY]")
+    check(f"loading, coming back: the same card and place ({at} {now})", now == at); pg.context.close()
 
 
 def test_two_tabs(browser, base):
@@ -512,7 +647,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             try: fn(browser, base)
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()

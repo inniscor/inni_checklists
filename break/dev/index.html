@@ -112,9 +112,9 @@
   .btip { background: var(--olive); }
   /* A box whose product was renamed or removed in its set. */
   .bsummary .bchip.lost { white-space: normal; }
-  .bchip.lost, .bline.lost small { color: #B42318; font-weight: 600; } .bline.lost .bname { display: block; } .bline.lost small { display: block; font-size: 13px; }
-  .bline.lost .bswap { grid-column: 2 / 5; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid #B42318; border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 14px; } .bline.lost .brm { grid-column: 5; }
-  @media (max-width: 600px) { .bline.lost .bswap { grid-column: 1 / 3; height: 44px; font-size: 16px; } .bline.lost .brm { grid-column: 3; } }
+  .bchip.lost, .bline.lost small { color: #B42318; font-weight: 600; } .bline:is(.lost, .waits) .bname { display: block; } .bline:is(.lost, .waits) small { display: block; font-size: 13px; } .bline.waits small { color: var(--muted); } .baddlist li.more, .baddlist li.more:hover { background: none; color: var(--muted); font-weight: 400; cursor: default; }
+  .bline.lost .bswap { grid-column: 2 / 5; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid #B42318; border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 14px; } .bline:is(.lost, .waits) .brm { grid-column: 5; }
+  @media (max-width: 600px) { .bline.lost .bswap { grid-column: 1 / 3; height: 44px; font-size: 16px; } .bline:is(.lost, .waits) .brm { grid-column: 3; } }
   .link { color: var(--ink); font-weight: 600; }
   @media (max-width: 600px) {
     .bsummary { flex-wrap: wrap; } .bchips { order: 3; flex-basis: 100%; }
@@ -228,48 +228,97 @@
     // eask: a question in the controls bar; order: the spots' places, held while spots change; others: the selection
     // came from "Select the other N"; low: the amount typed for Group low costs, while it's open; names: the list of what's selected is open.
     sel: { spots: new Set(), players: new Set() }, naming: null, eask: null, low: null, order: null, others: false, names: false };
-  const breakOn = () => D.model.hasValue;
+  // The page is up from the start, before anything has arrived from Grist.
+  const breakOn = () => !!D.mounted;
   // Saved breaks and runs belong to no set here.
   const DOC = 'mix';
   const editing = () => breakOn() && Breaks.editing();
   // A break being run (lib/runs.js) takes the break's place on the tab.
   const running = () => breakOn() && !Breaks.editing() && !!Runs.active();
 
-  // Pulls change value (live 1/1s), but the widget only hears about its own table, so it checks Pulls now and then.
+  // What the thing shown needs from Grist (#150): a break being set up, the sets its boxes come from; a run, nothing,
+  // until a spot is opened for its cards.
+  const runDocs = () => { const ids = Runs.active().products; return ids ? [...new Set(ids.map((id) => (Sets.setOf(id) || {}).doc).filter(Boolean))].sort() : Sets.docs().sort(); };
+  const viewDocs = () => !running() ? Breaks.docs() : GroupView.isOpen() ? runDocs() : [];
+  // 'ok', 'wait' or 'bad'. Until it's ok, there's no total and no spot's cost.
+  const viewState = () => (running() ? !GroupView.isOpen() : !Breaks.total().boxes) ? 'ok' : Sets.state(viewDocs());
+  const failedHtml = (names) => `<div class="empty" role="alert"><p>Loading failed: ${esc(names.join(', '))}</p><button class="btn" data-retry>Try again</button></div>`;
+  const stateHtml = () => viewState() === 'bad' ? failedHtml(Sets.failed(viewDocs())) : '<div class="empty">Loading…</div>';
+  // What was last drawn from the sets; when something arrives and this stays the same, the page isn't redrawn.
+  const viewSig = () => JSON.stringify([viewState(), viewDocs(), Breaks.waiting(), Breaks.lost()]);
+
+  // Pulls change value (live 1/1s), but the page only hears about its own changes, so it checks Pulls now and then.
   async function checkPulls() {
-    if (document.hidden || !D.mounted) return;
-    try { if (await Sets.refreshPulls(new Set(counted().map((p) => Sets.setOf(p.id).doc)))) await loadAll(); } catch (e) {}
+    const docs = viewDocs();
+    if (document.hidden || !docs.length || viewState() !== 'ok') return;
+    try { if (await Sets.refreshPulls(new Set(docs)) && viewDocs().join() === docs.join()) await join(docs); } catch (e) {}
   }
 
-  async function loadAll() {
-    Object.assign(D, await SetData.load(Sets.fetchTable));
+  // Joins the sets that the break shown needs, all of them here, and only those: so its costs are the same whichever others
+  // have arrived. This takes no waiting, and the page keeps what it shows until it's done.
+  async function join(docs) {
+    if (D.joining) return;
+    D.joining = true;
+    try { Sets.join(docs); Object.assign(D, await SetData.load(Sets.fetchTable)); D.docs = docs.join(); applyTeams(); } finally { D.joining = false; }
+    refreshBreakbar(); render();
+  }
+  // Something has arrived from Grist, or failed.
+  function arrived(what) {
+    if (what === 'list') Nav.sets({ years: Sets.years() });
+    if (what !== 'set') { D.products = Sets.products(); Breaks.refresh(); refreshBreakbar(); addList(); }
+    if (BreakNav.page() || S.drawn !== viewSig()) render(); else { search.render(); BreakNav.render(); }
+    // Try again is still where it was, for another try.
+    if (S.retried && what !== 'retry' && document.activeElement === document.body) { const b = document.querySelector('[data-retry]'); if (b) { S.retried = false; b.focus({ preventScroll: true }); } }
+  }
+
+  async function boot() {
+    Object.assign(D, await SetData.load(Sets.fetchTable), { docs: '' });
     applyTeams();
-    if (!D.mounted) {
-      D.mounted = true;
-      SetStats.injectStyles();
-      MyTeams.mount({ toast });
-      // Watchlists and a break's spots open as pages of their own (lib/group.js).
-      Legend.mount({ data: () => D });
-      GroupView.mount({ main: $('#rcols'), cards: () => D.cards, pulls: () => D.pulls, parsBySubset: () => D.parsBySubset, excByKey: () => D.excByKey,
-        tint: (t) => D.baseTint.get(t), color: (t) => D.baseColor.get(t) || D.baseTint.get(t) || '#D6D2C9', homes: () => D.basePlayerTeam,
-        stats: () => ({ model: D.baseModel, product: null, name: '' }),
-        kinds: { spot: spotSpec }, back: (kind) => kind === 'spot' ? (running() ? Runs.active().name : Breaks.label()) : 'Break', changed: () => render() });
-      Breaks.mount({
-        doc: () => DOC, title: () => 'Break', enabled: breakOn, toast,
-        products: () => priced().map((p) => ({ id: p.id, key: p.Key, name: String(p.Product).trim(), docPrice: p.Box_Price })),
-        // While the visitor types in the price box, only the totals change (the inputs keep focus); a change from the
-        // Customize drawer or another page redraws the box.
-        changed: () => { redrawBreakbar(); render(); },
-        imported: () => { BreakNav.setPage(null); Runs.pick(null); },
-      });
-      Runs.mount({ doc: () => DOC, toast, changed: () => { renderBreakbar(); render(); } });
-      BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
-        chosen: () => running() ? Runs.active().products || [] : counted().map((p) => p.id) });
-      bind();
-    }
-    redrawBreakbar();
-    render();
-    if (!D.steps) { D.steps = true; Steps.mount({ page: 'break', sig: `${D.cards.length}:${D.players.length}:${D.players[0]}`, view: () => ({ tab: BreakNav.page() || 'break', list: GroupView.at() }), show: (v) => { BreakNav.setPage(v.tab); GroupView.show(v.list); } }); }
+    D.mounted = true;
+    SetStats.injectStyles();
+    MyTeams.mount({ toast });
+    // Watchlists and a break's spots open as pages of their own (lib/group.js).
+    Legend.mount({ data: () => D });
+    GroupView.mount({ main: $('#rcols'), cards: () => D.cards, pulls: () => D.pulls, parsBySubset: () => D.parsBySubset, excByKey: () => D.excByKey,
+      tint: (t) => D.baseTint.get(t), color: (t) => D.baseColor.get(t) || D.baseTint.get(t) || '#D6D2C9', homes: () => D.basePlayerTeam,
+      stats: () => ({ model: D.baseModel, product: null, name: '' }),
+      kinds: { spot: spotSpec }, back: (kind) => kind === 'spot' ? (running() ? Runs.active().name : Breaks.label()) : 'Break', changed: () => render() });
+    Breaks.mount({
+      doc: () => DOC, title: () => 'Break', enabled: breakOn, toast,
+      products: () => priced().map((p) => ({ id: p.id, key: p.Key, name: String(p.Product).trim(), docPrice: p.Box_Price })),
+      // While the visitor types in the price box, only the totals change (the inputs keep focus); a change from the
+      // Customize drawer or another page redraws the box.
+      changed: () => { redrawBreakbar(); render(); },
+      imported: () => { BreakNav.setPage(null); Runs.pick(null); },
+    });
+    Runs.mount({ doc: () => DOC, toast, changed: () => { renderBreakbar(); render(); } });
+    BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
+      docs: () => running() ? runDocs() : Breaks.docs(), failed: failedHtml });
+    bind();
+    renderBreakbar(); render();
+    Steps.mount({ page: 'break', sig: 'break', view: () => ({ tab: BreakNav.page() || 'break', list: GroupView.at() }), show: (v) => { BreakNav.setPage(v.tab); GroupView.show(v.list); } });
+    // Coming back by the browser's Back, the place on the page is found once there's a page of that length.
+    try { const t = JSON.parse(sessionStorage.getItem('cl:trail')), y = t.list[t.pos].all.at(-1).y; if (y > 0 && viewState() === 'wait') S.backTo = y; } catch (e) {}
+    for (const k of ['wheel', 'touchstart', 'pointerdown', 'keydown']) document.addEventListener(k, () => { S.backTo = 0; }, { capture: true, passive: true });
+    document.addEventListener('click', (e) => { if (e.target.closest('[data-retry]')) { S.retried = true; Sets.retry(); } });
+    Sets.start(arrived);
+    // A pull logged in a checklist shows here within 20 seconds, or as soon as this page is shown again.
+    setInterval(checkPulls, 20000);
+    document.addEventListener('visibilitychange', checkPulls);
+  }
+  // The break's box again, after something has arrived: what's being typed, chosen or in focus there stays.
+  function refreshBreakbar() {
+    const bar = $('#breakbar'), a = bar.contains(document.activeElement) ? document.activeElement : null;
+    if (S.wasEditing === Breaks.editing() && barHtml() === S.breakHtml) { updatePrice(); return; }
+    if (!a) { const typed = $('#badd')?.value; renderBreakbar(); if (typed && $('#badd')) $('#badd').value = typed; return; }
+    const data = [...a.attributes].find((x) => x.name.startsWith('data-')), own = a.id ? '#' + CSS.escape(a.id) : a.classList[0] ? '.' + a.classList[0] : data ? `[${data.name}="${CSS.escape(data.value)}"]` : a.localName;
+    const line = a.closest('[data-prod], [data-lost]'), at = !line ? '' : line.dataset.prod ? `[data-prod="${line.dataset.prod}"] ` : `[data-lost="${CSS.escape(line.dataset.lost)}"] `;
+    const input = a.localName === 'input', was = input && [a.value, a.selectionStart, a.selectionEnd], open = S.addOpen, idx = S.addIdx;
+    renderBreakbar();
+    const el = bar.querySelector(at + own); if (!el) return;
+    el.focus({ preventScroll: true });
+    if (input) { el.value = was[0]; el.setSelectionRange(was[1], was[2]); }
+    S.addOpen = open; S.addIdx = idx;
   }
   function redrawBreakbar() {
     const typing = $('#breakbar').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
@@ -291,14 +340,13 @@
     }
     D.spotSig = spotSig();
   }
-  // Each player's own team, from her single-team cards in the break's sets first: a player who moved between two sets
-  // belongs, in a break of one of them, to the team she has there.
+  // Each player's own team, from her single-team cards in the break's sets, the only ones joined: a player who moved
+  // between two sets belongs, in a break of one of them, to the team she has there.
   function teamsInBreak() {
-    const docs = setsCounted(), m = new Map();
-    for (const inside of [true, false]) for (const c of D.cards) if (docs.has(Sets.setOf(c.id).doc) === inside && c.baseTeams.length === 1) for (const n of c.playerNames) if (!m.has(n)) m.set(n, c.baseTeams[0]);
+    const m = new Map();
+    for (const c of D.cards) if (c.baseTeams.length === 1) for (const n of c.playerNames) if (!m.has(n)) m.set(n, c.baseTeams[0]);
     return m;
   }
-  const setsCounted = () => new Set(Breaks.ready() ? counted().map((p) => Sets.setOf(p.id).doc) : []);
   // A custom spot's color is its players' team's; with several teams, the color midway between them (owner, Dec 21).
   // Its own stored color is only for players whose teams have none.
   function spotColor(spot) {
@@ -322,7 +370,7 @@
       .map((v) => { const x = Math.min(1, Math.max(0, v)); return Math.round(255 * (x <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055)).toString(16).padStart(2, '0'); }).join('');
   }
   // What the cards' teams were last set from: the break's type and custom spots.
-  const spotSig = () => breakOn() ? Breaks.type() + JSON.stringify([Breaks.spots(), [...setsCounted()]]) : '';
+  const spotSig = () => breakOn() ? Breaks.type() + JSON.stringify([Breaks.spots(), D.docs]) : '';
   function buildModel() { SetData.touch(D); D.boxCache = new Map(); D.model = SetData.model(D); }
   // The numbers in use: only the cards, parallels and 1/1s in the products with a box counted (the whole set until a box
   // is counted).
@@ -414,7 +462,9 @@
   //   Total        what the spots split
   const priced = () => D.products.filter((p) => String(p.Product ?? '').trim());
   const LOST = 'Renamed or removed';
-  const total0 = (t) => t.price != null ? money(t.price) : t.lost ? '$—' : '$0';
+  // The break's total, once all of its sets are here.
+  const total = () => { const t = Breaks.total(), off = viewState() !== 'ok'; return { ...t, price: off ? null : t.price, off: off || t.lost > 0 }; };
+  const total0 = (t) => t.price != null ? money(t.price) : t.off ? '$—' : '$0';
   const pname = (p) => String(p.Product).trim();
   const fmtPrice = (n) => n == null ? '' : n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
   const counted = () => priced().filter((p) => Breaks.line(p.id).qty > 0);
@@ -432,8 +482,8 @@
       // A run keeps its boxes as one line of text, in its products' order.
       return ids.length !== lines.length ? html : html.replace(`<span class="bchip">${esc(r.boxes)}</span>`, () => lines.map((x, i) => { const [, n, name] = /^(\d+ × )(.*)$/.exec(x) || [0, '', x]; return `<span class="bchip">${n}${boxName(ids[i], name)}</span>`; }).join(''));
     }
-    const t = Breaks.total(), o = Breaks.other();
-    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${boxName(p.id, pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + Breaks.lost().map((x) => `<span class="bchip lost">${x.qty} × ${esc(x.name)} · ${LOST}</span>`).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}% · ${money(t.fees)}</span>` : '');
+    const t = total(), o = Breaks.other();
+    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${boxName(p.id, pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + Breaks.lost().map((x) => `<span class="bchip lost">${x.qty} × ${esc(x.name)} · ${LOST}</span>`).join('') + Breaks.waiting().map((x) => `<span class="bchip">${x.qty} × ${esc(x.name)}</span>`).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}%${t.off ? '' : ` · ${money(t.fees)}`}</span>` : '');
     return `<div class="bsum1"><b id="btotal">${total0(t)}</b><small>${typeName(Breaks.type())} · ${boxesOf(t.boxes)}</small></div>
       <div class="bchips">${chips}</div><div class="racts"><button class="bbtn" id="bedit">Edit break</button>${t.price != null ? '<button class="bbtn dark" id="bstart">Start break</button>' : ''}</div>`;
   }
@@ -474,11 +524,11 @@
       <span class="bsum" id="${id}sum"></span></div>`;
   const money0 = (x) => x ? money(x) : '$0';
   // A box whose product was renamed or removed in its set: to replace with another, or remove. Until then the break has
-  // no total, no spot costs and no Start break.
+  // no total, no spot costs and no Start break. A box whose set hasn't arrived is shown the same way, to remove only.
   function lostHtml(x) {
-    const name = esc(x.name), opts = priced().filter((p) => !Breaks.line(p.id).qty);
+    const name = esc(x.name), wait = x.state === 'wait' || x.state === 'bad', opts = wait ? [] : priced().filter((p) => !Breaks.line(p.id).qty);
     if (S.ask === x.key) return `<div class="bline ask" data-lost="${esc(x.key)}"><span class="bname"><strong>Remove ${name}?</strong></span><span class="bact"><button class="link" data-keep>Keep</button><button class="bbtn dark" data-rmyes>Remove</button></span></div>`;
-    return `<div class="bline lost" data-lost="${esc(x.key)}"><span class="bname"><strong>${x.qty} × ${name}</strong><small>${LOST}</small></span>
+    return `<div class="bline ${wait ? 'waits' : 'lost'}" data-lost="${esc(x.key)}"><span class="bname"><strong>${x.qty} × ${name}</strong><small>${wait ? x.bad ? 'Loading failed' : 'Loading…' : LOST}</small></span>
       ${opts.length ? `<select class="bswap" aria-label="Replace ${name}"><option value="">Replace with…</option>${opts.map((p) => `<option value="${p.id}">${esc(pname(p))}</option>`).join('')}</select>` : ''}<button class="brm" data-rm aria-label="Remove ${name}">${XI}</button></div>`;
   }
   const parsePct = (v) => { const n = parseFloat(String(v).replace(/[%\s,]/g, '')); return n > 0 ? n : null; };
@@ -491,10 +541,14 @@
   }
   function addList() {
     const box = $('#baddlist'); if (!box) return;
-    const opts = S.addOpen ? addOptions() : [];
+    const opts = S.addOpen ? addOptions() : [], more = S.addOpen && Sets.productsState() === 'wait';
+    // The one chosen stays chosen as more boxes arrive.
+    const was = box.querySelector('[aria-selected="true"]'), at = was && S.addWas === S.addIdx ? opts.findIndex((o) => String(o.id) === was.dataset.add) : -1;
+    if (at >= 0 && S.addQ === $('#badd').value) S.addIdx = at;
     if (S.addIdx >= opts.length) S.addIdx = 0;
-    box.hidden = !opts.length; $('#badd').setAttribute('aria-expanded', !!opts.length);
-    box.innerHTML = opts.map((o, i) => `<li role="option" id="bopt-${i}" data-add="${o.id}" aria-selected="${i === S.addIdx}">${esc(o.name)}</li>`).join('');
+    S.addWas = S.addIdx; S.addQ = $('#badd').value;
+    box.hidden = !opts.length && !more; $('#badd').setAttribute('aria-expanded', !box.hidden);
+    box.innerHTML = opts.map((o, i) => `<li role="option" id="bopt-${i}" data-add="${o.id}" aria-selected="${i === S.addIdx}">${esc(o.name)}</li>`).join('') + (more ? '<li class="more" role="option" aria-disabled="true" aria-selected="false">Loading…</li>' : '');
     $('#badd').setAttribute('aria-activedescendant', opts.length ? 'bopt-' + S.addIdx : '');
   }
   function addBox(id) {
@@ -505,18 +559,22 @@
   function renderBreakbar() {
     if (!window.Breaks || !D.mounted) return;
     S.wasEditing = Breaks.editing();
-    if (!Breaks.editing()) { $('#breakbar').innerHTML = `<div class="bsummary" id="bsummary">${summaryHtml()}</div>`; updatePrice(); return; }
-    const lines = counted().map(lineHtml).join('') + Breaks.lost().map(lostHtml).join(''), more = priced().some((p) => !Breaks.line(p.id).qty), t = Breaks.type();
-    $('#breakbar').innerHTML = `<div class="beditor" id="beditor">
+    $('#breakbar').innerHTML = S.breakHtml = barHtml();
+    updatePrice();
+  }
+  function barHtml() {
+    if (!Breaks.editing()) return `<div class="bsummary" id="bsummary">${summaryHtml()}</div>`;
+    const lines = counted().map(lineHtml).join('') + [...Breaks.lost(), ...Breaks.waiting()].map(lostHtml).join(''), more = Sets.productsState() !== 'ok' || priced().some((p) => !Breaks.line(p.id).qty), t = Breaks.type();
+    return `<div class="beditor" id="beditor">
       <div class="bform"><label>Name<input id="bnamein" autocomplete="off" maxlength="60" value="${esc(Breaks.name())}" placeholder="${esc(Breaks.boxLabel())}"></label>
         <span class="bfield"><span id="btypel">Type</span><span class="seg" role="group" aria-labelledby="btypel"><button data-btype="team" aria-pressed="${t === 'team'}">Team</button><button data-btype="player" aria-pressed="${t === 'player'}">Player</button></span></span></div>
       <div class="bhead"><h2 id="bhead">Boxes</h2><span class="bsub" id="bboxsum"></span></div>
       ${lines ? `<div class="bcols" aria-hidden="true"><span></span><span>Price</span><span>Quantity</span><span></span><span></span></div>${lines}` : ''}
       ${more ? `<div class="baddw"><input id="badd" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="baddlist" autocomplete="off" placeholder="+ Add a box" aria-label="Add a box"><ul class="baddlist" id="baddlist" role="listbox" aria-label="Boxes to add" hidden></ul></div>` : ''}
+      ${Sets.productsState() === 'bad' ? failedHtml(Sets.failed()) : ''}
       <div class="bcosts">${costHtml('price', 'Other costs', 'Other costs', fmtPrice(Breaks.other()), '$', '')}${costHtml('fee', 'Fees', 'Fees, percent', fmtPct(), '', '%')}
         <div class="btot"><h2>Total</h2><b id="btotal2"></b></div></div>
       ${Breaks.isNew() ? '' : `<div class="bfoot"><span class="bact">${S.ask === 'delete' ? '<span class="bq">Delete break?</span><button class="link" data-keep>Keep</button><button class="bbtn dark" data-delyes>Delete</button>' : '<button class="link" id="bdelete">Delete break</button>'}</span></div>`}</div>`;
-    updatePrice();
   }
   // Recount the lines and the totals (inputs being typed in aren't redrawn, so they keep focus).
   function updatePrice() {
@@ -527,11 +585,11 @@
       line.querySelector('[data-step="-1"]').disabled = b.qty <= 1;
       line.querySelector('.bsum').textContent = money((b.price || 0) * b.qty);
     }
-    const t = Breaks.total();
-    S.price = t.price; S.boxCount = t.boxes;
+    const t = total();
+    S.price = running() ? null : t.price; S.boxCount = t.boxes;
     const sum = $('#bsummary'); if (sum && !sum.contains(document.activeElement)) sum.innerHTML = summaryHtml();
     const t2 = $('#btotal2'); if (t2) t2.textContent = total0(t);
-    if ($('#pricesum')) { $('#bboxsum').textContent = t.lost ? '$—' : money0(t.boxCost); $('#pricesum').textContent = money0(Breaks.other()); $('#feesum').textContent = money0(t.fees); }
+    if ($('#pricesum')) { $('#bboxsum').textContent = t.off ? '$—' : money0(t.boxCost); $('#pricesum').textContent = money0(Breaks.other()); $('#feesum').textContent = t.off && Breaks.fee() != null ? '$—' : money0(t.fees); }
     const nm = $('#bnamein'); if (nm) nm.placeholder = Breaks.boxLabel();
   }
 
@@ -578,11 +636,13 @@
   // its asking price and cost as they stand there (lib/runs.js).
   function spotSpec(id) {
     if (editing()) return null;
+    const wait = viewState() !== 'ok';
     if (running()) {
       const x = Runs.spot(Number(id)); if (!x) return null;
       const names = new Set(x.players.map((p) => p.name)), product = x.products ? new Set(x.products) : null;
-      return { ...x, product, cards: GroupView.cardsIn((c) => c.playerNames.length ? c.playerNames.some((n) => names.has(n)) : c.baseTeams.includes(x.team), product), team: x.players.length > 1 && !x.custom, plain: true };
+      return { ...x, product, cards: wait ? [] : GroupView.cardsIn((c) => c.playerNames.length ? c.playerNames.some((n) => names.has(n)) : c.baseTeams.includes(x.team), product), team: x.players.length > 1 && !x.custom, plain: true };
     }
+    if (wait) return { label: 'Spots', items: [], id, name: id, mark: GroupView.dot('#D6D2C9'), nums: [], count: '', players: [], cards: [], plain: true };
     const spots = ordered('team'), me = spots.find((r) => r.name === id); if (!me) return null;
     const fig = (r, kind) => S.price != null ? dollars(S.costs[kind].get(r.name) || 0) : pct1(r.share), n = counted();
     const product = n.length ? new Set(n.map((p) => p.id)) : null;
@@ -630,7 +690,8 @@
   // A custom spot can't share a name with a team, a player outside it, or another custom spot that stays.
   function spotNameTaken(name, players, except) {
     const k = MyTeams.norm(name), mine = new Set(players.map(MyTeams.norm));
-    return [...D.baseTeamNames].some((t) => MyTeams.norm(t) === k || MyTeams.norm(t + REST) === k) || D.players.some((p) => MyTeams.norm(p) === k && !mine.has(k))
+    const all = Sets.names();
+    return [...all.teams].some((t) => MyTeams.norm(t) === k || MyTeams.norm(t + REST) === k) || [...all.players].some((p) => MyTeams.norm(p) === k && !mine.has(k))
       || Breaks.spots().some((x) => x.id !== except && MyTeams.norm(x.name) === k && x.players.some((p) => !mine.has(MyTeams.norm(p))));
   }
   const showSpot = (name) => { const el = $(`#list [data-selspot="${CSS.escape(name)}"]`); if (el) { el.focus({ preventScroll: true }); el.closest('.group').scrollIntoView({ block: 'nearest' }); } };
@@ -677,7 +738,7 @@
   // team's Others, "Washington Spirit - Others". A team with only one keeps her as she is. Others spots made before are
   // worked out again; no other custom spot can have such a name (spotNameTaken), and none is touched.
   function lowPlan(under) {
-    const auto = Breaks.spots().filter((x) => [...D.baseTeamNames].some((t) => othersName(t) === x.name)), names = new Set(auto.map((x) => x.name));
+    const teamNames = [...Sets.names().teams], auto = Breaks.spots().filter((x) => teamNames.some((t) => othersName(t) === x.name)), names = new Set(auto.map((x) => x.name));
     const teams = new Map();
     let cost = 0, players = 0;
     if (under) for (const { name } of ordered('player')) {
@@ -730,8 +791,12 @@
     const info = (a, b, more) => `<span class="ewhat">${more ? `<button class="enames" id="enames" aria-expanded="${S.names}" aria-controls="enamelist">${esc(a)}${CARET}</button>` : `<b>${esc(a)}</b>`}<small>${esc(b)}</small></span>`;
     const line = (...x) => x.filter(Boolean).join(' · ');
     const X = `<button class="ex" id="eclear" aria-label="Clear selection" title="Clear selection">${XI}</button>`;
+    const wait = viewState() !== 'ok';
+    // A spot being named stays while a set arrives, without its cost.
+    if (wait && S.naming && $('#ename')) { const c = $('#esel .ewhat small'); if (c) c.textContent = ''; S.barHtml = null; return; }
     let h;
     if (S.eask === 'discard') h = `<span class="ewhat"><b>Discard changes?</b></span><button data-ekeep>Keep editing</button><button class="ego" id="ediscard">Discard</button>`;
+    else if (wait) h = '<span class="ewhat"></span>';
     else if (!n) {
       const k = M().team.size, can = S.price != null && Breaks.type() === 'player' && k > 1;
       if (!can) S.low = null;
@@ -759,7 +824,12 @@
     }
     bar.classList.toggle('naming', !!S.naming);
     // Redrawn only when it changes, so a name being typed keeps its text and focus.
-    if (h !== S.barHtml) { S.barHtml = h; $('#esel').innerHTML = h; }
+    if (h !== S.barHtml) {
+      const a = document.activeElement, was = S.barHtml === null && a && a.id === 'ename' ? [a.value, a.selectionStart, a.selectionEnd] : null, typed = $('#ename')?.value, kept = S.barHtml === null && typed != null;
+      S.barHtml = h; $('#esel').innerHTML = h;
+      if (kept && $('#ename')) { $('#ename').value = typed; if (was) { $('#ename').focus({ preventScroll: true }); $('#ename').setSelectionRange(was[1], was[2]); } }
+      if (S.low != null && $('#elowin')) $('#elowin').value = S.low;
+    }
     if (S.low != null) lowNote();
   }
 
@@ -777,27 +847,38 @@
     const none = !editing() && !running() && Breaks.id() == null;
     $('#rcols').classList.toggle('none', none);
     $('#breakbar').hidden = false;
-    if (spotSig() !== D.spotSig) applyTeams();
+    const docs = viewDocs(), state = viewState(), wait = state !== 'ok';
+    Sets.need(running() ? runDocs() : docs); S.drawn = viewSig();
+    if (!wait && !(running() && !GroupView.isOpen()) && D.docs !== docs.join()) { join(docs); return; }
+    if (!wait && spotSig() !== D.spotSig) applyTeams();
     // A run draws itself: its spots are locked, so nothing here is worked out from the set.
     const run = running();
     $('#toolbar').classList.toggle('running', run); $('#rsel').hidden = !run;
     if (!run) { $('#toolbar').hidden = $('#summary').hidden = false; $('#rside').hidden = true; $('#rcols').classList.remove('running'); }
-    if (editing()) pruneSel();
-    S.rest = restTeams();
+    if (editing() && !wait) pruneSel();
+    S.rest = wait ? new Set() : restTeams();
     if (!document.querySelector('#viewsheet[aria-expanded="true"]')) Nav.closeMenu();
     MyTeams.render(true);
     renderControls(); renderChips(); search.render();
     const ex = S.price != null ? { team: exactCosts('team'), player: exactCosts('player') } : null;
     S.exact = ex && ex.team ? ex : null;
     S.costs = S.price != null ? { team: spotCosts('team', S.exact && S.exact.team), player: spotCosts('player', S.exact && S.exact.player) } : null;
-    if (GroupView.isOpen()) { const page = GroupView.render(); if (!page) renderControls(); updateScroll(); Steps.sync(); if (page) { $('#list').innerHTML = ''; return; } }
-    else GroupView.render();
+    if (GroupView.isOpen()) {
+      // The card and the filter opened on a spot's page come back with its cards.
+      const at = GroupView.at();
+      if (wait) { if (!S.held || S.held.id !== at.id) S.held = at; }
+      else if (S.held) { const was = S.held, a = document.activeElement; S.held = null; if (was.id === at.id && (was.fig || was.card)) { GroupView.show(was); if (a && a.isConnected && a !== document.body) a.focus({ preventScroll: true }); return; } }
+      const page = GroupView.render();
+      if (page && wait) { $('#gv .wstats > div:last-child')?.remove(); $('#gv .gvmain').insertAdjacentHTML('beforeend', stateHtml()); } if (!page) renderControls(); updateScroll(); Steps.sync(); if (page) { $('#list').innerHTML = ''; comeBack(); return; }
+    } else { S.held = null; GroupView.render(); }
     if (run) { renderEditbar(); Runs.render({ q: S.q, byName: sortBy() === 'name', open: S.open }); updateScroll(); Steps.sync(); return; }
     // With no box counted there's nothing to split.
-    if (none) $('#list').innerHTML = '<div class="empty"><p class="ebig">0 breaks</p></div>'; else if (counted().length) renderRanks(); else { $('#count').textContent = '0 boxes'; $('#list').innerHTML = ''; }
+    if (wait) { $('#count').textContent = ''; $('#list').innerHTML = stateHtml(); }
+    else if (none) $('#list').innerHTML = '<div class="empty"><p class="ebig">0 breaks</p></div>'; else if (counted().length) renderRanks(); else { $('#count').textContent = '0 boxes'; $('#list').innerHTML = ''; }
     renderEditbar();
-    updateScroll(); Steps.sync();
+    updateScroll(); comeBack(); Steps.sync();
   }
+  function comeBack() { if (S.backTo && viewState() === 'ok') { const y = S.backTo; S.backTo = 0; window.scrollTo(0, y); } }
   const priceNote = () => S.price != null ? ` · ${money(S.price)} break` : '';
   const countedNote = (n, all, what) => (n === all ? `${all} ${what}` : `${n} of ${all} ${what}`) + priceNote();
   const noMatch = () => { $('#list').innerHTML = '<div class="empty"><p class="ebig">0</p><button class="btn ghost" data-clear-all>Clear filters</button></div>'; };
@@ -822,7 +903,7 @@
     $('#chips').innerHTML = [...S.pins].map((n) => `<button class="chip" data-player="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}<span aria-hidden="true">${XI}</span></button>`).join('');
   }
   function bind() {
-    search = Search.mount({ players: () => [...M().player.keys()].sort(), pinned: () => S.pins, label: teamOf, enabled: () => !editing() && !running(), typed: (t) => { S.q = t; render(); }, pin: (n) => { S.pins.add(n); render(); $('#q').focus(); } });
+    search = Search.mount({ players: () => viewState() === 'ok' ? [...M().player.keys()].sort() : [], pinned: () => S.pins, label: teamOf, enabled: () => !editing() && !running(), typed: (t) => { S.q = t; render(); }, pin: (n) => { S.pins.add(n); render(); $('#q').focus(); } });
     $('#chips').onclick = (e) => { const b = e.target.closest('[data-player]'); if (b) { S.pins.delete(b.dataset.player); render(); } };
     $('#clear').onclick = () => { S.pins.clear(); S.q = ''; $('#q').value = ''; render(); };
     View.bind($('#viewbar'), () => { S.order = null; render(); });
@@ -967,6 +1048,8 @@
     try {
       const x = JSON.parse(decodeURIComponent(escape(atob(String(code).trim().replace(/^RN1:/i, '')))));
       if (x.d !== DOC) {
+        // Its products' ids are moved with the list of sets.
+        if (Sets.state([]) !== 'ok') { toast(Sets.state([]) === 'bad' ? 'Loading failed: Checklists' : 'Loading…'); return false; }
         const ids = (x.r.products || []).map((id) => Sets.localize(x.d, id));
         x.r.products = ids.length && ids.every(Boolean) ? ids : null; x.d = DOC;
         code = 'RN1:' + btoa(unescape(encodeURIComponent(JSON.stringify(x))));
@@ -978,19 +1061,7 @@
 
   // ---------- boot ----------
   if (!window.Sets || !window.Breaks || !Breaks.spots || !window.BreakNav || !SetStats.boxModel) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
-  const start = async () => {
-    $('#list').innerHTML = '<div class="empty">Loading…</div>';
-    try { await Sets.load(); } catch (e) {
-      $('#list').innerHTML = `<div class="empty" role="alert"><p>Loading failed: ${esc(e.message)}</p><button class="btn" id="retry">Try again</button></div>`;
-      $('#retry').onclick = start; return;
-    }
-    Nav.sets({ years: Sets.years() });
-    await loadAll();
-    // A pull logged in a checklist shows here within 20 seconds, or as soon as this page is shown again.
-    setInterval(checkPulls, 20000);
-    document.addEventListener('visibilitychange', checkPulls);
-  };
-  start();
+  boot();
 })();
 </script>
 </body>

@@ -4,6 +4,11 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+- **The page opens without waiting for every set** (#150). The header, the break's name and its boxes show at once. Running and finished breaks need nothing from Grist: spots can be sold, and the break finished and exported, when Grist can't be reached. A break being set up opens once its own sets have loaded, and the others follow in the background.
+- **A set that can't be read stops only the breaks that use it.** The message names the set, with Try again; it also tries again by itself when the connection returns. Until all of a break's sets are there, it shows no total and no spot's cost, and a box whose set is missing is never called renamed or removed.
+- What's typed, selected, opened and scrolled to stays as the rest arrives.
+- Only the sets a break uses are joined, so its costs don't depend on what else has loaded. The RC badge follows those sets too: a player who's a rookie in one set only has it in breaks of that set. So does the color of a custom spot.
+
 ## v2 — 2026-12-23
 
 - **Navigation in the header** (#141). The break's name opens a menu with the last three breaks opened, the Active and Finished lists, New break and Duplicate. The row under it links to the checklists its boxes come from and to every checklist by year. Where that row is too narrow, as on phones, the box names link to their checklists instead.

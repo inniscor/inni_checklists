@@ -7,8 +7,9 @@
 // A break that has a run is shown as that run, not as its setup too. One that was run more than once, before this, has an
 // entry for each run. An entry's key is "b:<break id>" or "r:<run id>".
 //
-//   BreakNav.mount({ doc, editing, chosen, reset, render, back, start, money })   once Breaks and Runs are mounted
-//     doc: where the runs are kept; editing(): in edit mode; chosen(): the product ids of the break shown
+//   BreakNav.mount({ doc, editing, docs, failed, reset, render, back, start, money })   once Breaks and Runs are mounted
+//     doc: where the runs are kept; editing(): in edit mode; docs(): the documents of the sets of the break
+//     shown; failed(names): says that some couldn't be read, with Try again
 //     reset(): clear the search and what's open; render(): redraw the page; back(): from a spot's page to the break
 //     start(how): enter edit mode, how being what starts it; money(n): a total in words
 //   BreakNav.settle()   makes sure something that exists is shown; true when it had to change (and redraw) the page
@@ -43,7 +44,7 @@
     const runs = runEntries(), started = new Set(runs.map((r) => r.breakId));
     const setups = Breaks.list().filter((b) => !started.has(b.id)).map((b) => {
       const about = `${typeName(b.type)} · ${boxesOf(b.boxes)}`;
-      return { key: 'b:' + b.id, id: b.id, breakId: b.id, run: false, done: false, name: b.label, about, sets: b.sets, status: b.at ? `Set up ${day(b.at)}` : 'Set up', note: about, price: b.price, time: b.at || 0 };
+      return { key: 'b:' + b.id, id: b.id, breakId: b.id, run: false, done: false, name: b.label, about, sets: b.sets, status: b.at ? `Set up ${day(b.at)}` : 'Set up', note: about, price: b.price, failed: b.failed, time: b.at || 0 };
     });
     return [...runs, ...setups].sort((a, b) => b.time - a.time);
   }
@@ -103,7 +104,7 @@
   }
   function header() {
     const edit = host.editing(), run = Runs.active(), any = !!shown();
-    const docs = page ? [] : [...new Set(host.chosen().map((id) => Sets.setOf(id)).filter(Boolean).map((s) => s.doc))];
+    const docs = page ? [] : host.docs();
     const list = (p, label) => ({ id: 'tab-' + p, label, selected: page === p, pick: () => { if (page !== p) go(p); } });
     Nav.header({
       title: page ? 'Breaks' : edit ? Breaks.label() : run ? run.name : any ? Breaks.label() : 'Break', badge: Channel.dev && 'Dev',
@@ -120,9 +121,15 @@
     const el = $('#blists'); el.hidden = !page;
     if (!page) { el.innerHTML = ''; if (!host.editing()) touch(); return; }
     const rows = entries().filter((e) => e.done === (page === 'finished'));
-    el.innerHTML = rows.length ? `<table class="btable"><thead><tr><th scope="col">Break</th><th scope="col">Checklists</th><th scope="col">Status</th><th scope="col">Total</th></tr></thead><tbody>${rows.map((e) =>
-      `<tr data-open="${esc(e.key)}"><th scope="row"><button>${esc(e.name)}</button><small>${esc(e.about)}</small></th><td>${esc(e.sets.join(', '))}</td><td>${esc(e.status)}</td><td>${host.money(e.price)}</td></tr>`).join('')}</tbody></table>`
+    const failed = [...new Set(rows.flatMap((e) => e.failed || []))];
+    const html = rows.length ? `<table class="btable"><thead><tr><th scope="col">Break</th><th scope="col">Checklists</th><th scope="col">Status</th><th scope="col">Total</th></tr></thead><tbody>${rows.map((e) =>
+      `<tr data-open="${esc(e.key)}"><th scope="row"><button>${esc(e.name)}</button><small>${esc(e.about)}</small></th><td>${esc(e.sets.join(', '))}</td><td>${esc(e.status)}</td><td>${host.money(e.price)}</td></tr>`).join('')}</tbody></table>${failed.length ? host.failed(failed) : ''}`
       : '<div class="empty"><p class="ebig">0 breaks</p></div>';
+    // Redrawn only when it changes, and the row in focus stays in focus: checklists and totals arrive after the breaks.
+    if (html === el.drawn && el.innerHTML) return;
+    const row = el.contains(document.activeElement) && document.activeElement.closest('[data-open]');
+    el.innerHTML = el.drawn = html;
+    if (row) el.querySelector(`[data-open="${CSS.escape(row.dataset.open)}"] button`)?.focus({ preventScroll: true });
   }
 
   const STYLES = `

@@ -22,16 +22,20 @@
 //     Breaks.line(id) → { qty, price, edited }   price: the typed price, else the doc's (null = none)
 //     Breaks.other() / Breaks.fee()   the flat Other costs and the Fees percentage (null = none)
 //     Breaks.lost() → [{ key, name, qty }]   counted boxes whose product isn't in the sets (renamed or removed there)
+//     Breaks.waiting() → [{ key, name, qty, bad }]   counted boxes whose set's products haven't arrived; bad: couldn't be read
+//     Breaks.docs() → the documents of the sets its boxes come from
 //     Breaks.total() → { price, boxes, missing, lost, boxCost, fees }   price: (boxes + Other costs) + Fees, a percentage of
 //       that sum; a box with no price counts as $0; null when nothing is priced, and
-//       while any box is lost, so that a total never leaves one out (lost: how many). boxCost and fees: those parts in
+//       while any box is lost or waiting, so that a total never leaves one out (lost, wait: how many). boxCost and fees: those parts in
 //       dollars. missing: how many counted boxes have no price
 //   Edit mode: Breaks.editing(), edit(), create(), save(), cancel(), dirty(), isNew()
 //     setName, setType, setQty(id, n), setPrice(id, n|null), setOther(n|null), setFee(pct|null), remove(id)
 //     replaceLost(key, id), removeLost(key)
 //     addSpot(name, players), addSpots([{ name, players }], ids of spots to drop first), renameSpot(id, name), deleteSpot(id), removePlayers(names)
 //   The list: Breaks.list() → [{ id, label, type, boxes, price, at, sets }], currentId(), pick(id), duplicate(id), destroy(id)
-//     price: its total (null while a box is lost); sets: the names of the sets its boxes come from
+//     price: its total (null while a box is lost or waiting); sets: the names of the sets its boxes come from;
+//     failed: the names of those whose products couldn't be read
+//   Breaks.refresh()   the sets have changed: the Customize drawer's total follows
 (function () {
   const KEY = 'bk:breaks';
   const COLORS = ['#7048E8', '#D6336C', '#1C7ED6', '#F08C00', '#2B8A3E', '#0C8599'];
@@ -95,14 +99,23 @@
     const x = b.boxes[p.key] || {}, edited = x.price != null;
     return { qty: x.qty || 0, price: edited ? x.price : num(p.docPrice) || null, edited };
   }
-  // Counted boxes with no matching product. They stay in the break until they're replaced or removed.
-  function lostOf(b) {
+  // Counted boxes with no matching product. When their set has arrived, they stay in the break until they're replaced or
+  // removed; until then nothing can be said about them.
+  function unmatched(b) {
     const known = new Set(products().map((p) => p.key));
-    return Object.entries(b.boxes).filter(([k, x]) => x.qty && !known.has(k)).map(([key, x]) => ({ key, name: x.name || Sets.nameOf(key), qty: x.qty }));
+    return Object.entries(b.boxes).filter(([k, x]) => x.qty && !known.has(k)).map(([key, x]) => ({ key, name: x.name || Sets.nameOf(key), qty: x.qty, state: Sets.keyState(key) }));
+  }
+  const lostOf = (b) => unmatched(b).filter((x) => x.state === 'ok' || x.state === 'gone');
+  const waitingOf = (b) => unmatched(b).filter((x) => x.state === 'wait' || x.state === 'bad').map((x) => ({ ...x, bad: x.state === 'bad' }));
+  const failedOf = (b) => { const bad = waitingOf(b).filter((x) => x.bad); return !bad.length ? [] : Sets.state([]) === 'bad' ? Sets.failed() : Sets.named(bad.map((x) => x.key)); };
+  // The sets a break's boxes come from. A lost box needs nothing from its set.
+  function docsOf(b) {
+    const lost = new Set(lostOf(b).map((x) => x.key));
+    return [...new Set(Object.keys(b.boxes).filter((k) => b.boxes[k].qty && !lost.has(k)).map(Sets.docOf).filter(Boolean))].sort();
   }
   function totalOf(b) {
-    const lost = lostOf(b).reduce((n, x) => n + x.qty, 0);
-    let price = 0, boxes = lost, missing = 0;
+    const count = (l) => l.reduce((n, x) => n + x.qty, 0), lost = count(lostOf(b)), wait = count(waitingOf(b));
+    let price = 0, boxes = lost + wait, missing = 0;
     for (const p of products()) {
       const l = lineOf(b, p); if (!l.qty) continue;
       boxes += l.qty;
@@ -114,9 +127,9 @@
     const fees = b.fee ? Math.round(price * b.fee) / 100 : 0;
     price += fees;
     // A counted box with no price counts as $0 (decided Dec 17); missing still says how many there are.
-    return { price: price > 0 && !lost ? price : null, boxes, missing, lost, boxCost, fees };
+    return { price: price > 0 && !lost && !wait ? price : null, boxes, missing, lost, wait, boxCost, fees };
   }
-  const boxLabel = (b) => [...products().map((p) => [lineOf(b, p).qty, p.name]), ...lostOf(b).map((x) => [x.qty, x.name])].filter(([q]) => q).map(([q, n]) => `${q} ${n}`).join(' + ') || 'Break';
+  const boxLabel = (b) => [...products().map((p) => [lineOf(b, p).qty, p.name]), ...unmatched(b).map((x) => [x.qty, x.name])].filter(([q]) => q).map(([q, n]) => `${q} ${n}`).join(' + ') || 'Break';
   const labelOf = (b) => b.name || boxLabel(b);
   const line = (id) => { const p = prod(id); return p ? lineOf(work(), p) : { qty: 0, price: null, edited: false }; };
   const box = (id, f) => { const p = prod(id); if (p) edit((d) => { const k = p.key, x = d.boxes[k] || { qty: 0 }; x.name = p.name; f(x); if (x.qty || x.price != null) d.boxes[k] = x; else delete d.boxes[k]; }); };
@@ -194,7 +207,7 @@
     commit();
   }
   function madeAt(id) { const m = /^bk([0-9a-z]{8})/.exec(id), t = m ? parseInt(m[1], 36) : 0; return t > Date.UTC(2026, 0) && t <= Date.now() ? t : null; }
-  const list = () => set().list.map((b) => { const t = totalOf(b); return { id: b.id, label: labelOf(b), type: b.type, boxes: t.boxes, price: t.lost ? null : t.price || 0, at: b.at || madeAt(b.id), sets: Sets.named(Object.keys(b.boxes).filter((k) => b.boxes[k].qty)) }; });
+  const list = () => set().list.map((b) => { const t = totalOf(b); return { id: b.id, label: labelOf(b), type: b.type, boxes: t.boxes, price: t.lost || t.wait ? null : t.price || 0, failed: failedOf(b), at: b.at || madeAt(b.id), sets: Sets.named(Object.keys(b.boxes).filter((k) => b.boxes[k].qty)) }; });
 
   // ---------- share codes ----------
   // "BK3:" + base64 JSON: [{ d: 'mix', n, b: [{ n: break name, t: type, b: [[set and product, count, typed price or null, name]],
@@ -226,6 +239,8 @@
     const got = parseCode(code);
     if (!got) { host.toast('Unrecognized code'); return false; }
     if (!got.length) { host.toast('Empty code'); return false; }
+    // A set's own code names its boxes and its set in ways that need the list of sets.
+    if (got.some(([d]) => d !== docKey()) && Sets.state([]) !== 'ok') { host.toast(Sets.state([]) === 'bad' ? 'Loading failed: Checklists' : 'Loading…'); return false; }
     for (const [d, , b] of got) {
       // From a set's own Break page: its boxes are named within that set.
       if (d !== docKey()) b.boxes = Object.fromEntries(Object.entries(b.boxes).map(([k, x]) => [Sets.keyOf(d, k), x]));
@@ -244,12 +259,14 @@
   // there is one). Importing is the drawer's Import box. Everything else about a break is on the Break tab.
   const ui = { dirty: false };
   const redraw = () => window.MyTeams && MyTeams.redraw && MyTeams.redraw();
+  const saidTotal = (t) => t.price != null ? money(t.price) : t.lost || t.wait ? '$—' : '$0';
+  const refresh = () => { const el = document.getElementById('bktotal'); if (el) el.textContent = saidTotal(totalOf(current() || NONE)); };
   function html() {
     if (!host || !host.enabled()) return '';
     const b = current(), t = totalOf(b || NONE);
     return `<section class="ctsection" id="bksec" aria-labelledby="bkh">
       <div class="cthead"><span class="ctsec"><h3 id="bkh">Break</h3></span>${b ? '<button class="ctlink ctexport" id="bkexport">Export</button>' : ''}</div>
-      <div class="bkhead"><span class="ctmeta">${b ? `${b.name ? esc(b.name) + ' · ' : ''}${t.boxes} box${t.boxes === 1 ? '' : 'es'}` : ''}</span><b id="bktotal">${t.price != null ? money(t.price) : t.lost ? '$—' : '$0'}</b></div>
+      <div class="bkhead"><span class="ctmeta">${b ? `${b.name ? esc(b.name) + ' · ' : ''}${t.boxes} box${t.boxes === 1 ? '' : 'es'}` : ''}</span><b id="bktotal">${saidTotal(t)}</b></div>
     </section>`;
   }
   function click(e) {
@@ -273,7 +290,7 @@
   }
 
   window.Breaks = { mount, type: () => work().type, name: () => work().name, label: () => labelOf(work()), boxLabel: () => boxLabel(work()), spots: () => work().spots, id: () => work().id,
-    line, setQty, setPrice, setOther, setFee, setName, setType, other: () => work().other || null, fee: () => work().fee || null, total: () => totalOf(work()), remove, lost: () => lostOf(work()), removeLost, replaceLost,
+    line, setQty, setPrice, setOther, setFee, setName, setType, other: () => work().other || null, fee: () => work().fee || null, total: () => totalOf(work()), remove, lost: () => lostOf(work()), waiting: () => waitingOf(work()), docs: () => docsOf(work()), refresh, removeLost, replaceLost,
     addSpot, addSpots, renameSpot, deleteSpot, removePlayers,
     editing, edit: beginEdit, create, save: saveDraft, cancel, dirty, isNew, list, currentId: () => set().current, pick, duplicate, destroy,
     exportCode, importCode, ready: () => !!host };
