@@ -1,0 +1,10 @@
+{
+  "live": {
+    "widgets": { "version": "v18", "nav": "v1" },
+    "break": { "version": "v3", "nav": "v1", "widgets": "v14" }
+  },
+  "dev": {
+    "widgets": { "version": "dev", "nav": "dev" },
+    "break": { "version": "dev", "nav": "dev", "widgets": "v14" }
+  }
+}

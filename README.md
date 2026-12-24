@@ -49,6 +49,31 @@ A blue stripe with an arrow opens a page with all of a team's or player's cards.
 
 A watchlist marks the players you follow with an icon wherever they appear, without changing the counts or values of their team. Add someone from her page, and manage your lists in **Customize**, the gear button. Watchlists are saved in your browser and work across every set. To move one to another device, export it while editing the list, then import it in Customize.
 
+## What live and dev point to
+`versions.json` sets it for everything, in one place:
+
+```json
+"live": {
+  "widgets": { "version": "v18", "nav": "v1" },
+  "break": { "version": "v3", "nav": "v1", "widgets": "v14" }
+}
+```
+
+| Name | Means |
+|---|---|
+| `widgets` | The checklists. Live is `widgets/latest/`, which every live set uses. Dev is `widgets/dev/`, which the Sandbox uses |
+| `break` | Break. Live is `/break/`, and dev is `/break/dev/` |
+| `version` | The folder the page is made from: `v18` is `widgets/v18/` |
+| `nav` | The navigation it loads, from `nav/` |
+| `widgets`, inside `break` | The checklist release whose shared files Break loads |
+
+- **To release, roll back or move a page to another version of a part,** change its value in a pull request. Merging publishes it.
+- **It overrides the pages.** A page's script tags also name a version of each part, and the build replaces it with the one given here. So a released page can be pointed at another version without touching its folder.
+- **Live takes only numbered versions.** Dev takes those or `dev`, which is the work in progress.
+- **Mistakes stop the build:** a version that doesn't exist, a misspelled name, or a part a page loads that's left out.
+- **The pull request's tests run the live pages with what it changes** (`scripts/test-live.py`).
+- **Two things are set elsewhere:** which widget address each Grist document uses, in Grist, and the list of sets, in `sets.json`. A numbered folder opened by its own address, such as `widgets/v17/`, gets the navigation of the live checklists.
+
 ## Widget channels
 
 The site is published by the **Publish site** GitHub Actions workflow on every push to `main` (repo setting: Settings → Pages → Source → GitHub Actions). Each Grist doc points its custom widget at one of these folders:
@@ -56,7 +81,7 @@ The site is published by the **Publish site** GitHub Actions workflow on every p
 | Folder | Who points here | Rule |
 |---|---|---|
 | `widgets/dev/` | Sandbox doc only | Work happens here. May break. |
-| `widgets/latest/` | Live set docs (default) | Not in the repo. Generated at publish time from the version named in `widgets/LATEST`. |
+| `widgets/latest/` | Live set docs (default) | Not in the repo. Generated at publish time from the version `versions.json` names. |
 | `widgets/v1/`, `v2/`, … | Any doc that needs a fixed version | Frozen once released. Never edit a released folder. |
 
 A widget folder can hold more than `index.html`: it also has `lib/`, the shared components loaded by relative path: `lib/page.js` (the theme and small helpers; load it first), `lib/setdata.js` (reads the doc's tables once, shaped the same for every page), `lib/search.js` (the search box and pinned players), `lib/ranks.js` (teams, players and spots as ranked cards or a table), `lib/breakdown.js` (the Rankings tab, called Breakdown up to v17), `lib/stats.js` (team and player stats), `lib/teams.js` (the Customize drawer), `lib/watchlists.js` (watchlists: their marks, their part of the drawer and their editor), `lib/steps.js` (the browser's Back and Forward), `lib/group.js` (the page of a team, a watchlist or a break's spot, and the card rows the Checklist shares with it), `lib/setdoc.js` (which set the document is, and the visitor's access to it), `lib/view.js` (Group by, Sort by, the sticky toolbar and Back to top; each tab keeps its own Group by, and Sort by is shared). The header and the popups are the shared navigation's (see [Navigation](#navigation)). Folders up to v16 also have `breakdown.html`, which was Break inside Grist up to v14, with files of its own in `lib/`.
@@ -68,7 +93,7 @@ Each set in `sets.json` has `url` (its Checklist page), which the set menu opens
 Widget URL pattern: `https://inniscor.github.io/inni_checklists/widgets/<folder>/`
 
 ### Making a change
-1. Work on a branch and open a pull request. The **Widget tests** workflow runs `tests/widget_test.py` on every PR that touches the widget, `sets.json` or the tests; run it locally with `python3 tests/widget_test.py` (see [Tests](#tests)). When a PR changes `widgets/LATEST`, it tests that release's folder too.
+1. Work on a branch and open a pull request. The **Widget tests** workflow runs `tests/widget_test.py` on every PR that touches the widget, `sets.json` or the tests; run it locally with `python3 tests/widget_test.py` (see [Tests](#tests)). When a PR changes what's live in `versions.json`, it tests that too.
 2. Note the change under **Unreleased** in `widgets/CHANGELOG.md`. If it needs something new in the docs (a table, a column, an access rule), make that change in the sandbox doc and list it under a **Requires** heading in the changelog. The live docs and the template catch up at release.
 3. Merge to `main`. The site republishes `widgets/dev/`, so only the sandbox doc sees the change. GitHub Pages caches pages for about 10 minutes, so wait and reload the widget before testing in the sandbox.
 
@@ -77,7 +102,7 @@ Widget URL pattern: `https://inniscor.github.io/inni_checklists/widgets/<folder>
 2. **Open one release PR** that:
    - copies `widgets/dev/` to the next numbered folder (e.g. `widgets/v4/`), and in the copy changes `nav/dev/` to `nav/latest/` in `index.html`, its only edit,
    - renames **Unreleased** in `widgets/CHANGELOG.md` to the version and date (e.g. `## v4 — 2026-12-01`) and adds a fresh **Unreleased** section above it,
-   - changes `widgets/LATEST` to the new version,
+   - changes the live `widgets` version in `versions.json` to the new one,
    - if the release has **Requires** notes, refreshes the template from the sandbox doc, which already has the changes (see [Updating the template](#updating-the-template)).
 
    Run `python3 tests/widget_test.py widgets/v4` against the new folder before merging.
@@ -92,7 +117,7 @@ Never change a live doc's custom widget URL as part of a release. Grist resets t
 Set the doc's custom widget URL to a numbered folder instead of `latest/`.
 
 ### Rolling back
-Change `widgets/LATEST` back to the previous version and push, or pin the affected doc to the previous version.
+Change the live `widgets` version in `versions.json` back to the previous one and push, or pin the affected doc to the previous version.
 
 Before going back to v14 or earlier, hide `Products.Box_Price` from everyone but the owner again, with an access rule. Those versions show a Break link to anyone who can read it, and the Break pages are gone.
 
@@ -104,7 +129,7 @@ Break is released apart from the widgets, in the same way:
 | Folder | Address | Rule |
 |---|---|---|
 | `break/dev/` | [`/break/dev/`](https://inniscor.github.io/inni_checklists/break/dev/) | Work happens here. Changes with every merge. May break. |
-| Not in the repo | [`/break/`](https://inniscor.github.io/inni_checklists/break/) | Live. Generated at publish time from the version named in `break/LATEST`. |
+| Not in the repo | [`/break/`](https://inniscor.github.io/inni_checklists/break/) | Live. Generated at publish time from the version `versions.json` names. |
 | `break/v1/`, … | `/break/v1/`, … | Frozen once released. Never edit a released folder. |
 
 - **Dev and live don't share breaks.** They're on one web address, so dev puts `dev:` before every name it saves in the browser (`lib/channel.js`). To try a real break in dev, export it from live and import its code there. Dev says so in its header, and has an orange line along the top.
@@ -113,9 +138,9 @@ Break is released apart from the widgets, in the same way:
 
 **To change Break,** edit `break/dev/`, run `python3 tests/break_page_test.py`, and note the change under **Unreleased** in `break/CHANGELOG.md`.
 
-**To release,** open one PR that copies `break/dev/` to the next numbered folder, names it in `break/LATEST`, and turns **Unreleased** in `break/CHANGELOG.md` into that version and date, with a fresh **Unreleased** above it. In the copy, change `nav/dev/` to `nav/latest/` in `index.html`; that's its only edit. Run `python3 tests/break_page_test.py break/v3` (its folder) first.
+**To release,** open one PR that copies `break/dev/` to the next numbered folder, names it in `versions.json`, and turns **Unreleased** in `break/CHANGELOG.md` into that version and date, with a fresh **Unreleased** above it. In the copy, change `nav/dev/` to `nav/latest/` in `index.html`; that's its only edit. Run `python3 tests/break_page_test.py break/v3` (its folder) first.
 
-**To roll back,** change `break/LATEST` to the previous version.
+**To roll back,** change the live `break` version in `versions.json` to the previous one.
 
 ### Navigation
 `nav/` is the header, its row of tabs, and the menus and sheets that open over a page. It has versions of its own, so it can change without releasing the pages that use it.
@@ -123,8 +148,8 @@ Break is released apart from the widgets, in the same way:
 | Folder | Who loads it | Rule |
 |---|---|---|
 | `nav/dev/` | The Sandbox (`widgets/dev/`) and `break/dev/` | Work happens here. Changes with every merge. |
-| `nav/latest/` | Released pages (default) | Not in the repo. Generated at publish time from the version named in `nav/LATEST`. |
-| `nav/v1/`, … | A page a newer version doesn't suit | Frozen once released. Never edit a released folder. |
+| `nav/latest/` | Numbered pages that aren't live | Not in the repo. Generated at publish time: the navigation of the live checklists. |
+| `nav/v1/`, … | The live pages, as `versions.json` says | Frozen once released. Never edit a released folder. |
 
 - **A new version only adds.** Released pages can't be changed, and they get every new version at once. So nothing a page can call or pass in may be removed, renamed or made to mean something else. The top of `nav.js` lists it all, and `tests/nav_test.py` checks it. A change that can't keep to this needs a new address, which pages move to when they're next released.
 - **A released page never loads `nav/dev/`.** When you copy a dev folder to a numbered one, change its `nav/dev/` to `nav/latest/`. The site doesn't build until you do.
@@ -132,12 +157,12 @@ Break is released apart from the widgets, in the same way:
 
 **To change it,** edit `nav/dev/`, run `python3 tests/nav_test.py` and the tests of the pages that use it, and note the change under **Unreleased** in `nav/CHANGELOG.md`.
 
-**To release,** open one PR that copies `nav/dev/` to the next numbered folder, names it in `nav/LATEST`, and turns **Unreleased** into that version and date, with a fresh **Unreleased** above it. The PR's tests also run the live widgets and Break with it, and the release before each (`scripts/test-nav-release.sh`).
+**To release,** open one PR that copies `nav/dev/` to the next numbered folder, names it in `versions.json` for each live page that should have it, and turns **Unreleased** into that version and date, with a fresh **Unreleased** above it. The PR's tests also run the live widgets and Break with it, and the release before each (`scripts/test-live.py`).
 
-**To roll back,** change `nav/LATEST` to the previous version. To hold back one page, release it with a numbered folder in place of `nav/latest/`.
+**To roll back,** change `nav` back in `versions.json`. To hold back one page, change it for the other only.
 
 ### Building locally
-`bash scripts/build-site.sh` writes the site to `_site/`. It fails if a `LATEST` names a missing version, if a released page loads `nav/dev/`, or if `widgets/latest/`, `nav/latest/` or a file it makes in `break/` was committed.
+`bash scripts/build-site.sh` writes the site to `_site/`. It fails if `versions.json` has a mistake, if a released page loads `nav/dev/`, or if `widgets/latest/`, `nav/latest/` or a file it makes in `break/` was committed.
 
 ## Set list
 
@@ -190,5 +215,7 @@ python3 tests/widget_test.py widgets/v4   # a release folder
 `python3 tests/break_page_test.py` does the same for Break, with two stand-in sets: `break/dev` unless you name another folder. It also builds the site and checks that dev and live keep their saved breaks apart.
 
 `python3 tests/nav_test.py` tests the shared navigation by itself: `nav/dev` unless you name another folder.
+
+`python3 tests/versions_test.py` tests `versions.json` and what the site makes of it. `python3 scripts/test-live.py --all` tests everything that's live, with the parts it loads there.
 
 Set `CHROME_PATH` to use an installed Chrome instead. The scripts exit non-zero if a check fails or the page throws an error. `tests/` isn't published to the site.
