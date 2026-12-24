@@ -157,31 +157,6 @@
     return update;
   }
 
-  // ---------- tabs ----------
-  // Keyboard tabs: Left/Right (and Home/End) move between the visible tabs and select them; only the selected tab is
-  // in the Tab order, and the list (the tab panel) is labelled by it.
-  function tabs(list, panel) {
-    const sync = () => {
-      const all = [...list.querySelectorAll('[role="tab"]')];
-      for (const t of all) { t.tabIndex = t.getAttribute('aria-selected') === 'true' ? 0 : -1; t.setAttribute('aria-controls', panel.id); }
-      const cur = all.find((t) => t.getAttribute('aria-selected') === 'true');
-      // On a page behind the tabs none is selected; the first one takes the keyboard, and the page names its own panel.
-      if (!cur) { const first = all.find((t) => !t.hidden); if (first) first.tabIndex = 0; panel.removeAttribute('aria-labelledby'); }
-      else if (cur.id) panel.setAttribute('aria-labelledby', cur.id);
-    };
-    panel.setAttribute('role', 'tabpanel');
-    new MutationObserver(sync).observe(list, { attributes: true, subtree: true, attributeFilter: ['aria-selected', 'hidden'] });
-    sync();
-    list.addEventListener('keydown', (e) => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
-      const all = [...list.querySelectorAll('[role="tab"]')].filter((t) => !t.hidden && t.offsetParent);
-      const i = all.indexOf(document.activeElement); if (i < 0) return;
-      e.preventDefault();
-      const n = all.length, j = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n;
-      all[j].click(); all[j].focus();
-    });
-  }
-
   // ---------- sticky toolbar and back to top ----------
   // The toolbar (search, chips) sticks to the top and gets a shadow once stuck. The footer's Back to top shows when the
   // page is taller than the screen; the floating button shows after about a screen of scrolling, until the footer shows.
@@ -276,5 +251,5 @@
   }
   injectStyles();
 
-  window.View = { head, edge, figure, sheetButton, tabs, scope, group, sort, set, get: () => ({ ...V }), sortLabel, controls, bind, onChange: (f) => listeners.push(f), mountScroll, injectStyles, SORTS };
+  window.View = { head, edge, figure, sheetButton, scope, group, sort, set, get: () => ({ ...V }), sortLabel, controls, bind, onChange: (f) => listeners.push(f), mountScroll, injectStyles, SORTS };
 })();

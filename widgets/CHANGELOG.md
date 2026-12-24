@@ -10,6 +10,9 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 - **The header, its menus and the page's popups come from the shared navigation** (`nav/`), the one Break uses, which has versions of its own (#145). A released version loads `nav/latest/`, so a new navigation reaches it without a widget release. The header looks and works as before, except that the keyboard's focus outline in it is yellow, as on Break.
 - Which set a document is, and the visitor's access to it, moved to `lib/setdoc.js`. The widget no longer reads the document's list of pages.
 
+### Removed
+- **`breakdown.html`, the old Break page inside Grist,** with the files only it used: `lib/nav.js`, `lib/breaks.js` and `lib/runs.js`. No document has had the page since v15. v16 and earlier still hold it, and Break itself uses v14's files.
+
 ## v16 — 2026-12-23
 
 **No doc changes are needed for this release.** The template for new sets is refreshed from the Sandbox: it no longer has the Break page or the rule that hid box prices.
