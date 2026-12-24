@@ -16,7 +16,10 @@ Soccer card checklists: the data is in Grist, one document per set. The widgets 
 | `break/v1/`, … | Released and frozen, like the widgets'. The live page, `/break/`, is made from the one named in `break/LATEST` |
 | `nav/dev/` | Changes to the shared navigation go here. A new version may only add to what pages use: see [Navigation](README.md#navigation) |
 | `nav/v1/`, … | Released and frozen. `nav/latest/` is generated, like the widgets' |
+| `versions/` | Generated when the site is published, by `scripts/versions.py`. Never commit it |
 | `sets.json` | Read by every live set and by Break as soon as it's merged |
+
+`python3 scripts/versions.py` prints which version of each part is live, what it loads, and whether dev has changed.
 
 ## Testing
 ```
@@ -24,6 +27,7 @@ pip install playwright && python3 -m playwright install chromium
 python3 tests/widget_test.py        # widgets/dev, about 2 minutes
 python3 tests/break_page_test.py    # break/dev
 python3 tests/nav_test.py           # nav/dev
+python3 tests/versions_test.py      # the versions page
 ```
 Set `CHROME_PATH` to use an installed Chrome. Add a test for every fault you fix.
 

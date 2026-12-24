@@ -2,7 +2,7 @@
 # Builds the GitHub Pages site into _site/.
 # Copies every tracked file except .github/, scripts/ and tests/, then publishes the
 # version named in widgets/LATEST as widgets/latest/, the one named in break/LATEST at /break/, and the one named in
-# nav/LATEST as nav/latest/ (from its first release on).
+# nav/LATEST as nav/latest/ (from its first release on). Last, it makes versions/, the page of what's live and in dev.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -51,6 +51,10 @@ if [ -e nav/latest ]; then
   echo "nav/latest is generated at publish time; remove it from the repo" >&2
   exit 1
 fi
+if [ -e versions ]; then
+  echo "versions/ is generated at publish time; change scripts/versions.py" >&2
+  exit 1
+fi
 # nav/dev changes with every merge, so nothing released may load it.
 if grep -lE 'src="[^"]*nav/dev/' widgets/v*/*.html break/v*/*.html; then
   echo "A released page loads nav/dev/. Change it to nav/latest/, or to a numbered version" >&2
@@ -89,6 +93,8 @@ for page in [*site.glob("widgets/**/*.html"), *site.glob("break/**/index.html")]
         if ("break" in page.parts or "/nav/" in src) and not (page.parent / src).resolve().is_file():
             sys.exit(f"{page} asks for {src}, which isn't there")
 PY
+
+python3 scripts/versions.py --html _site/versions/index.html
 
 echo "Published widgets/latest from widgets/$version"
 echo "Published break/ from break/$break_version"

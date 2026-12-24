@@ -136,8 +136,15 @@ Break is released apart from the widgets, in the same way:
 
 **To roll back,** change `nav/LATEST` to the previous version. To hold back one page, release it with a numbered folder in place of `nav/latest/`.
 
+### What's live and in dev
+[`/versions/`](https://inniscor.github.io/inni_checklists/versions/) lists every part with its live version, the day it was released, the versions of other parts it loads, and what's in dev. It points out a part that loads an older version than the live one. No page links to it.
+
+`scripts/versions.py` makes it each time the site is published, from the `LATEST` files, the changelogs and the pages' script tags, so there's nothing to keep up by hand. Dev counts the changes noted under **Unreleased**; "Changed, 0 notes" means the files differ from the live version and the changelog doesn't say how.
+
+`python3 scripts/versions.py` prints the same as a table, for the branch you're on. Neither can tell which widget address a Grist document uses: that's set in Grist.
+
 ### Building locally
-`bash scripts/build-site.sh` writes the site to `_site/`. It fails if a `LATEST` names a missing version, if a released page loads `nav/dev/`, or if `widgets/latest/`, `nav/latest/` or a file it makes in `break/` was committed.
+`bash scripts/build-site.sh` writes the site to `_site/`. It fails if a `LATEST` names a missing version, if a released page loads `nav/dev/`, or if `widgets/latest/`, `nav/latest/`, `versions/` or a file it makes in `break/` was committed.
 
 ## Set list
 
@@ -190,5 +197,7 @@ python3 tests/widget_test.py widgets/v4   # a release folder
 `python3 tests/break_page_test.py` does the same for Break, with two stand-in sets: `break/dev` unless you name another folder. It also builds the site and checks that dev and live keep their saved breaks apart.
 
 `python3 tests/nav_test.py` tests the shared navigation by itself: `nav/dev` unless you name another folder.
+
+`python3 tests/versions_test.py` tests the versions page and its table, with made-up parts and with this repository.
 
 Set `CHROME_PATH` to use an installed Chrome instead. The scripts exit non-zero if a check fails or the page throws an error. `tests/` isn't published to the site.

@@ -37,6 +37,8 @@ jobs:
         run: |
           pip install playwright
           python -m playwright install --with-deps chromium
+      - name: Test the versions page
+        run: python tests/versions_test.py
       - name: Test nav/dev
         run: python tests/nav_test.py nav/dev
       - name: Test widgets/dev
