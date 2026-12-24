@@ -221,7 +221,7 @@
     GroupView.mount({ main: $('.cols'), cards: () => D.cards, pulls: () => D.pulls, parsBySubset: () => D.parsBySubset, excByKey: () => D.excByKey,
       tint: (t) => D.teamTint.get(t), color: (t) => D.baseColor.get(t) || D.teamTint.get(t) || '#D6D2C9', homes: () => D.basePlayerTeam, beside: besideHer,
       stats: () => ({ model: statsModel(), product: S.f.product.size ? new Set([...S.f.product].map(Number)) : null, name: D.products.filter((p) => S.f.product.has(String(p.id))).map((p) => p.Product).join(', ') }),
-      back: () => ({ ones: '1/1s', breakdown: 'Breakdown' })[S.tab] || 'Checklist', changed: () => render(), openOne: showOneOfOne });
+      back: () => ({ ones: '1/1s', breakdown: 'Rankings' })[S.tab] || 'Checklist', changed: () => render(), openOne: showOneOfOne });
   }
 
   // ---------- filtering ----------
@@ -368,7 +368,7 @@
   }
   // The header (nav/): the set's name, which opens the menu of checklists, and the tabs. A team's or a watchlist's page
   // takes the list's place, behind the tabs, so none of them is selected.
-  const TABS = [['checklist', 'Checklist'], ['ones', '1/1s'], ['breakdown', 'Breakdown']];
+  const TABS = [['checklist', 'Checklist'], ['ones', '1/1s'], ['breakdown', 'Rankings']];
   function header(selected = null) {
     const doc = SetDoc.shown();
     Nav.header({ title: doc.title, sub: doc.sub, menu: doc.others ? { id: 'setbtn', says: 'Switch checklist', open: (b) => Nav.menu(b, { label: 'Checklists', cls: 'setmenu', groups: Nav.setGroups({ featured: true, current: doc.id }) }) } : null,

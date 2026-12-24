@@ -4,6 +4,11 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+**No doc changes are needed.**
+
+### Changed
+- **The Breakdown tab is called Rankings,** so it isn't confused with Break (#163). Only the label changes: a visitor comes back to the tab they left, and the code keeps the old name.
+
 ## v17 — 2026-12-24
 
 **No doc changes are needed.**
