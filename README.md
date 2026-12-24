@@ -113,7 +113,7 @@ Break is released apart from the widgets, in the same way:
 
 **To change Break,** edit `break/dev/`, run `python3 tests/break_page_test.py`, and note the change under **Unreleased** in `break/CHANGELOG.md`.
 
-**To release,** open one PR that copies `break/dev/` to the next numbered folder, names it in `break/LATEST`, and turns **Unreleased** in `break/CHANGELOG.md` into that version and date, with a fresh **Unreleased** above it. The copy needs no edits. Run `python3 tests/break_page_test.py break/v2` on the new folder first.
+**To release,** open one PR that copies `break/dev/` to the next numbered folder, names it in `break/LATEST`, and turns **Unreleased** in `break/CHANGELOG.md` into that version and date, with a fresh **Unreleased** above it. In the copy, change `nav/dev/` to `nav/latest/` in `index.html`; that's its only edit. Run `python3 tests/break_page_test.py break/v3` (its folder) first.
 
 **To roll back,** change `break/LATEST` to the previous version.
 
