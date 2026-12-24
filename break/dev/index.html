@@ -24,16 +24,15 @@
 <script src="../../widgets/v14/lib/search.js"></script>
 <script src="../../widgets/v14/lib/ranks.js"></script>
 <script src="../../widgets/v14/lib/legend.js"></script>
-<script src="../../widgets/v14/lib/nav.js"></script>
+<!-- The navigation has versions of its own (nav/). A release of this page asks for nav/latest/ instead of nav/dev/. -->
+<script src="../../nav/dev/nav.js"></script>
 <script src="../../widgets/v14/lib/view.js"></script>
 <script src="lib/breaks.js"></script>
 <script src="../../widgets/v14/lib/runs.js"></script>
 <script src="lib/breaknav.js"></script>
 <style>
   /* Dev says so in the header and with a line along the top of the window, which stays while the page scrolls. */
-  .devtag { display: none; } .isdev .devtag { display: inline-block; margin-left: 4px; padding: 3px 9px; border-radius: 5px; background: var(--orange, #B85A22); color: #fff; font: 700 15px var(--cond); letter-spacing: .06em; text-transform: uppercase; vertical-align: middle; }
   .isdev body::before { content: ""; position: fixed; z-index: 60; top: 0; left: 0; right: 0; height: 5px; background: var(--orange, #B85A22); pointer-events: none; }
-  .navtabs[hidden] { display: none; }
   .wrap { padding-top: 18px; } #gv .back { margin-top: 0; }
   /* Pinned players show as chips under the search box, like the checklist's filter chips. The toolbar (search and
      chips), the summary row (count, Expand all, Group by, Sort by) and Back to top are shared with the checklist (lib/view.js). */
@@ -169,11 +168,7 @@
 </style>
 </head>
 <body>
-<header class="band" id="band"><div class="bandin">
-  <div class="bandrow"><div class="sethead" id="sethead"><div class="setblock"><h1 class="setbtn">Break</h1><span class="devtag">Dev</span></div></div>
-  <button class="custbtn" id="custbtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctdrawer" aria-label="Customize" title="Customize"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M18.55 9.53 L21.31 10.11 L21.31 13.89 L18.55 14.47 L18.38 14.89 L19.92 17.25 L17.25 19.92 L14.89 18.38 L14.47 18.55 L13.89 21.31 L10.11 21.31 L9.53 18.55 L9.11 18.38 L6.75 19.92 L4.08 17.25 L5.62 14.89 L5.45 14.47 L2.69 13.89 L2.69 10.11 L5.45 9.53 L5.62 9.11 L4.08 6.75 L6.75 4.08 L9.11 5.62 L9.53 5.45 L10.11 2.69 L13.89 2.69 L14.47 5.45 L14.89 5.62 L17.25 4.08 L19.92 6.75 L18.38 9.11 Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-  <div class="tabs navtabs" id="bnav" hidden><div class="tgroup" role="tablist" aria-label="Views"><button class="tab" role="tab" id="tab-break" aria-selected="false">Break</button><button class="tab" role="tab" id="tab-active" aria-selected="false" hidden>Active</button><button class="tab" role="tab" id="tab-finished" aria-selected="false" hidden>Finished</button></div><span class="tsep" aria-hidden="true"></span><nav class="tgroup" aria-label="Checklists"><span id="blinks"></span><button class="tab" id="tab-lists" aria-haspopup="menu" aria-expanded="false"><span class="lg">All checklists</span><span class="sm">Checklists</span><svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></nav><button id="bnew"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v8M2 6h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>New break</span></button></div>
-</div></header>
+<header id="band"></header>
 <main class="wrap" id="main">
   <!-- What the tabs show: a break, or one of the lists (lib/breaknav.js). -->
   <div id="bpanel">
@@ -206,7 +201,11 @@
 
 <script>
 (() => {
-  if (!window.Channel || !window.Page || !window.SetData || !window.Search || !window.Ranks || !window.Steps) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  if (!window.Channel || !window.Page || !window.Nav || !Nav.header || !window.SetData || !window.Search || !window.Ranks || !window.Steps) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  Nav.mount(document.querySelector('#band'), { tools: [{ id: 'custbtn', label: 'Customize', icon: 'gear', controls: 'ctdrawer' }],
+    // The break's checklists are in the header while they fit, and in the summary bar otherwise.
+    fitted: () => { if (D.mounted && !BreakNav.page()) renderBreakbar(); } });
+  Nav.header({ title: 'Break', badge: Channel.dev && 'Dev' });
   const { $, esc, toast } = Page, pct1 = Page.pct, { x: XI } = Page.icons;
   // Dollars: cents under $100, whole dollars from there.
   const money = (x) => x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -263,7 +262,7 @@
         imported: () => { BreakNav.setPage(null); Runs.pick(null); },
       });
       Runs.mount({ doc: () => DOC, toast, changed: () => { renderBreakbar(); render(); } });
-      BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, bar: () => renderBreakbar(), reset: resetView, start: startEdit, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
+      BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
         chosen: () => running() ? Runs.active().products || [] : counted().map((p) => p.id) });
       bind();
     }
@@ -422,7 +421,7 @@
   const typeName = (t) => t === 'player' ? 'Player break' : 'Team break';
   // A box's name. Where the header has no room for the break's checklists, it's the link to its own.
   function boxName(id, name) {
-    const set = BreakNav.narrow() && Sets.setOf(id), at = set && Sets.years().flatMap((y) => y.sets).find((x) => x.doc === set.doc);
+    const set = Nav.tight() && Sets.setOf(id), at = set && Sets.years().flatMap((y) => y.sets).find((x) => x.doc === set.doc);
     return at ? `<a href="${esc(at.url)}" target="_top">${esc(name)}</a>` : esc(name);
   }
   function summaryHtml() {
@@ -830,9 +829,7 @@
     updateViewBtn = View.sheetButton($('#viewsheet'), {
       offered, changed: () => { render(); }, actions: () => [], onAction: () => {},
     });
-    View.tabs(document.querySelector('.navtabs [role="tablist"]'), $('#bpanel'));
     View.onChange(() => render());
-    $('#tab-break').onclick = () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); };
     // The box editor: prices, Quantity fields and Other update the list as they change; inputs keep focus.
     const bar = $('#breakbar'), resort = () => { S.order = null; }, prodOf = (el) => { const l = el.closest('[data-prod]'); return l && Number(l.dataset.prod); };
     bar.addEventListener('input', (e) => {
@@ -980,13 +977,13 @@
 
   // ---------- boot ----------
   if (!window.Sets || !window.Breaks || !Breaks.spots || !window.BreakNav || !SetStats.boxModel) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
-  Nav.injectStyles();
   const start = async () => {
     $('#list').innerHTML = '<div class="empty">Loading…</div>';
     try { await Sets.load(); } catch (e) {
       $('#list').innerHTML = `<div class="empty" role="alert"><p>Loading failed: ${esc(e.message)}</p><button class="btn" id="retry">Try again</button></div>`;
       $('#retry').onclick = start; return;
     }
+    Nav.sets({ years: Sets.years() });
     await loadAll();
     // A pull logged in a checklist shows here within 20 seconds, or as soon as this page is shown again.
     setInterval(checkPulls, 20000);
