@@ -411,6 +411,20 @@ def test_run_before(browser, base):
     check("before: deleting one run keeps the break for the others", [b["id"] for b in kept] == ["a", "b"] and pg.is_visible("#bmenu")); pg.context.close()
 
 
+def test_loading(browser, base):
+    """While the sets load, the search and the sort aren't shown: what's opened may have neither (a finished break, or no breaks)."""
+    data = stand_ins(); first = open_page(browser, base, data)
+    def during(what, after):
+        pg = first.context.new_page(); held = []
+        pg.route("**/api/docs/**", lambda r: held.append(r)); pg.route("**/sets.json", lambda r: r.fulfill(content_type="application/json", body=json.dumps(SETS))); pg.route("**/fonts.g*/**", lambda r: r.abort())
+        pg.goto(f"{base}/{FOLDER}/"); pg.wait_for_timeout(300); shown = [q for q in ("#q", "#summary", "#breakbar") if pg.is_visible(q)]
+        check(f"loading, {what}: only Loading is shown ({shown})", not shown and "Loading" in pg.text_content("#list"))
+        for r in held: r.abort()
+        pg.close()
+        pg = open_page(browser, base, data, keep=first.context); check(f"loading, {what}: then the search is {'there' if after else 'left out'}", pg.is_visible("#q") == after); pg.close()
+    during("no breaks", False); new_break(first, "One", ("Prizm Black Hobby", 6, 150)); during("a break", True); finish(first); during("a finished break", False); first.context.close()
+
+
 def test_two_tabs(browser, base):
     """A change in one tab reaches the other, and neither changes it back."""
     data = stand_ins(); a = open_page(browser, base, data, w=1280); new_break(a, "One", ("Prizm Black Hobby", 6, 150)); new_break(a, "Two", ("Crown Royale Hobby Box", 4))
@@ -498,7 +512,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_two_tabs, test_navigation_fits, test_dev_and_live):
             try: fn(browser, base)
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()

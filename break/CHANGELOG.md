@@ -11,6 +11,7 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 - An imported break is shown at once, even when a run was open.
 - Saved breaks now keep when they were last saved, and the browser keeps the last breaks opened (`bk:recent`). v1 can still read everything saved.
 - **The header is drawn by the shared navigation** (`nav/`), which has versions of its own (#144). Nothing looks or works differently. A release of Break has to load `nav/latest/` in place of `nav/dev/`, so the navigation needs a release first.
+- The search box no longer shows for a moment while the page loads, when what opens has none: a finished break, or no breaks.
 
 ## v1 — 2026-12-23
 
