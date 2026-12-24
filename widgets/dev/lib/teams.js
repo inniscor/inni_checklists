@@ -1,12 +1,12 @@
 // The Customize drawer, shared by every widget page in this folder, and the grouping of cards by team. Each feature adds
-// its own section to the drawer: Watchlists (lib/watchlists.js) and the owner's Break (lib/breaks.js).
+// its own section to the drawer: Watchlists (lib/watchlists.js) and Break's own.
 //
 //   MyTeams.mount({ toast })   once, after the page's data has loaded
 //   MyTeams.render(soft)       with the page's render; redraws the open drawer, unless the visitor is typing in it
 //   MyTeams.addSection({ html, click, change })   html() → its markup ('' to hide it); click(e) and change(e) → true when
 //     the event was its own. MyTeams.redraw() redraws the drawer.
 //   MyTeams.assign(from, groups, byPlayer)   sets each card's teams, with some players claimed by named groups: a break's
-//     custom spots (breakdown.html). With no groups, every card keeps the doc's teams.
+//     custom spots (break/). With no groups, every card keeps the doc's teams.
 // (The names are from My teams, which was here until Dec 2026; watchlists replaced it.)
 // The page's markup has the Customize button (#custbtn); the drawer is added to <body> here.
 (function () {
@@ -50,7 +50,7 @@
 
   // ---------- grouping ----------
   // Give each card its teams, with some players claimed by named groups: { name, players } each. Sets c.teams, c.Team and
-  // c.playerTeams; returns { customNames, playerTeam }. A break's custom spots use it (breakdown.html). byPlayer: an unclaimed player's group is her own name, as in a player break, not her team.
+  // c.playerTeams; returns { customNames, playerTeam }. A break's custom spots use it (break/). byPlayer: an unclaimed player's group is her own name, as in a player break, not her team.
   function assign({ cards, basePlayerTeam, players }, groups, byPlayer) {
     const claims = new Map();
     for (const t of groups) for (const p of t.players) claims.set(norm(p), t.name);
@@ -203,7 +203,7 @@
     }
     const panel = $('#ctpanel'), drawer = $('#ctdrawer');
     const btn = $('#custbtn'); if (btn) btn.onclick = () => ui.open ? closeDrawer() : openDrawer();
-    // Phones: the drawer is a bottom sheet that closes when dragged down by its handle or title (lib/nav.js).
+    // Phones: the drawer is a bottom sheet that closes when dragged down by its handle or title (nav/).
     if (window.Nav && Nav.dragClose) Nav.dragClose(drawer, closeDrawer, '.dgrab, .dhead');
     $('#ctclose').onclick = closeDrawer;
     $('#ctimpbtn').onclick = () => { ui.box = ui.box && ui.box.mode === 'import' ? null : { mode: 'import' }; render(); (ui.box ? $('#ctboxin') : $('#ctimpbtn'))?.focus(); };

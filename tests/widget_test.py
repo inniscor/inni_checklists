@@ -29,6 +29,9 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 WIDGET = ROOT / (sys.argv[1] if len(sys.argv) > 1 else "widgets/dev") / "index.html"
+# The shared navigation it loads (nav/): the folder itself, or for nav/latest/ the one named in nav/LATEST.
+NAV = re.search(r'src="\.\./\.\./(nav/(\w+))/nav\.js"', WIDGET.read_text())
+NAV_DIR = NAV and ROOT / "nav" / ((ROOT / "nav/LATEST").read_text().strip() if NAV[2] == "latest" else NAV[2])
 DEMO = json.loads((ROOT / "tests/fixtures/demo.json").read_text())
 SETS = json.loads((ROOT / "sets.json").read_text())
 PLUGIN_TAG = '<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>'
@@ -60,7 +63,7 @@ def demo_page(browser, tab="checklist", by="subset", w=760, h=900, demo=None, se
         js += f"localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});"
     f = TMP / f"demo_{tab}_{w}.html"
     # The page is written to a temp folder, so files beside the widget (lib/) are loaded from the widget folder itself.
-    f.write_text(WIDGET.read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/'))
+    f.write_text(WIDGET.read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/').replace('src="../../nav/', f'src="{(ROOT / "nav").as_uri()}/').replace("nav/latest/", f"nav/{NAV_DIR.name}/" if NAV_DIR else "nav/latest/"))
     pg = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
     pg.set_default_timeout(5000)
     pg.on("pageerror", lambda e: page_errors.append(str(e)))
@@ -69,11 +72,8 @@ def demo_page(browser, tab="checklist", by="subset", w=760, h=900, demo=None, se
     return pg
 
 
-DASH = WIDGET.parent / "breakdown.html"
-
-
-def dash_page(browser, w=760, h=900, demo=None, custom=None, doc="pCMKPajFwTiuzyVLySNiMT", sets=SETS, pages=PAGES, storage=None, brk=False):
-    """The Breakdown (a tab of the widget), or with brk the Break page (breakdown.html beside it), in demo mode, like demo_page."""
+def dash_page(browser, w=760, h=900, demo=None, custom=None, doc="pCMKPajFwTiuzyVLySNiMT", sets=SETS, pages=PAGES, storage=None):
+    """The Breakdown (a tab of the widget), in demo mode, like demo_page."""
     js = ("localStorage.clear();localStorage.setItem('cl:tab','\"breakdown\"');"
           f"window.DEMO_DATA={json.dumps(demo or DEMO)};window.DEMO_SETS={json.dumps(sets)};"
           f"window.DEMO_DOC_ID={json.dumps(doc)};window.DEMO_DOC_NAME='Checklist Sandbox';window.DEMO_PAGES={json.dumps(pages)};")
@@ -81,8 +81,8 @@ def dash_page(browser, w=760, h=900, demo=None, custom=None, doc="pCMKPajFwTiuzy
         js += f"localStorage.setItem('cl:customTeams',{json.dumps(json.dumps(custom))});"
     for k, v in (storage or {}).items():
         js += f"localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});"
-    f = TMP / f"dash_{w}{'_break' if brk else ''}.html"
-    f.write_text((DASH if brk else WIDGET).read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/'))
+    f = TMP / f"dash_{w}.html"
+    f.write_text(WIDGET.read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/').replace('src="../../nav/', f'src="{(ROOT / "nav").as_uri()}/').replace("nav/latest/", f"nav/{NAV_DIR.name}/" if NAV_DIR else "nav/latest/"))
     pg = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
     pg.set_default_timeout(5000)
     pg.on("pageerror", lambda e: page_errors.append(str(e)))
@@ -152,8 +152,6 @@ def sort_options(pg):
 
 
 def test_dashboard(browser):
-    if not DASH.exists():
-        return
     pg = dash_page(browser)
     check("breakdown: set name from sets.json; the header's Breakdown tab is selected",
           pg.inner_text("#setbtn").strip().upper() == "PRIZM BLACK" and pg.get_attribute("#tab-breakdown", "aria-selected") == "true")
@@ -267,7 +265,7 @@ def test_accessibility(browser):
     pg = demo_page(browser, "checklist", by="subset", w=1280)
     check("a11y: one main landmark holds the list, and the set name is the page's h1",
           pg.evaluate("() => document.querySelectorAll('main').length === 1 && !!document.querySelector('main #list') && document.querySelector('h1')?.textContent.includes('Prizm Black') && document.querySelectorAll('header').length === 1"))
-    check("a11y: the header's tabs are the in-page views", pg.evaluate("() => [...document.querySelectorAll('.navtabs .tab')].every((t) => t.matches('[role=tablist] [role=tab]'))"))
+    check("a11y: the header's tabs are the in-page views", pg.evaluate("() => [...document.querySelectorAll('.navtabs .tab')].filter((t) => t.offsetParent).every((t) => t.matches('[role=tablist] [role=tab]'))"))
     pg.click('.ghead:has-text("Base")')
     pg.focus('button[data-card="1"]'); pg.keyboard.press("Enter"); pg.wait_for_timeout(100)
     check("a11y: a card opened from the keyboard moves focus into its parallels, which the card points to",
@@ -409,8 +407,6 @@ def test_type_badges(browser):
 
 
 def test_value(browser):
-    if not DASH.exists():
-        return
     # Without weights: no Value option, no Value row.
     pg = dash_page(browser)
     check("value: no player weights, no Value % in Sort by", "Value %" not in sort_options(pg))
@@ -445,25 +441,6 @@ def test_value(browser):
     pg.close()
 
 
-def break_edit(pg):
-    """Enter edit mode (Edit break, or New break when the set has none), if it isn't on already."""
-    if pg.query_selector("#beditor") is None:
-        pg.click("#bedit, #bnew")
-
-
-def break_type(pg, kind):
-    """Edit mode's Type: 'team' or 'player'."""
-    break_edit(pg)
-    pg.click(f'[data-btype="{kind}"]')
-
-
-def break_add(pg, text):
-    """The box editor's "Add a box": type, then Enter adds the first match."""
-    break_edit(pg)
-    pg.fill("#badd", text)
-    pg.press("#badd", "Enter")
-
-
 def export_code(pg, link):
     """Click an Export link with the clipboard stubbed; returns the copied code."""
     pg.evaluate("() => { window.__clip = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (t) => { window.__clip = t; return Promise.resolve(); } } }); }")
@@ -477,132 +454,6 @@ def import_code(pg, code):
     pg.fill("#ctboxin", code); pg.click("#ctboxgo")
 
 
-def set_boxes(pg, pid, n):
-    """Break editor: give a product n boxes (0 removes its line), adding the line from Add a box if needed."""
-    break_edit(pg)
-    sel = f'#breakbar .bline[data-prod="{pid}"]'
-    if n == 0:
-        if pg.query_selector(sel): pg.click(sel + " [data-rm]"); pg.click("[data-rmyes]")
-        return
-    if pg.query_selector(sel) is None:
-        pg.focus("#badd"); pg.click(f'#baddlist li[data-add="{pid}"]')
-    pg.fill(sel + " .bqty", str(n)); pg.press(sel + " .bqty", "Tab")
-
-
-def set_other(pg, value):
-    """Other costs: a flat amount, always in edit mode's cost form."""
-    break_edit(pg)
-    pg.fill("#price", value)
-
-
-def test_break(browser):
-    """The Break tab: a break price split over teams (or players) by their share of the set's value."""
-    if not DASH.exists():
-        return
-    vals = lambda: [(r["name"], r["value"]) for r in dash_rows(pg)]
-    pg = dash_page(browser, demo=valued_demo())
-    check("break: the Checklist widget has no link to Break, though box prices are readable", pg.query_selector("#tab-go-break") is None and pg.query_selector("#breakbar") is None)
-    pg.close()
-    v = valued_demo(); del v["Products"]["Box_Price"]
-    pv = dash_page(browser, brk=True, demo=v)
-    pv.evaluate("() => document.querySelector('#gobreakdown').addEventListener('click', (e) => e.preventDefault())")
-    check("break: an old link to the Breakdown gives them a button to it, and nothing of Break", pv.is_visible("#gobreakdown") and "/p/10" in pv.get_attribute("#gobreakdown", "href") and pv.is_hidden("#tab-break") and pv.is_hidden("#breakbar") and pv.is_hidden("#q") and pv.is_hidden(".tsep"))
-    pv.click("#gobreakdown"); check("break: the button opens the Breakdown tab", pv.evaluate("() => JSON.parse(localStorage.getItem('cl:tab'))") == "breakdown")
-    pv.close()
-    pg = dash_page(browser, brk=True, demo=valued_demo())
-    check("break: tab selected; the summary bar and Sort by show, with no Group by (the break's type decides) and no Product choice",
-          pg.get_attribute("#tab-break", "aria-selected") == "true" and pg.is_visible("#bsummary") and pg.is_visible("#sortbtn")
-          and pg.query_selector("#groupby, #prodrow") is None and pg.inner_text("#bnew") == "New break")
-    check("break: without a price, teams show their share of the value; the summary just counts spots",
-          vals()[0] == ("Washington Spirit", "34.4%") and pg.inner_text("#count").strip() == "6 spots" and pg.inner_text("#btotal") == "$0")
-    set_other(pg, "1,000")
-    rows = vals()
-    check("break: a price turns each team's share into its cost, ranked by value",
-          rows[:3] == [("Washington Spirit", "$344"), ("Kansas City Current", "$227"), ("Gotham FC", "$188")] and dash_rows(pg)[0]["small"] == "34.4%")
-    check("break: team costs are whole dollars that add up exactly to the break price",
-          all("." not in v for _, v in rows) and sum(int(v.replace("$", "").replace(",", "")) for _, v in rows) == 1000)
-    check("break: the summary names the price", "$1,000 break" in pg.inner_text("#count") and pg.inner_text("#btotal2") == "$1,000")
-    check("break: the price box keeps focus while typing", pg.evaluate("() => document.activeElement.id") == "price")
-    pg.fill("#price", "$80")
-    rows = vals()
-    check(f"break: a small break still prices spots in whole dollars that add up ({rows})",
-          all("." not in v for _, v in rows) and sum(int(v[1:]) for _, v in rows) == 80)
-    dash_open(pg, "Kansas City Current")
-    costs = [p["value"] for p in dash_players(pg, "Kansas City Current")]
-    check(f"break: a team opens to its players' costs, in whole dollars ({costs})", len(costs) == 2 and all(c.startswith("$") and "." not in c for c in costs))
-    pg.keyboard.press("Escape")
-    break_type(pg, "player")
-    rows = vals()
-    check("break: a player break lists every player as a spot, ranked by value, with her cost",
-          len(rows) == 9 and rows[0][0] == "Trinity Rodman" and rows[1][0] == "Temwa Chawinga" and sum(int(v[1:]) for _, v in rows) == 80
-          and pg.inner_text("#count").startswith("9 spots"))
-    check("break: a player's row names her again under Players", pg.inner_text("#list .prow2 td.pt").strip() == "Trinity Rodman")
-    pg.fill("#q", "gotham")
-    check("break: searching a team name shows its players", {n for n, _ in vals()} == {"Rose Lavelle", "Esther Gonzalez", "Jaedyn Shaw"})
-    pg.fill("#q", "")
-    pg.fill("#price", "abc")
-    check("break: a price that isn't a number counts as none", vals()[0] == ("Trinity Rodman", "34.4%"))
-    pg.close()
-    pg = dash_page(browser, demo=valued_demo(), storage={"cl:view": {"groupBy": "team", "sortBy": "value"}})
-    check("break: the Breakdown's values are shares", vals()[0] == ("Washington Spirit", "34.4%"))
-    pg.close()
-
-    # Boxes from the doc's Products: added from "Add a box", each with a box price (Box_Price prefilled) and a Quantity.
-    d = valued_demo()
-    d["Products"] = {"id": [1, 2], "Product": ["Hobby", "Hobby FOTL"], "Box_Price": [150, None]}
-    pg = dash_page(browser, brk=True, demo=d)
-    line = lambda pid: f'#breakbar .bline[data-prod="{pid}"]'
-    break_edit(pg)
-    check("boxes: the editor starts with no lines; Add a box offers the products",
-          pg.query_selector("#breakbar .bline[data-prod]") is None and (pg.focus("#badd") or True)
-          and pg.evaluate("() => [...document.querySelectorAll('#baddlist li')].map((x) => x.textContent)") == ["Hobby", "Hobby FOTL"])
-    check("boxes: Other costs and Fees are always there, with nothing to add or remove",
-          pg.is_visible("#price") and pg.is_visible("#fee") and pg.query_selector(".bcost .brm") is None and pg.inner_text("#btotal2") == "$0")
-    break_add(pg, "hob")
-    check("boxes: Enter adds the first match with 1 box, its doc price, and moves to its Quantity",
-          pg.input_value(line(1) + " .bprice") == "150" and pg.input_value(line(1) + " .bqty") == "1"
-          and pg.evaluate("() => document.activeElement.classList.contains('bqty')")
-          and pg.query_selector(line(1) + " .binfo") is None)
-    pg.keyboard.type("2")
-    check("boxes: typing a quantity prices the break", pg.inner_text(line(1) + " .bsum") == "$300" and pg.inner_text("#btotal2") == "$300"
-          and vals()[0] == ("Washington Spirit", "$104") and sum(int(v[1:]) for _, v in vals()) == 300 and "$300 break" in pg.inner_text("#count"))
-    set_other(pg, "50")
-    check("boxes: Other costs adds to the boxes", pg.inner_text("#btotal2") == "$350" and pg.inner_text("#bboxsum") == "$300" and pg.inner_text("#pricesum") == "$50.00")
-    pg.fill("#fee", "10%")
-    rows = [int(v[1:].replace(",", "")) for _, v in vals()]
-    check(f"boxes: Fees is a percentage of the boxes and Other costs together, and the spots split the total ({sum(rows)})",
-          pg.inner_text("#feesum") == "$35.00" and pg.inner_text("#btotal2") == "$385" and sum(rows) == 385)
-    pg.fill("#fee", "250"); pg.click("#q")
-    check("boxes: Fees stops at 100%", pg.input_value("#fee") == "100" and pg.inner_text("#btotal2") == "$700")
-    pg.fill("#fee", ""); pg.click("#q")
-    check("boxes: clearing Fees takes them off", pg.inner_text("#btotal2") == "$350" and pg.inner_text("#feesum") == "$0")
-    break_add(pg, "fotl")
-    check("boxes: a counted box with no price counts as $0", pg.inner_text(line(2) + " .bsum") == "$0.00" and pg.inner_text("#btotal2") == "$350")
-    pg.fill(line(2) + " .bprice", "200")
-    check("boxes: typing a box price adds the box", pg.inner_text(line(2) + " .bsum") == "$200" and pg.inner_text("#btotal2") == "$550"
-          and pg.evaluate("() => document.activeElement.classList.contains('bprice')"))
-    pg.fill(line(1) + " .bprice", "175")
-    check("boxes: a doc's box price can be typed over", pg.inner_text("#btotal2") == "$600")
-    pg.focus(line(1) + " .bqty"); pg.keyboard.press("ArrowDown")
-    check("boxes: ArrowDown takes a box away", pg.input_value(line(1) + " .bqty") == "1" and pg.inner_text("#btotal2") == "$425")
-    pg.click(line(2) + " [data-rm]")
-    check("boxes: × asks first", "Remove Hobby FOTL?" in pg.inner_text(line(2)) and pg.inner_text("#btotal2") == "$425")
-    pg.click(line(2) + " [data-rmyes]")
-    check("boxes: Remove drops the line", pg.query_selector(line(2)) is None and pg.inner_text("#btotal2") == "$225")
-    pg.click("#esave")
-    check("boxes: Save leaves edit mode, summed up in the bar", pg.query_selector("#beditor") is None and pg.inner_text("#btotal") == "$225")
-    pg.close()
-
-    pg = dash_page(browser, brk=True, w=390, demo=d)
-    break_add(pg, "hob"); set_other(pg, "2350")
-    check("break: the editor and costs fit on a phone",
-          pg.evaluate("() => [...document.querySelectorAll('#breakbar, #breakbar .bline > *, .group')].every((g) => g.getBoundingClientRect().right <= innerWidth)"))
-    break_type(pg, "player")
-    check("break: player rows fit on a phone", pg.evaluate("() => [...document.querySelectorAll('.group')].every((g) => g.getBoundingClientRect().right <= innerWidth)"))
-    pg.screenshot(path=str(TMP / "break_390.png"), full_page=True)
-    pg.close()
-
-
 def boxes_demo():
     d = valued_demo()
     d["Products"] = {"id": [1, 2], "Product": ["Hobby", "Hobby FOTL"], "Box_Price": [150, None]}
@@ -610,396 +461,6 @@ def boxes_demo():
 
 
 DOC = "pCMKPajFwTiuzyVLySNiMT"
-
-
-def code_data(code):
-    import base64
-    return json.loads(base64.b64decode(code.split(":", 1)[1]).decode())
-
-
-def test_saved_break(browser):
-    """Breaks are saved per set in this browser, several per set, changed only in edit mode, with a share code."""
-    if not DASH.exists():
-        return
-    import base64
-    line = lambda pid: f'#breakbar .bline[data-prod="{pid}"]'
-    stored = lambda pg, key="cl:breaks2": pg.evaluate("(k) => JSON.parse(localStorage.getItem(k) || 'null')", key)
-    mine = lambda pg: (stored(pg) or {}).get("sets", {}).get(DOC, {})
-    pg = dash_page(browser, brk=True, demo=boxes_demo())
-    break_add(pg, "hobby"); pg.keyboard.type("2"); break_add(pg, "fotl")
-    pg.fill(line(2) + " .bprice", "200"); set_other(pg, "50")
-    m = mine(pg)
-    check("saved break: an unfinished break is kept as a draft, not in the list",
-          m.get("list") == [] and (m.get("draft") or {}).get("boxes") == {"hobby": {"qty": 2}, "hobby fotl": {"qty": 1, "price": 200}} and m["draft"].get("other") == 50)
-    draft = stored(pg)
-    pg.close()
-    pg = dash_page(browser, brk=True, demo=boxes_demo(), storage={"cl:breaks2": draft})
-    check("saved break: the draft comes back in edit mode on the next visit",
-          pg.input_value(line(1) + " .bqty") == "2" and pg.input_value("#price") == "50" and pg.is_visible("#esave") and pg.query_selector("#bdelete") is None)
-    check("saved break: without a name, the break is called by its boxes", pg.get_attribute("#bnamein", "placeholder") == "2 Hobby + 1 Hobby FOTL")
-    pg.click("#esave")
-    m = mine(pg); b = (m.get("list") or [{}])[0]
-    check("saved break: Save keeps it under this doc, with the set's name, as a team break",
-          m.get("draft") is None and len(m["list"]) == 1 and b["type"] == "team" and b["boxes"] == {"hobby": {"qty": 2}, "hobby fotl": {"qty": 1, "price": 200}} and b["other"] == 50 and m["name"] == "Prizm Black" and m["current"] == b["id"])
-    saved = stored(pg)
-    pg.close()
-
-    pg = dash_page(browser, brk=True, demo=boxes_demo(), storage={"cl:breaks2": saved})
-    check("saved break: on the next visit the Break tab opens with the break as it was saved, summed up in the bar",
-          pg.get_attribute("#tab-break", "aria-selected") == "true" and pg.inner_text("#btotal") == "$550" and "Team break · 3 boxes" in pg.inner_text("#bsummary")
-          and "2 × Hobby" in pg.inner_text("#bsummary") and "Other" in pg.inner_text("#bsummary") and "$550 break" in pg.inner_text("#count"))
-    pg.click("#bedit")
-    pg.fill(line(1) + " .bprice", "175")
-    pg.fill(line(1) + " .bprice", "")
-    pg.click("#q")
-    check("saved break: clearing a typed box price goes back to the doc's",
-          pg.input_value(line(1) + " .bprice") == "150" and "price" not in mine(pg)["draft"]["boxes"]["hobby"])
-    pg.click("#ecancel")
-    check("saved break: Cancel with nothing changed leaves at once", pg.query_selector("#beditor") is None and mine(pg)["draft"] is None)
-    pg.click("#bedit"); set_other(pg, "150"); pg.click("#ecancel")
-    check("saved break: Cancel asks before dropping changes", "Discard changes?" in pg.inner_text("#esel") and pg.query_selector("#beditor") is not None)
-    pg.click("[data-ekeep]")
-    check("saved break: Keep editing keeps them", pg.input_value("#price") == "150")
-    pg.click("#ecancel"); pg.click("#ediscard")
-    check("saved break: Discard goes back to the saved break", pg.inner_text("#btotal") == "$550" and mine(pg)["draft"] is None)
-
-    # Several breaks per set: the break's name opens the list.
-    pg.click("#bedit"); pg.fill("#fee", "8.25"); pg.click("#esave")
-    check(f"saved break: Fees are saved and shown in the bar ({pg.inner_text('#bsummary')!r})",
-          mine(pg)["list"][0]["fee"] == 8.25 and pg.inner_text("#btotal") == "$595" and "Fees 8.25% · $45.38" in pg.inner_text("#bsummary"))
-    pg.click("#custbtn"); fee = code_data(export_code(pg, "#bkexport"))[0]["b"][0]; pg.keyboard.press("Escape")
-    check("saved break: an export code carries Other costs and Fees", fee["o"] == 50 and fee["f"] == 8.25)
-    pg.click("#bedit"); pg.fill("#fee", ""); pg.click("#esave")
-    pg.click("#bmenu"); pg.click('[data-bact="copy"]')
-    check("breaks: Duplicate opens a copy to edit", pg.input_value("#bnamein") == "2 Hobby + 1 Hobby FOTL copy")
-    pg.fill("#bnamein", "By player"); pg.click('[data-btype="player"]'); set_boxes(pg, 2, 0); pg.click("#esave")
-    check("breaks: the copy is saved beside the first and shown",
-          len(mine(pg)["list"]) == 2 and pg.inner_text("#bmenu") == "By player" and pg.inner_text("#btotal") == "$350" and "Player break · 2 boxes" in pg.inner_text("#bsummary"))
-    pg.click("#bmenu")
-    check("breaks: the menu lists this set's breaks with their type and boxes",
-          pg.evaluate("() => [...document.querySelectorAll('.breakmenu [data-bpick]')].map((x) => [x.querySelector('b').textContent, x.querySelector('small').textContent, x.getAttribute('aria-checked')])")
-          == [["2 Hobby + 1 Hobby FOTL", "Team break · 3 boxes", "false"], ["By player", "Player break · 2 boxes", "true"]])
-    pg.click(".breakmenu [data-bpick] >> nth=0")
-    check("breaks: picking another shows it", pg.inner_text("#btotal") == "$550" and len(dash_rows(pg)) == 6)
-    pg.click("#bmenu"); pg.click('[data-bact="new"]')
-    check("breaks: New break starts empty", pg.query_selector("#breakbar .bline[data-prod]") is None and pg.input_value("#bnamein") == "")
-    pg.click("#ecancel")
-    pg.click("#bmenu"); pg.click(".breakmenu [data-bpick] >> nth=1"); pg.click("#bedit"); pg.click("#bdelete")
-    check("breaks: Delete break asks first", "Delete break?" in pg.inner_text("#beditor") and len(mine(pg)["list"]) == 2)
-    pg.click("[data-delyes]")
-    check("breaks: Delete removes it and shows one that's left", len(mine(pg)["list"]) == 1 and pg.inner_text("#btotal") == "$550" and pg.query_selector("#beditor") is None)
-
-    pg.click("#custbtn")
-    sec = pg.inner_text("#bksec")
-    check(f"saved break: the Customize drawer has a Break section after Watchlists, with this set's total and Export ({sec!r})",
-          pg.evaluate("() => [...document.querySelectorAll('#ctpanel > .ctsection')].map((x) => x.id)") == ["wlsec", "bksec"]
-          and pg.inner_text("#bktotal") == "$550" and pg.inner_text("#bkexport") == "Export" and pg.query_selector("#bksec textarea") is None)
-    code = export_code(pg, "#bkexport") or "BK2:W10="
-    check("saved break: Export copies a BK2 code for this set's current break alone and says so", code.startswith("BK2:") and [x["d"] for x in code_data(code)] == [DOC] and len(code_data(code)[0]["b"]) == 1
-          and pg.inner_text("#toast") == "Export code copied to clipboard" and pg.query_selector("#ctboxin") is None)
-    import_code(pg, code)
-    check("saved break: an imported break joins the list and is shown", len(mine(pg)["list"]) == 2 and mine(pg)["current"] == mine(pg)["list"][1]["id"] and pg.inner_text("#btotal") == "$550" and pg.query_selector("#ctboxin") is None)
-    old = "BK1:" + base64.b64encode(json.dumps([{"d": DOC, "n": "Prizm Black", "b": [["hobby", 1, None]], "o": 25}]).encode()).decode()
-    import_code(pg, old)
-    check("saved break: a code from before (BK1) still imports, as a team break", pg.inner_text("#btotal") == "$175" and len(mine(pg)["list"]) == 3 and mine(pg)["list"][2]["type"] == "team")
-    import_code(pg, "BK2:abc")
-    check("saved break: a broken code is refused", "Unrecognized code" in pg.inner_text("#toast") and len(mine(pg)["list"]) == 3)
-    pg.click("#ctboxno")
-    pg.evaluate("() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('denied')) } })")
-    pg.click("#bkexport"); pg.wait_for_timeout(50)
-    check("saved break: where the browser won't copy, the code shows in the top box, selected",
-          pg.input_value("#ctboxin").startswith("BK2:") and pg.evaluate("() => document.activeElement.id === 'ctboxin' && document.activeElement.selectionEnd > 10"))
-    pg.close()
-
-    # The one break per set saved by v13 and older.
-    v13 = {"sets": {DOC: {"name": "Prizm Black", "boxes": {"hobby": {"qty": 3}}, "other": 50}}}
-    pg = dash_page(browser, brk=True, demo=boxes_demo(), storage={"cl:breaks": v13})
-    check("saved break: a break from v13 carries over as a team break", pg.inner_text("#btotal") == "$500" and "Team break · 3 boxes" in pg.inner_text("#bsummary"))
-    pg.click("#bedit"); set_other(pg, "0"); pg.click("#esave")
-    check("saved break: v13's own copy stays as it was", stored(pg, "cl:breaks") == v13 and pg.inner_text("#btotal") == "$450")
-    gone = stored(pg)
-    pg.click("#bedit"); pg.click("#bdelete"); pg.click("[data-delyes]")
-    gone = stored(pg)
-    pg.close()
-    pg = dash_page(browser, brk=True, demo=boxes_demo(), storage={"cl:breaks": v13, "cl:breaks2": gone})
-    check("saved break: once deleted, it doesn't come back from v13's copy", pg.inner_text("#btotal") == "$0" and pg.inner_text("#bnew") == "New break")
-    pg.close()
-
-    pg = dash_page(browser, brk=True, demo=boxes_demo(), doc="9Abbfx43q1qk", storage={"cl:breaks2": saved})
-    check("saved break: each set keeps its own breaks; another set starts empty", pg.inner_text("#btotal") == "$0")
-    pg.click("#custbtn")
-    check("saved break: another set with no break of its own has nothing to export", pg.query_selector("#bkexport") is None and pg.inner_text("#bktotal") == "$0")
-    pg.close()
-
-    v = boxes_demo(); del v["Products"]["Box_Price"]
-    pg = dash_page(browser, demo=v, storage={"cl:breaks2": saved})
-    pg.click("#custbtn")
-    check("saved break: no Break section for anyone who can't read box prices", pg.query_selector("#bksec") is None)
-    pg.close()
-
-    pg = demo_page(browser, "checklist", by="team", demo=boxes_demo(), storage={"cl:breaks2": saved})
-    pg.click("#custbtn")
-    check("saved break: the checklist's Customize drawer has no Break section; that's on Break",
-          pg.query_selector("#bksec") is None and pg.query_selector("#wlsec") is not None)
-    pg.close()
-
-
-def test_runs(browser):
-    """Running a break (owner, Dec 21): locked costs, selling, removing by spreading or keeping, notes, the record."""
-    if not DASH.exists():
-        return
-    money = lambda pg: pg.evaluate("""() => { const o = { [document.querySelector('.rbig small').textContent]: document.querySelector('.rbig b').textContent, Sold: document.querySelector('.rsold h2 small').textContent };
-      document.querySelectorAll('#rmoney dl div').forEach((d) => { o[d.querySelector('dt').textContent] = d.querySelector('dd').textContent; }); return o; }""")
-    run = lambda pg: pg.evaluate("() => { const s = Object.values(JSON.parse(localStorage.getItem('cl:runs')).sets)[0]; return s.list.find((r) => r.id === s.current); }")
-    runs = lambda pg: pg.evaluate("() => Object.values(JSON.parse(localStorage.getItem('cl:runs')).sets)[0].list")
-    # {name: (its section in the side list or '' while it's for sale, its big number, its cost)}
-    def spots(pg):
-        r = run(pg); costs = {n: c for n, c in pg.evaluate("() => [...document.querySelectorAll('#list .tcard')].map((c) => [c.querySelector('h2').textContent, c.querySelector('.tfig > span:last-child').textContent.replace(/[^0-9]/g, '')])")}
-        out = {n: ("", int(b), int(costs[n])) for n, b in pg.evaluate("() => [...document.querySelectorAll('#list .tcard')].map((c) => [c.querySelector('h2').textContent, c.querySelector('.tfig b').textContent.replace(/[$,]/g, '')])")}
-        for n, st, b in pg.evaluate("""() => [...document.querySelectorAll('.rrow')].map((x) => [x.querySelector('span b').textContent, x.closest('ul').previousElementSibling.firstChild.textContent.trim(), x.querySelector('.rv').textContent.replace(/[$,]/g, '')])"""):
-            out[n] = (st, int(b), None if st == "Sold" else int(b))
-        return {x["name"]: out[x["name"]] for x in r["spots"] if x["name"] in out}
-    row = lambda pg, n: pg.click(f'.rrow:has(b:text-is("{n}"))')
-    def live(pg):   # what every spot still in the break costs, together
-        r = {x["name"]: x for x in run(pg)["spots"]}
-        return sum(r[n]["base"] if st == "Sold" else c for n, (st, _, c) in spots(pg).items() if st != "Removed")
-    pick = lambda pg, n: pg.click(f'#list .tcard:has(h2:text-is("{n}")) .ck')
-    pg = dash_page(browser, w=1280, demo=boxes_demo(), brk=True)
-    check("runs: nothing to start without a break", pg.query_selector("#bstart") is None)
-    set_boxes(pg, 1, 4); pg.fill("#fee", "10"); pg.fill("#bnamein", "Friday"); pg.click("#esave")
-    before = {r["name"]: int(r["value"][1:]) for r in dash_rows(pg)}
-    pg.click("#bstart")
-    s = spots(pg)
-    check(f"runs: Start break lists the spots at their costs, asking 20% more ({s})",
-          {n: c for n, (_, _, c) in s.items()} == before and all(b == int(c * 1.2 + 0.5) for _, b, c in s.values()))
-    check(f"runs: the bar shows what's collected and what's left of the break price, with no fees ({money(pg)})",
-          money(pg) == {"Sold": "0 of 6", "Collected": "$0", "Left to collect": "$660", "Unsold, at asking": f"${sum(b for _, b, _ in s.values())}"} and pg.is_hidden("#esave"))
-    names = list(s)
-    a, b, c, d = names[:4]
-    pick(pg, a)
-    check("runs: selecting a spot fills in its asking price", pg.input_value("#rprice") == f"${s[a][1]}")
-    top = "() => document.querySelector('.tgrid').getBoundingClientRect().top"
-    y = pg.evaluate(top); pg.click("#rclear"); y0 = pg.evaluate(top); pick(pg, a); pg.click("#rrem"); y2 = pg.evaluate(top); pg.keyboard.press("Escape")
-    check(f"runs: selecting or removing a spot doesn't move the page ({y0}, {y}, {y2})", y0 == y == y2)
-    pg.fill("#rprice", "abc"); pg.focus("#rprice"); pg.keyboard.press("Enter")
-    check("runs: a price that isn't one is refused", "Enter a price" in pg.inner_text("#toast") and run(pg)["spots"][0]["state"] == "open")
-    pg.fill("#rprice", "200"); pg.keyboard.press("Enter")
-    check("runs: Enter sells it at the typed price, and the search is ready for the next",
-          spots(pg)[a][:2] == ("Sold", 200) and money(pg)["Collected"] == "$200" and money(pg)["Left to collect"] == "$460" and pg.evaluate("() => document.activeElement.id") == "q")
-    check("runs: a sold spot leaves the cards for the Sold list", a not in pg.inner_text("#list") and pg.inner_text("#count") == "5 for sale")
-    row(pg, a); pg.keyboard.type("Ship Monday")
-    check("runs: Add note opens on the note, saved as it's typed", run(pg)["spots"][0]["note"] == "Ship Monday" and pg.input_value("#rnotein") == "Ship Monday" and pg.evaluate("() => document.activeElement.id") == "rnotein")
-    pg.fill("#rsoldfor", "abc"); pg.click("#rdone")
-    check("runs: a sold price that isn't one is refused", "Enter a price" in pg.inner_text("#toast") and pg.is_visible("#rsoldfor") and spots(pg)[a][1] == 200)
-    pg.fill("#rsoldfor", "$180"); pg.keyboard.press("Enter")
-    check("runs: a sold spot's price can be changed", spots(pg)[a][1] == 180 and money(pg)["Collected"] == "$180" and pg.query_selector(".redit") is None)
-    check("runs: the note shows in the Sold list", pg.inner_text(".rsold .rnotet") == "Ship Monday")
-    row(pg, a); pg.click("#rback")
-    check("runs: a sale can be undone, and the note stays", spots(pg)[a][0] == "" and money(pg)["Collected"] == "$0" and run(pg)["spots"][0]["note"] == "Ship Monday")
-    pick(pg, a)
-    pg.fill("#rprice", "180"); pg.click("#rsell")
-    pick(pg, b); pick(pg, c); pg.fill("#rprice", "101"); pg.click("#rsell")
-    s = spots(pg)
-    check(f"runs: several spots sell together, the price shared out between them ({s[b]}, {s[c]})", s[b][0] == s[c][0] == "Sold" and s[b][1] + s[c][1] == 101 and money(pg)["Collected"] == "$281")
-    check("runs: the latest sale is on top", pg.inner_text(".rrow >> nth=2").startswith(a))
-
-    # Removing: spread, keep, and back again.
-    pick(pg, d); pg.click("#rrem")
-    p = spots(pg)
-    check("runs: choosing Spread it shows the new prices first, only on unsold spots", all(p[n][2] > s[n][2] for n in names[4:]) and all(p[n] == s[n] for n in (a, b, c)) and run(pg)["spots"][3]["state"] == "open")
-    pg.click("#rremyes")
-    check(f"runs: its cost moves to the unsold spots and the costs still add up ({spots(pg)})", spots(pg)[d][0] == "Removed" and live(pg) == 660 and money(pg)["Left to collect"] == "$379" and money(pg)["Sold"] == "3 of 5")
-    pick(pg, names[4]); pg.click("#rrem"); pg.click("#rremyes")
-    check("runs: a second spread carries the first along", live(pg) == 660)
-    pick(pg, names[5]); pg.click("#rrem")
-    check("runs: with nothing left to spread over, only Keep is offered", pg.query_selector('[data-how="spread"]') is None and pg.get_attribute('[data-how="kept"]', "aria-pressed") == "true")
-    pg.click("#rclear")
-    row(pg, d); pg.click("#rback")
-    check("runs: putting the first one back undoes only its spread", live(pg) == 660 and spots(pg)[d] == s[d])
-    row(pg, names[4]); pg.click("#rback")
-    check("runs: with both back, every cost is as it started", {n: x[2] for n, x in spots(pg).items() if not x[0]} == {n: before[n] for n in names[3:]})
-    pick(pg, d); pg.click("#rrem"); pg.click('[data-how="kept"]'); pg.click("#rremyes")
-    k = spots(pg)
-    check("runs: Keep it counts the spot as yours at cost and moves no other price", k[d][0] == "Yours" and k[d][1] == before[d] and money(pg)["Yours"] == f"${before[d]}" and money(pg)["Left to collect"] == f"${660 - 281 - before[d]}" and all(k[n] == s[n] for n in names if n != d))
-    pg.fill("#q", "rodman")
-    check("runs: search finds a player's spot", list(spots(pg)) == ["Washington Spirit"])
-    pg.fill("#q", "")
-
-    # Locked: editing the saved break doesn't change a run, and the same break runs again.
-    held = spots(pg)
-    pg.click("#bmenu"); pg.click("[data-bpick]")
-    check("runs: the menu goes back to the saved break", pg.is_visible("#bstart") and pg.is_hidden("#rside") and pg.evaluate("() => getComputedStyle(document.querySelector('#rcols')).display") == "block")
-    set_boxes(pg, 1, 9); pg.click("#esave")
-    pg.click("#bstart")
-    check("runs: a break can be run more than once", len(runs(pg)) == 2 and money(pg)["Collected"] == "$0")
-    pg.click("#bmenu")
-    items = pg.evaluate("() => [...document.querySelectorAll('.breakmenu [data-rrun] small')].map((x) => x.textContent)")
-    check(f"runs: runs are listed under their break, newest first ({items})", items == ["Running · 0 of 6 sold", "Running · 3 of 5 sold"])
-    pg.click(".breakmenu [data-rrun] >> nth=1")
-    check("runs: editing the saved break leaves its runs as they were", spots(pg) == held)
-
-    # Finish, and the record.
-    pg.click("#rfinish")
-    check("runs: Finish asks when spots are unsold", "Finish with 2 spots unsold?" in pg.inner_text("#bsummary") and pg.query_selector(".rdoc") is None)
-    pg.click("#rfinishyes")
-    rec = pg.evaluate("() => Object.fromEntries([...document.querySelector('.rdoc table').rows].map((r) => [r.cells[0].textContent, r.cells[1].textContent]))")
-    check(f"runs: the record gives the cash, and the result with kept spots ({rec})",
-          rec["Collected"] == "$281" and rec["Break price"] == "−$660" and rec["Cash"] == "−$379" and rec["With kept spots"] == f"−${379 - before[d]}" and "Fees" not in pg.inner_text(".rdoc"))
-    check("runs: it lists every spot with its note", len(pg.query_selector_all(".rspots tbody tr")) == 6 and "Ship Monday" in pg.inner_text(".rspots") and pg.is_hidden("#toolbar") and pg.is_hidden("#rside"))
-    pg.emulate_media(media="print")
-    check("runs: only the record prints", pg.is_visible(".rdoc") and pg.is_hidden("#band") and pg.is_hidden("#breakbar"))
-    pg.emulate_media(media="screen")
-    code = export_code(pg, "#rexport") or ""
-    check("runs: Export copies an RN1 code", code.startswith("RN1:") and code_data(code)["r"]["name"] == "Friday")
-    pg.click("#rreopen")
-    check("runs: Reopen goes back to selling", spots(pg) == held and pg.is_visible("#rmoney"))
-    keep = pg.evaluate("() => JSON.parse(localStorage.getItem('cl:runs'))")
-    pg.click("#rdel"); check("runs: Delete asks first", "Delete this run?" in pg.inner_text("#bsummary") and len(runs(pg)) == 2)
-    pg.click("#rdelyes"); check("runs: Delete removes it and shows the saved break", len(runs(pg)) == 1 and pg.is_visible("#bstart"))
-    pg.close()
-
-    pg = dash_page(browser, w=1280, demo=boxes_demo(), brk=True)
-    pg.click("#custbtn"); import_code(pg, code)
-    check("runs: an imported run comes back finished, in a browser without its break", pg.is_visible(".rdoc") and "Friday" in pg.inner_text("#bmenu"))
-    import_code(pg, "RN1:abc")
-    check("runs: a broken code is refused", "Unrecognized code" in pg.inner_text("#toast") and len(runs(pg)) == 1)
-    pg.close()
-
-    pg = dash_page(browser, brk=True, w=390, demo=boxes_demo(), storage={"cl:runs": keep})
-    check("runs: a run is still there on the next visit", spots(pg) == held)
-    pick(pg, names[4])
-    at = lambda q: pg.evaluate("(q) => document.querySelector(q).getBoundingClientRect().top", q)
-    check("runs: on a phone the money comes first and the Sold list last", pg.evaluate("() => document.documentElement.scrollWidth") == 390 and at("#rmoney") < at("#toolbar") < at("#list") < at("#rsold"))
-    pg.close()
-
-    pg = dash_page(browser, w=1280, demo=boxes_demo(), brk=True)
-    set_boxes(pg, 1, 2); break_type(pg, "player"); pg.click("#esave"); pg.click("#bstart")
-    pg.click("#list .ck >> nth=0"); pg.fill("#rprice", "0"); pg.click("#rsell")
-    check("runs: a player break runs as a table, and a spot can go for $0", money(pg)["Sold"] == "1 of 9" and len(pg.query_selector_all(".rtable tbody tr")) == 8 and pg.inner_text(".rrow .rv") == "$0")
-    pg.close()
-
-
-def test_spots(browser):
-    """Custom spots (owner, Dec 21): made and undone in edit mode, lists of players, kept when the type changes."""
-    if not DASH.exists():
-        return
-    costs = lambda pg: {r["name"]: int(r["value"].replace("$", "").replace(",", "")) for r in dash_rows(pg)}
-    names = lambda pg: [r["name"] for r in dash_rows(pg)]
-    bar = lambda pg: " ".join(pg.inner_text("#esel").split())
-    spots = lambda pg: {x["name"]: x["players"] for x in pg.evaluate("() => { const s = Object.values(JSON.parse(localStorage.getItem('cl:breaks2')).sets)[0]; return (s.draft || s.list.find((b) => b.id === s.current)).spots; }")}
-    pg = dash_page(browser, w=1280, h=480, demo=boxes_demo(), brk=True)
-    check("spots: outside edit mode nothing is selectable", pg.query_selector("#list .ck") is None and pg.is_hidden("#esave"))
-    set_boxes(pg, 1, 4)
-    start = names(pg); before = costs(pg)
-    check("spots: in edit mode every card has a checkbox; the bar counts the spots", len(pg.query_selector_all("#list .tcard .ck")) == 6 and bar(pg) == "6 spots $600")
-    pg.evaluate("() => window.scrollTo(0, 9999)"); pg.wait_for_timeout(100)
-    check("spots: the controls stay at the top when the break's details scroll away",
-          pg.evaluate("() => { const t = document.querySelector('#toolbar').getBoundingClientRect(); return t.top === 0 && document.querySelector('#beditor').getBoundingClientRect().bottom < t.bottom; }"))
-
-    rgb = lambda n: [int(x) for x in re.findall(r"\d+", pg.evaluate("(n) => getComputedStyle(document.querySelector(`.tcard[data-group='${n}'] .trule`)).backgroundColor", n))[:3]]
-    spirit = rgb("Washington Spirit")
-
-    # One player on her own.
-    dash_open(pg, "Washington Spirit"); pg.click('[data-selplayer="Trinity Rodman"]')
-    check(f"spots: a selected player is named in the bar, with her spot and cost ({bar(pg)})", bar(pg).startswith("Trinity Rodman Washington Spirit · $") and pg.is_visible("#eadd"))
-    pg.click("#eadd")
-    check("spots: Custom spot asks for a name, starting from hers", pg.input_value("#ename") == "Trinity Rodman" and pg.evaluate("() => document.activeElement.id") == "ename")
-    pg.fill("#ename", "gotham fc"); pg.keyboard.press("Enter")
-    check("spots: a team's name is refused", "already in use" in pg.inner_text("#toast") and pg.is_visible("#ename") and spots(pg) == {})
-    pg.fill("#ename", "Rodman"); pg.keyboard.press("Enter")
-    after = costs(pg)
-    check(f"spots: she leaves her team for the new spot, and costs still add up ({after})",
-          spots(pg) == {"Rodman": ["Trinity Rodman"]} and "Rodman" in after and sum(after.values()) == 600 and after.get("Washington Spirit", 0) < before["Washington Spirit"])
-    check("spots: a spot of one team's players has the team's color", rgb("Rodman") == spirit)
-    parts = [rgb("Gotham FC"), rgb("Angel City FC")]
-    check("spots: custom spots are tagged", pg.inner_text('.tcard[data-group="Rodman"] .ctag') == "Custom")
-
-    # Two whole teams; cards hold their places until Save.
-    pg.click('.tcard[data-group="Gotham FC"] h2'); pg.click('[data-selspot="Angel City FC"]')
-    check(f"spots: clicking a card selects it too ({bar(pg)})", bar(pg).startswith("Gotham FC, Angel City FC 2 spots · $"))
-    pg.click("#eadd")
-    check("spots: a spot of teams starts from the teams' names", pg.input_value("#ename") == "Gotham + Angel City")
-    held = names(pg)
-    pg.fill("#ename", "Coasts"); pg.click("#ecreate")
-    at = min(held.index("Gotham FC"), held.index("Angel City FC"))
-    want = [n for n in held if n not in ("Gotham FC", "Angel City FC")]; want.insert(at, "Coasts")
-    check(f"spots: the new spot takes the first one's place and the rest stay put ({names(pg)})", names(pg) == want)
-    mix = rgb("Coasts")
-    check(f"spots: a spot from two teams has a color between theirs ({parts} → {mix})", mix not in parts and all(min(a, b) - 25 <= m <= max(a, b) + 25 for a, b, m in zip(*parts, mix)))
-    check("spots: it holds every player on both teams", set(spots(pg)["Coasts"]) >= {"Rose Lavelle", "Esther Gonzalez", "Jaedyn Shaw"} and "Trinity Rodman" not in spots(pg)["Coasts"])
-
-    # The type changes, the custom spots don't.
-    pg.click('[data-btype="player"]')
-    c = costs(pg)
-    check(f"spots: custom spots survive a change to a player break ({c})", {"Rodman", "Coasts"} <= set(c) and "Rose Lavelle" not in c and "Temwa Chawinga" in c and sum(c.values()) == 600)
-    cell = lambda n: pg.inner_text(f'.ptable tr[data-group="{n}"] td.c-team').strip()
-    check("spots: a player break has a Players column: a name, or how many",
-          pg.inner_text(".ptable th.c-team").strip().lower() == "players" and cell("Temwa Chawinga") == "Temwa Chawinga" and cell("Rodman") == "Trinity Rodman" and cell("Coasts").endswith(" players"))
-    pg.click('.ptable .pmore[data-toggle="Coasts"] >> visible=true')
-    pg.click('[data-selplayer="Rose Lavelle"]')
-    check(f"spots: a player in a custom spot can be removed from it ({bar(pg)})", "Rose Lavelle Coasts · $" in bar(pg) and pg.is_visible("#eremove"))
-    pg.click("#eremove")
-    check("spots: she goes back to her own spot, beside the one she left", "Rose Lavelle" not in spots(pg)["Coasts"] and names(pg).index("Rose Lavelle") == names(pg).index("Coasts") + 1)
-    pg.click('[data-selspot="Rose Lavelle"]')
-    check("spots: one player already has her own spot in a player break, so there's no Custom spot for her", pg.query_selector("#eadd") is None)
-    pg.click("#eothers")
-    rest = [n for n in names(pg) if n not in ("Rose Lavelle", "Rodman", "Coasts")]
-    check(f"spots: Select the other N takes every other player's spot, not the custom ones ({bar(pg)})",
-          pg.evaluate("() => [...document.querySelectorAll('#list [data-selspot]:checked')].map((x) => x.dataset.selspot)") == rest)
-    if len(rest) > 2:
-        pg.click("#enames")
-        check("spots: with several selected, the count opens their names", len(pg.query_selector_all("#enamelist li")) == len(rest))
-        pg.keyboard.press("Escape")
-        check("spots: Escape closes the names", pg.query_selector("#enamelist") is None)
-    pg.click("#eadd")
-    check("spots: the rest is named Others", pg.input_value("#ename") == "Others")
-    pg.keyboard.press("Enter")
-    check("spots: one player plus others", set(names(pg)) == {"Rose Lavelle", "Rodman", "Coasts", "Others"} and sum(costs(pg).values()) == 600)
-
-    # Delete sends everyone back; Rename; Save sorts again.
-    pg.click('[data-selspot="Others"]'); pg.click("#edel")
-    check("spots: Delete asks first", "Delete Others?" in bar(pg) and "Others" in spots(pg))
-    pg.click("#edelyes")
-    check("spots: Delete sends its players back to their own spots", "Others" not in spots(pg) and set(rest) <= set(names(pg)))
-    pg.click('[data-btype="team"]')
-    pg.click('[data-selspot="Coasts"]'); pg.click("#erename"); pg.fill("#ename", "Both coasts"); pg.keyboard.press("Enter")
-    check("spots: a custom spot can be renamed", "Both coasts" in spots(pg) and "Both coasts" in names(pg))
-    label = lambda n: pg.inner_text(f'.tcard[data-group="{n}"] h2').lower()
-    check("spots: a team with players in custom spots is labeled as its others, and a whole team isn't",
-          label("Gotham FC") == "gotham fc - others" and label("Kansas City Current") == "kansas city current")
-    pg.click("#esave")
-    c = costs(pg)
-    check(f"spots: Save sorts by cost and leaves edit mode ({c})", list(c.values()) == sorted(c.values(), reverse=True) and pg.query_selector("#list .ck") is None and "Both coasts" in c)
-    keep = pg.evaluate("() => JSON.parse(localStorage.getItem('cl:breaks2'))")
-    pg.click("#custbtn")
-    code = export_code(pg, "#bkexport")
-    check("spots: an exported break carries its type and custom spots", code_data(code)[0]["b"][0]["t"] == "team" and {x[0] for x in code_data(code)[0]["b"][0]["s"]} == {"Rodman", "Both coasts"})
-    pg.close()
-
-    # Players, not teams: a player added to the set later goes to her own team.
-    d = boxes_demo()
-    pid = max(d["Players"]["id"]) + 1; d["Players"]["id"].append(pid)
-    for k in d["Players"]:
-        if k != "id": d["Players"][k].append("New Gotham" if k == "Player_Name" else 5 if k == "Weight" else None)
-    cid = max(d["Cards"]["id"]) + 1
-    src = d["Cards"]["Team"].index("Gotham FC")
-    for k in d["Cards"]: d["Cards"][k].append({"id": cid, "Players": ["L", pid], "Card_Name": "New Gotham", "Card_Number": 99}.get(k, d["Cards"][k][src]))
-    pg = dash_page(browser, brk=True, demo=d, storage={"cl:breaks2": keep})
-    dash_open(pg, "Gotham FC")
-    ps = [p["name"] for p in dash_players(pg, "Gotham FC")]
-    check(f"spots: a player added later joins her own team, not the custom spot ({ps})", "New Gotham" in ps and "Esther Gonzalez" not in ps)
-    pg.close()
-
-    # Phones and labels.
-    pg = dash_page(browser, brk=True, w=390, demo=boxes_demo(), storage={"cl:breaks2": keep})
-    break_type(pg, "player")
-    pg.click("#list [data-selspot] >> nth=1"); pg.click("#list [data-selspot] >> nth=2"); pg.click("#list [data-selspot] >> nth=3")
-    fit = pg.evaluate("() => [...document.querySelectorAll('#esel > *, #ecancel, #esave, #q')].map((e) => { const r = e.getBoundingClientRect(); return [e.id || e.className, r.width > 0 && r.left >= 0 && r.right <= innerWidth]; }).filter((x) => !x[1])")
-    check(f"spots: the controls fit on a phone ({fit})", fit == [] and pg.evaluate("() => document.documentElement.scrollWidth") == 390)
-    short = pg.evaluate("() => [...document.querySelectorAll('#esel > button, .ebtn, #q')].filter((b) => b.getBoundingClientRect().height < 44).length")
-    check("spots: the controls are 44px tall on a phone", short == 0)
-    check("spots: every checkbox is labelled", pg.evaluate("() => [...document.querySelectorAll('.ck')].every((c) => /^Select ./.test(c.getAttribute('aria-label')))"))
-    pg.close()
 
 
 def group_names(pg):
@@ -1062,20 +523,8 @@ def test_quick_wins(browser):
           pg.evaluate("() => document.activeElement.matches('#groupby [data-group=\"player\"]')"))
     pg.close()
 
-    pg = dash_page(browser, brk=True, demo=boxes_demo(), storage={"cl:view": {"groupBy": "team", "sortBy": "autos"}})
-    check("break: Sort by offers A–Z and Cost only, so a saved Autos sort shows as Cost (and stays saved)",
-          sort_options(pg) == ["A–Z", "Cost"] and pg.get_attribute("#sortbtn", "data-sort-current") == "value"
-          and pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view')).sortBy") == "autos")
-    pg.close()
     pg = dash_page(browser, demo=boxes_demo(), storage={"cl:view": {"groupBy": "team", "sortBy": "autos"}})
-    check("break: on the Breakdown, the saved Autos sort is used", pg.get_attribute("#sortbtn", "data-sort-current") == "autos")
-    pg.close()
-
-    pg = dash_page(browser, demo=boxes_demo(), w=390, brk=True)
-    break_add(pg, "hobby")
-    small = pg.evaluate("""() => [...document.querySelectorAll('#viewbtn, #sortbtn, #ecancel, #esave, #bnamein, [data-btype], #badd, .bline .step, .bline [data-rm]')]
-        .filter((b) => b.offsetParent).map((b) => [b.id || b.className, b.getBoundingClientRect().height]).filter((x) => x[1] < 40)""")
-    check(f"phone: the view controls and the break editor are at least 40px tall ({small})", small == [])
+    check("sort: a saved Autos sort is used", pg.get_attribute("#sortbtn", "data-sort-current") == "autos")
     pg.close()
 
     pg = demo_page(browser, "ones", by="subset")
@@ -1157,83 +606,6 @@ def hobby_box_shares(d, factors=None):
     return {t: v / total for t, v in team.items()}
 
 
-def test_box_facts(browser):
-    """Box_Facts: each counted box splits its price by what it holds (kinds, copies, rarity), Other follows."""
-    line = lambda pid: f'#breakbar .bline[data-prod="{pid}"]'
-    costs = lambda pg: {r["name"]: int(r["value"].replace("$", "").replace(",", "")) for r in dash_rows(pg)}
-    d = box_demo()
-    pg = dash_page(browser, demo=d, brk=True)
-    set_boxes(pg, 1, 1); set_boxes(pg, 2, 1)
-    check("box facts: each product line says what its box holds, estimates marked",
-          pg.text_content(line(1) + " .btip") == "1 auto · 6 parallels · 3 inserts (estimate)"
-          and pg.text_content(line(2) + " .btip") == "6 parallels · 3 inserts (estimate) · 1 Prizms Lotus Flower FOTL")
-    check("box facts: the box list is a tooltip, hidden until its info button is tapped, hovered or focused",
-          pg.is_hidden(line(1) + " .btip") and pg.get_attribute(line(1) + " .binfo", "aria-describedby") == "btip-1")
-    pg.click(line(1) + " .binfo")
-    check("box facts: tapping the info button shows the box list", pg.is_visible(line(1) + " .btip") and pg.get_attribute(line(1) + " .binfo", "aria-expanded") == "true")
-    pg.click(line(2) + " .binfo")
-    check("box facts: opening another box's list closes the first", pg.is_hidden(line(1) + " .btip") and pg.is_visible(line(2) + " .btip"))
-    pg.keyboard.press("Escape")
-    check("box facts: Escape closes it", pg.is_hidden(line(2) + " .btip"))
-    set_boxes(pg, 2, 0); set_boxes(pg, 1, 2)
-    got, want = costs(pg), {t: 300 * s for t, s in hobby_box_shares(d).items()}
-    check(f"box facts: two Hobby boxes split $300 by the box's value, as the spec works it out ({got})",
-          sum(got.values()) == 300 and all(abs(got.get(t, 0) - v) <= 1 for t, v in want.items()))
-    rows = dash_rows(pg)
-    check("box facts: rows rank by cost, with the share of the break under each cost",
-          [r["name"] for r in rows] == sorted(got, key=lambda t: -got[t]) and abs(float(rows[0]["small"].rstrip("%")) - 100 * got[rows[0]["name"]] / 300) < 0.4)
-    hobby = got
-    set_boxes(pg, 2, 1)
-    one = costs(pg)
-    set_boxes(pg, 2, 3)
-    three = costs(pg)
-    share = lambda c, t: c.get(t, 0) / sum(c.values())
-    check(f"box facts: box counts matter: more FOTL boxes shift the shares toward the FOTL autos' teams ({one} → {three})",
-          sum(one.values()) == 650 and sum(three.values()) == 1350 and share(three, "Washington Spirit") > share(one, "Washington Spirit") > share(hobby, "Washington Spirit"))
-    set_other(pg, "100")
-    other = costs(pg)
-    check("box facts: Other is split in the same proportions as the boxes",
-          sum(other.values()) == 1450 and all(abs(other[t] - three[t] * 1450 / 1350) <= 1 for t in three))
-    pg.close()
-
-    # A pulled 1/1 lowers that card's team: the copy leaves its pool (and its 1/1 bonus, where the doc has one, ends).
-    pulled = box_demo(extra_pulls=[(3, 9)])  # Rodman's base Gold Vinyl
-    for dd, lab in [(d, "before"), (pulled, "after")]:
-        pg = dash_page(browser, demo=dd, brk=True)
-        set_boxes(pg, 1, 1); set_other(pg, "850")
-        if lab == "before":
-            before = costs(pg)
-        else:
-            after = costs(pg)
-        pg.close()
-    check(f"box facts: a pulled 1/1 lowers its team's cost ({before['Washington Spirit']} → {after['Washington Spirit']})",
-          after["Washington Spirit"] < before["Washington Spirit"] and sum(after.values()) == 1000)
-
-    # Value_Settings: a factor on a kind scales its pulls; the model follows the doc's settings.
-    f = box_demo(settings={"Autos": 3})
-    pg = dash_page(browser, demo=f, brk=True)
-    set_boxes(pg, 1, 1)
-    got, want = costs(pg), {t: 150 * s for t, s in hobby_box_shares(f, {"Autos": 3}).items()}
-    check(f"box facts: an Autos factor of 3 weighs autos three times as much ({got})", all(abs(got.get(t, 0) - v) <= 1 for t, v in want.items())
-          and got["Washington Spirit"] > hobby["Washington Spirit"] / 2)
-    pg.close()
-
-    # A kind the listing leaves out is named as a gap; a product without facts falls back to card-point shares.
-    g = box_demo(facts=[(1, "Autos", None, 1, "Stated", False), (1, "Parallels", None, 6, "Stated", False)])
-    pg = dash_page(browser, demo=g, brk=True)
-    set_boxes(pg, 1, 1); set_boxes(pg, 2, 1)
-    check("box facts: a kind with no rate is named", pg.text_content(line(1) + " .btip") == "1 auto · 6 parallels · inserts —")
-    check("box facts: a product without facts has no info button", pg.query_selector(line(2) + " .binfo") is None)
-    set_boxes(pg, 1, 0)
-    plain = costs(pg)
-    pg.close()
-    v = box_demo(facts=[])
-    pg = dash_page(browser, demo=v, brk=True)
-    set_boxes(pg, 2, 1)
-    check("box facts: without facts, a box splits by card-point shares as before", costs(pg) == plain)
-    pg.close()
-
-
 def hobby_only_demo(facts=None):
     """box_demo with only the Hobby product, so Value % from the boxes is the Hobby box's shares (hobby_box_shares)."""
     d = box_demo(facts=facts if facts is not None else [
@@ -1263,44 +635,21 @@ def test_value_from_boxes(browser):
     check(f"value from boxes: with a gap in the box facts, Value % falls back to card points ({shares['gap']})",
           shares["gap"] == shares["none"] and any(abs(pct(shares["none"][t]) - want[t]) > 0.5 for t in want))
 
-    # The box list: rates under one in two read as odds, and a single-version line is named by its set.
-    o = hobby_only_demo([(1, "Autos", None, 1, "Stated", False), (1, "Parallels", None, 6, "Stated", False),
-                         (1, "Inserts", None, 0.25, "Estimate", False), (1, "Specific", ["L", 10], 0.1, "Estimate", True)])
-    pg = dash_page(browser, demo=o, brk=True)
-    set_boxes(pg, 1, 1)
-    note = pg.text_content('#breakbar .bline[data-prod="1"] .btip')
-    check(f"box list: small rates read as odds and a base-version line is named by its set ({note})",
-          note == "1 auto · 6 parallels · inserts 1 in 4 (estimate) · Connections 1 in 10 (estimate)")
-    pg.close()
+    # Value_Settings: a factor on a kind scales what it adds.
+    f = hobby_only_demo(); f["Value_Settings"] = box_demo(settings={"Autos": 3})["Value_Settings"]
+    pg = dash_page(browser, demo=f); rows = {r["name"]: pct(r["value"]) for r in dash_rows(pg)}; pg.close()
+    got = {t: 100 * s for t, s in hobby_box_shares(f, {"Autos": 3}).items()}
+    check(f"value from boxes: an Autos factor of 3 weighs autos three times as much ({rows})",
+          all(abs(rows[t] - got[t]) < 0.06 for t in got) and any(abs(got[t] - want[t]) > 0.5 for t in want))
 
 
 def test_remaining(browser):
-    """UX review, Dec 10: break by product, viewers, focus, keyboard tabs, phone box lines."""
-    pg = dash_page(browser, demo=fotl_demo(), brk=True)
-    check("break by product: with no boxes counted, the Break tab lists every team", len(dash_rows(pg)) == 6)
-    set_boxes(pg, 1, 1)
-    names = [r["name"] for r in dash_rows(pg)]
-    check("break by product: a Hobby-only break lists the teams with Hobby cards", len(names) == 6)
-    set_boxes(pg, 1, 0); set_boxes(pg, 2, 1)
-    names = sorted(r["name"] for r in dash_rows(pg))
-    check(f"break by product: a FOTL-only break counts only the teams with FOTL cards ({names})",
-          names == ["Angel City FC", "Kansas City Current", "Washington Spirit"])
-    rows = dash_rows(pg)
-    check(f"break: cards show the spot's cost with its share beside it ({rows[0]})", rows[0]["value"].startswith("$") and rows[0]["small"].endswith("%"))
-    pg.close()
+    """UX review, Dec 10: keyboard tabs, viewers."""
     pg = dash_page(browser, demo=fotl_demo())
     pg.focus("#tab-breakdown"); pg.keyboard.press("ArrowLeft")
     check("tabs: the left arrow selects the tab before and keeps focus on it",
           pg.get_attribute("#tab-ones", "aria-selected") == "true" and pg.evaluate("() => document.activeElement.id") == "tab-ones"
           and pg.get_attribute("#tab-breakdown", "tabindex") == "-1" and pg.get_attribute("#list", "role") == "tabpanel")
-    pg.close()
-
-    pg = dash_page(browser, demo=boxes_demo(), w=390, brk=True)
-    set_boxes(pg, 1, 1)
-    box = pg.evaluate("""() => { const l = document.querySelector('#breakbar .bline[data-prod="1"]');
-        return ['.bname', '.money', '.step'].map((s) => { const r = l.querySelector(s).getBoundingClientRect(); return [r.left, r.top]; }); }""")
-    check(f"phone: a box line has its name on top, then price and quantity side by side ({box})",
-          box[0][1] < box[1][1] and abs(box[1][1] - box[2][1]) < 2 and box[1][0] < box[2][0])
     pg.close()
 
     pg = demo_page(browser, "ones", by="subset", access="viewers")
@@ -1383,8 +732,6 @@ def test_sequence(browser):
 
 def test_one_of_one_bonus(browser):
     """Live 1/1s: a card's points × (1 + One_Of_One_Bonus × its live 1/1s); a pulled 1/1 takes its bonus away."""
-    if not DASH.exists():
-        return
     d = valued_demo()
     d["Subsets"]["One_Of_One_Bonus"] = [0.5] * len(d["Subsets"]["id"])
     pg = dash_page(browser, w=1280, h=1800, demo=d)
@@ -1405,15 +752,6 @@ def test_one_of_one_bonus(browser):
     check("1/1 bonus: pulling Rodman's base 1/1 lowers Washington (60.5 of 182 points)", vals()["Washington Spirit"] == "33.2%")
     mark(first, "live")
     check("1/1 bonus: un-pulling Rose's base 1/1 gives Gotham its bonus back (34.5 of 185 points)", vals()["Gotham FC"] == "18.6%")
-    pg.close()
-    # Break is another page: it notices a pull logged elsewhere when it's shown again (in Grist, also every 20 seconds).
-    pg = dash_page(browser, brk=True, demo=d)
-    pg.evaluate("() => { const p = window.DEMO_DATA.Pulls; p.id.push(3); p.Card_Key.push(3); p.Parallel_Key.push(9); p.Off_Market.push(false); p.Reported_At.push(null); document.dispatchEvent(new Event('visibilitychange')); }")
-    pg.wait_for_function("() => document.querySelector('#list .tcard[data-group=\"Washington Spirit\"] .tfig b').textContent === '33.2%'")
-    check("1/1 bonus: on Break, pulling Rodman's base 1/1 lowers Washington (60.5 of 182 points)", vals()["Washington Spirit"] == "33.2%")
-    pg.evaluate("() => { const p = window.DEMO_DATA.Pulls; for (const k in p) p[k].shift(); document.dispatchEvent(new Event('visibilitychange')); }")
-    pg.wait_for_function("() => document.querySelector('#list .tcard[data-group=\"Gotham FC\"] .tfig b').textContent === '18.6%'")
-    check("1/1 bonus: on Break, un-pulling Rose's base 1/1 gives Gotham its bonus back (34.5 of 185 points)", vals()["Gotham FC"] == "18.6%")
     pg.close()
 
 
@@ -1445,16 +783,6 @@ def pulls(pg):
 def pull_rows(pg, card, par):
     P = pulls(pg)
     return [i for i, k in enumerate(zip(P["Card_Key"], P["Parallel_Key"])) if k == (card, par)], P
-
-
-def tile_offsets(pg, sel):
-    """How far each row's card number sits from the middle of its team tile (dx) and of its card line (dy)."""
-    return pg.evaluate("""(sel) => [...document.querySelectorAll(sel)].slice(0, 4).map((card) => {
-      const cs = getComputedStyle(card, '::before'), r = card.getBoundingClientRect(), n = card.querySelector('.num').getBoundingClientRect();
-      const left = r.left + parseFloat(cs.left), width = parseFloat(cs.width);
-      const line = (card.querySelector(':scope > button') || card.querySelector('.slotrow')).getBoundingClientRect();
-      return { dx: n.left + n.width / 2 - (left + width / 2), dy: n.top + n.height / 2 - (line.top + line.height / 2) };
-    })""", sel)
 
 
 def test_checklist_and_ones(browser, w):
@@ -1796,7 +1124,7 @@ def test_watchlists(browser):
     pg.click("#custbtn"); check("watchlists: every list has its stripe, in order", pg.evaluate("() => [...document.querySelectorAll('.wg .gstripe')].map((b) => b.dataset.gvopen)") == ["list:b", "list:a"]); pg.click(".wg .gstripe >> nth=0"); check("watchlists: and it opens that one", pg.inner_text(".wtop h2") == "FORWARDS")
     pg.close()
 
-    # The Breakdown: marks, unchanged numbers, the glimpse. The Break tab has no marks.
+    # The Breakdown: marks, unchanged numbers, the glimpse.
     pg = dash_page(browser, w=1280); before = dash_rows(pg); pg.close()
     pg = dash_page(browser, w=1280, demo=boxes_demo(), storage=two)
     check("watchlists: the Breakdown marks watched players", pg.query_selector(".tcard .wmark") is not None and "Watchlists" not in pg.inner_text(".navtabs"))
@@ -1804,8 +1132,6 @@ def test_watchlists(browser):
     pg.click(".wg .gstripe >> nth=0"); pg.click('.gvrail [data-wlpick="b"]')
     check("watchlists: a list opens there too, without leaving the page", pg.inner_text(".wtop h2") == "FORWARDS" and pg.inner_text("#gvback") == "Breakdown" and pg.is_hidden("#q") and stored_lists(pg)["current"] == "b")
     pg.click("#gvback"); check("watchlists: back on the Breakdown, on its tab", pg.get_attribute("#tab-breakdown", "aria-selected") == "true" and pg.is_visible(".tcard"))
-    pg.close(); pg = dash_page(browser, brk=True, w=1280, demo=boxes_demo(), storage=two); set_boxes(pg, 1, 2)
-    check("watchlists: the Break tab has no marks", pg.query_selector("#list .wmark") is None)
     pg.close()
     pg = dash_page(browser, w=1280, storage=two)
     check("watchlists: the Breakdown's numbers don't change", dash_rows(pg) == before)
@@ -1826,8 +1152,6 @@ def test_watchlists(browser):
 
 def test_group_pages(browser):
     """A team, a watchlist and a break's spot share one page (owner, Dec 22), opened by its list icon and left by its back link."""
-    if not DASH.exists():
-        return
     facts = lambda pg, sel: pg.evaluate("(q) => { const c = document.querySelector(q); return [c.querySelector('.tfig b').textContent, c.querySelector('.tmore').innerText.trim(), ...(c.querySelector('.tfoot') || { innerText: '' }).innerText.split(/ · |\\n/).filter((x) => !x.startsWith('0 '))]; }", sel)
     top = lambda pg: " ".join(pg.inner_text("#gv .whead").split())
     focus = lambda pg, a: pg.evaluate("(a) => document.activeElement.getAttribute(a)", a)
@@ -1866,24 +1190,6 @@ def test_group_pages(browser):
     pg.click("#prodrow [data-prodpick] >> nth=1"); t = pg.evaluate("() => document.querySelector('.tcard').dataset.group"); f = facts(pg, ".tcard"); pg.click(".tmore"); pg.click(".tpanel .gstripe")
     check(f"pages: a team follows the Product choice ({f})", all(x in top(pg) for x in f) and "of value in " in top(pg))
     pg.click("#tab-breakdown"); check("pages: the tab it came from closes it too", pg.is_visible(".tcard") and pg.query_selector("#gvback") is None)
-    pg.close()
-
-    pg = dash_page(browser, brk=True, w=1280, demo=boxes_demo(), storage={"cl:watchlists": {"on": True, "lists": [{"id": "a", "name": "Favorites", "icon": "star", "color": "#B85A22", "players": ["Trinity Rodman"], "on": True}]}})
-    set_boxes(pg, 1, 4); pg.fill("#bnamein", "Friday")
-    check("pages: while a break is edited, an opened spot has no list icon", (pg.click(".tmore"), pg.is_visible(".tpanel") and pg.query_selector(".tpanel .gstripe") is None)[1])
-    pg.click(".tmore")
-    pg.click("#esave")
-    for start in (False, True):
-        what = "a running break" if start else "a break"
-        if start: pg.click("#bstart"); pg.click("#list .ck >> nth=1")
-        f = facts(pg, ".tcard"); name = pg.inner_text(".tcard h2"); pg.click(".tmore"); pg.click(".tpanel .gstripe")
-        check(f"pages: {what}'s spot opens with its card's numbers ({f})", pg.inner_text(".wtop h2") == name and all(x in top(pg) for x in f) and ("asking $" if start else "cost ") in top(pg))
-        check(f"pages: {what}'s name leads back, its spots beside", pg.inner_text("#gvback") == "Friday" and pg.inner_text(".gvrail h2") == ("FOR SALE" if start else "SPOTS") and len(pg.query_selector_all(".gvrail [data-gvpick]")) == 6)
-        check(f"pages: no watchlist icons in {what}", pg.query_selector("#gv .wmark") is None)
-        if start: check("pages: no selling controls on a spot's page", pg.is_hidden("#rsel") and pg.query_selector("#gv .ck, #gv input") is None)
-        pg.click("#gvback"); pg.click(".tmore")
-    check("pages: a break's cards leave the card counts to the list", pg.query_selector(".tcard .tfoot") is None)
-    check("pages: the spots selected to sell stay selected", pg.is_checked("#list .ck >> nth=1") and pg.is_visible("#rprice"))
     pg.close()
 
     pg = demo_page(browser, "checklist", by="team", w=1280)
@@ -1993,7 +1299,7 @@ def test_quick_filter(browser):
     check("legend: on a phone it opens from the bottom", abs(box["y"] + box["height"] - pg.viewport_size["height"]) < 2 and box["x"] == 0 and box["width"] == 390)
     pg.click("#legend .lgx"); check("legend: Close returns to the ?", pg.is_hidden("#legend") and pg.evaluate("() => document.activeElement.id") == "lgbtn")
     pg.close()
-    for what, pg in (("the Checklist", demo_page(browser, "checklist", by="team", w=1280, storage={"cl:watchlists": {"on": True, "current": "a", "lists": [{"id": "a", "name": "Favorites", "icon": "star", "color": "#B85A22", "players": ["Trinity Rodman"], "on": True}]}})), ("Break", dash_page(browser, brk=True, demo=boxes_demo()))):
+    for what, pg in (("the Checklist", demo_page(browser, "checklist", by="team", w=1280, storage={"cl:watchlists": {"on": True, "current": "a", "lists": [{"id": "a", "name": "Favorites", "icon": "star", "color": "#B85A22", "players": ["Trinity Rodman"], "on": True}]}})),):
         pg.click("#lgbtn"); names = pg.evaluate("() => [...document.querySelectorAll('#legend li')].map((x) => x.textContent.trim())")
         check(f"legend: {what} lists the icons in use, by name ({names})", all(any(n.endswith(x) for n in names) for x in ("Autograph", "Parallels", "Live", "Pulled")) and "Favorites" not in names and "Custom print run" in names and pg.evaluate("() => [...document.querySelectorAll('#legend li')].every((x) => x.querySelector('.lgi').innerHTML.trim())"))
         pg.keyboard.press("Tab"); check("legend: focus stays in it", pg.evaluate("() => document.activeElement.className") == "lgx")
@@ -2003,19 +1309,20 @@ def test_quick_filter(browser):
 
 
 def test_steps(browser):
-    """The browser's Back and Forward (owner, Dec 22): tabs and lists are steps, inside a frame as in Grist, Break included."""
+    """The browser's Back and Forward (owner, Dec 22): tabs and lists are steps, inside a frame as in Grist."""
     if not (WIDGET.parent / "lib/steps.js").exists():
         return
     import http.server, shutil, threading
     site = TMP / "steps"; shutil.rmtree(site, ignore_errors=True); shutil.copytree(WIDGET.parent, site / "w")
+    if NAV: shutil.copytree(NAV_DIR, site / NAV[1])
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *a, **k): super().__init__(*a, directory=str(site), **k)
         def log_message(self, *a): pass
     servers = [http.server.ThreadingHTTPServer(("127.0.0.1", 0), Quiet) for _ in range(2)]
     for x in servers: threading.Thread(target=x.serve_forever, daemon=True).start()
     top, inner = f"http://127.0.0.1:{servers[0].server_port}", f"http://localhost:{servers[1].server_port}"
-    sets = {"years": [{"year": "2026", "sets": [{"name": "Test", "doc": "abc", "url": f"{top}/p/10/?a", "breakdown": f"{top}/p/12/?a"}]}]}
-    for n, f in (("10", "index"), ("12", "breakdown")):
+    sets = {"years": [{"year": "2026", "sets": [{"name": "Test", "doc": "abc", "url": f"{top}/p/10/?a"}]}]}
+    for n, f in (("10", "index"),):
         h = site / "w" / f"{f}.html"
         h.write_text(h.read_text().replace(PLUGIN_TAG, f"<script>window.DEMO_DATA={json.dumps(boxes_demo())};window.DEMO_SETS={json.dumps(sets)};window.DEMO_DOC_ID='abc';window.DEMO_DOC_NAME='Test';</script>"))
         (site / "p" / n).mkdir(parents=True); (site / "p" / n / "index.html").write_text(f'<iframe src="{inner}/w/{f}.html" style="width:1240px;height:700px;border:0"></iframe>')
@@ -2167,10 +1474,18 @@ def test_set_switcher(browser):
     pg.close()
 
 
+def pg_loaded(browser):
+    """Before the cards arrive the tabs are shown and do nothing; the header drawn again keeps the keyboard's focus."""
+    pg = demo_page(browser)
+    out = pg.evaluate("""() => { const b = document.querySelector('#setbtn'); b.focus();
+      const doc = SetDoc.shown(), was = { ...doc }; doc.sub = 'Changed'; document.querySelector('#tab-ones').click();
+      return [typeof Nav.header, document.querySelector('.setsub').textContent, document.activeElement.id, was.title]; }""")
+    pg.close()
+    return out == ["function", "Changed", "setbtn", "Prizm Black"] and (NAV_DIR / "nav.js").is_file()
+
+
 def test_navigation(browser):
-    """The header band: the set menu, and the tabs, which link the Checklist's page and Break's; switching sets keeps the page."""
-    BD = "https://docs.getgrist.com/pCMKPajFwTiu/2026-Panini-Prizm-Black-NWSL/p/12?style=singlePage"
-    CL = "https://docs.getgrist.com/pCMKPajFwTiu/2026-Panini-Prizm-Black-NWSL/p/10?style=singlePage"
+    """The header band: the set menu and the tabs."""
     tabs = lambda pg: pg.evaluate("() => [...document.querySelectorAll('.navtabs .tab')].filter((t) => !t.hidden).map((t) => [t.textContent, t.getAttribute('aria-selected')])")
     pg = demo_page(browser)
     check(f"checklist: tabs Checklist (current), 1/1s and Breakdown ({tabs(pg)})",
@@ -2187,21 +1502,16 @@ def test_navigation(browser):
           pg.evaluate("() => [...document.querySelectorAll('.navtabs .tab:not([hidden]), #setbtn, #custbtn')].every((e) => e.getBoundingClientRect().right <= innerWidth)"))
     pg.close()
 
-    # From Break, a set with that page opens there; one without opens on its Checklist.
+    if NAV:
+        check("the header is the shared navigation's, and its folder is there", pg_loaded(browser))
+
+    pg = demo_page(browser, demo=boxes_demo()); pg.click("#custbtn")
+    check("the Customize drawer has no Break section; that's on Break", pg.is_visible("#ctdrawer") and pg.query_selector("#bksec") is None); pg.close()
+
+    # An old link to a Break page in sets.json isn't used.
     sets = json.loads(json.dumps(SETS))
     crown = next(x for y in sets["years"] for x in y["sets"] if x["name"] == "Crown Royale")
     crown["breakdown"] = crown["url"].replace("/p/10", "/p/12")
-    next(x for y in sets["years"] for x in y["sets"] if x["name"] == "Prizm Black").pop("breakdown", None)  # one set without a Breakdown
-    pg = dash_page(browser, brk=True, demo=boxes_demo(), sets=sets)
-    check(f"break: Checklist, 1/1s and Breakdown link back, Break is current ({tabs(pg)})",
-          tabs(pg) == [["Checklist", None], ["1/1s", None], ["Breakdown", None], ["Break", "true"]] and pg.get_attribute("#tab-go-breakdown", "href") == CL
-          and pg.get_attribute("#tab-go-checklist", "href") == CL and pg.get_attribute("#tab-go-ones", "href") == CL)
-    pg.click("#setbtn")
-    hrefs = dict(pg.eval_on_selector_all(".menu.setmenu a.mi", "els => els.map(a => [a.querySelector('b').textContent, a.getAttribute('href')])"))
-    check("switching sets from Break keeps the page where the set has one", hrefs.get("Crown Royale") == crown["breakdown"])
-    check("…and opens the set's Checklist where it doesn't", hrefs.get("Prizm Black", "").endswith("/p/10?style=singlePage"))
-    pg.close()
-
     pg = demo_page(browser, sets=sets)
     pg.click("#setbtn")
     hrefs = dict(pg.eval_on_selector_all(".menu.setmenu a.mi", "els => els.map(a => [a.querySelector('b').textContent, a.getAttribute('href')])"))
@@ -2221,6 +1531,8 @@ def test_in_grist_frame(browser):
     (site / "sets.json").write_text(json.dumps(SETS))
     if (WIDGET.parent / "lib").is_dir():
         shutil.copytree(WIDGET.parent / "lib", site / "widgets/w/lib", dirs_exist_ok=True)
+    if NAV:
+        shutil.copytree(NAV_DIR, site / NAV[1], dirs_exist_ok=True)
     # Served over http, as Grist serves the widget: a file:// page can't fetch sets.json.
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(QuietHandler, directory=str(site)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -2261,7 +1573,7 @@ def test_in_grist_frame(browser):
             frame.click("#setbtn")
             here = frame.eval_on_selector_all('.menu.setmenu a.mi[aria-current="page"] b', "els => [...new Set(els.map((e) => e.textContent))]")
             check(f"in Grist, short id: the set's subtitle shows, it's marked in the set menu, and its full id is used ({here})",
-                  sub is not None and sub.text_content() == "2026 Panini · NWSL" and here == [want] and frame.evaluate("() => Nav.docId()") == doc)
+                  sub is not None and sub.text_content() == "2026 Panini · NWSL" and here == [want] and frame.evaluate("() => window.SetDoc ? SetDoc.shown().id : Nav.docId()") == doc)
         if api_ok and not short:
             check("in Grist: the shared stats file loads from beside the widget", frame.evaluate("() => !!window.SetStats"))
             check("in Grist: no Break link", frame.query_selector("#tab-go-break") is None)
@@ -2415,17 +1727,12 @@ def main():
             ("player table", test_player_table, ()),
             ("accessibility review fixes", test_accessibility, ()),
             ("player value", test_value, ()),
-            ("break tab", test_break, ()),
-            ("saved break", test_saved_break, ()),
-            ("custom spots", test_spots, ()),
-            ("running a break", test_runs, ()),
             ("shared view", test_shared_view, ()),
             ("quick wins", test_quick_wins, ()),
             ("remaining review fixes", test_remaining, ()),
             ("row style and View sheet", test_row_and_sheet, ()),
             ("card sequence", test_sequence, ()),
             ("1/1 bonus", test_one_of_one_bonus, ()),
-            ("box facts", test_box_facts, ()),
             ("value from boxes", test_value_from_boxes, ()),
             ("site text", test_text, ()),
             ("navigation", test_navigation, ()),
