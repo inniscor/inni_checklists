@@ -67,7 +67,7 @@ def open_page(browser, base, data, w=1100, storage=None, broken=None, keep=None,
     if storage:
         pg.add_init_script("".join(f"if (!localStorage.getItem({json.dumps(k)})) localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});" for k, v in storage.items()))
     pg.goto(f"{base}/{at}/")
-    pg.wait_for_selector("#bnew, #bedit, #retry, #beditor, #rfinish")
+    pg.wait_for_selector(":is(#bnew, #bedit, #retry, #beditor, #rfinish):visible")
     pg.asked = asked
     return pg
 
@@ -302,7 +302,7 @@ def test_other_costs_only(browser, base):
 
 def check_run_bar(browser, base):
     """The bar's name and total stay readable beside the boxes, before, during and after a run (#117)."""
-    look = """() => { const bar = document.querySelector('#bsummary'), r = (q) => bar.querySelector(q).getBoundingClientRect(), n = bar.querySelector('.bnm span'), out = r('.bsum1'), all = [out, r('.bchips'), r('.racts')];
+    look = """() => { const bar = document.querySelector('#bsummary'), r = (q) => bar.querySelector(q).getBoundingClientRect(), n = document.querySelector('#sethead .setbtn'), out = r('.bsum1'), all = [out, r('.bchips'), r('.racts')];
         const hit = (a, b) => a.width && b.width && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
         const said = bar.querySelector('.bsum1 > small'), line = parseFloat(getComputedStyle(said).fontSize) * 1.9;
         return { name: n.scrollWidth <= n.clientWidth, small: said.getBoundingClientRect().height <= line, apart: !hit(all[0], all[1]) && !hit(all[0], all[2]) && !hit(all[1], all[2]),
@@ -330,6 +330,115 @@ def test_phone(browser, base):
         a = wide(); pg.click("#esave"); b = wide(); check(f"phone: no sideways scrolling at {w}px", a <= 0 and b <= 0); pg.context.close()
 
 
+NAMED = lambda pg: pg.text_content("#sethead .setbtn").strip()
+MENU = lambda pg: pg.evaluate("() => [...document.querySelectorAll('.breakmenu [data-open] b')].map((b) => b.textContent)")
+ROWS = lambda pg: pg.evaluate("() => [...document.querySelectorAll('#blists tbody tr')].map((r) => [...r.children].map((c) => c.textContent))")
+
+
+def new_break(pg, name, *boxes):
+    pg.click("#bnew"); pg.fill("#bnamein", name)
+    for b in boxes: add_box(pg, *b)
+    pg.click("#esave")
+
+
+def finish(pg):
+    pg.click("#bstart"); pg.wait_for_selector("#rfinish"); pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector("#rreopen")
+
+
+def test_navigation(browser, base):
+    """The break's menu, the Active and Finished lists, and one break, one run (#141)."""
+    data = stand_ins(); pg = open_page(browser, base, data, w=1280); P, C = ("Prizm Black Hobby", 6, 150), ("Crown Royale Hobby Box", 4)
+    check("nav: with no breaks it says so, and offers a new one", "0 breaks" in pg.text_content("#list") and pg.is_visible("#bnew") and not pg.is_visible("#q") and pg.locator("#bmenu").count() == 0)
+    new_break(pg, "One", P); new_break(pg, "Two", C); new_break(pg, "Three", P); new_break(pg, "Four", P, C)
+    links = pg.evaluate("() => [...document.querySelectorAll('#blinks a')].filter((a) => a.offsetParent).map((a) => a.textContent)")
+    check(f"nav: the break's name is in the header, with its boxes' checklists ({links})", NAMED(pg) == "Four" and links == ["Prizm Black", "Crown Royale (incomplete)"] and pg.locator(".bchip a").count() == 0)
+    pg.click("#bmenu"); check(f"menu: the last three opened, latest first ({MENU(pg)})", MENU(pg) == ["Four", "Three", "Two"])
+    check("menu: the one shown is marked", pg.locator('.breakmenu [aria-checked="true"]').text_content().startswith("Four"))
+    pg.click('.breakmenu [data-page="active"]'); r = ROWS(pg)
+    check(f"active: every break, with its checklists, status and total ({r[0]})", [x[0][:3] for x in r] == ["Fou", "Thr", "Two", "One"] and r[0][1] == "Prizm Black, Crown Royale" and r[0][2].startswith("Set up ") and r[0][3] == "$1,340")
+    check("active: the tab is selected and the break is put away", pg.get_attribute("#tab-active", "aria-selected") == "true" and not pg.is_visible("#breakbar") and not pg.is_visible("#tab-break"))
+    pg.click("#blists tr:has-text('One')"); check("active: a row opens its break", NAMED(pg) == "One" and pg.is_visible("#bstart") and not pg.is_visible("#blists"))
+    pg.go_back(); pg.wait_for_timeout(100); check("back: returns to the list", pg.is_visible("#blists") and pg.is_visible("#tab-active"))
+    pg.click("#bmenu"); check(f"menu: opening one puts it first ({MENU(pg)})", MENU(pg) == ["One", "Four", "Three"]); pg.click(".breakmenu [data-open]:has-text('One')")
+
+    finish(pg); check("finish: the record is shown under the break's name", NAMED(pg) == "One" and pg.is_visible(".rdoc"))
+    pg.click("#bmenu"); check(f"finished: it stays among the last opened, once ({MENU(pg)})", MENU(pg) == ["One", "Four", "Three"])
+    pg.click('.breakmenu [data-page="finished"]'); r = ROWS(pg)
+    check(f"finished: it's listed there ({r})", len(r) == 1 and r[0][0].startswith("One") and "6 boxes" in r[0][0] and r[0][1] == "Prizm Black" and r[0][2].startswith("Finished ") and "0 of 6 sold" in r[0][2] and r[0][3] == "$900")
+    pg.click("#tab-active"); check("finished: and no longer in Active", [x[0][:3] for x in ROWS(pg)] == ["Fou", "Thr", "Two"])
+    again = open_page(browser, base, data, keep=pg.context, w=1280); check("reload: the break opened last is shown", NAMED(again) == "One" and again.is_visible(".rdoc")); again.close()
+
+    # Reopen, Duplicate and Delete.
+    pg.click("#tab-finished"); pg.click("#blists button"); pg.click("#rreopen"); pg.click("#bmenu"); pg.click('[data-page="active"]')
+    check("reopen: it's active again", any(x[0].startswith("One") and x[2].startswith("Running") for x in ROWS(pg)))
+    pg.click("#blists tr:has-text('One')"); pg.click("#bmenu"); pg.click('[data-do="copy"]')
+    check("duplicate: a run's setup opens as a copy", pg.input_value("#bnamein") == "One copy" and pg.locator("#bmenu").count() == 0 and not pg.is_visible("#bnew"))
+    pg.click("#ecancel"); pg.click("#ediscard"); check("duplicate: Cancel goes back to the run", NAMED(pg) == "One" and pg.is_visible("#rfinish"))
+    pg.click("#rdel"); check("delete: a run that's still going is called a run", "Delete this run?" in pg.text_content("#bsummary"))
+    pg.click("#rdelyes"); check("delete: the break's setup is back", NAMED(pg) == "One" and pg.is_visible("#bstart"))
+    finish(pg); pg.click("#rdel"); check("delete: a finished one is called a break", "Delete this break?" in pg.text_content("#bsummary")); pg.click("#rdelyes")
+    kept = json.loads(pg.evaluate("localStorage.getItem('bk:breaks')"))["sets"]["mix"]["list"]
+    check(f"delete: it's gone, and the one opened before it is shown ({NAMED(pg)})", [b["name"] for b in kept] == ["Two", "Three", "Four"] and NAMED(pg) == "Four" and pg.evaluate("document.activeElement.id") == "bmenu")
+    pg.click("#bmenu"); pg.click('[data-page="finished"]'); check("finished: empty again", "0 breaks" in pg.text_content("#blists"))
+    pg.click("#bnew"); check("new: from a list, it opens the editor", pg.is_visible("#beditor") and not pg.is_visible("#blists")); pg.click("#ecancel")
+
+    # The checklists.
+    pg.click("#tab-lists"); got = pg.evaluate("() => [...document.querySelectorAll('.setmenu .mi')].filter((x) => x.offsetParent).map((x) => x.textContent)")
+    check(f"checklists: by year only ({got})", got == ["20262 checklists", "Prizm Black", "Crown Royale (incomplete)"]); pg.keyboard.press("Escape")
+    check("checklists: Escape returns to the button", pg.evaluate("document.activeElement.id") == "tab-lists")
+    # From a spot's page, the menu opens another break.
+    pg.click("#list [data-toggle]"); pg.locator("[data-gvopen]").first.click(); pg.wait_for_selector("#gvback"); pg.click("#bmenu"); pg.click(".breakmenu [data-open]:has-text('Three')")
+    check("menu: from a spot's page it opens the other break", NAMED(pg) == "Three" and not pg.is_visible("#gvback") and pg.is_visible("#bstart"))
+    # An imported break is shown, whatever was open.
+    finish(pg); pg.click("#bmenu"); pg.click('[data-page="active"]')
+    import_code(pg, code("BK2:", [{"d": TWO, "n": "", "b": [{"n": "Came in", "t": "team", "b": [["hobby box", 3, 100]], "s": []}]}]))
+    check("import: the break is shown in place of a list or a run", NAMED(pg) == "Came in" and pg.text_content("#btotal") == "$300" and not pg.is_visible("#blists")); pg.context.close()
+
+
+def test_run_before(browser, base):
+    """Breaks and runs saved by v1, where one break could be run several times."""
+    spot = lambda n: {"name": "Gotham FC", "base": n, "players": [], "state": "open"}
+    run = lambda i, fin: {"id": i, "breakId": "a", "name": "Weekly", "set": "Prizm Black + Crown Royale", "boxes": "2 × Prizm Black Hobby", "type": "team", "started": 1766000000000 + int(i[1]), "finished": fin, "spots": [spot(100 * int(i[1]))]}
+    was = {"bk:breaks": {"sets": {"mix": {"current": "a", "list": [{"id": "a", "name": "Weekly", "type": "team", "boxes": {f"{ONE}:prizm black hobby".lower(): {"qty": 2, "price": 100}}, "spots": []}, {"id": "b", "name": "Never run", "type": "team", "boxes": {}, "spots": []}]}}},
+           "cl:runs": {"sets": {"mix": {"current": None, "list": [run("r1", 1766100000000), run("r2", 1766200000000), run("r3", None)]}}}}
+    pg = open_page(browser, base, stand_ins(), storage=was, w=1280)
+    check("before: a break that was run shows a run, not its setup", NAMED(pg) == "Weekly" and pg.is_visible(".rdoc"))
+    pg.click("#bmenu"); pg.click('[data-page="active"]'); a = ROWS(pg); pg.click("#tab-finished"); f = ROWS(pg)
+    check(f"before: every run has a row ({len(a)} active, {len(f)} finished)", sorted(x[0][:6] for x in a) == ["Never ", "Weekly"] and [x[3] for x in f] == ["$200", "$100"] and "2025" in f[0][2])
+    pg.locator("#blists button").first.click(); pg.click("#rdel"); pg.click("#rdelyes")
+    kept = json.loads(pg.evaluate("localStorage.getItem('bk:breaks')"))["sets"]["mix"]["list"]
+    check("before: deleting one run keeps the break for the others", [b["id"] for b in kept] == ["a", "b"] and pg.is_visible("#bmenu")); pg.context.close()
+
+
+def test_two_tabs(browser, base):
+    """A change in one tab reaches the other, and neither changes it back."""
+    data = stand_ins(); a = open_page(browser, base, data, w=1280); new_break(a, "One", ("Prizm Black Hobby", 6, 150)); new_break(a, "Two", ("Crown Royale Hobby Box", 4))
+    b = open_page(browser, base, data, keep=a.context, w=1280)
+    def same(what, name):
+        a.wait_for_timeout(300); check(f"two tabs: {what} ({NAMED(a)}, {NAMED(b)})", NAMED(a) == NAMED(b) == name and a.is_visible("#rfinish") == b.is_visible("#rfinish") and a.is_visible(".rdoc") == b.is_visible(".rdoc"))
+    same("both show the break saved last", "Two"); a.click("#bstart"); same("started", "Two")
+    a.click("#bmenu"); a.click(".breakmenu [data-open]:has-text('One')"); same("another one opened", "One")
+    b.click("#bmenu"); b.click(".breakmenu [data-open]:has-text('Two')"); same("and back, from the other tab", "Two")
+    a.click("#rfinish"); a.click("#rfinishyes"); same("finished", "Two"); a.click("#rdel"); a.click("#rdelyes"); same("deleted", "One")
+    kept = json.loads(a.evaluate("localStorage.getItem('bk:breaks')"))["sets"]["mix"]["list"]; check("two tabs: a deleted break stays deleted", [x["name"] for x in kept] == ["One"]); a.context.close()
+
+
+def test_navigation_fits(browser, base):
+    data = stand_ins(); long = "The very long Friday night break with all the boxes in it, W"
+    for w in (1280, 1000, 760, 601, 390, 320):
+        pg = open_page(browser, base, data, w=w); new_break(pg, "One", ("Prizm Black Hobby", 6, 150)); finish(pg); new_break(pg, long[:60], ("Prizm Black Hobby", 6, 150), ("Crown Royale Hobby Box", 4))
+        ok = lambda: pg.evaluate("""() => { const n = document.querySelector('#bnav'), v = [...n.querySelectorAll('button, a')].filter((e) => e.offsetParent), r = v.map((e) => e.getBoundingClientRect());
+            return document.documentElement.scrollWidth <= innerWidth && r.every((x) => x.right <= innerWidth) && r.every((x, i) => !i || x.left >= r[i - 1].right || x.top >= r[i - 1].bottom) && (innerWidth > 600 || r.every((x) => x.height >= 44)); }""")
+        got = {"break": ok()}; bar, head = pg.locator(".bchip a").count(), pg.locator("#blinks a:visible").count()
+        pg.click("#bstart"); pg.wait_for_selector("#rfinish"); got["run"] = ok(); runbar = pg.locator(".bchip a").count()
+        pg.evaluate("scrollTo(0, 0)"); pg.wait_for_timeout(100)  # the menu closes when the page scrolls
+        pg.click("#bmenu"); got["menu"] = pg.evaluate("() => { const r = document.querySelector('.breakmenu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }")
+        pg.click('[data-page="active"]'); got["active"] = ok(); got["rows"] = pg.evaluate("() => [...document.querySelectorAll('.btable button')].every((b) => b.getBoundingClientRect().height < 130)")
+        pg.click("#tab-finished"); got["finished"] = ok()
+        check(f"nav at {w}px: it fits ({got})", all(got.values()))
+        check(f"nav at {w}px: each checklist is linked once, in the header or the boxes ({head}, {bar})", (head, bar) in ((2, 0), (0, 2)) and runbar == bar and (w > 600 or bar == 2)); pg.context.close()
+
+
 def test_dev_and_live(browser, base):
     """On the built site, dev and live are different copies with their own saved data (#118)."""
     root = str(wt.ROOT); built = subprocess.run(["bash", "scripts/build-site.sh"], cwd=root, capture_output=True, text=True)
@@ -347,25 +456,25 @@ def test_dev_and_live(browser, base):
     # A break saved before the split opens on live, and dev starts empty.
     old = {"bk:breaks": {"sets": {"mix": {"current": "a", "list": [{"id": "a", "name": "Before", "type": "team", "boxes": {f"{ONE}:prizm black hobby".lower(): {"qty": 2, "price": 100}}, "spots": []}]}}}}
     pub = open_page(browser, base, data, storage=old, at="break"); dev = open_page(browser, base, data, keep=pub.context, at="break/dev")
-    check("live: a break saved before the split still opens", "Before" in pub.text_content("#bsummary") and pub.text_content("#btotal") == "$200")
-    check("dev: it starts empty", dev.locator("#bnew").count() == 1 and "Before" not in dev.text_content("#breakbar"))
+    check("live: a break saved before the split still opens", "Before" in pub.text_content("header") + pub.text_content("#bsummary") and pub.text_content("#btotal") == "$200")
+    check("dev: it starts empty", dev.locator("#bnew").count() == 1 and "Before" not in dev.text_content("#sethead"))
     check("dev: it says Dev in the header and the title, and live doesn't", dev.is_visible(".devtag") and "dev" in dev.title() and not pub.is_visible(".devtag") and pub.title() == "Break")
     was = of(pub, False)
     make(dev, "Test", 5); dev.click("#bstart"); dev.wait_for_selector("#rfinish"); dev.locator("#list .ck").first.check(); dev.click("#rsell")
     check(f"dev: a break and a run there are saved under dev's own names ({sorted(of(dev, True))})", {"dev:bk:breaks", "dev:cl:runs"} <= set(of(dev, True)))
-    check("dev: and leave live's saved data exactly as it was", of(pub, False) == was and "Before" in pub.text_content("#bsummary") and pub.locator("#rfinish").count() == 0)
+    check("dev: and leave live's saved data exactly as it was", of(pub, False) == was and "Before" in pub.text_content("header") + pub.text_content("#bsummary") and pub.locator("#rfinish").count() == 0)
     mine = of(dev, True)
     pub.click("#bstart"); pub.wait_for_selector("#rfinish"); pub.wait_for_timeout(150)
-    check("live: a run there leaves dev's as it was", of(dev, True) == mine and "Test" in dev.text_content("#bsummary") and "cl:runs" in of(pub, False))
+    check("live: a run there leaves dev's as it was", of(dev, True) == mine and "Test" in dev.text_content("#sethead") and "cl:runs" in of(pub, False))
     # Two tabs of dev keep in step, as two of live do.
     a = open_page(browser, base, data, at="break/dev"); b = open_page(browser, base, data, keep=a.context, at="break/dev"); make(a, "Both", 1); b.wait_for_timeout(200)
-    check("dev: another tab of dev picks up a change", "Both" in (b.text_content("#breakbar") or "")); a.context.close()
+    check("dev: another tab of dev picks up a change", "Both" in b.text_content("#sethead")); a.context.close()
     # A code from live opens in dev.
     c = open_page(browser, base, data, storage=old, at="break"); d = open_page(browser, base, data, keep=c.context, at="break/dev")
     c.click("#custbtn"); c.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(); }"); c.click("#bkexport"); c.wait_for_selector("#ctboxin"); import_code(d, c.input_value("#ctboxin"))
-    check("dev: a break exported from live opens there", "Before" in d.text_content("#bsummary") and d.text_content("#btotal") == "$200"); c.context.close()
+    check("dev: a break exported from live opens there", "Before" in d.text_content("#sethead") and d.text_content("#btotal") == "$200"); c.context.close()
     n = open_page(browser, base, data, keep=pub.context, at=f"break/{version}")
-    check(f"/break/{version}/ shares live's saved data", "Before" in n.text_content("#bsummary") and not n.is_visible(".devtag"))
+    check(f"/break/{version}/ shares live's saved data", "Before" in n.text_content("header") + n.text_content("#bsummary") and not n.is_visible(".devtag"))
     phone = open_page(browser, base, data, w=320, at="break/dev"); check("dev: its mark fits a phone", phone.evaluate("document.documentElement.scrollWidth <= innerWidth") and phone.is_visible(".devtag"))
     phone.context.close(); pub.context.close(); srv.shutdown()
 
@@ -381,7 +490,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_dev_and_live):
+        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_two_tabs, test_navigation_fits, test_dev_and_live):
             try: fn(browser, base)
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()

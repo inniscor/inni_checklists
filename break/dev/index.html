@@ -7,7 +7,7 @@
 <!-- The standalone Break page (owner, Dec 23): a prototype outside Grist, for breaks that mix sets. It starts as a copy of
      widgets/v14/breakdown.html and uses that release's shared files, so changes in widgets/dev/ don't reach it by accident.
      Its own files: lib/channel.js (dev or live, and the saved data of each), lib/sets.js (every set, joined) and
-     lib/breaks.js (saved breaks). Everything is kept in this browser. Changes are made in break/dev/; a release copies it to
+     lib/breaks.js (saved breaks) and lib/breaknav.js (the header, its menus, and the Active and Finished lists). Everything is kept in this browser. Changes are made in break/dev/; a release copies it to
      the next numbered folder. The "../../widgets/" below is moved up a level where the live copy is made. -->
 <script src="lib/channel.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -28,11 +28,12 @@
 <script src="../../widgets/v14/lib/view.js"></script>
 <script src="lib/breaks.js"></script>
 <script src="../../widgets/v14/lib/runs.js"></script>
+<script src="lib/breaknav.js"></script>
 <style>
   /* Dev says so in the header and with a line along the top of the window, which stays while the page scrolls. */
   .devtag { display: none; } .isdev .devtag { display: inline-block; margin-left: 4px; padding: 3px 9px; border-radius: 5px; background: var(--orange, #B85A22); color: #fff; font: 700 15px var(--cond); letter-spacing: .06em; text-transform: uppercase; vertical-align: middle; }
   .isdev body::before { content: ""; position: fixed; z-index: 60; top: 0; left: 0; right: 0; height: 5px; background: var(--orange, #B85A22); pointer-events: none; }
-  .navtabs[hidden] { display: none; } .band .bandin { padding-bottom: 14px; }
+  .navtabs[hidden] { display: none; }
   .wrap { padding-top: 18px; } #gv .back { margin-top: 0; }
   /* Pinned players show as chips under the search box, like the checklist's filter chips. The toolbar (search and
      chips), the summary row (count, Expand all, Group by, Sort by) and Back to top are shared with the checklist (lib/view.js). */
@@ -125,10 +126,9 @@
   }
   /* Phones: every control is at least 44px tall to tap (review, Dec 18). */
   @media (max-width: 600px) { .beditor .step { height: 46px; } .beditor .step button { width: 40px; height: 44px; } .binfo { width: 44px; height: 44px; margin: -12px -6px; } }
-  /* The break's name (opens the list of breaks) and its details in edit mode (Dec 21). */
-  .bnm { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; border: 0; background: none; padding: 0 0 4px; font-weight: 700; font-size: 14px; cursor: pointer; text-align: left; }
-  .bnm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bsum1 { min-width: 0; }
-  .menu.breakmenu { width: 290px; max-height: 70vh; overflow-y: auto; } .mrun > span:nth-child(2) { padding-left: 14px; } .mrun b { font-weight: 600; } .bmsep { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
+  /* The break's details in edit mode (Dec 21). */
+  .bsum1 { min-width: 0; }
+  #rcols.none :is(#breakbar, #toolbar, #summary) { display: none; }
   .bform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; padding-bottom: 16px; margin-bottom: 12px; border-bottom: 1px solid #EFEDE8; }
   .bform label, .bfield { display: flex; flex-direction: column; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
   .bform input { width: 280px; max-width: 100%; height: 40px; padding: 0 11px; border: 1px solid #D6D2C9; border-radius: 6px; background: var(--surface); font-size: 15px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink); }
@@ -163,18 +163,20 @@
     .toolbar.editing.naming .ewhat { display: none; }
     .esel button { padding: 0 12px; } .esel .lg { display: none; } .esel .sm { display: inline; } .ewhat { min-width: 70px; } .esel .enames { min-height: 26px; }
     .bform label { width: 100%; } .bform input { width: 100%; height: 44px; font-size: 16px; } .bform .seg button { height: 44px; }
-    #bedit, #bnew { margin-left: auto; } .bnm { min-height: 44px; } #bdelete { min-height: 44px; }
+    #bedit { margin-left: auto; } #bdelete { min-height: 44px; }
   }
   @media (max-width: 360px) { .esel { gap: 6px; } .esel button { padding: 0 9px; } .esel .ex { width: 34px; } .ewhat { min-width: 52px; padding: 0; } .ewhat b { font-size: 13px; } .elow { font-size: 13px; } #elowin { width: 50px; padding: 0 7px; } }
 </style>
 </head>
 <body>
 <header class="band" id="band"><div class="bandin">
-  <div class="bandrow"><div class="sethead" id="sethead"><div class="setblock"><h1 class="setbtn">Break <span class="devtag">Dev</span></h1></div></div>
+  <div class="bandrow"><div class="sethead" id="sethead"><div class="setblock"><h1 class="setbtn">Break</h1><span class="devtag">Dev</span></div></div>
   <button class="custbtn" id="custbtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctdrawer" aria-label="Customize" title="Customize"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M18.55 9.53 L21.31 10.11 L21.31 13.89 L18.55 14.47 L18.38 14.89 L19.92 17.25 L17.25 19.92 L14.89 18.38 L14.47 18.55 L13.89 21.31 L10.11 21.31 L9.53 18.55 L9.11 18.38 L6.75 19.92 L4.08 17.25 L5.62 14.89 L5.45 14.47 L2.69 13.89 L2.69 10.11 L5.45 9.53 L5.62 9.11 L4.08 6.75 L6.75 4.08 L9.11 5.62 L9.53 5.45 L10.11 2.69 L13.89 2.69 L14.47 5.45 L14.89 5.62 L17.25 4.08 L19.92 6.75 L18.38 9.11 Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-  <div class="tabs navtabs" hidden><div class="tgroup" role="tablist" aria-label="Views"><button class="tab" role="tab" id="tab-break" aria-selected="false">Break</button></div></div>
+  <div class="tabs navtabs" id="bnav" hidden><div class="tgroup" role="tablist" aria-label="Views"><button class="tab" role="tab" id="tab-break" aria-selected="false">Break</button><button class="tab" role="tab" id="tab-active" aria-selected="false" hidden>Active</button><button class="tab" role="tab" id="tab-finished" aria-selected="false" hidden>Finished</button></div><span class="tsep" aria-hidden="true"></span><nav class="tgroup" aria-label="Checklists"><span id="blinks"></span><button class="tab" id="tab-lists" aria-haspopup="menu" aria-expanded="false"><span class="lg">All checklists</span><span class="sm">Checklists</span><svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></nav><button id="bnew"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v8M2 6h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>New break</span></button></div>
 </div></header>
 <main class="wrap" id="main">
+  <!-- What the tabs show: a break, or one of the lists (lib/breaknav.js). -->
+  <div id="bpanel">
   <!-- While a break runs, its money and sold spots sit in a second column (lib/runs.js). -->
   <div id="rcols"><div class="rmain">
   <section class="breakbar" id="breakbar" aria-labelledby="bhead" hidden></section>
@@ -195,6 +197,8 @@
   </div>
   <div id="list"><div class="empty">Loading…</div></div>
   </div><aside class="rside" id="rside" aria-label="Break so far" hidden><div class="rmoney" id="rmoney" role="group" aria-label="Money"></div><div class="rsold" id="rsold"></div></aside></div>
+  <div id="blists" hidden></div>
+  </div>
   <footer class="foot" id="foot" hidden><button class="btn ghost totop"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to top</button></footer>
 </main>
 <button class="fab totop" id="fab" aria-label="Back to top"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Top</span></button>
@@ -203,7 +207,7 @@
 <script>
 (() => {
   if (!window.Channel || !window.Page || !window.SetData || !window.Search || !window.Ranks || !window.Steps) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
-  const { $, esc, toast } = Page, pct1 = Page.pct, { caret: CARET, check: CHECK, x: XI } = Page.icons;
+  const { $, esc, toast } = Page, pct1 = Page.pct, { x: XI } = Page.icons;
   // Dollars: cents under $100, whole dollars from there.
   const money = (x) => x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // A typed price: digits with an optional $, commas and cents; anything else (or zero) is no price.
@@ -256,13 +260,16 @@
         // While the visitor types in the price box, only the totals change (the inputs keep focus); a change from the
         // Customize drawer or another page redraws the box.
         changed: () => { redrawBreakbar(); render(); },
+        imported: () => { BreakNav.setPage(null); Runs.pick(null); },
       });
       Runs.mount({ doc: () => DOC, toast, changed: () => { renderBreakbar(); render(); } });
+      BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, bar: () => renderBreakbar(), reset: resetView, start: startEdit, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
+        chosen: () => running() ? Runs.active().products || [] : counted().map((p) => p.id) });
       bind();
     }
     redrawBreakbar();
     render();
-    if (!D.steps) { D.steps = true; Steps.mount({ page: 'break', sig: `${D.cards.length}:${D.players.length}:${D.players[0]}`, view: () => ({ tab: 'break', list: GroupView.at() }), show: (v) => GroupView.show(v.list) }); }
+    if (!D.steps) { D.steps = true; Steps.mount({ page: 'break', sig: `${D.cards.length}:${D.players.length}:${D.players[0]}`, view: () => ({ tab: BreakNav.page() || 'break', list: GroupView.at() }), show: (v) => { BreakNav.setPage(v.tab); GroupView.show(v.list); } }); }
   }
   function redrawBreakbar() {
     const typing = $('#breakbar').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
@@ -397,8 +404,8 @@
   const said = (r, kind) => S.price != null ? `cost ${dollars(S.costs[kind].get(r.name) || 0)}, ${pct1(r.share)} of the break's value` : `Value % ${pct1(r.share)}`;
 
   // ---------- the break (decided Dec 17 and 21) ----------
-  // A summary bar (the break's name, which opens the list of saved breaks; its total; a chip per counted line; Edit
-  // break). In edit mode the break's details take its place: the name, the type, and what it costs, added up in order:
+  // A summary bar (the break's total; a chip per counted line; Edit break, Start break). The name is in the header.
+  // In edit mode the break's details take its place: the name, the type, and what it costs, added up in order:
   //   Boxes        the counted lines only: a price, a Quantity field (type a number; ↑/↓ for one more or fewer), the
   //                line's total and × to remove it (asks first). "Add a box" takes the other products by typing. A box
   //                with no price counts as $0.
@@ -413,31 +420,22 @@
   const counted = () => priced().filter((p) => Breaks.line(p.id).qty > 0);
   const boxesOf = (n) => `${n} box${n === 1 ? '' : 'es'}`;
   const typeName = (t) => t === 'player' ? 'Player break' : 'Team break';
-  const menuButton = (label) => `<button class="bnm" id="bmenu" aria-haspopup="menu" aria-expanded="false" aria-label="Break: ${esc(label)}"><span>${esc(label)}</span>${CARET}</button>`;
-  function summaryHtml() {
-    if (running()) return Runs.summaryHtml(menuButton(Runs.active().name));
-    const t = Breaks.total(), o = Breaks.other(), any = Breaks.id() != null;
-    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${esc(pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + Breaks.lost().map((x) => `<span class="bchip lost">${x.qty} × ${esc(x.name)} · ${LOST}</span>`).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}% · ${money(t.fees)}</span>` : '');
-    return `<div class="bsum1">${any ? menuButton(Breaks.label()) : '<small>Break</small>'}<b id="btotal">${total0(t)}</b><small>${any ? typeName(Breaks.type()) + ' · ' : ''}${boxesOf(t.boxes)}</small></div>
-      <div class="bchips">${chips}</div><div class="racts"><button class="bbtn" id="${any ? 'bedit' : 'bnew'}">${any ? 'Edit break' : 'New break'}</button>${any && t.price != null ? '<button class="bbtn dark" id="bstart">Start break</button>' : ''}${!any && Runs.list().length ? menuButton('Runs') : ''}</div>`;
+  // A box's name. Where the header has no room for the break's checklists, it's the link to its own.
+  function boxName(id, name) {
+    const set = BreakNav.narrow() && Sets.setOf(id), at = set && Sets.years().flatMap((y) => y.sets).find((x) => x.doc === set.doc);
+    return at ? `<a href="${esc(at.url)}" target="_top">${esc(name)}</a>` : esc(name);
   }
-  // The break's name opens the saved breaks for this set, New break and Duplicate.
-  function breakMenu() {
-    // Each break is followed by its runs, newest first; runs of a deleted break come last, under their own names.
-    const runs = Runs.list(), on = running(), known = new Set(Breaks.list().map((b) => b.id));
-    const item = (attr, cur, a, b, cls) => `<button class="mi${cls || ''}" role="menuitemradio" aria-checked="${cur}" ${attr}><span class="mic"></span><span><b>${esc(a)}</b><small>${esc(b)}</small></span>${cur ? `<span class="mic">${CHECK}</span>` : '<span></span>'}</button>`;
-    const runItem = (r, name) => item(`data-rrun="${esc(r.id)}"`, on && r.current, name, r.small, ' mrun');
-    const items = Breaks.list().map((b) => item(`data-bpick="${esc(b.id)}"`, !on && b.current, b.label, `${typeName(b.type)} · ${boxesOf(b.boxes)}`) + runs.filter((r) => r.breakId === b.id).map((r) => runItem(r, r.label)).join('')).join('')
-      + runs.filter((r) => !known.has(r.breakId)).map((r) => runItem(r, `${r.name} · ${r.label}`)).join('')
-      + '<button class="mi bmsep" role="menuitem" data-bact="new"><span class="mic"></span><span><b>New break</b></span><span></span></button>'
-      + (known.size && !on ? '<button class="mi" role="menuitem" data-bact="copy"><span class="mic"></span><span><b>Duplicate</b></span><span></span></button>' : '');
-    const box = Nav.openMenu($('#bmenu'), { label: 'Breaks', items, cls: 'breakmenu', align: 'left', sheetHead: '<div class="sh"><strong>Breaks</strong></div>' });
-    if (box) box.onclick = (e) => {
-      const m = e.target.closest('.mi'); if (!m) return;
-      Nav.closeMenu(true);
-      if (m.dataset.bact) startEdit(m.dataset.bact === 'new' ? Breaks.create : Breaks.duplicate);
-      else { resetView(); if (m.dataset.rrun) Runs.pick(m.dataset.rrun); else { Runs.pick(null); Breaks.pick(m.dataset.bpick); } $('#bmenu')?.focus(); }
-    };
+  function summaryHtml() {
+    if (running()) {
+      const r = Runs.active(), lines = r.boxes.split(', '), ids = r.products || [];
+      const html = Runs.summaryHtml('').replace('Delete this run?', r.finished ? 'Delete this break?' : 'Delete this run?');
+      // A run keeps its boxes as one line of text, in its products' order.
+      return ids.length !== lines.length ? html : html.replace(`<span class="bchip">${esc(r.boxes)}</span>`, () => lines.map((x, i) => { const [, n, name] = /^(\d+ × )(.*)$/.exec(x) || [0, '', x]; return `<span class="bchip">${n}${boxName(ids[i], name)}</span>`; }).join(''));
+    }
+    const t = Breaks.total(), o = Breaks.other();
+    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${boxName(p.id, pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + Breaks.lost().map((x) => `<span class="bchip lost">${x.qty} × ${esc(x.name)} · ${LOST}</span>`).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}% · ${money(t.fees)}</span>` : '');
+    return `<div class="bsum1"><b id="btotal">${total0(t)}</b><small>${typeName(Breaks.type())} · ${boxesOf(t.boxes)}</small></div>
+      <div class="bchips">${chips}</div><div class="racts"><button class="bbtn" id="bedit">Edit break</button>${t.price != null ? '<button class="bbtn dark" id="bstart">Start break</button>' : ''}</div>`;
   }
   function resetView() { S.open = new Set(); S.pins.clear(); S.q = ''; $('#q').value = ''; }
   // Start a run of the current break: its spots as they are now, biggest first, with their costs, players and card counts.
@@ -457,7 +455,7 @@
   // Leave edit mode: the page works as normal again, sorted by the break as it now is.
   function endEdit(how) {
     clearSel(); S.ask = null; S.order = null; S.q = ''; $('#q').value = '';
-    how(); renderBreakbar(); $('#bedit, #bnew')?.focus({ preventScroll: true });
+    how(); renderBreakbar(); ($('#bedit') || $('#bmenu') || $('#bnew'))?.focus({ preventScroll: true });
   }
   function lineHtml(p) {
     const b = Breaks.line(p.id), name = esc(pname(p));
@@ -538,7 +536,6 @@
   }
 
   function renderControls() {
-    $('#tab-break').setAttribute('aria-selected', !GroupView.isOpen());
     $('#viewbar').innerHTML = View.controls(offered());
     updateViewBtn();
   }
@@ -768,6 +765,17 @@
 
   let updateScroll = () => {}, updateViewBtn = () => {}, search = null;
   function render() {
+    // Something else is shown when the break or run that was here is gone, and that redraws the page.
+    if (BreakNav.settle()) return;
+    // Edit mode is always on the break itself.
+    if (editing()) BreakNav.setPage(null);
+    if (BreakNav.page()) { $('#rcols').hidden = true; BreakNav.render(); updateScroll(); Steps.sync(); return; }
+    renderBreak();
+    BreakNav.render(); updateScroll();
+  }
+  function renderBreak() {
+    const none = !editing() && !running() && Breaks.id() == null;
+    $('#rcols').classList.toggle('none', none);
     $('#breakbar').hidden = false;
     if (spotSig() !== D.spotSig) applyTeams();
     // A run draws itself: its spots are locked, so nothing here is worked out from the set.
@@ -786,7 +794,7 @@
     else GroupView.render();
     if (run) { renderEditbar(); Runs.render({ q: S.q, byName: sortBy() === 'name', open: S.open }); updateScroll(); Steps.sync(); return; }
     // With no box counted there's nothing to split.
-    if (counted().length) renderRanks(); else { $('#count').textContent = '0 boxes'; $('#list').innerHTML = ''; }
+    if (none) $('#list').innerHTML = '<div class="empty"><p class="ebig">0 breaks</p></div>'; else if (counted().length) renderRanks(); else { $('#count').textContent = '0 boxes'; $('#list').innerHTML = ''; }
     renderEditbar();
     updateScroll(); Steps.sync();
   }
@@ -822,7 +830,7 @@
     updateViewBtn = View.sheetButton($('#viewsheet'), {
       offered, changed: () => { render(); }, actions: () => [], onAction: () => {},
     });
-    View.tabs(document.querySelector('.navtabs [role="tablist"]'), $('#list'));
+    View.tabs(document.querySelector('.navtabs [role="tablist"]'), $('#bpanel'));
     View.onChange(() => render());
     $('#tab-break').onclick = () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); };
     // The box editor: prices, Quantity fields and Other update the list as they change; inputs keep focus.
@@ -863,18 +871,21 @@
       const t = e.target;
       const tip = t.closest('.binfo');
       if (tip) { closeTips(tip); const open = tip.getAttribute('aria-expanded') !== 'true'; tip.setAttribute('aria-expanded', open); if (open) delete tip.dataset.closed; else tip.dataset.closed = ''; return; }
-      if (t.closest('#bmenu')) { breakMenu(); return; }
       if (t.closest('#bstart')) { startRun(); return; }
-      if (running() && Runs.click(e)) return;
+      // Deleting a run that's still going brings back the break's setup. Deleting a finished break removes that too.
+      const gone = running() && Runs.active().finished && t.closest('#rdelyes') ? Runs.active().breakId : null;
+      if (running() && Runs.click(e)) {
+        if (gone != null) { if (!Runs.list().some((r) => r.breakId === gone)) Breaks.destroy(gone); toast('Break deleted'); $('#bmenu')?.focus(); }
+        return;
+      }
       if (t.closest('#bedit')) { startEdit(Breaks.edit); return; }
-      if (t.closest('#bnew')) { startEdit(Breaks.create); return; }
       const ty = t.closest('[data-btype]');
       if (ty) { if (ty.dataset.btype !== Breaks.type()) { clearSel(); resort(); S.open = new Set(); Breaks.setType(ty.dataset.btype); bar.querySelector(`[data-btype="${ty.dataset.btype}"]`)?.focus(); } return; }
       const opt = t.closest('[data-add]'); if (opt) { addBox(opt.dataset.add); return; }
       if (t.closest('[data-rm]')) { const l = t.closest('.bline'); S.ask = l.dataset.lost || Number(l.dataset.prod); renderBreakbar(); bar.querySelector('[data-rmyes]')?.focus(); return; }
       if (t.closest('[data-rmyes]')) { resort(); const k = S.ask; S.ask = null; typeof k === 'string' ? Breaks.removeLost(k) : Breaks.remove(k); renderBreakbar(); $('#badd')?.focus(); return; }
       if (t.closest('#bdelete')) { S.ask = 'delete'; renderBreakbar(); bar.querySelector('[data-delyes]')?.focus(); return; }
-      if (t.closest('[data-delyes]')) { const id = Breaks.id(); endEdit(() => Breaks.destroy(id)); return; }
+      if (t.closest('[data-delyes]')) { const id = Breaks.id(); endEdit(() => Breaks.destroy(id)); toast('Break deleted'); return; }
       if (t.closest('[data-keep]')) { S.ask = null; renderBreakbar(); $('#badd')?.focus(); return; }
       const st = t.closest('[data-step]'), id = st && prodOf(st); if (id == null || !st) return;
       resort(); Breaks.setQty(id, Math.max(1, Breaks.line(id).qty + Number(st.dataset.step)));
@@ -963,11 +974,12 @@
         code = 'RN1:' + btoa(unescape(encodeURIComponent(JSON.stringify(x))));
       }
     } catch (e) {}
+    BreakNav.setPage(null);
     return importRun(code);
   };
 
   // ---------- boot ----------
-  if (!window.Sets || !window.Breaks || !Breaks.spots || !SetStats.boxModel) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  if (!window.Sets || !window.Breaks || !Breaks.spots || !window.BreakNav || !SetStats.boxModel) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
   Nav.injectStyles();
   const start = async () => {
     $('#list').innerHTML = '<div class="empty">Loading…</div>';

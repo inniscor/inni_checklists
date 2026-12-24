@@ -30,7 +30,8 @@
 //     setName, setType, setQty(id, n), setPrice(id, n|null), setOther(n|null), setFee(pct|null), remove(id)
 //     replaceLost(key, id), removeLost(key)
 //     addSpot(name, players), addSpots([{ name, players }], ids of spots to drop first), renameSpot(id, name), deleteSpot(id), removePlayers(names)
-//   The list: Breaks.list() → [{ id, label, type, boxes, current }], pick(id), duplicate(), destroy(id)
+//   The list: Breaks.list() → [{ id, label, type, boxes, price, at, sets }], currentId(), pick(id), duplicate(id), destroy(id)
+//     price: its total (null while a box is lost); sets: the names of the sets its boxes come from
 (function () {
   const KEY = 'bk:breaks';
   const COLORS = ['#7048E8', '#D6336C', '#1C7ED6', '#F08C00', '#2B8A3E', '#0C8599'];
@@ -44,7 +45,8 @@
 
   // ---------- storage ----------
   // { sets: { <doc id>: { name: set name, current: break id, draft: break | null, list: [break] } } }, a break being
-  // { id, name, type, boxes: { <set and product, normalized>: { qty, price, name } }, other, fee, spots: [{ id, name, color, players }] }
+  // { id, name, type, boxes: { <set and product, normalized>: { qty, price, name } }, other, fee, at, spots: [{ id, name, color, players }] }
+  // at: when it was last saved. Breaks from before Dec 23 don't have it; their id says when they were made (madeAt).
   function clean(b) {
     const boxes = {};
     for (const [k, x] of Object.entries(b && b.boxes || {})) {
@@ -59,11 +61,11 @@
       const players = (Array.isArray(s && s.players) ? s.players : []).map((p) => String(p).trim()).filter((p) => { const k = norm(p); if (!k || taken.has(k)) return false; taken.add(k); return true; });
       if (name && players.length) spots.push({ id: String(s.id || newId('sp')), name, color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : COLORS[spots.length % COLORS.length], players });
     }
-    return { id: String(b && b.id || newId('bk')), name: String(b && b.name || '').trim().slice(0, 60), type: b && b.type === 'player' ? 'player' : 'team', boxes, ...(other ? { other } : {}), ...(fee ? { fee } : {}), spots };
+    return { id: String(b && b.id || newId('bk')), name: String(b && b.name || '').trim().slice(0, 60), type: b && b.type === 'player' ? 'player' : 'team', boxes, ...(other ? { other } : {}), ...(fee ? { fee } : {}), ...(num(b && b.at) ? { at: num(b.at) } : {}), spots };
   }
   const cleanSet = (s) => {
     const list = (Array.isArray(s && s.list) ? s.list : []).map(clean);
-    return { name: String(s && s.name || '').slice(0, 120), current: list.some((b) => b.id === (s && s.current)) ? s.current : list.length ? list[0].id : null, draft: s && s.draft ? clean(s.draft) : null, list };
+    return { name: String(s && s.name || '').slice(0, 120), current: list.some((b) => b.id === (s && s.current)) ? s.current : null, draft: s && s.draft ? clean(s.draft) : null, list };
   };
   function load() {
     const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || {}; } catch (e) { return {}; } };
@@ -175,21 +177,24 @@
     if (!editing()) return;
     const s = own(), d = clean(s.draft), i = s.list.findIndex((b) => b.id === d.id);
     if (i < 0) s.list.push(d); else s.list[i] = d;
+    d.at = Date.now();
     s.current = d.id; s.draft = null;
     commit();
   }
   const cancel = () => { if (editing()) { own().draft = null; commit(); } };
-  const pick = (id) => { if (!editing() && set().list.some((b) => b.id === id)) { own().current = id; commit(); } };
-  // A copy of the current break, opened for editing. It joins the list once saved.
-  const duplicate = () => { const c = current(); if (c && !editing()) start({ ...copy(c), id: newId('bk'), name: (labelOf(c) + ' copy').slice(0, 60) }); };
+  // null: no break is shown.
+  const pick = (id) => { if (!editing() && (id === null || set().list.some((b) => b.id === id))) { own().current = id; commit(); } };
+  // A copy of a break, opened for editing. It joins the list once saved.
+  const duplicate = (id) => { const c = set().list.find((b) => b.id === id); if (c && !editing()) start({ ...copy(c), id: newId('bk'), name: (labelOf(c) + ' copy').slice(0, 60) }); };
   function destroy(id) {
     const s = own();
     s.list = s.list.filter((b) => b.id !== id);
     if (s.draft && s.draft.id === id) s.draft = null;
-    if (!s.list.some((b) => b.id === s.current)) s.current = s.list.length ? s.list[0].id : null;
+    if (!s.list.some((b) => b.id === s.current)) s.current = null;
     commit();
   }
-  const list = () => set().list.map((b) => ({ id: b.id, label: labelOf(b), type: b.type, boxes: totalOf(b).boxes, current: b.id === set().current }));
+  function madeAt(id) { const m = /^bk([0-9a-z]{8})/.exec(id), t = m ? parseInt(m[1], 36) : 0; return t > Date.UTC(2026, 0) && t <= Date.now() ? t : null; }
+  const list = () => set().list.map((b) => { const t = totalOf(b); return { id: b.id, label: labelOf(b), type: b.type, boxes: t.boxes, price: t.lost ? null : t.price || 0, at: b.at || madeAt(b.id), sets: Sets.named(Object.keys(b.boxes).filter((k) => b.boxes[k].qty)) }; });
 
   // ---------- share codes ----------
   // "BK3:" + base64 JSON: [{ d: 'mix', n, b: [{ n: break name, t: type, b: [[set and product, count, typed price or null, name]],
@@ -227,6 +232,8 @@
       const s = own();
       s.list.push(b); s.current = b.id;
     }
+    // It's shown, in place of a run or a list.
+    if (host.imported) host.imported();
     commit();
     host.toast(`Imported ${got.length} break${got.length === 1 ? '' : 's'}`);
     return true;
@@ -268,6 +275,6 @@
   window.Breaks = { mount, type: () => work().type, name: () => work().name, label: () => labelOf(work()), boxLabel: () => boxLabel(work()), spots: () => work().spots, id: () => work().id,
     line, setQty, setPrice, setOther, setFee, setName, setType, other: () => work().other || null, fee: () => work().fee || null, total: () => totalOf(work()), remove, lost: () => lostOf(work()), removeLost, replaceLost,
     addSpot, addSpots, renameSpot, deleteSpot, removePlayers,
-    editing, edit: beginEdit, create, save: saveDraft, cancel, dirty, isNew, list, pick, duplicate, destroy,
+    editing, edit: beginEdit, create, save: saveDraft, cancel, dirty, isNew, list, currentId: () => set().current, pick, duplicate, destroy,
     exportCode, importCode, ready: () => !!host };
 })();
