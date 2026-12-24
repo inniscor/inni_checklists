@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checklist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
+<script src="lib/page.js"></script>
+<script src="lib/stats.js"></script>
+<script src="lib/teams.js"></script>
+<script src="lib/watchlists.js"></script>
+<script src="lib/steps.js"></script>
+<script src="lib/group.js"></script>
+<script src="lib/setdata.js"></script>
+<script src="lib/search.js"></script>
+<script src="../../nav/latest/nav.js"></script>
+<script src="lib/setdoc.js"></script>
+<script src="lib/view.js"></script>
+<script src="lib/ranks.js"></script>
+<script src="lib/legend.js"></script>
+<script src="lib/breakdown.js"></script>
+<style>
+  /* Toolbar (sticky, lib/view.js): the search box, the Filters button with its chips, and the filters panel stay in view
+     while everything else scrolls. An open filters panel scrolls on its own when it's taller than the room left on screen. */
+  .summary button, .summary a, #list .card, #list button, .foot button { scroll-margin-top: var(--stick-h, 0px); }
+  .toolbar .fpanel { max-height: calc(100vh - 130px); overflow-y: auto; overscroll-behavior: contain; }
+
+  /* Back to top (lib/view.js): a footer at the end of the list, and a floating button once the page has scrolled a screen or so. */
+
+  /* Search + filter pills */
+  .fpanel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); padding: 2px 12px 12px; margin-top: 8px; }
+  .fbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; border: 1px solid var(--ink); font-weight: 500; background: var(--surface); border-radius: 999px; padding: 4px 12px; font-size: 14px; cursor: pointer; }
+  .fbtn b { font-weight: 600; }
+  .toggle { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 11px; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  /* Groups */
+  .group { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); margin-top: 10px; overflow: hidden; }
+
+  .pars { padding: 2px 12px 12px 88px; display: flex; flex-wrap: wrap; gap: 5px; }
+  @keyframes flash { from { background: var(--pitch-soft); } to { background: transparent; } }
+  .card.slot.flash { animation: flash 2.4s ease-out; }
+
+  /* The first stop for the keyboard: past the header and every filter, to the list. Shown only while it has the focus. */
+  .skip { position: fixed; top: 8px; left: 8px; z-index: 40; padding: 12px 18px; border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 600; box-shadow: 0 6px 18px rgba(20,33,46,.35); } .skip:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+
+  .empty p { margin: 0 0 12px; } .empty p:only-child { margin: 0; }
+  body:has(.sheet) .toast, body:has(#filters:not([hidden])) .toast { opacity: 0 !important; pointer-events: none !important; }
+
+  /* Icons, tags and controls: one icon set (.ico), 6px tags, pill-shaped controls. */
+  .chev { display: inline-grid; place-items: center; color: var(--muted); }
+  .chev .ico { width: 12px; height: 12px; }
+  .group { border-radius: 12px; }
+  .fbtn { gap: 7px; } .fbtn > .ico { width: 15px; height: 15px; }
+  #activebar #clear { margin-left: 2px; }
+
+  /* Customize (lib/teams.js styles the button and its drawer): the button sits in the corner opposite the set title. */
+
+  /* ---------- Redesign (Dec 17): rail, group cards, card rows, 1/1 rows, status control ---------- */
+  .cols { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: start; padding-top: 18px; }
+  .rail { padding-bottom: 12px; } /* scrolls with the page, not by itself (owner, Dec 22) */
+  .rsec { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .rh { margin: 0 0 4px; font: 800 15px var(--cond); letter-spacing: .08em; text-transform: uppercase; }
+  .rkind { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 8px 0 2px; }
+  .ropt { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 5px 0; font-size: 14px; text-align: left; cursor: pointer; color: var(--ink); }
+  .rbox { flex: none; width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #B9B4AA; display: grid; place-items: center; color: #fff; }
+  .rbox .ico { width: 11px; height: 11px; visibility: hidden; }
+  .ropt[aria-checked="true"] .rbox { background: var(--accent); border-color: var(--accent); } .ropt[aria-checked="true"] .rbox .ico { visibility: visible; }
+  .ropt .rl { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+  .ropt .rn { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .tdot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #D6D2C9; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); margin-right: 5px; vertical-align: 0; }
+  .ropt .tdot { margin-right: 0; }
+  /* Card rows, sections and the pages behind the tabs are drawn and styled by lib/group.js. */
+  .ghead .wcount { margin-left: 6px; }
+  :is(#list, #gv) .group { scroll-margin-top: var(--stick-h, 0px); }
+  /* An open section's heading stays under the toolbar while any of the section is on screen, or at the top of a team's,
+     player's or watchlist's page, which has no toolbar. --stick-h is the toolbar (0 while it's hidden) and 8px more. The page's color fills its corners, so that rows passing behind don't show there. */
+  :is(#list, #gv) .group:has(> .slots, > .gpart) > .ghwrap { position: sticky; top: calc(var(--stick-h, 8px) - 8px); z-index: 3; border-bottom: 2px solid var(--ink); background: var(--bg); }
+  :is(#list, #gv) .group:has(> .slots, > .gpart) > .ghwrap::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 8px 8px 0 0; background: var(--surface); }
+  /* What's reached with Tab stops below that heading too. */
+  :is(#list, #gv) :is(.card, .slot, .cpanel), :is(#list, #gv) :is(.card, .slot, .cpanel) button { scroll-margin-top: calc(var(--stick-h, 0px) + 76px); }
+  /* The Breakdown takes the full width: no filters, and its own product choice, sort and View sheet. */
+  .cols.full { display: block; } .cols.full .rail, .cols.full #fbtn, .cols.full #activebar.bare { display: none; }
+  #fbtn, .cols:not(.full) #viewsheet { display: none; }
+  #fbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .cols:not(.full) .summary .right #viewbar .vsort { display: none; }
+  .toolbar .search { display: flex; gap: 12px; }
+  .group { background: var(--surface); border: 0; box-shadow: 0 1px 0 #D6D2C9; border-radius: 8px; margin-top: 12px; overflow: visible; }
+  .gpar { font: 600 15px var(--body); letter-spacing: 0; text-transform: none; color: var(--ink); }
+  .gcount { flex: none; margin-left: 4px; font-size: 14px; color: var(--muted); }
+  .slabel { align-items: center; }
+  .slots { padding: 0 20px 6px; }
+  .slot { display: flex; align-items: center; gap: 12px; min-height: 44px; border-bottom: 1px solid #ECE8E1; }
+  .slot.more { border-top: 0; }
+  .slabel { display: flex; align-items: baseline; gap: 12px; padding: 10px 0 2px; border-top: 1px solid #E3DFD7; }
+  .slabel strong { font-weight: 700; } .slabel small { color: var(--muted); font-size: 13px; }
+  .slot .who b { font-weight: 600; } .slot .who i { font-style: normal; color: #B9B4AA; }
+  .stat { flex: none; width: 112px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; height: 34px; padding: 0 8px; margin-right: -8px; border: 0; border-radius: 6px; background: transparent; font-size: 14px; white-space: nowrap; }
+  .stat.live { color: var(--muted); font-weight: 500; } .stat.pulled, .stat.off { color: var(--ink); font-weight: 700; }
+  button.stat { cursor: pointer; } button.stat:hover, button.stat:focus-visible, button.stat[aria-expanded="true"] { background: #F3F1EC; box-shadow: inset 0 0 0 1px #D6D2C9; }
+  .stat .car { display: inline-grid; color: var(--muted); } .stat .car .ico { width: 11px; height: 11px; }
+  .menu.statmenu { width: 180px; } .stmi .slash { width: 14px; height: 14px; }
+  .fsh { display: flex; justify-content: space-between; align-items: center; padding: 0 0 6px; } .fsh strong { font: 800 22px var(--cond); text-transform: uppercase; letter-spacing: .04em; }
+  .fseg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--ink); border-radius: 6px; overflow: hidden; }
+  .fseg button { border: 0; background: var(--surface); min-height: 44px; font: 700 15px var(--cond); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+  .fseg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .fdone { position: sticky; bottom: 0; background: var(--surface); padding: 12px 0 4px; } .fdone .btn { width: 100%; min-height: 48px; }
+  .fscrim { z-index: 29; }
+  @media (max-width: 820px) {
+    .cols { display: block; padding-top: 12px; }
+    .rail { display: none; }
+    .cols:not(.full) #fbtn { display: inline-flex; min-height: 44px; }
+    .fpanel:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; max-height: 88vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 8px 16px 12px; border: 0; box-shadow: 0 -8px 24px rgba(0,0,0,.18); }
+    .slots { padding: 0 14px 6px; }
+    .stat { height: 44px; }
+    .summary .left #allgroups:not([hidden]) { display: inline !important; }
+  }
+  @media (min-width: 821px) { .cols:not(.full) + #foot { margin-left: 248px; } }
+  @media (max-width: 600px) { .cols.full #activebar.bare { display: flex; } }
+  /* Phones: every control is at least 44px tall to tap (review, Dec 18). */
+  @media (max-width: 820px) { #filters .ropt { min-height: 44px; } #clear, #list [data-clear-filters] { min-height: 44px; padding: 0 10px; } }
+</style>
+</head>
+<body>
+<a class="skip" id="skip" href="#list">Skip to cards</a>
+<header class="band" id="band"></header>
+<main class="wrap" id="main">
+  <div class="cols"><aside class="rail" id="rail" aria-label="Filters"></aside><div class="maincol">
+  <div class="toolbar" id="toolbar">
+  <div class="search">
+    <input type="search" id="q" placeholder="Search players or teams" aria-label="Search players or teams" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" autocomplete="off">
+    <ul class="suggest" id="suggest" role="listbox" aria-label="Pin a player" hidden></ul>
+  </div>
+  <div class="row" id="activebar">
+    <button class="fbtn" id="fbtn" aria-expanded="false" aria-controls="filters"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h7m3 0h1M2.5 11.5h2m3 0h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="11" cy="4.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="6" cy="11.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Filters<b id="fcount"></b><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" style="width:12px;height:12px"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="vsheetbtn" id="viewsheet" aria-haspopup="menu" aria-expanded="false"><span class="vsh-lab">View</span><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" style="width:12px;height:12px"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="vsheetbtn" id="prodbtn" aria-haspopup="menu" aria-expanded="false" hidden></button>
+    <span class="row" id="chips" style="margin:0"></span><button class="link" id="clear" hidden>Clear all</button>
+  </div>
+  <div class="dscrim fscrim" id="fscrim" hidden></div><div class="fpanel" id="filters" role="dialog" aria-label="Filters" hidden></div>
+  </div>
+  <div class="prodrow" id="prodrow" role="group" aria-label="Product" hidden></div>
+  <div class="summary" id="summary">
+    <span class="left"><span id="count" aria-live="polite"></span><button class="link" id="allgroups"></button></span>
+    <span class="right"><button class="btn ghost" id="download"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7.5m0 0L5 7m3 3 3-3M3 12.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>CSV</button>
+    <span id="viewbar"></span></span>
+  </div>
+  <div id="list"></div>
+  </div></div>
+  <footer class="foot" id="foot" hidden><button class="btn ghost totop" id="totop"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to top</button></footer>
+</main>
+<button class="fab totop" id="fab" aria-label="Back to top"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Top</span></button>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  if (!window.Page || !window.SetData || !window.Search || !window.Ranks || !window.Breakdown || !window.Steps) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  const { $, esc, int, store, demo, inGrist, fetchTable, toast, icons: ICON } = Page;
+  const TYPES = ['Base', 'Insert', 'SSP', 'Autograph', 'Memorabilia'];
+  // How a type reads on screen and in downloads; SSP subsets are the set's case hits.
+  const typeLabel = (t) => ({ SSP: 'Case hit' })[t] || t;
+  // Each tab keeps its own Group by; Sort by is one choice shared by every tab (lib/view.js).
+  const GROUPS = ['subset', 'team', 'player'];
+  const by = () => View.group(GROUPS);
+  const onBreakdown = () => S.tab === 'breakdown';
+  // The checklist has no Sort by (decided Dec 17): subsets in set order, teams and players A–Z.
+  const offered = () => onBreakdown() ? { groups: Breakdown.GROUPS, sorts: Breakdown.sorts() } : { groups: GROUPS, sorts: ['name'] };
+  const sortBy = () => View.sort(['name']);
+  // ---------- data source ----------
+  const act = async (actions) => demo ? applyDemo(actions) : grist.docApi.applyUserActions(actions);
+  let demoNextId = 100000;
+  function applyDemo(actions) {
+    const P = demo.Pulls;
+    for (const a of actions) {
+      if (a[0] === 'AddRecord') { P.id.push(demoNextId++); P.Card_Key.push(a[3].Card_Key); P.Parallel_Key.push(a[3].Parallel_Key); (P.Off_Market ||= []).push(!!a[3].Off_Market); (P.Reported_At ||= []).push(Date.now() / 1000); }
+      if (a[0] === 'RemoveRecord') { const i = P.id.indexOf(a[2]); if (i >= 0) for (const k in P) P[k].splice(i, 1); }
+      if (a[0] === 'UpdateRecord') { const i = P.id.indexOf(a[2]); if (i >= 0) for (const k in a[3]) (P[k] ||= [])[i] = a[3][k]; }
+    }
+  }
+  // ---------- state ----------
+  // Filter groups are Sets; empty = no limit. Pills in a row are OR; rows are AND.
+  const D = {};
+  const S = {
+    tab: store.get('tab', 'checklist'), q: '',
+    f: { type: new Set(), team: new Set(), subset: new Set(), product: new Set(), status: new Set(), watch: new Set() },
+    players: new Set(),
+    panelOpen: false,                               // filters panel
+    taps: { checklist: new Map(), ones: new Map(), breakdown: new Map() }, // groups the visitor opened/closed, per view
+    cardsOpen: new Set(),                           // cards opened to their parallels
+  };
+  if (!['checklist', 'ones', 'breakdown'].includes(S.tab)) S.tab = 'checklist';
+  async function loadAll() {
+    Object.assign(D, await SetData.load(fetchTable));
+    applyTeams();
+    bind();
+    render();
+    Steps.mount({ page: 'checklist', sig: `${D.cards.length}:${D.players.length}:${D.players[0]}`, view: () => ({ tab: S.tab, list: GroupView.at() }), snap,
+      show: (v) => { if (v.snap) unsnap(v.snap); if (v.tab !== S.tab) toTab(v.tab); GroupView.show(v.list); } });
+  }
+  let navReady = Promise.resolve();
+  async function reloadPulls() { SetData.setPulls(D, await fetchTable('Pulls')); render(); }
+  const pullOf = (c, p) => D.pulls.get(c.id + ':' + p.id);
+  const { cardOrder, tagsOf, slotState, STATES, SLASH, numBox, markedName } = window.GroupView || {};
+
+  // ---------- teams ----------
+  // Every card keeps the doc's teams; watchlists only mark players (lib/watchlists.js).
+  function applyTeams() {
+    SetData.touch(D);
+    Object.assign(D, MyTeams.assign({ cards: D.cards, basePlayerTeam: D.basePlayerTeam, players: D.players }, []), { teamTint: D.baseTint });
+    for (const c of D.cards) c.search = MyTeams.norm(c.name + ' ' + c.playerNames.join(' ') + ' ' + c.Team);
+    D.teams = [...new Set(D.cards.flatMap((c) => c.teams))].sort((a, b) => a.localeCompare(b));
+    // A team filter on a team that no longer has cards would hide everything.
+    for (const t of [...S.f.team]) if (!D.teams.includes(t)) S.f.team.delete(t);
+  }
+  function mountCustomize() {
+    MyTeams.mount({ toast });
+    Watch.mount({ players: () => D.players, cards: () => D.cards, toast, share: (n) => D.hasValue ? shareOf(n) : null, changed: () => render() });
+    // Teams and watchlists open as pages of their own (lib/group.js). A team's numbers follow the Product filter.
+    GroupView.mount({ main: $('.cols'), cards: () => D.cards, pulls: () => D.pulls, parsBySubset: () => D.parsBySubset, excByKey: () => D.excByKey,
+      tint: (t) => D.teamTint.get(t), color: (t) => D.baseColor.get(t) || D.teamTint.get(t) || '#D6D2C9', homes: () => D.basePlayerTeam, beside: besideHer,
+      stats: () => ({ model: statsModel(), product: S.f.product.size ? new Set([...S.f.product].map(Number)) : null, name: D.products.filter((p) => S.f.product.has(String(p.id))).map((p) => p.Product).join(', ') }),
+      back: () => ({ ones: '1/1s', breakdown: 'Rankings' })[S.tab] || 'Checklist', changed: () => render(), openOne: showOneOfOne });
+  }
+
+  // ---------- filtering ----------
+  function cardMatches(c) {
+    const f = S.f;
+    if (f.team.size && !c.teams.some((t) => f.team.has(t))) return false;
+    if (f.subset.size && !f.subset.has(String(c.Subset))) return false;
+    if (f.type.size && ![...f.type].some((t) => c.sub[t])) return false;
+    if (f.watch.size && !Watch.live().some((l) => f.watch.has(l.id) && Watch.has(l, c))) return false;
+    if (f.product.size) { const sp = D.subsetProducts.get(c.Subset); if (!sp || ![...f.product].some((p) => sp.has(+p))) return false; }
+    if (S.q && !c.search.includes(S.q)) return false;
+    if (S.players.size && !c.playerNames.some((n) => S.players.has(n))) return false;
+    return true;
+  }
+  const parInProduct = (p) => GroupView.inside(S.f.product)(p);
+  const stateKeys = () => D.hasOffMarket ? ['live', 'pulled', 'off'] : ['live', 'pulled'];
+  const statusOk = (c, p) => !S.f.status.size || S.f.status.has(slotState(c, p));
+  // 1/1s of a card that pass product + status filters
+  const visibleOnes = (c) => c.ones.filter((p) => parInProduct(p) && statusOk(c, p));
+  const productOnes = (c) => c.ones.filter(parInProduct);
+
+  // ---------- grouping ----------
+  // Each card yields [key, name] pairs; a card showing several players lands in each player's group.
+  const groupsOf = {
+    subset: (c) => [['s' + c.Subset, c.sub.Subset]],
+    team: (c) => (c.teams.length ? c.teams : ['(No team)']).map((t) => ['t' + t, t]),
+    player: (c) => (c.playerNames.length ? c.playerNames : ['—']).map((n) => ['p' + n, n]),
+  };
+  const groupSort = { subset: (a, b) => a.first.Subset - b.first.Subset, team: (a, b) => a.name.localeCompare(b.name), player: (a, b) => a.name.localeCompare(b.name) };
+  // Groups without a team or player go last.
+  const isRest = (g) => /^\((No team|No player)\)$/.test(g.name) || g.key === 'p—';
+  function groupCards(cards) {
+    const by = View.group(GROUPS);
+    const m = new Map();
+    // A shared card lands in every team's (or player's) group, but when teams are filtered or players pinned,
+    // only the chosen teams' (or players') groups are shown.
+    const keep = by === 'team' && S.f.team.size ? (name) => S.f.team.has(name)
+      : by === 'player' && (S.players.size || S.f.watch.size) ? (name) => (!S.players.size || S.players.has(name)) && (!S.f.watch.size || Watch.live().some((l) => S.f.watch.has(l.id) && Watch.has(l, { playerNames: [name] }))) : () => true;
+    for (const c of cards) for (const [k, name] of groupsOf[by](c)) { if (!keep(name)) continue; if (!m.has(k)) m.set(k, { key: k, name, first: c, cards: [] }); m.get(k).cards.push(c); }
+    const gs = [...m.values()].sort(groupSort[by]);
+    for (const g of gs) g.cards.sort(cardOrder);
+    return sortGroups(gs, by);
+  }
+  // Sort by: A–Z (Set order for subsets) as above, or by a number from the set's stats (the same numbers as the
+  // Breakdown and the stats card: whole set, following the Product filter), highest first. g.row is the group's stats row.
+  // Every group header shows a number from the set's stats (the same as the Breakdown's: whole set, following the
+  // Product filter): the sorted one, or sorted A–Z, Value % (Cards without weights). Sorted by a number, groups go in
+  // that order (highest first) with a rank, equal numbers sharing it; sorted A–Z, they keep the order above and have no
+  // rank. g.row: the group's stats row; g.rank; g.frac: its share against the biggest listed (the edge bar).
+  const shownMetric = () => sortBy() !== 'name' ? sortBy() : D.hasValue ? 'value' : 'cards';
+  function sortGroups(gs, by) {
+    const s = sortBy(), m = shownMetric(), M = statsModel();
+    const list = by === 'subset'
+      ? SetStats.rankGroups(M, D.subsets.map((x) => ({ name: 's' + x.id, cards: D.cards.filter((c) => c.Subset === x.id) })), m)
+      : SetStats.rankRows(M, by, m).map((r) => ({ ...r, name: (by === 'team' ? 't' : 'p') + r.name }));
+    let prev = null;
+    for (const [i, r] of list.entries()) { r.rk = prev && Math.abs(prev.share - r.share) < 1e-9 && prev.value === r.value ? prev.rk : i + 1; prev = r; }
+    const pos = new Map(list.map((r, i) => [r.name, i])), max = Math.max(0, ...list.map((r) => r.share));
+    for (const g of gs) { g.row = list[pos.get(g.key)] || null; g.rank = s === 'name' || !g.row ? '' : g.row.rk; g.frac = g.row && max ? g.row.share / max : 0; }
+    if (s === 'name') return gs;
+    return gs.map((g, i) => [g, i]).sort(([a, i], [b, j]) => (isRest(a) - isRest(b)) || ((pos.get(a.key) ?? 1e9) - (pos.get(b.key) ?? 1e9)) || i - j).map(([g]) => g);
+  }
+  // Groups start closed and open or close only when the visitor clicks them (or Expand/Collapse all).
+  // Except that a search, a pin or a filter that leaves FEW cards or fewer shows them, open (owner, Dec 22). What's closed
+  // or opened then lasts until the filters change.
+  const FEW = 30;
+  function fewNow(n) {
+    const some = narrowed(), sig = some && n <= FEW ? JSON.stringify([S.tab, by(), S.q, [...S.players], Object.values(S.f).map((x) => [...x])]) : null;
+    if (!sig) S.few = null; else if (!S.few || S.few.sig !== sig) S.few = { sig, taps: new Map() };
+  }
+  // The product isn't one of the filters: it's chosen above the list on every tab, and Clear all leaves it.
+  const clearFilters = () => { for (const k in S.f) if (k !== 'product') S.f[k].clear(); };
+  const narrowed = () => S.q || S.players.size || Object.entries(S.f).some(([k, x]) => k !== 'product' && x.size);
+  // The players in the list a player is opened from, when something narrows it to 30 or fewer (owner, Dec 22).
+  function besideHer() {
+    if (!(onBreakdown() ? S.q || S.players.size : narrowed())) return null;
+    const names = onBreakdown() ? [...document.querySelectorAll('#list .prow2')].map((r) => r.dataset.group) : by() === 'player' ? (S.groupKeys || []).filter((k) => k[0] === 'p' && k !== 'p—').map((k) => k.slice(1)) : [];
+    return names.length > 1 && names.length <= FEW ? names : null;
+  }
+  const taps = () => S.few ? S.few.taps : S.taps[S.tab];
+  const isOpen = (g) => S.few ? S.few.taps.get(g.key) !== false : taps().get(g.key) === true;
+
+  // ---------- controls ----------
+  // Filters live in a side rail on wider screens and in a sheet behind the Filters button on phones (decided Dec 17).
+  // Subset is grouped by kind, which replaces the old Type filter: a subset in two kinds (an autographed relic) is
+  // listed under both, as one choice. Custom teams come first in Team, with the gear. Counts are the whole set's.
+  const KINDS = [['Base', 'Base'], ['Insert', 'Inserts'], ['SSP', 'Case hits'], ['Autograph', 'Autographs'], ['Memorabilia', 'Memorabilia']];
+  const dotOf = (t) => { const c = D.teamTint.get(t); return `<span class="tdot" style="${c ? `background:${c}` : ''}" aria-hidden="true"></span>`; };
+  function filterGroups() {
+    const ones = S.tab === 'ones';
+    const n = (pred) => ones ? D.cards.reduce((k, c) => k + (pred(c) ? c.ones.length : 0), 0) : D.cards.filter(pred).length;
+    const g = [['team', 'Team', D.teams.map((t) => [t, t, n((c) => c.teams.includes(t))])]];
+    const subs = [];
+    for (const [flag, label] of KINDS) {
+      const list = D.subsets.filter((x) => x[flag]);
+      if (list.length) subs.push([null, label], ...list.map((x) => [String(x.id), x.Subset, n((c) => c.Subset === x.id)]));
+    }
+    const other = D.subsets.filter((x) => !KINDS.some(([f]) => x[f]));
+    if (other.length) subs.push(...(subs.length ? [[null, 'Other']] : []), ...other.map((x) => [String(x.id), x.Subset, n((c) => c.Subset === x.id)]));
+    g.push(['subset', 'Subset', subs]);
+    const lists = Watch.live();
+    if (lists.length) g.push(['watch', 'Watchlists', lists.map((l) => [l.id, l.name, n((c) => Watch.has(l, c)), l])]);
+    if (ones) {
+      const cnt = { live: 0, pulled: 0, off: 0 };
+      for (const c of D.cards) for (const p of c.ones) cnt[slotState(c, p)]++;
+      g.splice(0, 0, ['status', 'Status', stateKeys().map((k) => [k, STATES[k][0], cnt[k]])]);
+    }
+    return g;
+  }
+  function railHtml() {
+    return filterGroups().map(([key, label, items]) => `<div class="rsec"><h2 class="rh" id="rh-${key}">${label}</h2><div role="group" aria-labelledby="rh-${key}">` +
+      items.map(([v, t, cnt, l]) => v == null ? `<div class="rkind">${esc(t)}</div>` :
+        (`<button class="ropt" role="checkbox" data-f="${key}" data-v="${esc(v)}" aria-checked="${S.f[key].has(v)}"><span class="rbox" aria-hidden="true">${ICON.check}</span>${key === 'team' ? dotOf(v) : key === 'watch' ? Watch.icon(l) : ''}<span class="rl">${esc(t)}</span><span class="rn">${int(cnt)}</span></button>`)).join('') +
+      `</div></div>`).join('');
+  }
+  function renderFilters() {
+    const groups = filterGroups();
+    const active = groups.reduce((k, [key]) => k + S.f[key].size, 0);
+    const shown = S.tab === 'ones' ? S.oneCount : S.cardCount;
+    $('#rail').innerHTML = railHtml();
+    $('#filters').hidden = !S.panelOpen; $('#fscrim').hidden = !S.panelOpen;
+    $('#fbtn').setAttribute('aria-expanded', S.panelOpen);
+    if (S.panelOpen) $('#filters').innerHTML = `<div class="grab"></div><div class="fsh"><strong>Filters</strong>${active ? '<button class="link" data-rclear>Clear all</button>' : ''}</div>` +
+      `<div class="rsec"><h2 class="rh">Group by</h2><div class="fseg" role="group" aria-label="Group by">${GROUPS.map((k) => `<button data-group="${k}" aria-pressed="${by() === k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div></div>` +
+      railHtml() + `<div class="fdone"><button class="btn dark" data-fdone>Show ${esc(shown || '')}</button></div>`;
+    // Chips: the filters and the pinned players, with one Clear all for both.
+    const chips = [];
+    for (const [key, , items] of groups) for (const [v, t] of items) if (v != null && S.f[key].has(v)) chips.push(chip(`data-f="${key}" data-v="${esc(v)}"`, t));
+    for (const p of S.players) chips.push(chip(`data-player="${esc(p)}"`, p));
+    $('#chips').innerHTML = chips.join('');
+    $('#fcount').textContent = active ? ' ' + active : '';
+    $('#fbtn').classList.toggle('on', !!active);
+    $('#clear').hidden = !(S.players.size || S.q || active);
+  }
+  const PIN = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14 3l7 7-3 1-4 4 1 5-2 1-4-4-5 5-1-1 5-5-4-4 1-2 5 1 4-4z"/></svg>';
+  const chip = (attrs, label, pin) => `<button class="chip" ${attrs} aria-label="Remove ${esc(label)}">${pin ? PIN : ''}${esc(label)}<span aria-hidden="true">${ICON.x}</span></button>`;
+  function renderViewbar() { $('#viewbar').innerHTML = View.controls(offered()); updateViewBtn(); }
+  function toTab(tab) { S.tab = tab; S.cardsOpen = new Set(); Breakdown.reset(); store.set('tab', tab); }
+  // The filters, search and pins as plain values: jumping to a 1/1 changes them, and Back brings them back.
+  const snap = () => ({ q: $('#q').value, players: [...S.players], f: Object.fromEntries(Object.entries(S.f).map(([k, v]) => [k, [...v]])) });
+  function unsnap(x) {
+    const fill = (set, list) => { set.clear(); for (const v of list || []) set.add(v); };
+    $('#q').value = x.q || ''; S.q = MyTeams.norm(x.q || ''); fill(S.players, x.players); for (const k in S.f) fill(S.f[k], (x.f || {})[k]);
+  }
+  // The header (nav/): the set's name, which opens the menu of checklists, and the tabs. A team's or a watchlist's page
+  // takes the list's place, behind the tabs, so none of them is selected.
+  const TABS = [['checklist', 'Checklist'], ['ones', '1/1s'], ['breakdown', 'Rankings']];
+  function header(selected = null) {
+    const doc = SetDoc.shown();
+    Nav.header({ title: doc.title, sub: doc.sub, menu: doc.others ? { id: 'setbtn', says: 'Switch checklist', open: (b) => Nav.menu(b, { label: 'Checklists', cls: 'setmenu', groups: Nav.setGroups({ featured: true, current: doc.id }) }) } : null,
+      tabs: TABS.map(([tab, label]) => ({ id: 'tab-' + tab, label, selected: tab === selected, pick: () => pickTab(tab) })), panel: 'list' });
+    S.selected = selected;
+  }
+  function pickTab(tab) {
+    if (!search) return; // the cards are still loading
+    // The tab a list was opened from is its way back; any other move between tabs is a step (lib/steps.js).
+    if (GroupView.isOpen() && Steps.before() && !Steps.before().list && Steps.before().tab === tab) { Steps.back(); return; }
+    if (GroupView.isOpen() || tab !== S.tab) Steps.go(() => { GroupView.leave(); toTab(tab); render(); });
+  }
+  function bind() {
+    search = Search.mount({ players: () => D.players, pinned: () => S.players, label: (n) => D.playerTeam.get(n) || '', typed: (t) => { S.q = MyTeams.norm(t); render(); }, pin: (n) => { S.players.add(n); render(); } });
+    const closeFilters = () => { S.panelOpen = false; render(); $('#fbtn').focus(); };
+    $('#fbtn').onclick = () => { S.panelOpen = !S.panelOpen; renderFilters(); if (S.panelOpen) $('#filters [data-group][aria-pressed="true"], #filters button')?.focus(); };
+    $('#filters').addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFilters(); return; }
+      if (e.key !== 'Tab') return;
+      const f = [...$('#filters').querySelectorAll('button:not([disabled])')].filter((b) => b.offsetParent);
+      if (!f.length) return;
+      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+    });
+    mountCustomize();
+    // The search, the pinned players and the product carry across the tabs; the other filters are the Checklist's and 1/1s'.
+    Legend.mount({ data: () => D });
+    Breakdown.mount({ data: () => D, state: { players: S.players, products: S.f.product, q: () => S.q }, changed: () => render(), toast });
+    const togglePill = (e) => {
+      const b = e.target.closest('[data-f]'); if (!b) return false;
+      const key = b.dataset.f, v = b.dataset.v, set = S.f[key], inPanel = !!b.closest('#filters');
+      set.has(v) ? set.delete(v) : set.add(v);
+      render();
+      // The panel is redrawn on every change; keep keyboard focus on the same pill.
+      if (inPanel) $(`#filters [data-f="${key}"][data-v="${CSS.escape(v)}"]`)?.focus();
+      return true;
+    };
+    const sheetClick = (e) => {
+      if (e.target.closest('[data-rclear]')) { clearFilters(); render(); return; }
+      if (e.target.closest('[data-fdone]')) { S.panelOpen = false; render(); $('#fbtn').focus(); return; }
+      const gb = e.target.closest('[data-group]');
+      if (gb) { View.set({ groupBy: gb.dataset.group }); render(); $(`#filters [data-group="${gb.dataset.group}"]`)?.focus(); return; }
+      togglePill(e);
+    };
+    $('#filters').onclick = sheetClick;
+    $('#rail').onclick = (e) => { const b = e.target.closest('[data-f]'); if (!b) return; const k = b.dataset.f, v = b.dataset.v; S.f[k].has(v) ? S.f[k].delete(v) : S.f[k].add(v); render(); $(`#rail [data-f="${k}"][data-v="${CSS.escape(v)}"]`)?.focus(); };
+    $('#fscrim').onclick = closeFilters;
+    Nav.dragClose($('#filters'), () => { S.panelOpen = false; render(); $('#fbtn').focus(); });
+    $('#chips').onclick = (e) => {
+      if (togglePill(e)) return;
+      const b = e.target.closest('[data-player]'); if (b) { S.players.delete(b.dataset.player); render(); }
+    };
+    View.bind($('#viewbar'), () => { render(); });
+    // Phones: Group by, Sort by, Expand all and CSV in one View sheet (lib/view.js).
+    updateViewBtn = View.sheetButton($('#viewsheet'), {
+      offered, changed: () => { render(); },
+      actions: () => [...(!$('#allgroups').hidden && $('#allgroups').textContent ? [{ id: 'all', label: $('#allgroups').textContent }] : []), ...(!$('#download').hidden ? [{ id: 'csv', label: 'Download CSV' }] : [])],
+      onAction: (id) => (id === 'all' ? $('#allgroups') : $('#download')).click(),
+    });
+    View.onChange(() => render());
+    const clearAll = () => { if (!onBreakdown()) clearFilters(); S.players.clear(); S.q = ''; $('#q').value = ''; render(); };
+    $('#clear').onclick = clearAll;
+    $('#list').addEventListener('click', (e) => { if (e.target.closest('[data-clear-filters]')) clearAll(); });
+    $('#skip').onclick = (e) => { e.preventDefault(); const to = $('#list .ghead, #list button'); to?.focus({ preventScroll: true }); to?.scrollIntoView({ block: 'center' }); };
+    $('#allgroups').onclick = () => {
+      const open = $('#allgroups').dataset.action === 'expand';
+      for (const k of S.groupKeys || []) taps().set(k, open);
+      render();
+    };
+    $('#download').onclick = download;
+    $('#list').addEventListener('click', onListClick);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.tab === 'checklist' && S.cardsOpen.size && !GroupView.isOpen() && !(window.MyTeams && MyTeams.isOpen()) && !Nav.menuOpen()) { const id = [...S.cardsOpen][0]; S.cardsOpen = new Set(); render(); document.querySelector(`[data-card="${id}"]`)?.focus({ preventScroll: true }); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && onBreakdown() && !GroupView.isOpen() && !MyTeams.isOpen() && !Nav.menuOpen()) Breakdown.close(); });
+    // Sticky toolbar and Back to top (lib/view.js); keyboard users who go back to top land on the selected tab.
+    updateScrollUi = View.mountScroll({ toolbar: $('#toolbar'), foot: $('#foot'), fab: $('#fab'), top: () => document.querySelector('.tab[aria-selected="true"]') });
+  }
+
+  let updateScrollUi = () => {}, updateViewBtn = () => {}, search = null;
+
+  // ---------- rendering ----------
+  function render() {
+    View.scope(S.tab);
+    // An open View sheet stays open while its picks redraw the list.
+    if (!document.querySelector('#viewsheet[aria-expanded="true"]')) closeMenu();
+    for (const id of [...S.f.watch]) if (!Watch.live().some((l) => l.id === id)) S.f.watch.delete(id);
+    const page = GroupView.render(); if (page) { S.panelOpen = false; S.cardsOpen = new Set(); }
+    header(page ? null : S.tab);
+    if (window.MyTeams) MyTeams.render(true); renderViewbar(); search.render();
+    $('.cols').classList.toggle('full', onBreakdown()); $('#skip').hidden = page || onBreakdown(); if (page) $('#prodrow').hidden = $('#prodbtn').hidden = true; else Breakdown.products($('#prodrow'), $('#prodbtn'));
+    if (page) { $('#list').innerHTML = ''; $('#filters').hidden = $('#fscrim').hidden = true; } else if (onBreakdown()) renderBreakdown(); else if (S.tab === 'checklist') renderChecklist(); else renderOnes();
+    updateScrollUi(); Steps.sync();
+  }
+  function setGroupControls(groups) {
+    S.groupKeys = groups.map((g) => g.key);
+    const anyClosed = groups.some((g) => !isOpen(g));
+    const btn = $('#allgroups');
+    btn.hidden = !groups.length;
+    btn.dataset.action = anyClosed ? 'expand' : 'collapse';
+    btn.textContent = anyClosed ? 'Expand all' : 'Collapse all';
+  }
+  // ---------- groups (decided Dec 17) ----------
+  // A white card per group. Its header names it: a subset (set order) with its kind tag, card count and an "N parallels"
+  // toggle (the subset's parallels as plain text); a team (A–Z);
+  // a player with her team ("Multiple teams" when her cards span clubs). Clicking the header opens or closes the group;
+  // Expand all opens groups only, never parallels.
+  function playerTeamOf(name, cards) {
+    const clubs = new Set(cards.filter((c) => c.teams.length === 1).map((c) => c.teams[0]));
+    return clubs.size > 1 ? 'Multiple teams' : clubs.size ? [...clubs][0] : (D.playerTeam.get(name) || '');
+  }
+  function gheadHtml(g, open, count, extra = '', par = '') {
+    const b = by();
+    let lead = '', title = esc(g.name), sub = '';
+    if (b === 'subset') title += tagsOf(g.first.sub) + par;
+    if (b === 'player' && !isRest(g)) { const t = playerTeamOf(g.name, g.cards); title += Watch.marks(g.name); sub = `<small>${esc(t)}${t ? ' · ' : ''}${esc(count)}</small>`; }
+    return `<div class="ghwrap"><button class="ghead" data-gkey="${esc(g.key)}" aria-expanded="${open}"><span class="chev">${ICON.chev}</span>${lead}<span class="gname"><span class="gt">${title}</span>${sub}</span>${b === 'player' ? '' : `<span class="gcount">${esc(count)}</span>${Watch.counts(g.cards)}`}</button>${open && b !== 'subset' && !isRest(g) ? GroupView.openButton(`${b}:${g.name}`, g.name) : ''}${extra}</div>`;
+  }
+  const groupSection = (g, open, head, body) => `<section class="group" data-group="${esc(g.key)}">${head}${open ? body() : ''}</section>`;
+  // The numbers in use: the Product filter's products, or the whole set.
+  const statsModel = (whole) => SetData.model(D, whole ? null : S.f.product);
+
+  function renderBreakdown() {
+    S.panelOpen = false; $('#filters').hidden = $('#fscrim').hidden = $('#download').hidden = $('#allgroups').hidden = true; S.groupKeys = [];
+    $('#list').classList.remove('cfocus');
+    const { n, text } = Breakdown.render($('#list')); $('#count').textContent = text;
+    const some = S.players.size > 0 || !!S.q;
+    $('#chips').innerHTML = [...S.players].map((p) => chip(`data-player="${esc(p)}"`, p)).join(''); $('#clear').hidden = !some; $('#activebar').classList.toggle('bare', !some);
+    if (!n) empty('0', true);
+  }
+  function renderChecklist() {
+    const cards = D.cards.filter(cardMatches);
+    $('#download').hidden = !cards.length;
+    S.current = { kind: 'cards', items: cards };
+    S.cardCount = `${cards.length} card${cards.length === 1 ? '' : 's'}`;
+    $('#count').textContent = S.cardCount;
+    fewNow(cards.length);
+    const groups = groupCards(cards);
+    setGroupControls(groups);
+    renderFilters();
+    if (!cards.length) return empty(S.cardCount, true);
+    // An opened card that's no longer shown (filtered out, group closed) is forgotten, so nothing stays faded.
+    for (const id of S.cardsOpen) if (!groups.some((g) => isOpen(g) && g.cards.some((c) => c.id === id))) S.cardsOpen.delete(id);
+    $('#list').classList.remove('tfocus'); $('#list').classList.toggle('cfocus', S.cardsOpen.size > 0);
+    $('#list').innerHTML = groups.map((g) => {
+      const open = isOpen(g), count = `${g.cards.length} card${g.cards.length === 1 ? '' : 's'}`;
+      return GroupView.section(g, open, gheadHtml(g, open, count), { by: by(), open: S.cardsOpen, product: S.f.product });
+    }).join('');
+  }
+  // A player's share of the whole set's value, whatever the filters.
+  function shareOf(name) {
+    const M = statsModel(true);
+    if (D.shareFor !== M) { D.shareFor = M; D.shares = new Map(SetStats.rankRows(M, 'player', 'value').map((r) => [r.name, r.share])); }
+    return D.shares.get(name) || 0;
+  }
+  // Crossing to or from one column moves an opened card's split, so the list is redrawn.
+  matchMedia('(max-width: 820px)').addEventListener('change', () => { if (S.cardsOpen.size && D.cards) render(); });
+  // ---------- 1/1s ----------
+  // Grouped by subset: one group per 1/1 parallel ("BASE · Optic Black 1/1 · 152 of 200 live"), one row per card.
+  // Grouped by player: one line per 1/1, "Subset · Parallel 1/1", the card number once per card. Grouped by team: each
+  // card's label line, then its 1/1s. Each 1/1 ends in its status control (a label for viewers).
+  function renderOnes() {
+    $('#list').classList.remove('tfocus', 'cfocus');
+    const base = D.cards.filter(cardMatches);
+    const cards = base.filter((c) => visibleOnes(c).length);
+    const totals = base.reduce((t, c) => { for (const p of productOnes(c)) { t.all++; if (!pullOf(c, p)) t.live++; } return t; }, { all: 0, live: 0 });
+    const nShown = cards.reduce((k, c) => k + visibleOnes(c).length, 0);
+    fewNow(nShown);
+    S.oneCount = `${int(nShown)} 1/1${nShown === 1 ? '' : 's'}`;
+    $('#count').textContent = `${int(totals.live)} of ${int(totals.all)} live`;
+    let groups = groupCards(base).map((g) => ({ ...g, all: g.cards, cards: g.cards.filter((c) => visibleOnes(c).length) })).filter((g) => g.cards.length);
+    if (by() === 'subset') {
+      const split = [];
+      for (const g of groups) {
+        const order = (D.parsBySubset.get(g.first.Subset) || []).map((p) => p.id);
+        const pids = [...new Set(g.all.flatMap((c) => productOnes(c).map((p) => p.id)))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+        for (const pid of pids) {
+          const p = D.parById.get(pid), has = (c) => productOnes(c).some((x) => x.id === pid);
+          const shown = g.cards.filter((c) => visibleOnes(c).some((x) => x.id === pid));
+          if (shown.length) split.push({ ...g, key: g.key + ':' + pid, par: p, all: g.all.filter(has), cards: shown });
+        }
+      }
+      groups = split;
+    }
+    setGroupControls(groups);
+    $('#download').hidden = !cards.length;
+    S.current = { kind: 'slots', items: cards.flatMap((c) => visibleOnes(c).map((p) => ({ c, p }))) };
+    renderFilters();
+    if (!cards.length) return empty(S.oneCount, true);
+    $('#list').innerHTML = groups.map((g) => {
+      let live = 0, all = 0;
+      for (const c of g.all) for (const p of productOnes(c)) if (!g.par || p.id === g.par.id) { all++; if (!pullOf(c, p)) live++; }
+      const count = `${int(live)} of ${int(all)} live`, open = isOpen(g);
+      const head = gheadHtml(g, open, count, '', g.par ? `<span class="gpar">${esc(g.par.Parallel)} 1/1</span>` : '');
+      return groupSection(g, open, head, () => `<div class="slots">${onesRows(g)}</div>`);
+    }).join('');
+  }
+  function onesRows(g) {
+    const b = by(), out = [];
+    for (const c of g.cards) {
+      const ps = visibleOnes(c).filter((p) => !g.par || p.id === g.par.id);
+      if (b === 'subset') { for (const p of ps) out.push(slotRow(c, p, `${numBox(c)}<span class="who"><strong>${markedName(c)}</strong><small>${c.teams.map((t) => esc(t)).join(' · ')}</small></span>`)); continue; }
+      if (b === 'team') {
+        out.push(`<div class="slabel">${numBox(c)}<strong>${markedName(c)}</strong><small>${esc(c.sub.Subset)}</small></div>`);
+        for (const p of ps) out.push(slotRow(c, p, `<span class="num"></span><span class="who"><span>${esc(p.Parallel)} 1/1</span></span>`, true));
+        continue;
+      }
+      ps.forEach((p, i) => out.push(slotRow(c, p, `${numBox(c, i > 0)}<span class="who"><span><b>${esc(c.sub.Subset)}</b><i> · </i>${esc(p.Parallel)} 1/1</span></span>`, i > 0)));
+    }
+    return out.join('');
+  }
+  // Viewers (from the doc's access, lib/setdoc.js) see each 1/1's status as a label; so does anyone whose save was refused
+  // for access. Unknown access keeps the menus, and a refused save then turns them into labels.
+  const canEdit = () => (inGrist || !!demo) && !D.readOnly && SetDoc.access() !== 'viewers';
+  // The status control (decided Dec 17): no border at rest, 112px, right-aligned; Live grey, Pulled and Off market bold
+  // with the red slash. It opens a menu with a check on the current state.
+  function statusHtml(c, p) {
+    const st = slotState(c, p), lab = STATES[st][0], glyph = st === 'live' ? '' : SLASH[st];
+    if (!canEdit()) return `<span class="stat ${st}">${glyph}${lab}</span>`;
+    return `<button class="stat ${st}" data-status="${c.id}:${p.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Status: ${lab}. Change status for ${esc(c.name)}, ${esc(p.Parallel)}">${glyph}${lab}<span class="car">${ICON.caret}</span></button>`;
+  }
+  const slotRow = (c, p, who, more) => `<div class="slot${more ? ' more' : ''}" data-slotrow="${c.id}:${p.id}">${who}${statusHtml(c, p)}</div>`;
+  function empty(msg, clear) {
+    $('#list').classList.remove('focus');
+    $('#list').classList.remove('tfocus');
+    $('#list').innerHTML = `<div class="empty">${msg ? `<p class="ebig">${esc(msg)}</p>` : ''}${S.q ? `<p>“${esc(S.q)}”</p>` : ''}${clear ? '<button class="btn ghost" data-clear-filters>Clear filters</button>' : ''}</div>`;
+  }
+
+  // ---------- interactions ----------
+  function onListClick(e) {
+    if (onBreakdown()) { Breakdown.click(e); return; }
+    // One card is open at a time and the rest of the list fades; a click anywhere else in the list closes it first.
+    if (S.tab !== 'ones' && S.cardsOpen.size && !e.target.closest('.card.open, .cpanel')) { const id = [...S.cardsOpen][0]; S.cardsOpen = new Set(); render(); document.querySelector(`[data-card="${id}"]`)?.focus({ preventScroll: true }); return; }
+    const gh = e.target.closest('[data-gkey]');
+    if (gh) {
+      // Closed from its heading while that was held under the toolbar: the list stays at that section.
+      const key = gh.dataset.gkey, open = gh.getAttribute('aria-expanded') !== 'true', above = !open && gh.closest('.group').getBoundingClientRect().top < $('#toolbar').getBoundingClientRect().bottom;
+      taps().set(key, open); render();
+      const now = document.querySelector(`#list [data-gkey="${CSS.escape(key)}"]`);
+      if (above) now?.closest('.group').scrollIntoView({ block: 'start' });
+      now?.focus({ preventScroll: true }); return;
+    }
+    const st = e.target.closest('[data-status]');
+    if (st) { openStatusMenu(st); return; }
+    const one = e.target.closest('[data-one]');
+    if (one) { showOneOfOne(one.dataset.one); return; }
+    const cb = e.target.closest('[data-card]');
+    if (cb) { const id = +cb.dataset.card, opening = !S.cardsOpen.has(id); S.cardsOpen = opening ? new Set([id]) : new Set(); render(); const panel = opening && e.detail === 0 && document.querySelector('#list .cpanel'); (panel || document.querySelector(`[data-card="${id}"]`))?.focus({ preventScroll: true }); }
+  }
+  // Jump to the 1/1s tab with only this card showing (its subset and players), open its group, and point at the slot.
+  // A step of its own that also changes the filters, so Back brings those back too.
+  function showOneOfOne(key) {
+    const [cid, pid] = key.split(':');
+    const c = D.cards.find((x) => x.id === +cid); if (!c) return;
+    Steps.go(() => {
+      clearFilters(); if (!parInProduct(D.parById.get(+pid))) S.f.product.clear();
+      S.f.subset.add(String(c.Subset));
+      S.players.clear(); for (const n of c.playerNames) S.players.add(n);
+      S.q = ''; $('#q').value = '';
+      toTab('ones'); View.scope('ones');
+      for (const [k] of groupsOf[by()](c)) { S.taps.ones.set(k, true); S.taps.ones.set(k + ':' + pid, true); }
+      render();
+    }, true);
+    const row = document.querySelector(`[data-slotrow="${key}"]`);
+    if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('flash'); row.querySelector('.stat')?.focus({ preventScroll: true }); }
+  }
+  // ---------- menus ----------
+  // The popup (a dropdown, or a bottom sheet on phones) is nav/'s.
+  const openMenu = (...a) => Nav.openMenu(...a), closeMenu = (r) => Nav.closeMenu(r);
+
+  // Status menu: Live / Pulled / Off market for one 1/1, with a check on the current one. After a change, a toast
+  // names it and offers Undo.
+  function openStatusMenu(pill) {
+    if (!canEdit()) return;
+    const key = pill.dataset.status, [cid, pid] = key.split(':').map(Number);
+    const c = D.cards.find((x) => x.id === cid), p = c && c.ones.find((x) => x.id === pid); if (!p) return;
+    const cur = slotState(c, p);
+    const items = stateKeys().map((k) => `<button class="mi stmi" role="menuitemradio" aria-checked="${k === cur}" data-set="${k}"><span class="mic">${k === 'live' ? '' : SLASH[k]}</span><span><b>${STATES[k][0]}</b></span><span class="mic">${k === cur ? ICON.check : ''}</span></button>`).join('');
+    const box = openMenu(pill, { label: `Status for ${esc(c.name)}, ${esc(p.Parallel)}`, items, cls: 'statmenu',
+      sheetHead: `<div class="sh"><strong>${esc(c.num)} ${esc(c.name)}</strong><small>${esc(p.Parallel)} 1/1 · ${esc(c.sub.Subset)} · ${esc(c.Team)}</small></div>` });
+    if (box) box.onclick = (e) => { const b = e.target.closest('[data-set]'); if (b) { closeMenu(true); setStatus(key, b.dataset.set); } };
+  }
+
+  // Live removes the logged pull; Pulled and Off market log one (or flip Off_Market on the one already logged).
+  async function setStatus(key, next, undoing) {
+    const [cardId, parId] = key.split(':').map(Number);
+    const existing = D.pulls.get(key);
+    const cur = !existing ? 'live' : existing.Off_Market ? 'off' : 'pulled';
+    if (next === cur) return;
+    if (existing && existing.id < 0) { toast('Saving…'); return; }
+    let action;
+    if (next === 'live') { D.pulls.delete(key); action = ['RemoveRecord', 'Pulls', existing.id]; }
+    else if (existing) { existing.Off_Market = next === 'off'; action = ['UpdateRecord', 'Pulls', existing.id, { Off_Market: next === 'off' }]; }
+    else {
+      const rec = { Card_Key: cardId, Parallel_Key: parId }; if (next === 'off') rec.Off_Market = true;
+      D.pulls.set(key, { id: -1, ...rec, Off_Market: next === 'off' }); action = ['AddRecord', 'Pulls', null, rec];
+    }
+    const refocus = () => { if (!document.activeElement || document.activeElement === document.body) document.querySelector(`[data-status="${key}"]`)?.focus({ preventScroll: true }); };
+    render(); refocus();
+    const c = D.cards.find((x) => x.id === cardId), p = D.parById.get(parId);
+    try {
+      await act([action]);
+      const what = `${c ? c.name : ''} · ${p ? p.Parallel : ''} 1/1 marked ${STATES[next][0].toLowerCase()}`;
+      undoing ? toast(what) : toast(what, () => setStatus(key, cur, true));
+    }
+    catch (err) { toast(writeError(err)); if (/access|permission|denied|blocked/i.test(String(err && err.message || err))) D.readOnly = true; }
+    await reloadPulls(); refocus();
+  }
+  function writeError(err) {
+    const m = String(err && err.message || err);
+    return /access|permission|denied|blocked/i.test(m) ? 'Marking 1/1s requires the edit link' : 'Save error: ' + m;
+  }
+
+  // ---------- CSV ----------
+  function download() {
+    const cur = S.current || { kind: 'cards', items: [] };
+    let head, body;
+    if (cur.kind === 'slots') {
+      head = ['Team', 'Card Name', 'Players', 'Subset', 'Card Number', 'Parallel', 'Pulled'];
+      if (D.hasOffMarket) head.push('Off Market');
+      if (D.hasReported) head.push('Reported');
+      body = cur.items.map(({ c, p }) => {
+        const pl = pullOf(c, p);
+        const r = [c.Team, c.name, c.playerNames.join('; '), c.sub.Subset, c.num, p.Parallel, pl ? 'Yes' : 'No'];
+        if (D.hasOffMarket) r.push(pl ? (pl.Off_Market ? 'Yes' : 'No') : '');
+        if (D.hasReported) r.push(pl && pl.Reported_At ? isoDate(pl.Reported_At) : '');
+        return r;
+      });
+    } else {
+      head = ['Subset', 'Card Number', 'Card Name', 'Players', 'Team', 'Position', 'Types', 'Parallels', '1/1s'];
+      body = cur.items.map((c) => [c.sub.Subset, c.num, c.name, c.playerNames.join('; '), c.Team, c.Position || '', TYPES.filter((t) => c.sub[t]).map(typeLabel).join('; '),
+        GroupView.parallels(c, S.f.product).map((x) => x.label).join('; '), c.ones.map((p) => p.Parallel).join('; ')]);
+    }
+    const csv = [head].concat(body).map((r) => r.map(csvCell).join(',')).join('\r\n');
+    const name = (cur.kind === 'slots' ? 'one-of-ones' : 'checklist') + '.csv';
+    try {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+      a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      toast(`Downloaded ${body.length} rows`);
+    } catch (e) {
+      navigator.clipboard?.writeText(csv).then(() => toast('CSV copied to clipboard'));
+    }
+  }
+  function csvCell(v) {
+    let s = v == null ? '' : String(v);
+    if (/^[=+\-@]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  // ---------- utils ----------
+  // Grist DateTime values are seconds since the epoch.
+  const isoDate = (sec) => new Date(sec * 1000).toLocaleDateString('en-CA');
+
+  // ---------- boot ----------
+  // The shared files must match this page (a browser can keep earlier copies for a few minutes after a publish).
+  if (!window.SetStats || !window.MyTeams || !window.Watch || !Watch.share || !window.GroupView || !window.Nav || !Nav.header || !Nav.setGroups || !window.SetDoc || !window.View || !MyTeams.addSection || !SetStats.rankGroups) empty('Reload the page to finish loading');
+  else {
+    Nav.mount($('#band'), { tools: [{ id: 'custbtn', label: 'Customize', icon: 'gear', controls: 'ctdrawer' }] });
+    header();
+    if (inGrist || demo) open(); else empty('Opens inside a Grist document');
+  }
+  function open() {
+    // The checklists and this document's name arrive apart from its cards; the header is drawn again with them.
+    navReady = (async () => { await SetDoc.load({ sets: demo ? Nav.sets(window.DEMO_SETS || null) : await Nav.loadSets(), demo, inGrist }); header(S.selected); })();
+    if (inGrist) boot(); else Promise.all([navReady, loadAll()]).then(() => { if (SetDoc.access() === 'viewers') render(); }).catch(() => {});
+  }
+  function boot() {
+    grist.ready({ requiredAccess: 'full' });
+    let booted = false;
+    grist.onRecords(() => { if (booted) reloadPulls(); });
+    const loaded = loadAll().then(() => { booted = true; });
+    loaded.catch(() => empty('This widget needs full document access (widget settings).'));
+    // The visitor's access arrives with the header; a viewer's list is redrawn with status labels.
+    Promise.all([navReady, loaded]).then(() => { if (SetDoc.access() === 'viewers') render(); }).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
