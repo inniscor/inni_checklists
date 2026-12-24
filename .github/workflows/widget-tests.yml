@@ -5,6 +5,8 @@ on:
     paths:
       - "widgets/**"
       - "break/**"
+      - "nav/**"
+      - "scripts/**"
       - "sets.json"
       - "tests/**"
       - ".github/workflows/widget-tests.yml"
@@ -13,6 +15,8 @@ on:
     paths:
       - "widgets/**"
       - "break/**"
+      - "nav/**"
+      - "scripts/**"
       - "sets.json"
       - "tests/**"
 
@@ -25,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2 # the commit before, to see whether widgets/LATEST or break/LATEST changed
+          fetch-depth: 2 # the commit before, to see whether a LATEST changed
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -33,6 +37,8 @@ jobs:
         run: |
           pip install playwright
           python -m playwright install --with-deps chromium
+      - name: Test nav/dev
+        run: python tests/nav_test.py nav/dev
       - name: Test widgets/dev
         run: python tests/widget_test.py widgets/dev
       # A release: test the folder that's about to go live, too. HEAD^1 is main as it was before the change.
@@ -51,4 +57,12 @@ jobs:
             echo "break/LATEST is unchanged"
           else
             python tests/break_page_test.py "break/$(tr -d '[:space:]' < break/LATEST)"
+          fi
+      # Released pages get a new navigation at once, so they're tested with it, and so is the release before each.
+      - name: Test the new navigation release
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- nav/LATEST; then
+            echo "nav/LATEST is unchanged"
+          else
+            bash scripts/test-nav-release.sh
           fi

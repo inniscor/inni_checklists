@@ -14,6 +14,8 @@ Soccer card checklists: the data is in Grist, one document per set. The widgets 
 | `widgets/latest/` | Generated when the site is published. Never commit it |
 | `break/dev/` | Changes to the Break page go here. It's at `/break/dev/`, with its own saved breaks. It loads shared files from `widgets/v14/lib/`, so a change in `widgets/dev/lib/` doesn't reach it |
 | `break/v1/`, … | Released and frozen, like the widgets'. The live page, `/break/`, is made from the one named in `break/LATEST` |
+| `nav/dev/` | Changes to the shared navigation go here. A new version may only add to what pages use: see [Navigation](README.md#navigation) |
+| `nav/v1/`, … | Released and frozen. `nav/latest/` is generated, like the widgets' |
 | `sets.json` | Read by every live set and by Break as soon as it's merged |
 
 ## Testing
@@ -21,15 +23,16 @@ Soccer card checklists: the data is in Grist, one document per set. The widgets 
 pip install playwright && python3 -m playwright install chromium
 python3 tests/widget_test.py        # widgets/dev, about 2 minutes
 python3 tests/break_page_test.py    # break/dev
+python3 tests/nav_test.py           # nav/dev
 ```
 Set `CHROME_PATH` to use an installed Chrome. Add a test for every fault you fix.
 
 ## Ask the owner first
-- Before **merging** a pull request, and before **releasing** (changing `widgets/LATEST` or `break/LATEST`). You can make a change, run the tests and open a pull request without asking.
+- Before **merging** a pull request, and before **releasing** (changing `widgets/LATEST`, `break/LATEST` or `nav/LATEST`). A navigation release reaches every live page at once. You can make a change, run the tests and open a pull request without asking.
 - Before changing anything in a live Grist document. Checks in the Sandbox and the live sets are done by hand.
 - Before changing a document's widget URL. Grist then resets the widget's access to "none", and it stops loading.
 
 ## With each change
-- Note a widget change under **Unreleased** in `widgets/CHANGELOG.md`, with anything the documents need under **Requires**. A Break change goes in `break/CHANGELOG.md`.
+- Note a widget change under **Unreleased** in `widgets/CHANGELOG.md`, with anything the documents need under **Requires**. A Break change goes in `break/CHANGELOG.md`, and a navigation change in `nav/CHANGELOG.md`.
 - If visitors will see a difference, update the user guide section of the README, and tell the owner that the User Guide needs it too.
 - Text on screen is labels only: no explanations, and counts or actions rather than "No …" or "Not …".
