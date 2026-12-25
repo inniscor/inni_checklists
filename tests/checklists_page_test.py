@@ -6,6 +6,8 @@ import functools
 import http.server
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -20,6 +22,7 @@ SETS = {"years": [
         {"order": 10, "name": "Donruss <Optic>", "sub": "2026 Panini · NWSL", "doc": "one", "url": "https://sets.test/1"},
         {"order": 30, "name": "Coming Soon..."}]},
     {"year": "2025", "sets": [{"order": 1, "name": "A set with a very long name that has to wrap on a narrow phone", "doc": "old", "url": "https://sets.test/old"}]}]}
+SANDBOX = re.search(r"SANDBOX = '([^']+)'", (ROOT / "widgets/dev/lib/setdoc.js").read_text())[1]
 results, errors = [], []
 
 
@@ -47,19 +50,22 @@ def main():
             pg.goto(f"http://127.0.0.1:{srv.server_port}/checklists/dev/{at}"); pg.wait_for_selector(".sets, #retry"); return pg
         pg = page()
         got = pg.evaluate("() => [...document.querySelectorAll('.year')].map((h) => [h.textContent, [...h.nextElementSibling.querySelectorAll('b')].map((b) => b.textContent)])")
-        check(f"sets: by year, in order, as text, without the one that isn't ready ({got})", got == [["2026", ["Donruss <Optic>", "Crown Royale"]], ["2025", [SETS["years"][1]["sets"][0]["name"]]]])
-        check("sets: each opens its checklist", pg.evaluate("() => [...document.querySelectorAll('.sets a')].map((a) => a.href)") == ["https://sets.test/1", "https://sets.test/2", "https://sets.test/old"])
+        check(f"sets: by year, in order, as text, without the one that isn't ready ({got})", got == [["Dev", ["Checklist Sandbox"]], ["2026", ["Donruss <Optic>", "Crown Royale"]], ["2025", [SETS["years"][1]["sets"][0]["name"]]]])
+        check("sets: each opens its checklist", pg.evaluate("() => [...document.querySelectorAll('.sets a')].map((a) => a.href)") [1:] == ["https://sets.test/1", "https://sets.test/2", "https://sets.test/old"])
+        check("dev: the Sandbox is first, at the address the checklists use", pg.get_attribute(".sets a", "href") == SANDBOX)
         row = pg.evaluate("() => [...document.querySelectorAll('.nrow .prod, .nrow .rswin')].map((x) => [x.id, x.getAttribute('aria-current')])")
         check(f"row: a visitor's, with Checklists as the current product ({row})", row == [["row-checklists", "true"]])
         check("dev: it says so in the header and the title", pg.is_visible(".devtag") and pg.title() == "Checklists (dev)" and pg.text_content("h1") == "Checklists"); pg.context.close()
         pg = page(at="#owner"); see = lambda: pg.evaluate("() => [[...document.querySelectorAll('.nrow .prod')].map((x) => x.id), ...[...document.querySelectorAll('.rswin a, #row-breaks')].map((x) => new URL(x.href).pathname + new URL(x.href).hash)]")
         want = [["row-checklists", "row-breaks"], "/break/dev/#owner", "/checklists/"]
         check(f"row, the owner: from a checklist's link, Breaks and the switch ({see()})", see() == want and "#" not in pg.url); pg.reload(); pg.wait_for_selector(".sets"); check("row, the owner: remembered", see() == want); pg.context.close()
+        live = ROOT / "_site/checklists/trial"; shutil.copytree(ROOT / "_site/checklists/dev", live, dirs_exist_ok=True)
+        pg = page(at="../trial/"); check("live: the same page at another address has no Sandbox and no Dev", "Sandbox" not in pg.text_content("#list") and not pg.is_visible(".devtag") and pg.locator(".sets a").count() == 3); pg.context.close(); shutil.rmtree(live)
         for w in (390, 320):
             pg = page(w); check(f"{w}px: it fits, and every set is at least 44px tall", pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.sets a')].every((a) => a.getBoundingClientRect().height >= 44)")); pg.context.close()
         state["sets"] = None; pg = page()
         check("failure: it says so", "Loading failed" in pg.text_content("#list"))
-        state["sets"] = SETS; pg.click("#retry"); pg.wait_for_selector(".sets"); check("failure: Try again brings the sets, and the keyboard is on the first", pg.evaluate("() => document.activeElement.getAttribute('href')") == "https://sets.test/1"); pg.context.close()
+        state["sets"] = SETS; pg.click("#retry"); pg.wait_for_selector(".sets"); check("failure: Try again brings the sets, and the keyboard is on the first", pg.evaluate("() => document.activeElement.getAttribute('href')") == SANDBOX); pg.context.close()
         browser.close()
     for e in errors: print("PAGE ERROR " + e)
     print(f"{sum(results)}/{len(results)} checks passed")

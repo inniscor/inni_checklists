@@ -29,13 +29,15 @@
 <script>
 (function () {
   const { $, esc, icons } = Page, dev = /\/checklists\/dev\//.test(location.pathname);
+  // The Sandbox, the document whose checklist is dev (also in the widget's lib/setdoc.js). It isn't a set, so it's only on dev.
+  const SANDBOX = 'https://docs.getgrist.com/9Abbfx43q1qk/Checklist-Sandbox/p/10?style=singlePage', DEV = dev ? [{ title: 'Dev', sets: [{ name: 'Checklist Sandbox', url: SANDBOX }] }] : [];
   if (dev) document.title += ' (dev)';
   Nav.mount($('#band'));
   Nav.header({ title: 'Checklists', badge: dev ? 'Dev' : '', row: { on: 'checklists', owner: Nav.owner(), dev, versions: { live: Nav.address('checklists'), dev: Nav.address('checklists', true) } } });
   const row = (x) => `<li><a href="${esc(x.url)}"><span><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span><span class="chev">${icons.chev}</span></a></li>`;
   async function load(again) {
     const { years } = await Nav.loadSets(), list = $('#list');
-    list.innerHTML = years.length ? years.map((y) => `<h2 class="year">${esc(y.title)}</h2><ul class="sets">${y.sets.map(row).join('')}</ul>`).join('')
+    list.innerHTML = years.length ? [...DEV, ...years].map((y) => `<h2 class="year">${esc(y.title)}</h2><ul class="sets">${y.sets.map(row).join('')}</ul>`).join('')
       : '<div class="empty"><p>Loading failed</p><button class="btn" id="retry">Try again</button></div>';
     if (again) (list.querySelector('a') || $('#retry')).focus();
     if ($('#retry')) $('#retry').onclick = () => { list.innerHTML = '<div class="empty">Loading…</div>'; load(true); };
