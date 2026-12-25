@@ -2,7 +2,7 @@
 // Breakdown ranks by value, Break by cost, and a running break sells from the same cards; what differs is passed in.
 //
 //   Ranks.teams(el, h) / Ranks.players(el, h)   draw a list into el; each returns how many are shown (0: draws nothing)
-//     h.teams, h.players   stats rows in display order (lib/stats.js rankRows, plus rank); h.home(player) → her team
+//     h.teams, h.players   stats rows in display order (shared/stats.js rankRows, plus rank); h.home(player) → her team
 //     h.q, h.pins, h.open  the search text, the pinned players, and the names opened (a Set, pruned to what's shown)
 //     h.what               what a card is called: 'teams' or 'spots'
 //     h.big(r, kind), h.side(r, kind), h.fig(r, kind), h.said(r, kind)   the main number, the small one beside it, the one
@@ -128,7 +128,7 @@
     if (by > 0) window.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
-  // Rows from lib/stats.js, ranked: equal numbers share a rank (1, 2, 2, 4).
+  // Rows from shared/stats.js, ranked: equal numbers share a rank (1, 2, 2, 4).
   function ranked(list) {
     let prev = null;
     return list.map((r, i) => { const same = prev && Math.abs(prev.share - r.share) < 1e-9 && prev.value === r.value; prev = { ...r, rank: same ? prev.rank : i + 1 }; return prev; });
@@ -166,7 +166,7 @@
   .tbadge { --kb: var(--accent); display: inline-flex; align-items: center; gap: 5px; height: 22px; box-sizing: border-box; padding: 0 5px 0 7px; border-radius: 4px; background: var(--kb); color: #fff; font-size: 13px; font-weight: 700; line-height: 1; }
   .tbadge svg { width: 15px; height: 15px; flex: none; } .tbadge .cut { fill: none; stroke: var(--kb); }
   .tbadge.k-relic { --kb: var(--pitch); } .tbadge.k-case { --kb: var(--mustard); color: var(--olive); } .tbadge.k-ones { --kb: var(--olive); }
-  /* An opened team or spot has the icon that opens its list (lib/group.js). */
+  /* An opened team or spot has the icon that opens its list (shared/group.js). */
   .tpanel h3 > span { flex: 1; align-self: center; padding: 8px 12px 8px 0; }
   .prow2 .pn { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .prow2 .pt { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; }

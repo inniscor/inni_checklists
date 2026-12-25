@@ -4,38 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Break</title>
-<!-- The standalone Break page (owner, Dec 23): a prototype outside Grist, for breaks that mix sets. It starts as a copy of
-     widgets/v14/breakdown.html and uses that release's shared files, so changes in widgets/dev/ don't reach it by accident.
-     Its own files: lib/channel.js (dev or live, and the saved data of each), lib/sets.js (every set, joined) and
-     lib/breaks.js (saved breaks) and lib/breaknav.js (the header, its menus, and the Active and Finished lists). Everything is kept in this browser. Changes are made in break/dev/; a release copies it to
-     the next numbered folder. The "../../widgets/" below is moved up a level where the live copy is made. -->
+<!-- The standalone Break page (owner, Dec 23): a prototype outside Grist, for breaks that mix sets. Its own files: lib/channel.js
+     (dev or live, and the saved data of each), lib/sets.js (every set, joined), lib/breaks.js (saved breaks), lib/runs.js (breaks
+     being sold) and lib/breaknav.js (the header, its menus, and the Active and Finished lists). What it shares with the checklists
+     is in shared/, which has versions of its own. Everything is kept in this browser. Changes are made in break/dev/; a release
+     copies it to the next numbered folder. The "../../" below is moved up a level where the live copy is made. -->
 <script src="lib/channel.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
-<script src="../../widgets/v14/lib/page.js"></script>
-<script src="../../widgets/v14/lib/stats.js"></script>
-<script src="../../widgets/v14/lib/teams.js"></script>
-<script src="../../widgets/v14/lib/watchlists.js"></script>
-<script src="../../widgets/v14/lib/steps.js"></script>
-<script src="../../widgets/v14/lib/group.js"></script>
-<script src="../../widgets/v14/lib/setdata.js"></script>
+<script src="../../shared/dev/page.js"></script>
+<script src="../../shared/dev/stats.js"></script>
+<script src="../../shared/dev/teams.js"></script>
+<script src="../../shared/dev/watchlists.js"></script>
+<script src="../../shared/dev/steps.js"></script>
+<script src="../../shared/dev/group.js"></script>
+<script src="../../shared/dev/setdata.js"></script>
 <script src="lib/sets.js"></script>
-<script src="../../widgets/v14/lib/search.js"></script>
-<script src="../../widgets/v14/lib/ranks.js"></script>
-<script src="../../widgets/v14/lib/legend.js"></script>
+<script src="../../shared/dev/search.js"></script>
+<script src="../../shared/dev/ranks.js"></script>
+<script src="../../shared/dev/legend.js"></script>
 <!-- The navigation has versions of its own (nav/). A release of this page asks for nav/latest/ instead of nav/dev/. -->
 <script src="../../nav/dev/nav.js"></script>
-<script src="../../widgets/v14/lib/view.js"></script>
+<script src="../../shared/dev/view.js"></script>
 <script src="lib/breaks.js"></script>
-<script src="../../widgets/v14/lib/runs.js"></script>
+<script src="lib/runs.js"></script>
 <script src="lib/breaknav.js"></script>
 <style>
   /* Dev says so in the header and with a line along the top of the window, which stays while the page scrolls. */
   .isdev body::before { content: ""; position: fixed; z-index: 60; top: 0; left: 0; right: 0; height: 5px; background: var(--orange, #B85A22); pointer-events: none; }
   .wrap { padding-top: 18px; } #gv .back { margin-top: 0; }
   /* Pinned players show as chips under the search box, like the checklist's filter chips. The toolbar (search and
-     chips), the summary row (count, Expand all, Group by, Sort by) and Back to top are shared with the checklist (lib/view.js). */
+     chips), the summary row (count, Expand all, Group by, Sort by) and Back to top are shared with the checklist (shared/view.js). */
   #list .group, #list button { scroll-margin-top: var(--stick-h, 0px); }
   /* Phones: the toolbar's second row always shows, for the View button. */
   #activebar.bare { display: none; }
@@ -69,8 +69,6 @@
   /* Phones: the name on its own line, then price × count = total, left to right as on wider screens. */
   @media (max-width: 600px) { .bline { grid-template-columns: 112px auto minmax(0, 1fr); } .bline .bname { grid-column: 1 / -1; } }
   /* ---------- Redesign (Dec 17): team cards, player list, product row, Break summary and box editor ---------- */
-  /* A long card number ("SS-AO") widens its box, as in the checklist; the box is drawn by v14's lib/group.js. */
-  #gv .crow .num { width: auto; min-width: 34px; padding: 0 5px; white-space: nowrap; }
   .summary .vgroup .seg button[aria-pressed="true"] { background: var(--accent); }
   .breakbar { background: none; border: 0; padding: 0; margin: 0 0 12px; }
   .bsummary { display: flex; align-items: center; gap: 18px; padding: 14px 18px; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; }
@@ -94,7 +92,7 @@
   .bfoot { display: flex; align-items: center; gap: 16px; padding-top: 12px; flex-wrap: wrap; } .bfoot .bact { margin-left: auto; }
   .beditor .baddw { margin-top: 12px; }
   .beditor .bhead, .btot { padding-right: 44px; } /* past the lines' × */
-  /* The bar's name and total keep their room, and the boxes wrap (.bchip is kept on one line by v14's lib/runs.js). Where the
+  /* The bar's name and total keep their room, and the boxes wrap (.bchip is kept on one line by lib/runs.js). Where the
      bar is narrow, as beside a run's money, the boxes get a row of their own. The menus and the editor's lists can't sit
      inside a size container, so only the bar is one. */
   .bsummary .bsum1 { flex: none; max-width: 100%; } .bsummary .bchips { min-width: 0; } .bsummary .bchip { white-space: normal; }
@@ -275,9 +273,8 @@
     Object.assign(D, await SetData.load(Sets.fetchTable), { docs: '' });
     applyTeams();
     D.mounted = true;
-    SetStats.injectStyles();
     MyTeams.mount({ toast });
-    // Watchlists and a break's spots open as pages of their own (lib/group.js).
+    // Watchlists and a break's spots open as pages of their own (shared/group.js).
     Legend.mount({ data: () => D });
     GroupView.mount({ main: $('#rcols'), cards: () => D.cards, pulls: () => D.pulls, parsBySubset: () => D.parsBySubset, excByKey: () => D.excByKey,
       tint: (t) => D.baseTint.get(t), color: (t) => D.baseColor.get(t) || D.baseTint.get(t) || '#D6D2C9', homes: () => D.basePlayerTeam,
@@ -324,7 +321,7 @@
     const typing = $('#breakbar').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
     if (typing && S.wasEditing === Breaks.editing()) updatePrice(); else renderBreakbar();
   }
-  // Every card keeps the doc's teams; watchlists only mark players (lib/watchlists.js). Here each card goes to its players' spots, which are the break's custom spots, else their
+  // Every card keeps the doc's teams; watchlists only mark players (shared/watchlists.js). Here each card goes to its players' spots, which are the break's custom spots, else their
   // teams (a team break) or their own names (a player break). So here a "team" in the stats is a spot.
   function applyTeams() {
     D.basePlayerTeam = teamsInBreak();
@@ -378,7 +375,7 @@
     const ids = priced().filter((p) => Breaks.line(p.id).qty > 0).map((p) => p.id);
     return ids.length ? SetData.model(D, ids, true) : D.model;
   }
-  // What one box of a product holds for each team and player (lib/stats.js boxModel), or null without Box_Facts.
+  // What one box of a product holds for each team and player (shared/stats.js boxModel), or null without Box_Facts.
   function boxOf(pid) {
     if (!D.boxCache.has(pid)) D.boxCache.set(pid, SetStats.boxModel(SetData.inputs(D), pid, D.facts.get(pid), Sets.settingsOf(pid)));
     return D.boxCache.get(pid);
@@ -632,7 +629,7 @@
     for (const p of S.sel.players) out.add(p);
     return [...out];
   }
-  // A spot's page (lib/group.js): its cost and its players', and its cards in the boxes counted. In a running break,
+  // A spot's page (shared/group.js): its cost and its players', and its cards in the boxes counted. In a running break,
   // its asking price and cost as they stand there (lib/runs.js).
   function spotSpec(id) {
     if (editing()) return null;
@@ -884,7 +881,7 @@
   const noMatch = () => { $('#list').innerHTML = '<div class="empty"><p class="ebig">0</p><button class="btn ghost" data-clear-all>Clear filters</button></div>'; };
   const colorOf = (t) => (D.customColor && D.customColor.get(t)) || D.baseColor.get(t) || D.teamTint.get(t) || '#D6D2C9';
   const tagOf = (t) => D.customNames.has(t) ? '<span class="ctag">Custom</span>' : '';
-  // What lib/ranks.js draws the spots from: costs, with each one's share beside it; shares until there's a price.
+  // What shared/ranks.js draws the spots from: costs, with each one's share beside it; shares until there's a price.
   function renderRanks() {
     const cost = S.price != null, share = (r) => pct1(r.share), money = (r, kind) => dollars(S.costs[kind].get(r.name) || 0), fig = cost ? money : share;
     const h = { teams: ordered('team'), players: ordered('player'), home: homeOf, q: S.q, pins: S.pins, open: S.open, what: 'spots', big: fig, side: cost ? share : () => '', said, fig,
@@ -907,7 +904,7 @@
     $('#chips').onclick = (e) => { const b = e.target.closest('[data-player]'); if (b) { S.pins.delete(b.dataset.player); render(); } };
     $('#clear').onclick = () => { S.pins.clear(); S.q = ''; $('#q').value = ''; render(); };
     View.bind($('#viewbar'), () => { S.order = null; render(); });
-    // Phones: Group by, Sort by and Expand all in one View sheet (lib/view.js).
+    // Phones: Group by, Sort by and Expand all in one View sheet (shared/view.js).
     updateViewBtn = View.sheetButton($('#viewsheet'), {
       offered, changed: () => { render(); }, actions: () => [], onAction: () => {},
     });
@@ -1037,7 +1034,7 @@
   function toggleOpen(n) { S.open = S.open.has(n) ? new Set() : new Set([n]); render(); [...document.querySelectorAll(`[data-toggle="${CSS.escape(n)}"]`)].find((x) => x.offsetParent)?.focus({ preventScroll: true }); Ranks.reveal(); }
   function closeTeam() { const n = [...S.open][0]; S.open = new Set(); render(); if (n) document.querySelector(`[data-toggle="${CSS.escape(n)}"]`)?.focus({ preventScroll: true }); }
   // ---------- codes from a set's own Break page ----------
-  // The drawer (lib/teams.js, v14) knows BK2: and RN1:. A BK3: code is passed to it as BK2:, which lib/breaks.js here reads
+  // The drawer (shared/teams.js) knows BK2: and RN1:. A BK3: code is passed to it as BK2:, which lib/breaks.js here reads
   // the same way, and a run is moved to this page, with its products' ids as they are here.
   document.addEventListener('click', (e) => {
     const box = e.target.closest && e.target.closest('#ctboxgo') && $('#ctboxin');

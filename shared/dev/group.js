@@ -9,11 +9,11 @@
 //                numbers in use for a team, with the products they're limited to (a Set of ids, or null) and their name
 //     color(team) its own color, for the dot by its name
 //     kinds      what else can be opened, e.g. { spot }: a function (id) → a spec (below), or null when it's gone.
-//                'team', 'player' and 'list' (the watchlist chosen in lib/watchlists.js) are built in.
+//                'team', 'player' and 'list' (the watchlist chosen in shared/watchlists.js) are built in.
 //     beside()   (optional) the players in the filtered list a player's page is opened from, or null when nothing
 //                narrows it
 //     back(kind) the back link's text, when it leads to a tab; changed() redraws the page; openOne(key) shows a 1/1 (left out: not a link)
-//   GroupView.open(kind, id), leave() (without redrawing), at() and show(at) (lib/steps.js), and render(), called in the page's own render: it draws the
+//   GroupView.open(kind, id), leave() (without redrawing), at() and show(at) (shared/steps.js), and render(), called in the page's own render: it draws the
 //     page and returns true while one is open. openButton("team:Name", name) is the stripe that opens one.
 //   GroupView.prepare(card, parById) fills in the fields the rows need: name, num, seq, ones.
 //
@@ -70,7 +70,7 @@
   // The number box. A number of four characters or more ("SS-AO") gets a wider box, and one of six or more narrower
   // letters too. again: a card's second line, which keeps the box's room and leaves it empty.
   const numBox = (c, again) => `<span class="num${c.num.length > 3 ? ' wide' : ''}${c.num.length > 5 ? ' long' : ''}" style="${again ? '' : numFill(c)}">${again ? '' : esc(c.num)}</span>`;
-  // A card's name, each watched player in it followed by her lists' icons (lib/watchlists.js).
+  // A card's name, each watched player in it followed by her lists' icons (shared/watchlists.js).
   function markedName(c) {
     let h = esc(c.name), rest = '';
     for (const n of c.playerNames) { const m = Watch.marks(n); if (!m) continue; const at = h.indexOf(esc(n)); if (at < 0) rest += m; else h = h.slice(0, at) + esc(n) + m + h.slice(at + esc(n).length); }
@@ -114,7 +114,7 @@
   }
   // An opened card splits its section (decided Dec 18): the rows down to its row end there, its parallels stand in their
   // own outlined box the full width of the list, and the section picks up again below. The heading is the section's own
-  // first part, so that it can stay in view beside every part (index.html makes it sticky).
+  // first part, so that it can stay in view beside every part (the styles below make it sticky).
   const narrow = matchMedia('(max-width: 820px)'), perRow = () => narrow.matches ? 1 : 2;
   function section(g, open, head, v) {
     if (!open) return `<section class="group" data-group="${esc(g.key)}">${head}</section>`;
@@ -200,12 +200,12 @@
     const names = !P.at && kind === 'player' && host.beside ? host.beside() : null, src = kind !== 'player' ? null : !deeper ? P.at.src : P.at ? { kind: P.at.kind, id: P.at.kind === 'list' ? Watch.current().id : P.at.id } : names ? { names } : null;
     const move = () => { P.at = { kind, id, src, from: deeper ? { kind, id } : P.at.from }; if (deeper) P.fig = null; P.card.clear(); P.closed.clear();
     host.changed(); window.scrollTo(0, 0); $('#gvback')?.focus({ preventScroll: true }); };
-    // Opening one is a step the browser's Back undoes (lib/steps.js), and so is a player from her team's page. Going from
+    // Opening one is a step the browser's Back undoes (shared/steps.js), and so is a player from her team's page. Going from
     // one team to another isn't.
     deeper ? Steps.go(move) : move();
   }
   const leave = () => { P.at = null; P.fig = null; P.card.clear(); P.closed.clear(); };
-  // What's open, as plain values, and going to one of those (or to none), for lib/steps.js.
+  // What's open, as plain values, and going to one of those (or to none), for shared/steps.js.
   const at = () => { if (!P.at) return null; const l = P.at.kind === 'list' && Watch.current(); return { kind: P.at.kind, id: l ? l.id : P.at.id, src: P.at.src, from: P.at.from, fig: P.fig, card: [...P.card][0] || null, in: P.in }; };
   function show(to) {
     const f = P.at && P.at.from; leave();
@@ -348,6 +348,12 @@
     .wtop { flex-wrap: wrap; padding: 16px; } .wtop > div { flex: 1 0 100%; } .wtop .btn { min-height: 44px; }
   }
   @media (max-width: 600px) { .crow { grid-template-columns: minmax(54px, max-content) 1fr auto; gap: 14px; } }
+  /* An open section's heading stays under the toolbar while any of the section is on screen, or at the top of a team's,
+     player's or watchlist's page, which has no toolbar. --stick-h is the toolbar (0 while it's hidden) and 8px more. The page's color fills its corners, so that rows passing behind don't show there. */
+  :is(#list, #gv) .group:has(> .slots, > .gpart) > .ghwrap { position: sticky; top: calc(var(--stick-h, 8px) - 8px); z-index: 3; border-bottom: 2px solid var(--ink); background: var(--bg); }
+  :is(#list, #gv) .group:has(> .slots, > .gpart) > .ghwrap::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 8px 8px 0 0; background: var(--surface); }
+  /* What's reached with Tab stops below that heading too. */
+  :is(#list, #gv) :is(.card, .slot, .cpanel), :is(#list, #gv) :is(.card, .slot, .cpanel) button { scroll-margin-top: calc(var(--stick-h, 0px) + 76px); }
   #gv[hidden], #gv + [hidden] { display: none !important; }`;
   function injectStyles() { if (document.getElementById('gv-styles')) return; const s = document.createElement('style'); s.id = 'gv-styles'; s.textContent = STYLES; document.head.appendChild(s); }
 

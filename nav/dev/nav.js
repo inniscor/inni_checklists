@@ -40,7 +40,7 @@
 //   Nav.openMenu / closeMenu / placeMenu / menuOpen / dragClose / injectStyles   the menus and sheets by themselves, which
 //     the pages' shared files use
 //
-// The page has the colors and fonts, as lib/page.js sets them: --surface --bg --ink --muted --line --focus --olive
+// The page has the colors and fonts, as shared/page.js sets them: --surface --bg --ink --muted --line --focus --olive
 // --mustard --cond --body. Links open in the whole window (target="_top"), because the checklists sit in Grist's page.
 (function () {
   // The site's address, from where this file is: nav/<version>/nav.js.

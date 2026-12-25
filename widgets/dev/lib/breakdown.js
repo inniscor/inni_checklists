@@ -1,8 +1,8 @@
 // The Breakdown: a set's teams or players ranked, by value or by card type. A tab of the checklist widget (owner, Dec 22),
 // labeled Rankings since v18 so it isn't confused with Break (#163). The code and the visitor's saved tab keep the old name;
-// the drawing is lib/ranks.js, which Break uses too.
+// the drawing is shared/ranks.js, which Break uses too.
 //   Breakdown.mount({ data, state, changed, toast, clear })   once
-//     data() → lib/setdata.js's D; state: { players: the pinned players, products: the product filter } (Sets), and q()
+//     data() → shared/setdata.js's D; state: { players: the pinned players, products: the product filter } (Sets), and q()
 //   Breakdown.render(el) → { n, text } how many are shown ("3 of 16 teams")
 //   Breakdown.products(row, btn)   the product choice, the same on every tab: all products, or one (owner, Dec 22). A
 //     row of buttons; on a phone one button beside Filters or View, which opens them as a sheet

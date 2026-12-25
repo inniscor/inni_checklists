@@ -233,7 +233,7 @@
     }
     return out;
   }
-  // Import a code (from the Customize drawer's Import box, lib/teams.js): each break joins its set's list. Returns true
+  // Import a code (from the Customize drawer's Import box, shared/teams.js): each break joins its set's list. Returns true
   // when it did.
   function importCode(code) {
     const got = parseCode(code);

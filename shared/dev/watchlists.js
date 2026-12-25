@@ -8,7 +8,7 @@
 //
 // The Customize drawer has a glimpse of each list (its switch, value, counts), a + for a new one and the icon that
 // opens their page. Everything else is on the list's own page,
-// behind the main tabs, which lib/group.js draws; this file draws its editor and handles it.
+// behind the main tabs, which shared/group.js draws; this file draws its editor and handles it.
 //   Watch.mount({ players, cards, share, toast, changed })   once, after the page's data has loaded
 //     share(name) → the player's share of the set's value, or null without values
 //   Watch.open(id) chooses a list (then Watch.current()) and opens its page

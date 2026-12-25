@@ -4,6 +4,11 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+**No doc changes are needed.**
+
+### Changed
+- **The files shared with Break are a component of their own,** in `shared/` (#161). Nothing looks or works differently.
+
 ## v18 — 2026-12-24
 
 **No doc changes are needed.**

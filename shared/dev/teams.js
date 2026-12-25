@@ -1,5 +1,5 @@
 // The Customize drawer, shared by every widget page in this folder, and the grouping of cards by team. Each feature adds
-// its own section to the drawer: Watchlists (lib/watchlists.js) and Break's own.
+// its own section to the drawer: Watchlists (shared/watchlists.js) and Break's own.
 //
 //   MyTeams.mount({ toast })   once, after the page's data has loaded
 //   MyTeams.render(soft)       with the page's render; redraws the open drawer, unless the visitor is typing in it

@@ -167,6 +167,27 @@ def test_mixed(browser, base):
     pg.context.close()
 
 
+def test_costs(browser, base):
+    """Every cost is the same in every version: a change to the shared files must not move one unnoticed."""
+    pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); add_box(pg, "Crown Royale Hobby Box", 4, 110); pg.click("#esave"); pg.wait_for_timeout(150)
+    want = {"Kansas City Current": 415, "Gotham FC": 283, "Washington Spirit": 276, "Angel City FC": 263, "Portland Thorns FC": 71, "Houston Dash": 32}
+    check(f"costs: a saved break's are as they were {costs(pg)}", costs(pg) == want)
+    pg.click("#bstart"); pg.wait_for_selector("#rfinish")
+    run = lambda: {s["name"]: s["base"] for s in json.loads(pg.evaluate("() => localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]["spots"]}
+    check("costs: a running break's too", run() == want)
+    pg.click("#rfinish"); pg.wait_for_timeout(200); check("costs: and a finished one's", run() == want); pg.context.close()
+
+
+def test_headings(browser, base):
+    """On a spot's page an open section's heading stays at the top while its cards scroll by."""
+    for w in (1200, 320):
+        pg = open_page(browser, base, stand_ins(), w=w); pg.set_viewport_size({"width": w, "height": 420})
+        pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); add_box(pg, "Crown Royale Hobby Box", 4, 110); pg.click("#esave"); pg.wait_for_timeout(150)
+        pg.locator("#list [data-toggle]").first.click(); pg.locator("[data-gvopen]").first.click(); pg.wait_for_selector("#gv .group")
+        top = pg.evaluate("() => { scrollTo(0, document.querySelector('#gv .group').getBoundingClientRect().top + scrollY + 70); return document.querySelector('#gv .group [data-gkey]').getBoundingClientRect().top; }")
+        check(f"spot page, {w}px: its section's heading stays in view ({top})", 0 <= top < 40 and pg.evaluate("document.documentElement.scrollWidth <= innerWidth")); pg.context.close()
+
+
 def test_moved_player(browser, base):
     data = stand_ins(); d = data[TWO]
     solo = next(i for i, p in enumerate(d["Cards"]["Players"]) if len([x for x in p if x != "L"]) == 1 and " / " not in str(d["Cards"]["Team"][i]))
@@ -644,7 +665,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_failure": 3, "test_loading": 3}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -655,7 +676,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_costs, test_headings, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
