@@ -327,11 +327,12 @@
     for (const b of box.querySelectorAll('[data-go]')) b.onclick = () => { const x = drawn.row, id = b.dataset.go; id === 'watchlists' ? x.watchlists.pick() : x.go[id](); };
     if (had) document.getElementById(had)?.focus({ preventScroll: true });
   }
-  // Everything stays while it fits. Then the words beside the mark go, then Watchlists shows its icon alone, then every product but the one that's open.
+  // Everything stays while it fits. Then the words beside the mark go, then Watchlists shows its icon alone, then every product but the one that's open,
+  // and last that one too, as when a wider font stands in for the page's.
   function fitRow() {
     const box = part('.nrow'), inner = part('.nrowin'); if (box.hidden) return;
-    box.classList.remove('lean', 'less', 'least');
-    for (const c of ['lean', 'less', 'least']) if (inner.scrollWidth > inner.clientWidth) box.classList.add(c);
+    box.classList.remove('lean', 'less', 'least', 'bare');
+    for (const c of ['lean', 'less', 'least', 'bare']) if (inner.scrollWidth > inner.clientWidth) box.classList.add(c);
   }
   function versions() {
     const s = drawn; if (!s || !switches(s) || !phone.matches) return [];
@@ -464,7 +465,7 @@
   .rswin .live { background: #4A4632; color: #fff; } .rswin .dev { background: var(--orange, #B85A22); color: #fff; }
   .band .nrow .custbtn { width: 44px; height: 46px; border: 0; border-radius: 0; color: #BDB69A; } .band .nrow .custbtn > b { font: 700 17px/1 var(--body); } .band .nrow .custbtn[aria-expanded="true"] { color: #fff; }
   .rowed .bandin { padding-top: 14px; } .rowed .bandrow { align-items: flex-end; } .rowed .bandrow .nact { height: 38px; }
-  .nrow.less .rwatch .rl, .nrow.least .prod:not([aria-current]) .rl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .nrow.less .rwatch .rl, .nrow.least .prod:not([aria-current]) .rl, .nrow.bare .rl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @media (max-width: 600px) {
     .nrowin { padding: 0 16px; } .brt { padding-right: 10px; } .brtm { width: 35px; height: 22px; } .brtt { display: none; } .prod { padding: 0 11px; gap: 6px; font-size: 16px; min-width: 44px; justify-content: center; } .rsw { display: none; } .rtools { margin-right: -14px; }
     .rowed .bandin { padding-top: 12px; } .rowed .bandrow { align-items: center; } .rowed .bandrow .nact { height: 44px; margin-bottom: 0; }

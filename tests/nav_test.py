@@ -126,8 +126,11 @@ def test_row(browser, base):
     if pg.query_selector("#row-brt"):
         at = lambda: pg.evaluate("() => { const a = document.querySelector('#row-brt'); return [new URL(a.href).pathname + new URL(a.href).hash, a.target, getComputedStyle(a.querySelector('.brtt')).display !== 'none', a.getBoundingClientRect().height, a.getBoundingClientRect().width]; }")
         check(f"mark: it opens the page listing every set, with its words ({at()})", at()[:3] == ["/checklists/", "_top", True] and pg.get_attribute("#row-brt svg", "aria-label") == "BRT")
-        pg.set_viewport_size({"width": 640, "height": 800}); pg.wait_for_timeout(100); check("mark: its words go before any product's name does", at()[2] is False and all(pg.is_visible(f"{q} .rl") and pg.query_selector(f"{q} .rl").bounding_box()["width"] > 10 for q in ("#row-breaks", "#row-watchlists")))
-        pg.set_viewport_size({"width": 320, "height": 800}); pg.wait_for_timeout(100); check(f"mark: on a phone it's alone, and easy to press ({at()})", at()[2] is False and at()[3] >= 44 and at()[4] >= 44 and pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
+        for w in range(1100, 600, -20):
+            pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(30)
+            if not at()[2]: break
+        check("mark: its words go before any product's name does", at()[2] is False and all(pg.is_visible(f"{q} .rl") and pg.query_selector(f"{q} .rl").bounding_box()["width"] > 10 for q in ("#row-breaks", "#row-watchlists")))
+        pg.add_style_tag(content=".prod { letter-spacing: 3px !important; }"); pg.set_viewport_size({"width": 320, "height": 800}); pg.wait_for_timeout(100); check(f"mark: on a phone it's alone, and easy to press ({at()})", at()[2] is False and at()[3] >= 44 and at()[4] >= 44 and pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
         pg.set_viewport_size({"width": 1100, "height": 800}); pg.wait_for_timeout(100); check("mark: and its words come back", at()[2] is True)
         pg.evaluate("() => Nav.pageTitle('Friday night mix', true)"); check("title: what's open, then the name", pg.title() == "Friday night mix · BRT (dev)")
     pg.click("#row-watchlists"); check("row: Watchlists does what the page says", did(pg) == ["watchlists"])
