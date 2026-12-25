@@ -2,11 +2,11 @@
 // sheets that open over a page. It has versions of its own, so it can change without releasing the pages (README, "Navigation").
 //
 // Pages load one file:
-//   nav/latest/nav.js   the version named in nav/LATEST: released pages
-//   nav/v3/nav.js       one version, for a page a newer one doesn't suit
+//   nav/latest/nav.js   numbered pages that aren't live
+//   nav/v3/nav.js       one version: the live pages, each the one versions.json gives it
 //   nav/dev/nav.js      work in progress: the Sandbox and Break's dev page
 //
-// THE RULE: released pages can't be changed, and they get every new version. So nothing below may be removed, renamed or
+// THE RULE: released pages can't be changed, and they're given new versions. So nothing below may be removed, renamed or
 // made to mean something else; a version only adds. tests/nav_test.py holds what pages rely on.
 //
 // The page tells it what to show, and it does the drawing:

@@ -29,9 +29,11 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 WIDGET = ROOT / (sys.argv[1] if len(sys.argv) > 1 else "widgets/dev") / "index.html"
-# The shared navigation it loads (nav/): the folder itself, or for nav/latest/ the one named in nav/LATEST.
+sys.path.insert(0, str(ROOT / "scripts"))
+import versions  # noqa: E402
+# The shared navigation it loads (nav/): the one versions.json gives this folder.
 NAV = re.search(r'src="\.\./\.\./(nav/(\w+))/nav\.js"', WIDGET.read_text())
-NAV_DIR = NAV and ROOT / "nav" / ((ROOT / "nav/LATEST").read_text().strip() if NAV[2] == "latest" else NAV[2])
+NAV_DIR = NAV and ROOT / "nav" / versions.entry(f"widgets/{WIDGET.parent.name}")["nav"]
 DEMO = json.loads((ROOT / "tests/fixtures/demo.json").read_text())
 SETS = json.loads((ROOT / "sets.json").read_text())
 # The label of the tab that ranks teams and players: Breakdown up to v17, which is still tested with each navigation release.
@@ -66,7 +68,7 @@ def demo_page(browser, tab="checklist", by="subset", w=760, h=900, demo=None, se
         js += f"localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});"
     f = TMP / f"demo_{tab}_{w}.html"
     # The page is written to a temp folder, so files beside the widget (lib/) are loaded from the widget folder itself.
-    f.write_text(WIDGET.read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/').replace('src="../../nav/', f'src="{(ROOT / "nav").as_uri()}/').replace("nav/latest/", f"nav/{NAV_DIR.name}/" if NAV_DIR else "nav/latest/"))
+    f.write_text(WIDGET.read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/').replace('src="../../nav/', f'src="{(ROOT / "nav").as_uri()}/').replace(f"/{NAV[1]}/" if NAV else "\0", f"/nav/{NAV_DIR.name}/" if NAV else ""))
     pg = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
     pg.set_default_timeout(5000)
     pg.on("pageerror", lambda e: page_errors.append(str(e)))
@@ -85,7 +87,7 @@ def dash_page(browser, w=760, h=900, demo=None, custom=None, doc="pCMKPajFwTiuzy
     for k, v in (storage or {}).items():
         js += f"localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});"
     f = TMP / f"dash_{w}.html"
-    f.write_text(WIDGET.read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/').replace('src="../../nav/', f'src="{(ROOT / "nav").as_uri()}/').replace("nav/latest/", f"nav/{NAV_DIR.name}/" if NAV_DIR else "nav/latest/"))
+    f.write_text(WIDGET.read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/').replace('src="../../nav/', f'src="{(ROOT / "nav").as_uri()}/').replace(f"/{NAV[1]}/" if NAV else "\0", f"/nav/{NAV_DIR.name}/" if NAV else ""))
     pg = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
     pg.set_default_timeout(5000)
     pg.on("pageerror", lambda e: page_errors.append(str(e)))

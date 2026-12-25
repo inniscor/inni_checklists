@@ -8,6 +8,7 @@ on:
       - "nav/**"
       - "scripts/**"
       - "sets.json"
+      - "versions.json"
       - "tests/**"
       - ".github/workflows/widget-tests.yml"
   push:
@@ -18,6 +19,7 @@ on:
       - "nav/**"
       - "scripts/**"
       - "sets.json"
+      - "versions.json"
       - "tests/**"
 
 permissions:
@@ -29,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2 # the commit before, to see whether a LATEST changed
+          fetch-depth: 2 # the commit before, to see whether what's live changed
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -37,32 +39,14 @@ jobs:
         run: |
           pip install playwright
           python -m playwright install --with-deps chromium
+      - name: Test versions.json
+        run: python tests/versions_test.py
       - name: Test nav/dev
         run: python tests/nav_test.py nav/dev
       - name: Test widgets/dev
         run: python tests/widget_test.py widgets/dev
-      # A release: test the folder that's about to go live, too. HEAD^1 is main as it was before the change.
-      - name: Test the new release
-        run: |
-          if git diff --quiet HEAD^1 HEAD -- widgets/LATEST; then
-            echo "widgets/LATEST is unchanged"
-          else
-            python tests/widget_test.py "widgets/$(tr -d '[:space:]' < widgets/LATEST)"
-          fi
       - name: Test break/dev
         run: python tests/break_page_test.py break/dev
-      - name: Test the new Break release
-        run: |
-          if git diff --quiet HEAD^1 HEAD -- break/LATEST; then
-            echo "break/LATEST is unchanged"
-          else
-            python tests/break_page_test.py "break/$(tr -d '[:space:]' < break/LATEST)"
-          fi
-      # Released pages get a new navigation at once, so they're tested with it, and so is the release before each.
-      - name: Test the new navigation release
-        run: |
-          if git diff --quiet HEAD^1 HEAD -- nav/LATEST; then
-            echo "nav/LATEST is unchanged"
-          else
-            bash scripts/test-nav-release.sh
-          fi
+      # A release, a rollback or another version of a component: test what's about to be live.
+      - name: Test what's about to be live
+        run: python scripts/test-live.py

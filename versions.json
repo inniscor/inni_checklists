@@ -1,0 +1,10 @@
+{
+  "live": {
+    "widgets": { "nav": "v1" },
+    "break": { "nav": "v1", "widgets": "v14" }
+  },
+  "dev": {
+    "widgets": { "nav": "dev" },
+    "break": { "nav": "dev", "widgets": "v14" }
+  }
+}

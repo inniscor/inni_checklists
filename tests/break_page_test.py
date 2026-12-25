@@ -30,6 +30,9 @@ import widget_test as wt  # noqa: E402  (its sample data and expected box shares
 ONE, TWO = "docOne11111111111111111", "docTwo22222222222222222"
 SETS = {"years": [{"year": "2026", "sets": [{"name": "Prizm Black", "doc": ONE, "url": "x"}, {"name": "Crown Royale (incomplete)", "doc": TWO, "url": "x"}]}]}
 FACTS = [(1, "Autos", None, 1, "Stated", False), (1, "Parallels", None, 6, "Stated", False), (1, "Inserts", None, 3, "Estimate", False)]
+LOADS = wt.versions.entry(FOLDER)
+# A page's text, apart from which version of a part it loads and from how far up.
+loose = lambda html: re.sub(r"\?v=\w+", "", wt.versions.LOADS.sub(r"\1\3/", html))
 results, errors = [], []
 
 
@@ -594,9 +597,9 @@ def test_dev_and_live(browser, base):
     root = str(wt.ROOT); built = subprocess.run(["bash", "scripts/build-site.sh"], cwd=root, capture_output=True, text=True)
     check(f"site: it builds ({(built.stdout + built.stderr).strip()[-160:]})", built.returncode == 0)
     if built.returncode: return
-    site, version = wt.ROOT / "_site", (wt.ROOT / "break/LATEST").read_text().strip()
+    site, version = wt.ROOT / "_site", wt.versions.version("live", "break")
     live, numbered = (site / "break/index.html").read_text(), (site / f"break/{version}/index.html").read_text()
-    check(f"site: /break/ is {version}, apart from its paths", live == numbered.replace('src="../../widgets/', 'src="../widgets/').replace('src="../../nav/', 'src="../nav/') and all((site / "break/lib" / f.name).read_text() == f.read_text() for f in (wt.ROOT / f"break/{version}/lib").iterdir()))
+    check(f"site: /break/ is {version}, apart from its paths", loose(live) == loose(numbered) and all((site / "break/lib" / f.name).read_text() == f.read_text() for f in (wt.ROOT / f"break/{version}/lib").iterdir()))
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(site))); threading.Thread(target=srv.serve_forever, daemon=True).start()
     base, data = f"http://127.0.0.1:{srv.server_port}", stand_ins()
     raw = lambda pg: pg.evaluate("() => { const f = document.createElement('iframe'); f.src = 'about:blank'; document.body.append(f); const l = f.contentWindow.localStorage, o = {}; for (let i = 0; i < l.length; i++) o[l.key(i)] = l.getItem(l.key(i)); f.remove(); return o; }")
@@ -632,12 +635,17 @@ def test_dev_and_live(browser, base):
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 
-    # nav/latest/ is only made when the site is published; here it's the version it would be made from.
+    # The site's pages have their parts' versions written in. In the repository, they're the ones versions.json gives the folder.
     def translate_path(self, path):
-        latest = pathlib.Path(self.directory) / "nav/LATEST"
-        if path.startswith("/nav/latest/") and latest.is_file():
-            path = f"/nav/{latest.read_text().strip()}/" + path[len("/nav/latest/"):]
+        if pathlib.Path(self.directory) == wt.ROOT:
+            for part, version in LOADS.items():
+                path = re.sub(rf"^/{part}/(?:latest|dev|v\d+)/", f"/{part}/{version}/", path)
         return super().translate_path(path)
+
+
+# What a version brought. An older one, tested before a rollback to it, is spared these.
+SINCE = {"test_failure": 3, "test_loading": 3}
+NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
 def main():
@@ -648,6 +656,7 @@ def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
         for fn in (test_mixed, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+            if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()
