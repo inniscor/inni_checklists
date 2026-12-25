@@ -102,7 +102,7 @@ A widget folder can hold more than `index.html`: it also has `lib/`, the compone
 | `group.js` | The page of a team, a watchlist or a break's spot, and the card rows |
 | `view.js` | Group by, Sort by, the sticky toolbar and Back to top |
 | `search.js` | The search box and pinned players |
-| `teams.js` | The Customize drawer |
+| `teams.js` | The Customize drawer, or only its box for codes on a page without the button |
 | `watchlists.js` | Watchlists: their marks, their part of the drawer and their editor |
 | `legend.js` | The ? panel |
 | `steps.js` | The browser's Back and Forward |

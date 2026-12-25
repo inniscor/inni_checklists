@@ -101,7 +101,8 @@
     Nav.menu(button, { label: 'Breaks', cls: 'breakmenu', groups: [
       { heading: 'Recent', items: recent(all).slice(0, SHOWN).map((e) => ({ key: e.key, label: e.name, note: e.note, current: e.key === now, pick: () => open(e.key) })) },
       { line: true, items: [link('active', 'Active'), link('finished', 'Finished')] },
-      { line: true, items: [{ key: 'new', label: 'New break', icon: 'plus', pick: () => begin(Breaks.create) }, ...(copy ? [{ key: 'copy', label: 'Duplicate', icon: '', pick: () => begin(() => Breaks.duplicate(source.breakId)) }] : [])] },
+      { line: true, items: [{ key: 'new', label: 'New break', icon: 'plus', pick: () => begin(Breaks.create) }, ...(copy ? [{ key: 'copy', label: 'Duplicate', icon: '', pick: () => begin(() => Breaks.duplicate(source.breakId)) }] : []), ...(source ? [{ key: 'export', label: 'Export', icon: '', pick: () => MyTeams.exportCopy(Runs.active() ? Runs.exportCode() : Breaks.exportCode(), '#bmenu') }] : [])] },
+      ...Nav.versions(),
     ] });
   }
   function header() {
@@ -111,8 +112,8 @@
       title: page ? 'Breaks' : edit ? Breaks.label() : run ? run.name : any ? Breaks.label() : 'Break', badge: Channel.dev && 'Dev',
       menu: !edit && (any || page) ? { id: 'bmenu', says: 'Switch break', open: openBreaks } : null,
       tabs: page ? [list('active', 'Active'), list('finished', 'Finished')] : [{ id: 'tab-break', label: 'Break', selected: !GroupView.isOpen(), pick: host.back }], panel: 'bpanel',
-      // Nobody is known to be the owner here yet, so there's no Live / Dev switch.
-      row: { on: 'breaks', dev: Channel.dev, go: { breaks: toList } },
+      // The owner's browser is the one that a checklist's own link to here has marked.
+      row: { on: 'breaks', owner: Nav.owner(), dev: Channel.dev, versions: { live: Nav.address('breaks'), dev: Nav.address('breaks', true) }, go: { breaks: toList } },
       action: edit ? null : { id: 'bnew', label: 'New break', short: !!page, pick: () => begin(Breaks.create) },
     });
   }
@@ -124,9 +125,9 @@
     if (!page) { el.innerHTML = ''; if (!host.editing()) touch(); return; }
     const rows = entries().filter((e) => e.done === (page === 'finished'));
     const failed = [...new Set(rows.flatMap((e) => e.failed || []))];
-    const html = rows.length ? `<table class="btable"><thead><tr><th scope="col">Break</th><th scope="col">Checklists</th><th scope="col">Status</th><th scope="col">Total</th></tr></thead><tbody>${rows.map((e) =>
+    const html = '<div class="bltools"><button class="btn" id="bimport">Import</button></div>' + (rows.length ? `<table class="btable"><thead><tr><th scope="col">Break</th><th scope="col">Checklists</th><th scope="col">Status</th><th scope="col">Total</th></tr></thead><tbody>${rows.map((e) =>
       `<tr data-open="${esc(e.key)}"><th scope="row"><button>${esc(e.name)}</button><small>${esc(e.about)}</small></th><td>${esc(e.sets.join(', '))}</td><td>${esc(e.status)}</td><td>${host.money(e.price)}</td></tr>`).join('')}</tbody></table>${failed.length ? host.failed(failed) : ''}`
-      : '<div class="empty"><p class="ebig">0 breaks</p></div>';
+      : '<div class="empty"><p class="ebig">0 breaks</p></div>');
     // Redrawn only when it changes, and the row in focus stays in focus: checklists and totals arrive after the breaks.
     if (html === el.drawn && el.innerHTML) return;
     const row = el.contains(document.activeElement) && document.activeElement.closest('[data-open]');
@@ -135,6 +136,7 @@
   }
 
   const STYLES = `
+  .bltools { display: flex; justify-content: flex-end; margin-bottom: 12px; }
   .btable { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; overflow: hidden; font-size: 14px; }
   .btable :is(th, td) { padding: 12px 8px; text-align: left; font-weight: 400; color: var(--muted); vertical-align: middle; } .btable tr > :first-child { padding-left: 18px; } .btable tr > :last-child { padding-right: 18px; text-align: right; }
   .btable thead th { padding-block: 9px; font-size: 12px; font-weight: 600; } .btable tbody tr { border-top: 1px solid #EFEDE8; cursor: pointer; } .btable tbody tr:hover { background: #FAF9F6; }
@@ -150,7 +152,7 @@
   function mount(h) {
     host = h;
     const s = document.createElement('style'); s.id = 'breaknav-styles'; s.textContent = STYLES; document.head.appendChild(s);
-    $('#blists').onclick = (e) => { const r = e.target.closest('[data-open]'); if (r) open(r.dataset.open); };
+    $('#blists').onclick = (e) => { if (e.target.closest('#bimport')) return MyTeams.openImport('#bimport, #bmenu'); const r = e.target.closest('[data-open]'); if (r) open(r.dataset.open); };
   }
   window.BreakNav = { mount, settle, render, go, page: () => page, setPage: (p) => { page = p === 'active' || p === 'finished' ? p : null; } };
 })();

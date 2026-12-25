@@ -4,13 +4,17 @@
 //   SetDoc.shown()    { id, title, sub, others }: the document's id, the set's name (sets.json's, else the document's
 //                     title) and its small line, and whether there are other sets to go to. Blank until load has finished
 //   SetDoc.access()   'owners', 'editors', 'viewers', or null when unknown
+//   SetDoc.owner()    whether they own it. Until Grist has answered, whether this browser's last visitor did, so that the
+//                     header doesn't change a moment after it's drawn
+//   SetDoc.recent()   the live sets opened last in this browser, latest first; SetDoc.count(): how many sets there are
 //   SetDoc.dev        whether this is the dev widget, which only the Sandbox uses
 //   SetDoc.versions() { live, dev }: where the owner's Live / Dev switch goes. dev is the Sandbox; live is the live set
 //                     opened last in this browser, or the first featured one. Null until the sets are known
 (function () {
-  const SANDBOX = 'https://docs.getgrist.com/9Abbfx43q1qk/Checklist-Sandbox/p/10?style=singlePage', LAST = 'cl:lastset';
+  const SANDBOX = 'https://docs.getgrist.com/9Abbfx43q1qk/Checklist-Sandbox/p/10?style=singlePage', LAST = 'cl:lastsets', OWNER = 'cl:owner', KEEP = 4;
+  const store = { get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
   const dev = !!window.DEMO_DEV || /\/widgets\/dev\//.test(location.pathname);
-  let live = null;
+  let live = null, known = false, recent = [], count = 0;
   let doc = { id: '', title: '', sub: '', others: false }, access = null;
   // A document, by its address in Grist's API and a token for it.
   async function ask(readOnly) {
@@ -43,9 +47,11 @@
     // comes from the lookup above; if that failed, a set whose id starts with the short one is this document.
     const all = sets.all, set = all.find((x) => id && x.doc === id) || (id.length >= 12 && all.find((x) => String(x.doc || '').startsWith(id))) || null;
     doc = { id: set ? set.doc : id, title: set ? set.name : name || (all.length ? 'Checklists' : ''), sub: set && set.sub || '', others: all.some((x) => x !== set) };
-    if (!dev && set) try { localStorage.setItem(LAST, set.doc); } catch (e) {}
-    let last = null; try { last = localStorage.getItem(LAST); } catch (e) {}
-    const at = (!dev && set) || all.find((x) => x.doc === last) || sets.featured[0] || all[0]; live = at ? at.url : null;
+    const was = store.get(LAST), ids = (Array.isArray(was) ? was : []).filter((x) => !set || x !== set.doc);
+    if (!dev && set) { ids.unshift(set.doc); store.set(LAST, ids.slice(0, KEEP)); }
+    recent = ids.map((x) => all.find((y) => y.doc === x)).filter(Boolean); count = all.length;
+    known = true; if (access === 'owners') store.set(OWNER, true); else if (access) store.set(OWNER, null);
+    const at = recent[0] || sets.featured[0] || all[0]; live = at ? at.url : null;
   }
-  window.SetDoc = { load, shown: () => doc, access: () => access, dev, versions: () => live && { live, dev: SANDBOX } };
+  window.SetDoc = { load, shown: () => doc, access: () => access, owner: () => known ? access === 'owners' : store.get(OWNER) === true, recent: () => recent, count: () => count, dev, versions: () => live && { live, dev: SANDBOX } };
 })();

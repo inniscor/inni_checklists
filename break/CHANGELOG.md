@@ -4,8 +4,10 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
-- **The row of products is at the top** (#158, first part): Checklists, which opens the page listing every set, and Breaks, which opens the list of breaks. While a break is edited, Breaks leaves it as Cancel does, and asks first if something would be lost.
+- **The row of products is at the top** (#158): Checklists, which opens the page listing every set, and Breaks, which opens the list of breaks. While a break is edited, Breaks leaves it as Cancel does, and asks first if something would be lost.
 - **A break has no row of tabs.** Its boxes' names in the summary link to their checklists at every width, as they did on phones. All checklists is gone, as Checklists replaces it.
+- **The gear button is gone.** Export is in the break's menu, for a break or a run, and Import is on the list of breaks.
+- **The owner gets the Live / Dev switch,** in the row, or in the break's menu on phones. Following Breaks from a checklist where Grist knows the owner marks the browser as theirs; it's asked nothing after that.
 - New break is beside the title. On phones it's in the break's menu, or beside the title when there are no breaks.
 
 ## v4 — 2026-12-24

@@ -351,5 +351,5 @@
     if (!document.getElementById('run-styles')) { const s = document.createElement('style'); s.id = 'run-styles'; s.textContent = STYLES; document.head.appendChild(s); }
     window.addEventListener('storage', (e) => { if (e.key === KEY) { R = load(); clearSel(); host.changed(); } });
   }
-  window.Runs = { mount, ready: () => !!host, active, spot, pick, start, list, summaryHtml, render, click, input, keydown, clearSel, importCode };
+  window.Runs = { mount, ready: () => !!host, active, spot, pick, start, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
 })();

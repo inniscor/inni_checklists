@@ -4,6 +4,9 @@ All changes to the files the checklists and Break share, newest first. **Unrelea
 
 ## Unreleased
 
+- **A page can do without the Customize button** (#157, #158). Its drawer is then only the box for a code to import or to copy, and the ? is one of the header's own tools.
+- **Watchlists have a page of their own there** (`Watch.show()`), also when there are none: New list, Import, and a switch on each list. With the button, everything is as it was.
+
 ## v1 — 2026-12-24
 
 - On phones, the ? panel stays open when the browser's address bar comes or goes, and swiping it doesn't scroll the page behind.

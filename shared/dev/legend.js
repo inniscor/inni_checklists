@@ -2,7 +2,8 @@
 // sheet on phones. It lists only what this set has.
 //
 // A page uses it like this:
-//   Legend.mount({ data })   data() → shared/setdata.js's D. Adds the ? to the header, before Customize. Load after
+//   Legend.mount({ data })   data() → shared/setdata.js's D. Uses the header's ? (#lgbtn), or adds one before
+//     Customize. Load after
 //     shared/ranks.js and shared/group.js.
 (() => {
   const $ = (s) => document.querySelector(s), esc = Page.esc;
@@ -21,7 +22,7 @@
     open = on; const b = $('#lgbtn'), p = $('#legend'); b.setAttribute('aria-expanded', on); p.hidden = $('#lgscrim').hidden = !on;
     if (!on) return;
     p.innerHTML = `<div class="grab"></div><div class="lgh"><h2>Icons</h2><button class="lgx" aria-label="Close">${X}</button></div>` + groups().map(([h, l]) => `<h3>${esc(h)}</h3><ul>${l.map(([i, n]) => `<li><span class="lgi">${i}</span>${esc(n)}</li>`).join('')}</ul>`).join('');
-    const r = b.getBoundingClientRect(); p.style.top = `${r.bottom + 8}px`; p.style.right = `${document.documentElement.clientWidth - $('#custbtn').getBoundingClientRect().right}px`;
+    const r = b.getBoundingClientRect(); p.style.top = `${r.bottom + 8}px`; p.style.right = `${document.documentElement.clientWidth - ($('#custbtn') || b).getBoundingClientRect().right}px`;
     p.querySelector('.lgx').focus({ preventScroll: true });
   }
   const close = (focus) => { if (!open) return; show(false); if (focus) $('#lgbtn').focus({ preventScroll: true }); };
@@ -35,7 +36,7 @@
   @media (max-width: 600px) { .legend .grab { display: block; } .legend { top: auto !important; left: 0; right: 0 !important; bottom: 0; width: auto; max-height: 88vh; border: 0; border-radius: 16px 16px 0 0; } .lgscrim { background: rgba(0,0,0,.4); touch-action: none; } .lgx { width: 44px; height: 44px; } }`;
   function mount(h) {
     host = h; const s = document.createElement('style'); s.textContent = STYLES; document.head.appendChild(s);
-    $('#custbtn').insertAdjacentHTML('beforebegin', '<button class="custbtn lgbtn" id="lgbtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="legend" aria-label="Icons" title="Icons"><b aria-hidden="true">?</b></button>');
+    if (!$('#lgbtn')) $('#custbtn').insertAdjacentHTML('beforebegin', '<button class="custbtn lgbtn" id="lgbtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="legend" aria-label="Icons" title="Icons"><b aria-hidden="true">?</b></button>');
     document.body.insertAdjacentHTML('beforeend', '<div class="lgscrim" id="lgscrim" hidden></div><div class="legend" id="legend" role="dialog" aria-modal="true" aria-label="Icons" hidden></div>');
     $('#lgbtn').onclick = () => open ? close(true) : show(true); $('#lgscrim').onclick = () => close(false);
     $('#legend').onclick = (e) => { if (e.target.closest('.lgx')) close(true); };

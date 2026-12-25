@@ -13,10 +13,9 @@
 // the set the code came from.
 //
 // A page uses it like this:
-//   Breaks.mount({ doc, title, products, enabled, changed, toast, section })   once its data has loaded
+//   Breaks.mount({ doc, title, products, enabled, changed, toast })   once its data has loaded
 //     doc(): this doc's id; title(): the set's name; products(): [{ id, key, name, docPrice }];
 //     enabled(): whether the Break tab is available; changed(): a break changed (redraw);
-//     section: false leaves Customize without its Break section
 //   The break shown (the draft while editing, else the current break):
 //     Breaks.type() → 'team' | 'player';  Breaks.name() / Breaks.label();  Breaks.spots() → [{ id, name, color, players }]
 //     Breaks.line(id) → { qty, price, edited }   price: the typed price, else the doc's (null = none)
@@ -35,7 +34,6 @@
 //   The list: Breaks.list() → [{ id, label, type, boxes, price, at, sets }], currentId(), pick(id), duplicate(id), destroy(id)
 //     price: its total (null while a box is lost or waiting); sets: the names of the sets its boxes come from;
 //     failed: the names of those whose products couldn't be read
-//   Breaks.refresh()   the sets have changed: the Customize drawer's total follows
 (function () {
   const KEY = 'bk:breaks';
   const COLORS = ['#7048E8', '#D6336C', '#1C7ED6', '#F08C00', '#2B8A3E', '#0C8599'];
@@ -90,7 +88,7 @@
   const work = () => set().draft || current() || NONE;
   const products = () => host ? host.products() : [];
   const prod = (id) => products().find((p) => p.id === id);
-  function commit() { const s = own(); s.name = host.title() || s.name || ''; save(); ui.dirty = true; host.changed(); redraw(); }
+  function commit() { const s = own(); s.name = host.title() || s.name || ''; save(); host.changed(); }
   // Change the draft. Outside edit mode nothing changes.
   function edit(f) { if (!editing()) return; f(own().draft); commit(); }
 
@@ -233,7 +231,7 @@
     }
     return out;
   }
-  // Import a code (from the Customize drawer's Import box, shared/teams.js): each break joins its set's list. Returns true
+  // Import a code (from the Import box, shared/teams.js): each break joins its set's list. Returns true
   // when it did.
   function importCode(code) {
     const got = parseCode(code);
@@ -254,43 +252,14 @@
     return true;
   }
 
-  // ---------- the Customize section (owner, Dec 18) ----------
-  // This set's current break, as saved: its name, boxes and total ($0 when there's none), and Export (shown only when
-  // there is one). Importing is the drawer's Import box. Everything else about a break is on the Break tab.
-  const ui = { dirty: false };
-  const redraw = () => window.MyTeams && MyTeams.redraw && MyTeams.redraw();
-  const saidTotal = (t) => t.price != null ? money(t.price) : t.lost || t.wait ? '$—' : '$0';
-  const refresh = () => { const el = document.getElementById('bktotal'); if (el) el.textContent = saidTotal(totalOf(current() || NONE)); };
-  function html() {
-    if (!host || !host.enabled()) return '';
-    const b = current(), t = totalOf(b || NONE);
-    return `<section class="ctsection" id="bksec" aria-labelledby="bkh">
-      <div class="cthead"><span class="ctsec"><h3 id="bkh">Break</h3></span>${b ? '<button class="ctlink ctexport" id="bkexport">Export</button>' : ''}</div>
-      <div class="bkhead"><span class="ctmeta">${b ? `${b.name ? esc(b.name) + ' · ' : ''}${t.boxes} box${t.boxes === 1 ? '' : 'es'}` : ''}</span><b id="bktotal">${saidTotal(t)}</b></div>
-    </section>`;
-  }
-  function click(e) {
-    const t = e.target;
-    if (!t.closest('#bksec')) return false;
-    if (t.closest('#bkexport') && window.MyTeams && MyTeams.exportCopy) MyTeams.exportCopy(exportCode());
-    return true;
-  }
-
-  const STYLES = `
-  .bkhead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-  .bkhead .ctmeta { min-width: 0; overflow-wrap: anywhere; }
-  .bkhead b { font-family: var(--cond); font-weight: 700; font-size: 22px; font-variant-numeric: tabular-nums; }`;
-
   function mount(h) {
     host = h;
-    if (!document.getElementById('bk-styles')) { const s = document.createElement('style'); s.id = 'bk-styles'; s.textContent = STYLES; document.head.appendChild(s); }
-    if (h.section !== false && window.MyTeams && MyTeams.addSection) MyTeams.addSection({ html, click });
     // Another page (or another set's tab) changed a break: pick it up.
-    window.addEventListener('storage', (e) => { if (e.key === KEY) { B = load(); ui.dirty = true; host.changed(); redraw(); } });
+    window.addEventListener('storage', (e) => { if (e.key === KEY) { B = load(); host.changed(); } });
   }
 
   window.Breaks = { mount, type: () => work().type, name: () => work().name, label: () => labelOf(work()), boxLabel: () => boxLabel(work()), spots: () => work().spots, id: () => work().id,
-    line, setQty, setPrice, setOther, setFee, setName, setType, other: () => work().other || null, fee: () => work().fee || null, total: () => totalOf(work()), remove, lost: () => lostOf(work()), waiting: () => waitingOf(work()), docs: () => docsOf(work()), refresh, removeLost, replaceLost,
+    line, setQty, setPrice, setOther, setFee, setName, setType, other: () => work().other || null, fee: () => work().fee || null, total: () => totalOf(work()), remove, lost: () => lostOf(work()), waiting: () => waitingOf(work()), docs: () => docsOf(work()), removeLost, replaceLost,
     addSpot, addSpots, renameSpot, deleteSpot, removePlayers,
     editing, edit: beginEdit, create, save: saveDraft, cancel, dirty, isNew, list, currentId: () => set().current, pick, duplicate, destroy,
     exportCode, importCode, ready: () => !!host };

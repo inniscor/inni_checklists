@@ -165,12 +165,12 @@
 
   // The chosen watchlist, as if it were its own team. Its numbers are the whole set's.
   function listSpec() {
-    const l = Watch.current(); if (!l) return null;
+    const l = Watch.current(); if (!l) { const none = Watch.noneHtml(); return none ? { none } : null; }
     const s = Watch.summary(l), mark = (x) => (size, on) => Watch.icon(x, size, on ? '#fff' : '');
     const players = s.here.map((n) => ({ name: n, v: Watch.share(n), n: s.cards.filter((c) => c.playerNames.includes(n)).length })).sort((a, b) => b.v - a.v || b.n - a.n || a.name.localeCompare(b.name));
     return { label: 'Lists', items: Watch.lists().map((x) => { const y = Watch.summary(x); return { id: x.id, name: x.name, mark: mark(x), figure: y.figure || y.cards.length, off: !Watch.live().includes(x), attr: `data-wlpick="${esc(x.id)}"`, live: true }; }), tools: Watch.tools(), sorting: Watch.sorting() ? Watch.sortHtml() : '',
       id: l.id, name: l.name, mark: mark(l), live: true, nums: s.figure ? [[s.figure, 'of value']] : [], count: Watch.who(l, s), players: players.map((p) => ({ name: p.name, figure: p.v == null ? '' : pct(p.v) })), cards: s.cards, except: l.id,
-      action: '<button class="btn" id="wledit">Edit list</button>', head: Watch.editing() ? Watch.editorHtml(l) : '' };
+      action: `<span class="wact">${Watch.switchHtml(l)}<button class="btn" id="wledit">Edit list</button></span>`, head: Watch.editing() ? Watch.editorHtml(l) : '' };
   }
 
   // A player: her value and rank, then her cards by kind. Beside her is what she was opened from (owner, Dec 22): a team's
@@ -223,11 +223,13 @@
     const b = Steps.before(), l = b && b.list;
     return !l ? host.back(P.at.kind) : l.kind === 'list' ? (Watch.lists().find((x) => x.id === l.id) || { name: 'Lists' }).name : l.kind === 'spot' ? host.back('spot') : l.id;
   }
+  const backHtml = () => `<button class="back" id="gvback"><svg viewBox="0 0 9 14" aria-hidden="true"><path d="M7.5 1 1.5 7l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(backName())}</span></button>`;
   function render() {
     const el = $('#gv'), s = P.at ? spec() : null;
     if (P.at && !s) leave();
     el.hidden = !s; host.main.hidden = !!s;
     if (!s) { el.innerHTML = ''; return false; }
+    if (s.none) { el.innerHTML = `${backHtml()}${s.none}`; return true; }
     const t = tally(s.cards, s.product), known = new Set(s.players.map((p) => p.name));
     const groups = s.players.map((p) => ({ key: 'p' + p.name, name: p.name, figure: p.figure, cards: s.cards.filter((c) => c.playerNames.includes(p.name)).sort(cardOrder) })).filter((g) => g.cards.length);
     // Cards with none of the group's players on them (a team card).
@@ -248,7 +250,7 @@
     const head = s.head || `<section class="wbox wtop" aria-label="${esc(s.name)}"><div><h2>${s.mark(s.live ? 20 : 15)}${name(me)}</h2>${s.sub ? `<div class="wsub">${esc(s.sub)}</div>` : ''}<div class="wstats">${stats.map(([n, w]) => `<div><b>${n}</b><span>${esc(w)}</span></div>`).join('')}</div></div>${s.action || ''}</section>`;
     const figs = s.head ? [] : FIGS.filter(([k, , n]) => n(t) || (k === 'ones' && t.ones)), quick = figs.length ? `<section class="wbox wquick" aria-label="Filter"><h2>Filter</h2>${figs.map(([k, i, has, w]) => { const [n, l] = w(t), inner = `<span class="wfi k-${i}">${Ranks.icon(i)}</span><b>${n}</b><span>${l}</span>`; return has(t) ? `<button class="wf1" data-gvfig="${k}" aria-pressed="${P.fig === k}">${inner}</button>` : `<div class="wf1">${inner}</div>`; }).join('')}</section>` : '';
     const wasTabs = el.querySelector('.wtabs')?.scrollLeft || 0, fresh = P.at.drawn !== s.id;
-    el.innerHTML = `<button class="back" id="gvback"><svg viewBox="0 0 9 14" aria-hidden="true"><path d="M7.5 1 1.5 7l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(backName())}</span></button>
+    el.innerHTML = `${backHtml()}
       <div class="gvcols"><aside class="gvrail" aria-label="${esc(s.label || 'Players')}">${s.label ? `<h2>${esc(s.label)}${s.tools || ''}</h2>` : ''}${s.sorting || side}</aside>
       <div class="gvmain${P.card.size ? ' cfocus' : ''}"><div class="wtabrow"><div class="wtabs" role="group" aria-label="${esc(s.label || 'Players')}"${s.sorting || (s.self && s.items.length < 2) ? ' hidden' : ''}>${tabs}</div>${s.tools || ''}</div>${s.sorting ? `<div class="wsort">${s.sorting}</div>` : ''}<div class="whead">${head}${quick}</div>
       ${groups.map((g) => { const n = plural(g.cards.length, 'card'), where = s.team || s.groups ? '' : playerTeam(g.name, g.cards), go = !s.groups && !s.plain && isOpen(g) && g.name !== '—';
@@ -337,7 +339,7 @@
   .wfi { --kb: var(--surface); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 5px; border: 1.5px solid #8A857A; background: var(--kb); color: var(--muted); } .wfi svg { width: 17px; height: 17px; } .wfi .cut { fill: none; stroke: var(--kb); }
   .wf1[aria-pressed="true"] { background: #EAF0F7; } .wf1[aria-pressed="true"] :is(b, span:last-child) { color: var(--accent); font-weight: 600; } .wf1[aria-pressed="true"] .wfi { --kb: var(--accent); border-color: var(--accent); color: #fff; }
   @media (max-width: 820px) { .whead { display: block; } .wstats { gap: 8px 28px; } .wstats b { font-size: 38px; } .wstats:has(> :nth-child(4)) { gap: 8px 20px; } .wstats:has(> :nth-child(4)) b { font-size: 30px; } .whead > .wbox + .wbox { margin-top: 10px; } .wquick { width: auto; display: flex; flex-wrap: wrap; padding: 6px; } .wquick h2 { display: none; } .wf1 { flex: 1 0 30%; width: auto; min-height: 56px; align-content: center; grid-template-columns: 26px 1fr; gap: 0 8px; padding: 6px 8px; } .wf1 .wfi { grid-row: 1 / 3; } .wf1 b { text-align: left; line-height: 1.2; } .wf1 > span:last-child { font-size: 13px; line-height: 1.2; white-space: nowrap; } .wlg { display: none; } .wsm { display: inline; } }
-  .wtop .btn { margin-left: auto; white-space: nowrap; }
+  .wlnone { display: inline-flex; gap: 10px; } .wtop .btn { margin-left: auto; white-space: nowrap; } .wact { display: flex; align-items: center; gap: 16px; margin-left: auto; } .wact .btn { margin-left: 0; }
   #gv .btn:not(.ghost):not(.dark):not(.wred) { border-color: var(--ink); }
   @media (max-width: 1000px) { .cpars { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 820px) {

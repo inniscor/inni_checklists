@@ -8,7 +8,9 @@ All changes to the shared navigation, newest first. **Unreleased** describes wha
   - Breaks is unlisted: it's left out unless the page says that the visitor is the owner, or it's the page they're on. The owner also gets a Live / Dev switch.
   - Under the row, the title's menu is always recent ones, all of them, then actions. A page's main action is beside the title, and a single tab isn't drawn.
   - On phones the action and the switch are in the title's menu. At 320px Watchlists shows its icon alone.
+  - An owner's links to other products end in `#owner`. `Nav.owner()` takes that as the mark that a browser is theirs, for the pages outside Grist, and remembers it.
   - `Nav.versions()` gives a page's own title menu the switch on phones.
+- `Nav.address()` gives a product's address.
 - A tool can show a character (`text`) in place of an icon.
 
 ## v2 — 2026-12-24
