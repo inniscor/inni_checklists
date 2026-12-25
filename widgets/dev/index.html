@@ -375,7 +375,7 @@
   function setMenu() {
     const here = SetDoc.shown().id, n = SetDoc.count();
     return { label: 'Checklists', cls: 'setmenu', recent: SetDoc.recent().slice(0, 3).map((x) => ({ label: x.name, note: x.sub, href: x.url, current: x.doc === here })),
-      all: n ? [{ key: 'all', label: 'All checklists', note: `${n} checklist${n === 1 ? '' : 's'}`, more: true, href: Nav.address('checklists', SetDoc.dev) + (SetDoc.owner() ? '#owner' : '') }] : [],
+      all: n ? [{ key: 'all', label: 'All checklists', note: `${n} checklist${n === 1 ? '' : 's'}`, more: true, href: Nav.address('checklists', SetDoc.dev) }] : [],
       actions: S.csv && !GroupView.at() ? [{ key: 'csv', label: 'Export CSV', pick: download }] : [] };
   }
   function pickTab(tab) {

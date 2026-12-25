@@ -59,9 +59,9 @@ def main():
         row = pg.evaluate("() => [...document.querySelectorAll('.nrow .prod, .nrow .rswin')].map((x) => [x.id, x.getAttribute('aria-current')])")
         check(f"row: a visitor's, with Checklists as the current product ({row})", row == [["row-checklists", "true"]])
         check(f"{'dev: it says so' if DEV else 'live: nothing says dev'} in the header and the title", pg.is_visible(".devtag") == DEV and pg.title() == ("Checklists · BRT" if BRAND else "Checklists") + (" (dev)" if DEV else "") and pg.text_content("h1") == "Checklists"); pg.context.close()
-        pg = page(at="#owner"); see = lambda: pg.evaluate("() => [[...document.querySelectorAll('.nrow .prod')].map((x) => x.id), ...[...document.querySelectorAll('.rswin a, #row-breaks')].map((x) => new URL(x.href).pathname + new URL(x.href).hash)]")
-        want = [["row-checklists", "row-breaks"], *(["/break/dev/#owner", "/checklists/"] if DEV else ["/break/#owner", "/checklists/dev/"])]
-        check(f"row, the owner: from a checklist's link, Breaks and the switch ({see()})", see() == want and "#" not in pg.url); pg.reload(); pg.wait_for_selector(".sets"); check("row, the owner: remembered", see() == want); pg.context.close()
+        pg = page(at="#owner"); see = lambda: pg.evaluate("(dev) => [[...document.querySelectorAll('.nrow .prod')].map((x) => x.id), ...[...document.querySelectorAll('.rswin a, #row-breaks')].map((x) => new URL(x.href).pathname + (dev ? new URL(x.href).hash : ''))]", DEV)
+        want = [["row-checklists", "row-breaks"], *(["/break/dev/", "/checklists/"] if DEV else ["/break/", "/checklists/dev/"])]
+        check(f"row, the owner: from #owner, Breaks and the switch, and no link has it ({see()})", see() == want and "#" not in pg.url); pg.reload(); pg.wait_for_selector(".sets"); check("row, the owner: remembered", see() == want); pg.context.close()
         if BRAND:
             pg = page(); icons = pg.evaluate("() => [...document.querySelectorAll('link[rel$=icon]')].map((l) => l.href)")
             check(f"tab icon: both files are on the site ({icons})", len(icons) == 2 and all(pg.request.get(i).ok for i in icons))

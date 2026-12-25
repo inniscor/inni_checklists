@@ -45,8 +45,8 @@
 //
 //   Nav.address(product, dev)   a product's address on the site
 //   Nav.pageTitle(name, dev)   for a page outside Grist: names the browser's tab, "Friday night mix · BRT"
-//   Nav.owner()   for a page outside Grist: whether this browser is the owner's. An owner's links to other products end in
-//         #owner, which marks it (localStorage "cl:owner")
+//   Nav.owner()   for a page outside Grist: whether this browser is the owner's. Opening such a page once with #owner at the
+//         end of its address marks it (localStorage "cl:owner"), for all of them. No link carries that
 //
 //   Nav.menu(button, { label, groups, cls, align, under })   a menu under a button; a bottom sheet on phones
 //     groups: [{ items, heading, line, fold, note, open, key }]   heading: a small title. line: a line above.
@@ -299,6 +299,8 @@
   }
   let mine = null;
   function owner() {
+    // Typed onto a page that's already open, the address changes without loading it again.
+    if (mine === null) window.addEventListener('hashchange', () => { if (location.hash === '#owner') location.reload(); });
     if (mine === null) try {
       if (location.hash === '#owner') { localStorage.setItem('cl:owner', 'true'); history.replaceState(history.state, '', location.pathname + location.search); }
       mine = localStorage.getItem('cl:owner') === 'true';
@@ -315,7 +317,7 @@
     const inside = (p) => `${ICON[p.icon]}<span class="rl">${p.label}</span>`, on = (id) => r.on === id ? ' aria-current="true"' : '';
     const nav = PRODUCTS.filter((p) => p.listed || r.owner === true || r.on === p.id).map((p) => r.go && r.go[p.id]
       ? `<button class="prod" id="row-${p.id}" data-go="${p.id}"${on(p.id)}>${inside(p)}</button>`
-      : `<a class="prod" id="row-${p.id}" href="${esc(address(p.id, r.dev))}${r.owner === true && r.on !== p.id ? '#owner' : ''}" target="_top"${on(p.id)}>${inside(p)}</a>`).join('');
+      : `<a class="prod" id="row-${p.id}" href="${esc(address(p.id, r.dev))}" target="_top"${on(p.id)}>${inside(p)}</a>`).join('');
     const brand = `<span class="brt">${MARK}<span class="brtt">Trading card<br>toolbox</span></span>`;
     const one = (key, label) => key === (r.dev ? 'dev' : 'live') ? `<span class="${key}" aria-current="true">${label}</span>` : `<a href="${esc(r.versions[key])}" target="_top">${label}</a>`;
     const sw = switches(s) ? `<span class="rswin" role="group" aria-label="Version">${one('live', 'Live')}${one('dev', 'Dev')}</span>` : '';

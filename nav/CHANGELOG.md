@@ -4,6 +4,8 @@ All changes to the shared navigation, newest first. **Unreleased** describes wha
 
 ## Unreleased
 
+- **No link carries the owner's mark any more.** Opening Break or the page listing every set once with `#owner` at the end of the address marks the browser, so an address that's copied and sent never does.
+
 - **BRT's mark comes first in the row of products** (#162). "Trading card toolbox" is beside it where there's room, and never on phones. Pages with the row get it without a release.
 - The browser tab of a page outside Grist has BRT's icon. `Nav.pageTitle()` names the tab after what's open.
 
