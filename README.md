@@ -64,7 +64,8 @@ A watchlist marks the players you follow with an icon wherever they appear, with
 | `widgets` | The checklists |
 | `break` | Break |
 | `nav` | The navigation the page loads, from `nav/` |
-| `widgets`, inside `break` | The checklist release whose shared files Break loads |
+| `shared` | The shared files the page loads, from `shared/`. Dev only so far |
+| `widgets`, inside `break` | The checklist release whose shared files Break loads, up to v3 |
 
 - **To give a page another version of a component,** or to go back to an older one, change its value in a pull request. Merging publishes it. The page itself needs no release.
 - **It overrides the pages.** A page's script tags also name a version of each component, and the build replaces it with the one given here.
@@ -83,9 +84,28 @@ The site is published by the **Publish site** GitHub Actions workflow on every p
 | `widgets/latest/` | Live set docs (default) | Not in the repo. Generated at publish time from the version named in `widgets/LATEST`. |
 | `widgets/v1/`, `v2/`, … | Any doc that needs a fixed version | Frozen once released. Never edit a released folder. |
 
-A widget folder can hold more than `index.html`: it also has `lib/`, the shared components loaded by relative path: `lib/page.js` (the theme and small helpers; load it first), `lib/setdata.js` (reads the doc's tables once, shaped the same for every page), `lib/search.js` (the search box and pinned players), `lib/ranks.js` (teams, players and spots as ranked cards or a table), `lib/breakdown.js` (the Rankings tab, called Breakdown up to v17), `lib/stats.js` (team and player stats), `lib/teams.js` (the Customize drawer), `lib/watchlists.js` (watchlists: their marks, their part of the drawer and their editor), `lib/steps.js` (the browser's Back and Forward), `lib/group.js` (the page of a team, a watchlist or a break's spot, and the card rows the Checklist shares with it), `lib/setdoc.js` (which set the document is, and the visitor's access to it), `lib/view.js` (Group by, Sort by, the sticky toolbar and Back to top; each tab keeps its own Group by, and Sort by is shared). The header and the popups are the shared navigation's (see [Navigation](#navigation)). Folders up to v16 also have `breakdown.html`, which was Break inside Grist up to v14, with files of its own in `lib/`.
+A widget folder can hold more than `index.html`: it also has `lib/`, the components only the checklists use: `lib/breakdown.js` (the Rankings tab, called Breakdown up to v17) and `lib/setdoc.js` (which set the document is, and the visitor's access to it). Up to v18, `lib/` also holds that version's own copy of the [shared files](#shared-files). The header and the popups are the shared navigation's (see [Navigation](#navigation)). Folders up to v16 also have `breakdown.html`, which was Break inside Grist up to v14, with files of its own in `lib/`.
 
-`break/` is the standalone Break page, a prototype served at `/break/`: an ordinary web page rather than a Grist widget, so a break can mix products from several sets. It reads every set listed in `sets.json` from its public Grist document (first the products of every set and the sets the open break uses, then the rest), keeps breaks and runs only in the browser, and uses the shared files of a fixed widget release (`widgets/v14/lib/`). It has its own dev folder and releases: see [Break](#break).
+`break/` is the standalone Break page, a prototype served at `/break/`: an ordinary web page rather than a Grist widget, so a break can mix products from several sets. It reads every set listed in `sets.json` from its public Grist document (first the products of every set and the sets the open break uses, then the rest), keeps breaks and runs only in the browser, and shares its cards, values and lists with the checklists (see [Shared files](#shared-files)). It has its own dev folder and releases: see [Break](#break).
+
+### Shared files
+`shared/` is what the checklists and Break both use, with versions of its own, like the navigation. Work happens in `shared/dev/`, and only the two dev pages load it so far. The live checklists (v18) carry their own copies in `lib/`, and live Break (v3) takes v14's.
+
+| File | What it does |
+|---|---|
+| `page.js` | The theme and small helpers. Load it first |
+| `setdata.js` | Reads a set's tables once, shaped the same for every page |
+| `stats.js` | Team and player stats, and what a box's cards are worth. Break's costs come from it |
+| `ranks.js` | Teams, players and spots as ranked cards or a table |
+| `group.js` | The page of a team, a watchlist or a break's spot, and the card rows |
+| `view.js` | Group by, Sort by, the sticky toolbar and Back to top |
+| `search.js` | The search box and pinned players |
+| `teams.js` | The Customize drawer |
+| `watchlists.js` | Watchlists: their marks, their part of the drawer and their editor |
+| `legend.js` | The ? panel |
+| `steps.js` | The browser's Back and Forward |
+
+A change there reaches both dev pages, so both pages' tests run on it.
 
 Each set in `sets.json` has `url` (its Checklist page), which the set menu opens. `breakdown` pointed to its Break page, which has been deleted; only widgets up to v16 read it. Releases copy the whole folder, so each version keeps the components it was tested with.
 

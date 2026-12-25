@@ -12,11 +12,13 @@ Soccer card checklists: the data is in Grist, one document per set. The widgets 
 | `widgets/dev/` | Widget changes go here. Only the Sandbox document uses it |
 | `widgets/v1/`, `v2/`, … | Released and frozen. Never edit one, not even for a small fix |
 | `widgets/latest/` | Generated when the site is published. Never commit it |
-| `break/dev/` | Changes to the Break page go here. It's at `/break/dev/`, with its own saved breaks. It loads shared files from `widgets/v14/lib/`, so a change in `widgets/dev/lib/` doesn't reach it |
+| `break/dev/` | Changes to the Break page go here. It's at `/break/dev/`, with its own saved breaks. |
 | `break/v1/`, … | Released and frozen, like the widgets'. The live page, `/break/`, is made from the one named in `break/LATEST` |
 | `nav/dev/` | Changes to the shared navigation go here. A new version may only add to what pages use: see [Navigation](README.md#navigation) |
 | `nav/v1/`, … | Released and frozen. `nav/latest/` is generated, like the widgets' |
-| `versions.json` | Which version of each component (the navigation, and the shared files Break uses) the live and dev pages load. It overrides the pages' script tags. The pages' own live versions are in `widgets/LATEST` and `break/LATEST`. See [Which components each page loads](README.md#which-components-each-page-loads) |
+| `shared/dev/` | Changes to what the checklists and Break share go here, such as the cards, the values and the watchlists. They reach both dev pages, so run both pages' tests. See [Shared files](README.md#shared-files) |
+| `shared/v1/`, … | Released and frozen, once there is one |
+| `versions.json` | Which version of each component (the navigation, and the shared files) the live and dev pages load. It overrides the pages' script tags. The pages' own live versions are in `widgets/LATEST` and `break/LATEST`. See [Which components each page loads](README.md#which-components-each-page-loads) |
 | `sets.json` | Read by every live set and by Break as soon as it's merged |
 
 ## Testing
@@ -36,6 +38,6 @@ Set `CHROME_PATH` to use an installed Chrome. Add a test for every fault you fix
 - Before changing a document's widget URL. Grist then resets the widget's access to "none", and it stops loading.
 
 ## With each change
-- Note a widget change under **Unreleased** in `widgets/CHANGELOG.md`, with anything the documents need under **Requires**. A Break change goes in `break/CHANGELOG.md`, and a navigation change in `nav/CHANGELOG.md`.
+- Note a widget change under **Unreleased** in `widgets/CHANGELOG.md`, with anything the documents need under **Requires**. A Break change goes in `break/CHANGELOG.md`, a navigation change in `nav/CHANGELOG.md`, and a change to the shared files in `shared/CHANGELOG.md`.
 - If visitors will see a difference, update the user guide section of the README, and tell the owner that the User Guide needs it too.
 - Text on screen is labels only: no explanations, and counts or actions rather than "No …" or "Not …".

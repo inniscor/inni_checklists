@@ -4,7 +4,7 @@
     "break": { "nav": "v1", "widgets": "v14" }
   },
   "dev": {
-    "widgets": { "nav": "dev" },
-    "break": { "nav": "dev", "widgets": "v14" }
+    "widgets": { "nav": "dev", "shared": "dev" },
+    "break": { "nav": "dev", "shared": "dev" }
   }
 }

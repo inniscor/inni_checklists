@@ -1,5 +1,5 @@
 // Every set the site lists (sets.json), read from its public Grist document. The sets of the break shown are joined into
-// one, so that a break can mix products from several and the shared files (lib/setdata.js, lib/stats.js, lib/group.js)
+// one, so that a break can mix products from several and the shared files (shared/setdata.js, shared/stats.js, shared/group.js)
 // work on it unchanged.
 //
 // Nothing waits for everything (#150). First the list, then every set's Products (for the names and prices of boxes), and

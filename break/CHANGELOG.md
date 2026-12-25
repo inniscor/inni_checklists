@@ -4,6 +4,11 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+- **The files shared with the checklists are a component of their own,** in `shared/` (#161), in place of the copies in widget v14. Every spot's cost is the same. Break gets what the checklists changed since v14:
+  - On a spot's page, the heading of an open section stays in view while its cards scroll. Closing it from there keeps the place.
+  - A long card number ("SS-AO") fits its box.
+  - "Case Hit/SSP" is called "Case hits".
+
 ## v3 — 2026-12-24
 
 - **The page opens without waiting for every set** (#150). The header, the break's name and its boxes show at once. Running and finished breaks need nothing from Grist: spots can be sold, and the break finished and exported, when Grist can't be reached. A break being set up opens once its own sets have loaded, and the others follow in the background.

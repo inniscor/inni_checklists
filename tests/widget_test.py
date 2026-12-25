@@ -32,6 +32,22 @@ WIDGET = ROOT / (sys.argv[1] if len(sys.argv) > 1 else "widgets/dev") / "index.h
 sys.path.insert(0, str(ROOT / "scripts"))
 import versions  # noqa: E402
 # The shared navigation it loads (nav/): the one versions.json gives this folder.
+# What it loads from elsewhere: the folder its script tags name, and the one that versions.json gives it.
+PARTS = {f"{m[3]}/{m[4]}": ROOT / m[3] / versions.entry(f"widgets/{WIDGET.parent.name}")[m[3]] for m in versions.LOADS.finditer(WIDGET.read_text())}
+
+
+def from_files(page):
+    """The page with those folders as file addresses."""
+    for asked, folder in PARTS.items():
+        page = page.replace(f'src="../../{asked}/', f'src="{folder.as_uri()}/')
+    return page
+
+
+def copy_parts(site):
+    for asked, folder in PARTS.items():
+        shutil.copytree(folder, site / asked, dirs_exist_ok=True)
+
+
 NAV = re.search(r'src="\.\./\.\./(nav/(\w+))/nav\.js"', WIDGET.read_text())
 NAV_DIR = NAV and ROOT / "nav" / versions.entry(f"widgets/{WIDGET.parent.name}")["nav"]
 DEMO = json.loads((ROOT / "tests/fixtures/demo.json").read_text())
@@ -68,7 +84,7 @@ def demo_page(browser, tab="checklist", by="subset", w=760, h=900, demo=None, se
         js += f"localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});"
     f = TMP / f"demo_{tab}_{w}.html"
     # The page is written to a temp folder, so files beside the widget (lib/) are loaded from the widget folder itself.
-    f.write_text(WIDGET.read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/').replace('src="../../nav/', f'src="{(ROOT / "nav").as_uri()}/').replace(f"/{NAV[1]}/" if NAV else "\0", f"/nav/{NAV_DIR.name}/" if NAV else ""))
+    f.write_text(from_files(WIDGET.read_text()).replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/'))
     pg = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
     pg.set_default_timeout(5000)
     pg.on("pageerror", lambda e: page_errors.append(str(e)))
@@ -87,7 +103,7 @@ def dash_page(browser, w=760, h=900, demo=None, custom=None, doc="pCMKPajFwTiuzy
     for k, v in (storage or {}).items():
         js += f"localStorage.setItem({json.dumps(k)},{json.dumps(json.dumps(v))});"
     f = TMP / f"dash_{w}.html"
-    f.write_text(WIDGET.read_text().replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/').replace('src="../../nav/', f'src="{(ROOT / "nav").as_uri()}/').replace(f"/{NAV[1]}/" if NAV else "\0", f"/nav/{NAV_DIR.name}/" if NAV else ""))
+    f.write_text(from_files(WIDGET.read_text()).replace(PLUGIN_TAG, f"<script>{js}</script>").replace('src="lib/', f'src="{(WIDGET.parent / "lib").as_uri()}/'))
     pg = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
     pg.set_default_timeout(5000)
     pg.on("pageerror", lambda e: page_errors.append(str(e)))
@@ -1315,11 +1331,11 @@ def test_quick_filter(browser):
 
 def test_steps(browser):
     """The browser's Back and Forward (owner, Dec 22): tabs and lists are steps, inside a frame as in Grist."""
-    if not (WIDGET.parent / "lib/steps.js").exists():
+    if "steps.js" not in WIDGET.read_text():
         return
     import http.server, shutil, threading
     site = TMP / "steps"; shutil.rmtree(site, ignore_errors=True); shutil.copytree(WIDGET.parent, site / "w")
-    if NAV: shutil.copytree(NAV_DIR, site / NAV[1])
+    copy_parts(site)
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *a, **k): super().__init__(*a, directory=str(site), **k)
         def log_message(self, *a): pass
@@ -1536,8 +1552,7 @@ def test_in_grist_frame(browser):
     (site / "sets.json").write_text(json.dumps(SETS))
     if (WIDGET.parent / "lib").is_dir():
         shutil.copytree(WIDGET.parent / "lib", site / "widgets/w/lib", dirs_exist_ok=True)
-    if NAV:
-        shutil.copytree(NAV_DIR, site / NAV[1], dirs_exist_ok=True)
+    copy_parts(site)
     # Served over http, as Grist serves the widget: a file:// page can't fetch sets.json.
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(QuietHandler, directory=str(site)))
     threading.Thread(target=server.serve_forever, daemon=True).start()

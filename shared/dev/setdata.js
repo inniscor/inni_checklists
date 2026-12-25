@@ -1,10 +1,10 @@
 // A set's data, read from the doc's tables once and shaped the same way for every page.
 //   SetData.load(fetchTable) → D: { subsets, products, cards, parallels, parById, parsBySubset, excByKey, subsetProducts,
 //     pulls, players, teams' baseTint / baseColor / baseTeamNames / basePlayerTeam, rookies, kinds, facts, settings,
-//     canBreak, hasValue }. Each card has sub, playerNames, weights, baseTeam(s), and lib/group.js's name, num, seq, ones.
+//     canBreak, hasValue }. Each card has sub, playerNames, weights, baseTeam(s), and shared/group.js's name, num, seq, ones.
 //   SetData.setPulls(D, table)   after a pull is logged or removed; SetData.pullSig(table) → a string that changes with them
 //   SetData.touch(D)             after anything the stats count changes (the cards' teams)
-//   SetData.model(D, products, cards)   the stats model (lib/stats.js) for some products (ids; none: every product), kept
+//   SetData.model(D, products, cards)   the stats model (shared/stats.js) for some products (ids; none: every product), kept
 //     until the next touch. cards: true splits value by the cards alone, leaving the box listings out.
 (function () {
   const refs = (v) => Array.isArray(v) ? (v[0] === 'L' ? v.slice(1) : v) : (typeof v === 'string' && v.startsWith('[') ? JSON.parse(v) : []);
@@ -16,7 +16,7 @@
     const [sub, prod, cards, pars, exc, pulls, plyr] = await Promise.all(['Subsets', 'Products', 'Cards', 'Parallels', 'PrintRunExceptions', 'Pulls', 'Players'].map(fetchTable));
     // Teams is optional: a doc without it (or a team without a Tint) just shows no team shading. So are the box listings
     // (Box_Facts) and the value settings (Value_Settings): with them, Value % comes from what each card adds to the
-    // boxes (lib/stats.js boxValues), else from card points.
+    // boxes (shared/stats.js boxValues), else from card points.
     const optional = async (t) => { try { const x = await fetchTable(t); return x && x.id ? rows(x) : []; } catch (e) { return []; } };
     const [teams, facts, settings] = await Promise.all(['Teams', 'Box_Facts', 'Value_Settings'].map(optional));
     D.baseTint = new Map(); D.baseColor = new Map();

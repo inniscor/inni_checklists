@@ -45,7 +45,7 @@
   .ico { width: 12px; height: 12px; display: block; flex: none; }
   .chev { display: inline-grid; place-items: center; }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
-  /* The toolbar: the search box with its suggestions, and a row of chips. lib/view.js makes it stick. */
+  /* The toolbar: the search box with its suggestions, and a row of chips. shared/view.js makes it stick. */
   .search { position: relative; }
   @media (max-width: 600px) { #q { min-height: 44px; } .btn, .bbtn { min-height: 44px; } }
   #q { width: 100%; height: 42px; padding: 9px 11px; border: 1px solid #D6D2C9; border-radius: 6px; background: var(--surface); font-size: 16px; }

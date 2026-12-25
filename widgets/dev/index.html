@@ -8,27 +8,27 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
-<script src="lib/page.js"></script>
-<script src="lib/stats.js"></script>
-<script src="lib/teams.js"></script>
-<script src="lib/watchlists.js"></script>
-<script src="lib/steps.js"></script>
-<script src="lib/group.js"></script>
-<script src="lib/setdata.js"></script>
-<script src="lib/search.js"></script>
+<script src="../../shared/dev/page.js"></script>
+<script src="../../shared/dev/stats.js"></script>
+<script src="../../shared/dev/teams.js"></script>
+<script src="../../shared/dev/watchlists.js"></script>
+<script src="../../shared/dev/steps.js"></script>
+<script src="../../shared/dev/group.js"></script>
+<script src="../../shared/dev/setdata.js"></script>
+<script src="../../shared/dev/search.js"></script>
 <script src="../../nav/dev/nav.js"></script>
 <script src="lib/setdoc.js"></script>
-<script src="lib/view.js"></script>
-<script src="lib/ranks.js"></script>
-<script src="lib/legend.js"></script>
+<script src="../../shared/dev/view.js"></script>
+<script src="../../shared/dev/ranks.js"></script>
+<script src="../../shared/dev/legend.js"></script>
 <script src="lib/breakdown.js"></script>
 <style>
-  /* Toolbar (sticky, lib/view.js): the search box, the Filters button with its chips, and the filters panel stay in view
+  /* Toolbar (sticky, shared/view.js): the search box, the Filters button with its chips, and the filters panel stay in view
      while everything else scrolls. An open filters panel scrolls on its own when it's taller than the room left on screen. */
   .summary button, .summary a, #list .card, #list button, .foot button { scroll-margin-top: var(--stick-h, 0px); }
   .toolbar .fpanel { max-height: calc(100vh - 130px); overflow-y: auto; overscroll-behavior: contain; }
 
-  /* Back to top (lib/view.js): a footer at the end of the list, and a floating button once the page has scrolled a screen or so. */
+  /* Back to top (shared/view.js): a footer at the end of the list, and a floating button once the page has scrolled a screen or so. */
 
   /* Search + filter pills */
   .fpanel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); padding: 2px 12px 12px; margin-top: 8px; }
@@ -56,7 +56,7 @@
   .fbtn { gap: 7px; } .fbtn > .ico { width: 15px; height: 15px; }
   #activebar #clear { margin-left: 2px; }
 
-  /* Customize (lib/teams.js styles the button and its drawer): the button sits in the corner opposite the set title. */
+  /* Customize (shared/teams.js styles the button and its drawer): the button sits in the corner opposite the set title. */
 
   /* ---------- Redesign (Dec 17): rail, group cards, card rows, 1/1 rows, status control ---------- */
   .cols { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: start; padding-top: 18px; }
@@ -72,15 +72,9 @@
   .ropt .rn { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   .tdot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #D6D2C9; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); margin-right: 5px; vertical-align: 0; }
   .ropt .tdot { margin-right: 0; }
-  /* Card rows, sections and the pages behind the tabs are drawn and styled by lib/group.js. */
+  /* Card rows, sections and the pages behind the tabs are drawn and styled by shared/group.js. */
   .ghead .wcount { margin-left: 6px; }
   :is(#list, #gv) .group { scroll-margin-top: var(--stick-h, 0px); }
-  /* An open section's heading stays under the toolbar while any of the section is on screen, or at the top of a team's,
-     player's or watchlist's page, which has no toolbar. --stick-h is the toolbar (0 while it's hidden) and 8px more. The page's color fills its corners, so that rows passing behind don't show there. */
-  :is(#list, #gv) .group:has(> .slots, > .gpart) > .ghwrap { position: sticky; top: calc(var(--stick-h, 8px) - 8px); z-index: 3; border-bottom: 2px solid var(--ink); background: var(--bg); }
-  :is(#list, #gv) .group:has(> .slots, > .gpart) > .ghwrap::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 8px 8px 0 0; background: var(--surface); }
-  /* What's reached with Tab stops below that heading too. */
-  :is(#list, #gv) :is(.card, .slot, .cpanel), :is(#list, #gv) :is(.card, .slot, .cpanel) button { scroll-margin-top: calc(var(--stick-h, 0px) + 76px); }
   /* The Breakdown takes the full width: no filters, and its own product choice, sort and View sheet. */
   .cols.full { display: block; } .cols.full .rail, .cols.full #fbtn, .cols.full #activebar.bare { display: none; }
   #fbtn, .cols:not(.full) #viewsheet { display: none; }
@@ -161,7 +155,7 @@
   const TYPES = ['Base', 'Insert', 'SSP', 'Autograph', 'Memorabilia'];
   // How a type reads on screen and in downloads; SSP subsets are the set's case hits.
   const typeLabel = (t) => ({ SSP: 'Case hit' })[t] || t;
-  // Each tab keeps its own Group by; Sort by is one choice shared by every tab (lib/view.js).
+  // Each tab keeps its own Group by; Sort by is one choice shared by every tab (shared/view.js).
   const GROUPS = ['subset', 'team', 'player'];
   const by = () => View.group(GROUPS);
   const onBreakdown = () => S.tab === 'breakdown';
@@ -205,7 +199,7 @@
   const { cardOrder, tagsOf, slotState, STATES, SLASH, numBox, markedName } = window.GroupView || {};
 
   // ---------- teams ----------
-  // Every card keeps the doc's teams; watchlists only mark players (lib/watchlists.js).
+  // Every card keeps the doc's teams; watchlists only mark players (shared/watchlists.js).
   function applyTeams() {
     SetData.touch(D);
     Object.assign(D, MyTeams.assign({ cards: D.cards, basePlayerTeam: D.basePlayerTeam, players: D.players }, []), { teamTint: D.baseTint });
@@ -217,7 +211,7 @@
   function mountCustomize() {
     MyTeams.mount({ toast });
     Watch.mount({ players: () => D.players, cards: () => D.cards, toast, share: (n) => D.hasValue ? shareOf(n) : null, changed: () => render() });
-    // Teams and watchlists open as pages of their own (lib/group.js). A team's numbers follow the Product filter.
+    // Teams and watchlists open as pages of their own (shared/group.js). A team's numbers follow the Product filter.
     GroupView.mount({ main: $('.cols'), cards: () => D.cards, pulls: () => D.pulls, parsBySubset: () => D.parsBySubset, excByKey: () => D.excByKey,
       tint: (t) => D.teamTint.get(t), color: (t) => D.baseColor.get(t) || D.teamTint.get(t) || '#D6D2C9', homes: () => D.basePlayerTeam, beside: besideHer,
       stats: () => ({ model: statsModel(), product: S.f.product.size ? new Set([...S.f.product].map(Number)) : null, name: D.products.filter((p) => S.f.product.has(String(p.id))).map((p) => p.Product).join(', ') }),
@@ -377,7 +371,7 @@
   }
   function pickTab(tab) {
     if (!search) return; // the cards are still loading
-    // The tab a list was opened from is its way back; any other move between tabs is a step (lib/steps.js).
+    // The tab a list was opened from is its way back; any other move between tabs is a step (shared/steps.js).
     if (GroupView.isOpen() && Steps.before() && !Steps.before().list && Steps.before().tab === tab) { Steps.back(); return; }
     if (GroupView.isOpen() || tab !== S.tab) Steps.go(() => { GroupView.leave(); toTab(tab); render(); });
   }
@@ -422,7 +416,7 @@
       const b = e.target.closest('[data-player]'); if (b) { S.players.delete(b.dataset.player); render(); }
     };
     View.bind($('#viewbar'), () => { render(); });
-    // Phones: Group by, Sort by, Expand all and CSV in one View sheet (lib/view.js).
+    // Phones: Group by, Sort by, Expand all and CSV in one View sheet (shared/view.js).
     updateViewBtn = View.sheetButton($('#viewsheet'), {
       offered, changed: () => { render(); },
       actions: () => [...(!$('#allgroups').hidden && $('#allgroups').textContent ? [{ id: 'all', label: $('#allgroups').textContent }] : []), ...(!$('#download').hidden ? [{ id: 'csv', label: 'Download CSV' }] : [])],
@@ -442,7 +436,7 @@
     $('#list').addEventListener('click', onListClick);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.tab === 'checklist' && S.cardsOpen.size && !GroupView.isOpen() && !(window.MyTeams && MyTeams.isOpen()) && !Nav.menuOpen()) { const id = [...S.cardsOpen][0]; S.cardsOpen = new Set(); render(); document.querySelector(`[data-card="${id}"]`)?.focus({ preventScroll: true }); } });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && onBreakdown() && !GroupView.isOpen() && !MyTeams.isOpen() && !Nav.menuOpen()) Breakdown.close(); });
-    // Sticky toolbar and Back to top (lib/view.js); keyboard users who go back to top land on the selected tab.
+    // Sticky toolbar and Back to top (shared/view.js); keyboard users who go back to top land on the selected tab.
     updateScrollUi = View.mountScroll({ toolbar: $('#toolbar'), foot: $('#foot'), fab: $('#fab'), top: () => document.querySelector('.tab[aria-selected="true"]') });
   }
 

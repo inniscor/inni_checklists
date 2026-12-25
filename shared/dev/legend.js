@@ -2,8 +2,8 @@
 // sheet on phones. It lists only what this set has.
 //
 // A page uses it like this:
-//   Legend.mount({ data })   data() → lib/setdata.js's D. Adds the ? to the header, before Customize. Load after
-//     lib/ranks.js and lib/group.js.
+//   Legend.mount({ data })   data() → shared/setdata.js's D. Adds the ? to the header, before Customize. Load after
+//     shared/ranks.js and shared/group.js.
 (() => {
   const $ = (s) => document.querySelector(s), esc = Page.esc;
   let host = null, open = false; const phone = matchMedia('(max-width: 600px)');

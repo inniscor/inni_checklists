@@ -3,7 +3,7 @@
 //
 //   Group by: Subset, Team, Player. Each page offers what applies (the Breakdown has no Subset).
 //   Sort by:  A–Z (Set order when grouped by Subset), Value %, Cards, Autos, Case hits, Live 1/1s. The numbers are
-//             the set's stats (lib/stats.js), so a team sorts the same on every tab and page.
+//             the set's stats (shared/stats.js), so a team sorts the same on every tab and page.
 //
 // Sort by is one choice for every tab and page, and each tab keeps its own Group by. Both are saved in this browser
 // (localStorage "cl:view"), so they stay the same in every set. Where the saved choice isn't offered, the page uses its fallback (Team for
@@ -108,7 +108,7 @@
   const int = (n) => Math.round(n).toLocaleString('en-US');
   const pct1 = (x) => x === 0 ? '0%' : x < 0.001 ? '<0.1%' : (x * 100).toFixed(1) + '%';
   const plural = (n, one, many) => `${int(n)}<small> ${Math.round(n) === 1 ? one : many}</small>`;
-  // The shown number for a stats row (lib/stats.js): Value % as the share, counts with their unit.
+  // The shown number for a stats row (shared/stats.js): Value % as the share, counts with their unit.
   function figure(metric, r) {
     const t = r.full;
     if (metric === 'value') return pct1(r.share);

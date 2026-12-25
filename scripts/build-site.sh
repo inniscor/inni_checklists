@@ -13,9 +13,9 @@ for made in widgets/latest nav/latest break/index.html break/lib; do
     exit 1
   fi
 done
-# nav/dev changes with every merge, so nothing released may load it.
-if grep -lE 'src="[^"]*nav/dev/' widgets/v*/*.html break/v*/*.html; then
-  echo "A released page loads nav/dev/. Change it to nav/latest/, or to a numbered version" >&2
+# What's in a dev folder changes with every merge, so nothing released may load it.
+if grep -lE 'src="[^"]*(nav|shared)/dev/' widgets/v*/*.html break/v*/*.html; then
+  echo "A released page loads a dev folder. Change nav/dev/ to nav/latest/, and shared/dev/ to a numbered version" >&2
   exit 1
 fi
 
@@ -37,13 +37,13 @@ for page in [*site.glob("widgets/**/*.html"), *site.glob("break/**/*.html")]:
             return m.group(0)
         return f'{m.group(1)}{m.group(2)}?v={hashlib.sha256(f.read_bytes()).hexdigest()[:10]}{m.group(3)}'
     text = page.read_text()
-    new = re.sub(r'(<script src=")((?:lib|(?:\.\./)+(?:nav/\w+|widgets/\w+/lib))/[\w.-]+\.js)(")', stamp, text)
+    new = re.sub(r'(<script src=")((?:lib|(?:\.\./)+(?:nav/\w+|shared/\w+|widgets/\w+/lib))/[\w.-]+\.js)(")', stamp, text)
     if new != text:
         page.write_text(new)
 
-# Every file a Break page asks for is there, whichever folder the page is in, and so is every page's navigation.
+# Every file a Break page asks for is there, whichever folder the page is in, and so is every component a page loads.
 for page in [*site.glob("widgets/**/*.html"), *site.glob("break/**/index.html")]:
     for src in re.findall(r'<script src="([^"?]+)', page.read_text()):
-        if ("break" in page.parts or "/nav/" in src) and not (page.parent / src).resolve().is_file():
+        if ("break" in page.parts or "/nav/" in src or "/shared/" in src) and not (page.parent / src).resolve().is_file():
             sys.exit(f"{page} asks for {src}, which isn't there")
 PY
