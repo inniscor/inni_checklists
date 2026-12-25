@@ -86,9 +86,10 @@
       nodes.push(m);
     }
     nodes.forEach((n) => (document.querySelector('main') || document.body).appendChild(n));
-    if (nodes[0].className === 'scrim') dragClose(nodes[1], () => closeMenu(true));
+    const phone = nodes[0].className === 'scrim';
+    if (phone) { dragClose(nodes[1], () => closeMenu(true)); holdPage(nodes); }
     const box = nodes[nodes.length - 1];
-    menuEl = { anchor, nodes, box, align, under };
+    menuEl = { anchor, nodes, box, align, under, phone };
     placeMenu();
     anchor.setAttribute('aria-expanded', 'true');
     document.addEventListener('keydown', onMenuKey, true);
@@ -119,8 +120,16 @@
   // A tap outside closes the menu; a tap on its own button is left to that button's click handler (which closes it).
   // On phones the scrim catches the tap (and closes the sheet on click) so it doesn't fall through to the row beneath.
   function onMenuOutside(e) { if (menuEl && !menuEl.box.contains(e.target) && !menuEl.anchor.contains(e.target) && !e.target.closest('.scrim')) closeMenu(); }
-  function onMenuScroll(e) { if (menuEl && !(e && e.target && e.target.nodeType === 1 && menuEl.box.contains(e.target))) closeMenu(); }
+  // A dropdown closes when the page moves under it. A sheet covers the page, so it stays: on phones, scrolling also hides
+  // the browser's address bar, which counts as a resize. It closes only when the screen is no longer a phone's.
+  function onMenuScroll(e) { if (menuEl && menuEl.phone && (!e || e.type !== 'resize' || matchMedia('(max-width: 600px)').matches)) return; if (menuEl && !(e && e.target && e.target.nodeType === 1 && menuEl.box.contains(e.target))) closeMenu(); }
 
+  // The page behind a sheet keeps still: a swipe on the scrim, or on a sheet that fits the screen, would scroll it. A longer
+  // sheet scrolls by itself, and stops at its ends (overscroll-behavior).
+  function holdPage([scrim, sheet]) {
+    const hold = (e) => { if (e.cancelable && !(sheet.contains(e.target) && sheet.scrollHeight > sheet.clientHeight)) e.preventDefault(); };
+    for (const n of [scrim, sheet]) n.addEventListener('touchmove', hold, { passive: false });
+  }
 
   // ---------- drag to close (phones) ----------
   // A bottom sheet with a grab handle closes when it's dragged down past a short distance or flicked; otherwise it
@@ -265,6 +274,9 @@
       if (s.panel) t.setAttribute('aria-controls', s.panel);
       t.tabIndex = x.selected || (!i && !want.some((y) => y.selected)) ? 0 : -1;
     });
+    // The browser's Back changes the tab without a click: the focus goes along, rather than staying on the one that was left.
+    const now = list.querySelector('[aria-selected="true"]'), had = document.activeElement;
+    if (now && had !== now && list.contains(had)) now.focus({ preventScroll: true });
     if (panel) {
       const on = want.find((x) => x.selected);
       panel.setAttribute('role', 'tabpanel');
@@ -290,7 +302,7 @@
   const STYLES = `
   .menu { position: fixed; z-index: 20; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(20,33,46,.16); padding: 4px; width: 230px; max-height: calc(100vh - 16px); overflow-y: auto; }
   .scrim { position: fixed; inset: 0; background: rgba(20,33,46,.35); z-index: 19; }
-  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--surface); border-radius: 16px 16px 0 0; padding: 8px 14px 18px; box-shadow: 0 -8px 24px rgba(20,33,46,.18); max-height: 85vh; overflow-y: auto; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--surface); border-radius: 16px 16px 0 0; padding: 8px 14px 18px; box-shadow: 0 -8px 24px rgba(20,33,46,.18); max-height: 85vh; overflow-y: auto; overscroll-behavior: contain; }
   .grab { width: 40px; height: 4px; border-radius: 2px; background: #C9C4BA; margin: 2px auto 10px; box-sizing: content-box; padding: 8px 40px; background-clip: content-box; touch-action: none; cursor: grab; }
   .sh { padding: 2px 4px 10px; } .sh strong { display: block; font-size: 16px; } .sh small { color: var(--muted); font-size: 13px; }
   .mi { width: 100%; box-sizing: border-box; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: center; border-radius: 8px; padding: 7px 8px; font-size: 14px; text-decoration: none; }
@@ -298,7 +310,7 @@
   .mi b { font-weight: 600; }
   .mi small { display: block; color: var(--muted); font-size: 12px; }
   .mi[aria-current="page"], .mi[aria-checked="true"] { background: var(--bg); }
-  .mi:hover, .mi:focus-visible { background: var(--bg); outline: 2px solid var(--focus); outline-offset: -2px; }
+  .mi:focus-visible { background: var(--bg); outline: 2px solid var(--focus); outline-offset: -2px; }
   .mic { display: grid; place-items: center; color: var(--ink); } .mic .ico { width: 14px; height: 14px; display: block; }
   /* The header: an olive band with the set's subtitle and name (the set menu), the Customize gear, and one row of tabs. */
   .band { background: var(--olive, #33301F); color: #fff; }
@@ -309,11 +321,10 @@
   .setsub { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #BDB69A; }
   .setblock { min-width: 0; }
   .setbtn { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 0 -4px; border: 0; background: none; padding: 0 4px; border-radius: 6px; font-family: var(--cond); font-weight: 800; font-size: 40px; line-height: 1.05; text-transform: uppercase; color: #fff; text-align: left; }
-  button.setbtn { cursor: pointer; } button.setbtn:hover { background: rgba(255, 255, 255, .08); }
+  button.setbtn { cursor: pointer; }
   .setbtn .car { display: inline-grid; color: #A9A28A; } .setbtn .car .ico { width: 18px; height: 18px; display: block; }
   .navtabs { display: flex; align-items: center; gap: 28px; margin-top: 8px; font-family: var(--cond); font-weight: 700; font-size: 17px; letter-spacing: .08em; text-transform: uppercase; }
   .navtabs .tab { border: 0; background: none; color: #BDB69A; padding: 10px 0 12px; border-bottom: 3px solid transparent; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; text-decoration: none; white-space: nowrap; }
-  .navtabs .tab:hover { color: #fff; }
   .navtabs .tab[aria-selected="true"] { color: #fff; border-bottom-color: var(--mustard, #E9B824); }
   .navtabs .tsep { width: 1px; height: 18px; background: #5A5644; }
   @media (max-width: 600px) { .bandin { padding: 12px 16px 0; } .setbtn { font-size: 30px; } .navtabs { gap: 14px; font-size: 14px; letter-spacing: .06em; } }
@@ -333,14 +344,20 @@
   .setbtn > span:first-child { min-width: 0; overflow-wrap: anywhere; } h1.setbtn { overflow-wrap: anywhere; } .setbtn.long { font-size: 28px; line-height: 1.1; }
   .devtag { display: inline-block; margin-left: 4px; padding: 3px 9px; border-radius: 5px; background: var(--orange, #B85A22); color: #fff; font: 700 15px var(--cond); letter-spacing: .06em; text-transform: uppercase; }
   .band .custbtn { flex: none; position: relative; width: 40px; height: 40px; margin: 0; padding: 0; display: grid; place-items: center; border: 1px solid #5A5644; background: transparent; color: #fff; border-radius: 6px; cursor: pointer; } .band .custbtn .ico { width: 20px; height: 20px; display: block; }
-  .band .custbtn:hover, .band .custbtn[aria-expanded="true"] { border-color: #BDB69A; background: rgba(255, 255, 255, .06); }
+  .band .custbtn[aria-expanded="true"] { border-color: #BDB69A; background: rgba(255, 255, 255, .06); }
   /* A row with more than tabs: links, All checklists and a button. Links are left out when they don't fit (.tight). */
   .navtabs.more { white-space: nowrap; } .nlinks { display: contents; } .navtabs.more .tab { display: inline-flex; align-items: center; gap: 7px; } #tab-lists[aria-expanded="true"] { color: #fff; }
   .navtabs .sm, .navtabs.tight .lg, .navtabs.tight .nlinks { display: none; } .navtabs.tight .sm { display: inline; }
-  .nact { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px; border: 1px solid #8D8872; border-radius: 6px; background: none; color: #fff; font: 600 14px var(--body); letter-spacing: 0; text-transform: none; cursor: pointer; } .nact:hover { border-color: #fff; }
+  .nact { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px; border: 1px solid #8D8872; border-radius: 6px; background: none; color: #fff; font: 600 14px var(--body); letter-spacing: 0; text-transform: none; cursor: pointer; }
   @media (max-width: 600px) {
     .band .custbtn { width: 44px; height: 44px; } .setbtn.long { font-size: 24px; } button.setbtn { min-height: 44px; } .navtabs.more .tab { min-height: 44px; padding: 8px 0 7px; } .nact { height: 44px; margin-bottom: 6px; }
     .nact.short { width: 44px; padding: 0; justify-content: center; } .nact.short span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  /* Only where there's a mouse: a touch screen keeps :hover on what was tapped last, so a tab that was left still looked
+     selected. */
+  @media (hover: hover) {
+    .mi:hover { background: var(--bg); outline: 2px solid var(--focus); outline-offset: -2px; } button.setbtn:hover { background: rgba(255, 255, 255, .08); }
+    .navtabs .tab:hover { color: #fff; } .nact:hover { border-color: #fff; } .band .custbtn:hover { border-color: #BDB69A; background: rgba(255, 255, 255, .06); }
   }
   @media (max-width: 360px) { .navtabs.more { gap: 0 10px; flex-wrap: wrap; } .nact:not(.short) { padding: 0 9px; } }
 `;

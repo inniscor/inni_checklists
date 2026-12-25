@@ -55,8 +55,8 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 
 
-def open_page(browser, base, w=1100, setup=True):
-    pg = browser.new_context(viewport={"width": w, "height": 900}).new_page(); pg.set_default_timeout(5000)
+def open_page(browser, base, w=1100, setup=True, ctx=None):
+    pg = (ctx or browser.new_context(viewport={"width": w, "height": 900})).new_page(); pg.set_default_timeout(5000)
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.route("**/nav-test.html", lambda r: r.fulfill(content_type="text/html; charset=utf-8", body=PAGE % FOLDER))
     pg.route("**/sets.json", lambda r: r.fulfill(content_type="application/json", body=json.dumps(SETS)))
@@ -69,6 +69,38 @@ def open_page(browser, base, w=1100, setup=True):
 seen = lambda pg, q: pg.evaluate("(q) => [...document.querySelectorAll(q)].filter((e) => e.offsetParent).map((e) => e.innerText.trim())", q)
 did = lambda pg: pg.evaluate("() => did.splice(0)")
 focus = lambda pg: pg.evaluate("() => document.activeElement.id")
+
+
+def test_sheet_stays(browser, base):
+    """On a phone a sheet stays open while it's swiped, and when the browser's address bar comes or goes; the page behind keeps still."""
+    for h, longer in ((780, False), (420, True)):
+        for where in ("sheet", "its end", "beside it"):
+            ctx = browser.new_context(viewport={"width": 390, "height": h}, has_touch=True, is_mobile=True); pg = open_page(browser, base, ctx=ctx)
+            pg.evaluate("() => Nav.header(checklist())"); pg.tap("#setbtn"); pg.tap('[data-sec="y:2026"]'); pg.wait_for_timeout(100)
+            if where == "its end": pg.evaluate("() => { document.querySelector('.sheet').scrollTop = 9999; }")
+            top, fits = pg.evaluate("() => { const s = document.querySelector('.sheet'); return [s.getBoundingClientRect().top, s.scrollHeight <= s.clientHeight]; }")
+            y = top - 8 if where == "beside it" else h - 40; cdp = ctx.new_cdp_session(pg)
+            for i in range(13): cdp.send("Input.dispatchTouchEvent", {"type": "touchMove" if i else "touchStart", "touchPoints": [{"x": 200, "y": max(2, y - i * 10)}]}); pg.wait_for_timeout(16)
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}); pg.wait_for_timeout(200)
+            on, page, sheet = pg.evaluate("() => [Nav.menuOpen(), scrollY, document.querySelector('.sheet')?.scrollTop]")
+            check(f"sheet, {'longer than' if longer else 'fits'} the screen, a swipe on {where}: it stays, and the page keeps still", fits != longer and on and page == 0 and (where != "sheet" or not longer or sheet > 0))
+            pg.set_viewport_size({"width": 390, "height": h + 56}); pg.wait_for_timeout(100); on = pg.evaluate("() => Nav.menuOpen()")
+            pg.set_viewport_size({"width": 800, "height": 390}); pg.wait_for_timeout(100)
+            check("sheet: it stays when the address bar goes, and closes on a wide screen", on and not pg.evaluate("() => Nav.menuOpen()")); ctx.close()
+    pg = open_page(browser, base); pg.evaluate("() => Nav.header(checklist())"); pg.click("#setbtn"); pg.evaluate("() => scrollTo(0, 100)"); pg.wait_for_timeout(100)
+    check("dropdown: it closes when the page scrolls", not pg.evaluate("() => Nav.menuOpen()")); pg.context.close()
+
+
+def test_left_tab(browser, base):
+    """A tab that's left by the browser's Back, so without a click on another, doesn't go on looking selected."""
+    ctx = browser.new_context(viewport={"width": 390, "height": 780}, has_touch=True, is_mobile=True); pg = open_page(browser, base, ctx=ctx)
+    pg.evaluate("() => Nav.header(checklist())"); pg.tap("#tab-ones"); pg.evaluate("() => Nav.header(checklist('checklist'))")
+    colors = pg.evaluate("() => ['checklist', 'ones', 'breakdown'].map((x) => getComputedStyle(document.querySelector('#tab-' + x)).color)")
+    check(f"tabs: on a phone, one that was tapped and left looks like the others ({colors})", colors[1] == colors[2] != colors[0])
+    check("tabs: the focus goes along", focus(pg) == "tab-checklist"); ctx.close()
+    pg = open_page(browser, base); pg.evaluate("() => Nav.header(checklist())"); pg.focus("#custbtn"); pg.evaluate("() => Nav.header(checklist('ones'))")
+    check("tabs: focus elsewhere stays where it is", focus(pg) == "custbtn")
+    pg.hover("#tab-breakdown"); check("tabs: a mouse still lights one up", pg.evaluate("() => getComputedStyle(document.querySelector('#tab-breakdown')).color") == colors[0]); pg.context.close()
 
 
 def test_api(browser, base):
@@ -140,7 +172,9 @@ def main():
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT))); threading.Thread(target=srv.serve_forever, daemon=True).start()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_api, test_checklist, test_break, test_fits):
+        for fn in (test_api, test_checklist, test_break, test_fits, test_sheet_stays, test_left_tab):
+            # What v1 doesn't have.
+            if FOLDER == "nav/v1" and fn in (test_sheet_stays, test_left_tab): print(f"SKIP {fn.__name__}: new in v2"); continue
             try: fn(browser, f"http://127.0.0.1:{srv.server_port}")
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()

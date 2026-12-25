@@ -349,6 +349,9 @@ def test_failure(browser, base):
     check("failure: the break that uses the set names it", pg.text_content("#list").startswith("Loading failed: Crown Royale") and "Prizm" not in pg.text_content("#list"))
     check("failure: its boxes are listed, with no total, costs or Start break", "4 × Crown Royale Hobby Box" in pg.text_content("#bsummary") and "10 boxes" in pg.text_content("#bsummary") and pg.text_content("#btotal") == "$—" and pg.locator("#bstart").count() == 0 and "Renamed" not in pg.text_content("#bsummary"))
     pg.evaluate("BreakNav.go('active')")
+    # A set's boxes are read apart from its cards, so they can fail a moment later.
+    try: pg.wait_for_function("() => document.querySelector('#blists').textContent.includes('Loading failed')", timeout=4000)
+    except Exception: pass
     text = pg.text_content("#blists")
     check(f"failure: the list has every break, and names the set ({text})", "One" in text and "$900" in text and "$—" in text and "Loading failed: Crown Royale" in text)
     pg.locator("#blists [data-open]", has_text="One").click(); pg.wait_for_selector("#list .tcard")
