@@ -3,14 +3,14 @@
 Soccer card checklists: the data is in Grist, one document per set. The widgets those documents show, and a standalone page called Break, are plain HTML and JavaScript with no build step. The [README](README.md) covers everything here in more detail.
 
 ## Before you start
-- **An internal architecture document exists** and isn't in this repository. If you don't have it, ask the owner for it. This repository is public: don't copy the document, its link, or the owner's notes into a file, an issue or a pull request.
+- **The architecture document is private;** ask the owner for it. This repository is public: keep the document, its link and the owner's notes out of files, issues and pull requests.
 - **Tasks are GitHub issues.** Link the pull request to its issue.
 
 ## Where to work
 | Folder | Rule |
 |---|---|
 | `widgets/dev/` | Widget changes go here. Only the Sandbox document uses it |
-| `widgets/v1/`, `v2/`, … | Released and frozen. Never edit one, not even for a small fix |
+| `widgets/v1/`, `v2/`, … | Released and frozen |
 | `widgets/latest/` | Generated when the site is published. Never commit it |
 | `break/dev/` | Changes to the Break page go here. It's at `/break/dev/`, with its own saved breaks. |
 | `break/v1/`, … | Released and frozen, like the widgets'. The live page, `/break/`, is made from the one named in `break/LATEST` |
@@ -18,7 +18,7 @@ Soccer card checklists: the data is in Grist, one document per set. The widgets 
 | `nav/v1/`, … | Released and frozen. `nav/latest/` is generated, like the widgets' |
 | `shared/dev/` | Changes to what the checklists and Break share go here, such as the cards, the values and the watchlists. They reach both dev pages, so run both pages' tests. See [Shared files](README.md#shared-files) |
 | `shared/v1/`, … | Released and frozen |
-| `versions.json` | Which version of each component (the navigation, and the shared files) the live and dev pages load. It overrides the pages' script tags. The pages' own live versions are in `widgets/LATEST` and `break/LATEST`. See [Which components each page loads](README.md#which-components-each-page-loads) |
+| `versions.json` | Which version of each component (the navigation, and the shared files) the live and dev pages load. The build writes them into the pages' script tags. The live version of each page is in `widgets/LATEST` and `break/LATEST`. See [Which components each page loads](README.md#which-components-each-page-loads) |
 | `sets.json` | Read by every live set and by Break as soon as it's merged |
 
 ## Testing
@@ -41,3 +41,4 @@ Set `CHROME_PATH` to use an installed Chrome. Add a test for every fault you fix
 - Note a widget change under **Unreleased** in `widgets/CHANGELOG.md`, with anything the documents need under **Requires**. A Break change goes in `break/CHANGELOG.md`, a navigation change in `nav/CHANGELOG.md`, and a change to the shared files in `shared/CHANGELOG.md`.
 - If visitors will see a difference, update the user guide section of the README, and tell the owner that the User Guide needs it too.
 - Text on screen is labels only: no explanations, and counts or actions rather than "No …" or "Not …".
+- Documentation says what something does and how to use it, in the present tense. Leave out what it doesn't do, why it was chosen and what it replaced; those go in the pull request. Keep a "never" only where breaking it causes damage, and give the consequence.
