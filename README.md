@@ -3,7 +3,7 @@ Checklist widget to serve as a frontend for a grist table
 
 ## User guide
 
-These checklists help you understand a trading card set and decide what to buy from it. You don't need an account. Open a set to start:
+These checklists help you understand a trading card set and decide what to buy from it. You don't need an account. Open a set to start, or see [all of them by year](https://inniscor.github.io/inni_checklists/checklists/):
 
 - [Donruss Optic](https://docs.getgrist.com/sYMudGfTRcz9/2026-Panini-Donruss-Optic-NWSL/p/10?style=singlePage) (2026 Panini, NWSL)
 - [Crown Royale](https://docs.getgrist.com/pP9URx4nq9TW/2026-Panini-Crown-Royale-NWSL/p/10?style=singlePage) (2026 Panini, NWSL)
@@ -19,11 +19,11 @@ Each set has three views, along the top of the page:
 | 1/1s | Which one-of-ones are still out there |
 | Rankings | How teams and players compare |
 
-Your search, pinned players and product stay with you as you move between views. The **?** button names every icon, and the set's name at the top switches to another set. On a phone, filters and grouping are behind the Filters and View buttons. With a keyboard, the first press of Tab on the Checklist or 1/1s offers **Skip to cards**.
+Your search, pinned players and product stay with you as you move between views. The set's name at the top opens a menu with the sets you opened last and **All checklists**. In the row above it, **Checklists** also lists every set, **Watchlists** opens your lists, and **?** names every icon. On a phone, filters and grouping are behind the Filters and View buttons. With a keyboard, the first press of Tab on the Checklist or 1/1s offers **Skip to cards**.
 
 ### Checklist
 
-Group the cards by subset, team or player, and narrow them with the filters. Click a card to see its parallels and print runs. A crossed-out number means the card has a different print run from the rest of its subset, or doesn't come in that parallel. **CSV** downloads the cards you're looking at.
+Group the cards by subset, team or player, and narrow them with the filters. Click a card to see its parallels and print runs. A crossed-out number means the card has a different print run from the rest of its subset, or doesn't come in that parallel. **Export CSV**, in the menu under the set's name, downloads the cards you're looking at.
 
 ![The Checklist, with one card opened to its parallels](docs/user-guide/checklist.png)
 
@@ -47,15 +47,16 @@ A blue stripe with an arrow opens a page with all of a team's or player's cards.
 
 ![A player's page](docs/user-guide/player.png)
 
-A watchlist marks the players you follow with an icon wherever they appear, without changing the counts or values of their team. Add someone from her page, and manage your lists in **Customize**, the gear button. Watchlists are saved in your browser and work across every set. To move one to another device, export it while editing the list, then import it in Customize.
+A watchlist marks the players you follow with an icon wherever they appear, without changing the counts or values of their team. Add someone from her page, and manage your lists in **Watchlists**, at the top. Each list has a **Show** switch that turns its icons on or off. Watchlists are saved in your browser and work across every set. To move one to another device, export it while editing the list, then press **Import** beside your lists there.
 
 ## Which components each page loads
 `versions.json` sets it for the live and dev pages, in one place:
 
 ```json
 "live": {
-  "widgets": { "nav": "v2", "shared": "v1" },
-  "break": { "nav": "v2", "shared": "v1" }
+  "checklists": { "nav": "v3", "shared": "v2" },
+  "widgets": { "nav": "v3", "shared": "v2" },
+  "break": { "nav": "v3", "shared": "v2" }
 }
 ```
 
@@ -63,7 +64,7 @@ A watchlist marks the players you follow with an icon wherever they appear, with
 |---|---|
 | `widgets` | The checklists |
 | `break` | Break |
-| `checklists` | The page listing every set. Dev only so far |
+| `checklists` | The page listing every set |
 | `nav` | The navigation the page loads, from `nav/` |
 | `shared` | The shared files the page loads, from `shared/` |
 
@@ -72,7 +73,7 @@ A watchlist marks the players you follow with an icon wherever they appear, with
 - **Live takes only numbered versions.** Dev takes those or `dev`, which is the work in progress.
 - **Mistakes stop the build:** a version that doesn't exist, a misspelled name, or a component that's left out.
 - **The pull request's tests run the live pages it affects,** with the components it gives them (`scripts/test-live.py`).
-- **The pages aren't in it.** Grist links to the checklists' pages by address, so those stay as they are, and the live version of each page is the one in `widgets/LATEST` or `break/LATEST`. A numbered page opened by its own address, such as `widgets/v17/`, gets the navigation of the live checklists, and the shared files its own script tags name.
+- **The pages aren't in it.** Grist links to the checklists' pages by address, so those stay as they are, and the live version of each page is the one in `widgets/LATEST`, `break/LATEST` or `checklists/LATEST`. A numbered page opened by its own address, such as `widgets/v17/`, gets the navigation of the live checklists, and the shared files its own script tags name.
 
 ## Widget channels
 
@@ -88,7 +89,7 @@ A widget folder can hold more than `index.html`: it also has `lib/`, the compone
 
 `break/` is the standalone Break page, a prototype served at `/break/`: an ordinary web page rather than a Grist widget, so a break can mix products from several sets. It reads every set listed in `sets.json` from its public Grist document (first the products of every set and the sets the open break uses, then the rest), keeps breaks and runs only in the browser, and shares its cards, values and lists with the checklists (see [Shared files](#shared-files)). It has its own dev folder and releases: see [Break](#break).
 
-`checklists/` is the page listing every set by year, from `sets.json` (#156). Like Break it's an ordinary web page, so it doesn't know who the visitor is. It has only its dev version so far, at [`/checklists/dev/`](https://inniscor.github.io/inni_checklists/checklists/dev/).
+`checklists/` is the page listing every set by year, from `sets.json` (#156). Like Break it's an ordinary web page, so it goes by the owner's mark in the browser (see [Navigation](#navigation)). It's served at [`/checklists/`](https://inniscor.github.io/inni_checklists/checklists/), made from the version in `checklists/LATEST`, and its dev version at [`/checklists/dev/`](https://inniscor.github.io/inni_checklists/checklists/dev/) also lists the Sandbox. It's released and rolled back as Break is; its test is `python3 tests/checklists_page_test.py checklists/v1` (its folder).
 
 ### Shared files
 `shared/` is what the checklists and Break both use, with versions of its own, like the navigation. Work happens in `shared/dev/`, which only the two dev pages load. The numbered folders are frozen once released. Checklists up to v18 carry their own copies in `lib/`, and Break up to v3 takes v14's.
@@ -175,7 +176,7 @@ Break is released apart from the widgets, in the same way:
 
 | Folder | Who loads it | Rule |
 |---|---|---|
-| `nav/dev/` | The Sandbox (`widgets/dev/`) and `break/dev/` | Work happens here. Changes with every merge. |
+| `nav/dev/` | The Sandbox (`widgets/dev/`), `break/dev/` and `checklists/dev/` | Work happens here. Changes with every merge. |
 | `nav/latest/` | Numbered pages that aren't live | Not in the repo. Generated at publish time: the navigation of the live checklists. |
 | `nav/v1/`, … | The live pages, as `versions.json` says | Frozen once released. Never edit a released folder. |
 
@@ -183,9 +184,9 @@ Break is released apart from the widgets, in the same way:
 - **A released page never loads `nav/dev/`.** When you copy a dev folder to a numbered one, change its `nav/dev/` to `nav/latest/`. The site doesn't build until you do.
 - Widgets up to v16 and Break v1 have a navigation of their own (`lib/nav.js`), which this doesn't reach.
 
-**The row of products** is at the top of the header when a page asks for it, with `row` in `Nav.header`; the top of `nav.js` describes it. The dev pages do; the live ones follow with #157 and #158.
+**The row of products** is at the top of the header when a page asks for it, with `row` in `Nav.header`; the top of `nav.js` describes it. Checklists do from v20 on, Break from v5 on, and the page listing every set.
 - **The products are listed in one place,** `PRODUCTS` in `nav.js`, with their addresses and whether they're listed. Checklists is, and Breaks isn't.
-- **An unlisted product** is in the row only when the page says that the visitor is the owner, or when it's the page they're on. The owner also gets the Live / Dev switch. When a page doesn't know who the visitor is, they get the visitor's row. A checklist knows, from the role that Grist gives. Break and the page listing every set don't yet.
+- **An unlisted product** is in the row only when the page says that the visitor is the owner, or when it's the page they're on. The owner also gets the Live / Dev switch. When a page doesn't know who the visitor is, they get the visitor's row. A checklist knows, from the role that Grist gives. Break and the page listing every set go by a mark in the browser (`Nav.owner()`), which an owner's links to them leave there.
 - **This hides things and doesn't protect them.** The repository and the site are public, and an unlisted page opens by its address.
 
 **To change it,** edit `nav/dev/`, run `python3 tests/nav_test.py` and the tests of the pages that use it, and note the change under **Unreleased** in `nav/CHANGELOG.md`.
@@ -195,7 +196,7 @@ Break is released apart from the widgets, in the same way:
 **To roll back,** change `nav` back in `versions.json`. To hold back one page, change it for the other only.
 
 ### Building locally
-`bash scripts/build-site.sh` writes the site to `_site/`. It fails if `versions.json` or a `LATEST` has a mistake, if a released page loads `nav/dev/`, or if `widgets/latest/`, `nav/latest/` or a file it makes in `break/` was committed.
+`bash scripts/build-site.sh` writes the site to `_site/`. It fails if `versions.json` or a `LATEST` has a mistake, if a released page loads `nav/dev/`, or if `widgets/latest/`, `nav/latest/` or a file it makes in `break/` or `checklists/` was committed.
 
 ## Set list
 

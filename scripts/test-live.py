@@ -11,7 +11,7 @@ import sys
 
 import versions
 
-ROOT, TESTS = versions.ROOT, {"widgets": "tests/widget_test.py", "break": "tests/break_page_test.py"}
+ROOT, TESTS = versions.ROOT, {"widgets": "tests/widget_test.py", "break": "tests/break_page_test.py", "checklists": "tests/checklists_page_test.py"}
 
 
 def live(show):

@@ -4,6 +4,10 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+## v20 — 2026-12-25
+
+**No doc changes are needed.**
+
 ### Changed
 - **The row of products is at the top** (#157): Checklists, which opens the page listing every set, then Watchlists and the ? button. The owner, by the role that Grist gives, also gets Breaks and a Live / Dev switch. Dev opens the Sandbox, and Live the live set opened last. On phones the switch is in the set menu.
 - The owner is recognized by a question that Grist answers only for owners. The document's own `access` is what it lets anyone do, so it never said "owners".

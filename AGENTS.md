@@ -16,10 +16,11 @@ Soccer card checklists: the data is in Grist, one document per set. The widgets 
 | `break/v1/`, … | Released and frozen, like the widgets'. The live page, `/break/`, is made from the one named in `break/LATEST` |
 | `nav/dev/` | Changes to the shared navigation go here. A new version may only add to what pages use: see [Navigation](README.md#navigation) |
 | `nav/v1/`, … | Released and frozen. `nav/latest/` is generated, like the widgets' |
-| `checklists/dev/` | The page listing every set, at `/checklists/dev/`. It has no live version yet |
+| `checklists/dev/` | The page listing every set, at `/checklists/dev/` |
+| `checklists/v1/`, … | Released and frozen. The live page, `/checklists/`, is made from the one named in `checklists/LATEST` |
 | `shared/dev/` | Changes to what the checklists and Break share go here, such as the cards, the values and the watchlists. They reach both dev pages, so run both pages' tests. See [Shared files](README.md#shared-files) |
 | `shared/v1/`, … | Released and frozen |
-| `versions.json` | Which version of each component (the navigation, and the shared files) the live and dev pages load. It overrides the pages' script tags. The pages' own live versions are in `widgets/LATEST` and `break/LATEST`. See [Which components each page loads](README.md#which-components-each-page-loads) |
+| `versions.json` | Which version of each component (the navigation, and the shared files) the live and dev pages load. It overrides the pages' script tags. The pages' own live versions are in `widgets/LATEST`, `break/LATEST` and `checklists/LATEST`. See [Which components each page loads](README.md#which-components-each-page-loads) |
 | `sets.json` | Read by every live set and by Break as soon as it's merged |
 
 ## Testing
@@ -35,7 +36,7 @@ python3 scripts/test-live.py --all  # everything that's live
 Set `CHROME_PATH` to use an installed Chrome. Add a test for every fault you fix.
 
 ## Ask the owner first
-- Before **merging** a pull request, and before **releasing** (changing `widgets/LATEST`, `break/LATEST`, or anything under `live` in `versions.json`). You can make a change, run the tests and open a pull request without asking.
+- Before **merging** a pull request, and before **releasing** (changing `widgets/LATEST`, `break/LATEST`, `checklists/LATEST`, or anything under `live` in `versions.json`). You can make a change, run the tests and open a pull request without asking.
 - Before changing anything in a live Grist document. Checks in the Sandbox and the live sets are done by hand.
 - Before changing a document's widget URL. Grist then resets the widget's access to "none", and it stops loading.
 

@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # Builds the GitHub Pages site into _site/.
 # Copies every tracked file except .github/, scripts/ and tests/, then makes the live pages from the versions named in
-# widgets/LATEST and break/LATEST, and gives the live and dev pages the components in versions.json (scripts/versions.py).
+# widgets/LATEST, break/LATEST and checklists/LATEST, and gives the live and dev pages the components in versions.json (scripts/versions.py).
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
 python3 scripts/versions.py
-for made in widgets/latest nav/latest break/index.html break/lib; do
+for made in widgets/latest nav/latest break/index.html break/lib checklists/index.html; do
   if [ -e "$made" ]; then
     echo "$made is generated at publish time; remove it from the repo" >&2
     exit 1
   fi
 done
 # What's in a dev folder changes with every merge, so nothing released may load it.
-if grep -lE 'src="[^"]*(nav|shared)/dev/' widgets/v*/*.html break/v*/*.html; then
+if grep -lE 'src="[^"]*(nav|shared)/dev/' widgets/v*/*.html break/v*/*.html checklists/v*/*.html; then
   echo "A released page loads a dev folder. Change nav/dev/ to nav/latest/, and shared/dev/ to a numbered version" >&2
   exit 1
 fi

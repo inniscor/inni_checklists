@@ -113,7 +113,8 @@
       menu: !edit && (any || page) ? { id: 'bmenu', says: 'Switch break', open: openBreaks } : null,
       tabs: page ? [list('active', 'Active'), list('finished', 'Finished')] : [{ id: 'tab-break', label: 'Break', selected: !GroupView.isOpen(), pick: host.back }], panel: 'bpanel',
       // The owner's browser is the one that a checklist's own link to here has marked.
-      row: { on: 'breaks', owner: Nav.owner(), dev: Channel.dev, versions: { live: Nav.address('breaks'), dev: Nav.address('breaks', true) }, go: { breaks: toList } },
+      // Dev and live keep what they save apart, the mark included, so the switch hands it over.
+      row: { on: 'breaks', owner: Nav.owner(), dev: Channel.dev, versions: { live: Nav.address('breaks') + '#owner', dev: Nav.address('breaks', true) + '#owner' }, go: { breaks: toList } },
       action: edit ? null : { id: 'bnew', label: 'New break', short: !!page, pick: () => begin(Breaks.create) },
     });
   }
