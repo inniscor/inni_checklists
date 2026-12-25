@@ -13,6 +13,8 @@
 //     share(name) → the player's share of the set's value, or null without values
 //   Watch.show()   opens the Watchlists page: the list opened last, or an empty page when there are none. A page whose header
 //     has no Customize uses it. The list's page then has its switch, and Import beside New list
+//   Watch.openMenu(button)   the lists in a menu under it: each one's switch, a way to its page, and New list. It stays open
+//     while lists are switched, so the page's render must leave it alone
 //   Watch.open(id) chooses a list (then Watch.current()) and opens its page
 //   Watch.marks(name, exceptId) → the icons after a player's name; Watch.counts(cards) → a closed group's counts
 //   Watch.editorHtml(list), and Watch.click / input / change / keydown for what's in it
@@ -146,6 +148,19 @@
       commit(); host.toast(`${name} ${was ? 'removed from' : 'added to'} ${l.name}`); openPick(name, l.id);
     };
   }
+  // The row's Watchlists button: every list with its switch, over the page it changes, and the way to each one's own page.
+  function openMenu(button) {
+    const items = W.lists.map((l) => `<div class="wlrow" role="none"><button class="mi" role="menuitemcheckbox" aria-checked="${l.on}" data-wlsw="${esc(l.id)}">${icon(l, 16)}<span>${esc(l.name)}</span><i class="wlsw" aria-hidden="true"></i></button><button class="mi wlgo" role="menuitem" data-wlgo="${esc(l.id)}" aria-label="Open ${esc(l.name)}" title="Open">${Page.icons.chev}</button></div>`).join('') + `<div class="wlsep"></div><button class="mi wlnew" role="menuitem" data-wladdnew>${PLUS}<span>New list</span></button>`;
+    const box = Nav.openMenu(button, { label: 'Watchlists', items, cls: 'wlmenu wllists', sheetHead: '<div class="sh wlsh"><b>Watchlists</b><button class="mi" role="menuitem" data-wldone>Done</button></div>' }); if (!box) return;
+    box.querySelector('[data-wlsw]').focus();
+    box.onclick = (e) => {
+      const is = (q) => e.target.closest(q), sw = is('[data-wlsw]'), go = is('[data-wlgo]');
+      if (is('[data-wldone]')) Nav.closeMenu(true);
+      else if (is('[data-wladdnew]')) { Nav.closeMenu(); create(); }
+      else if (go) { Nav.closeMenu(); open(go.dataset.wlgo); }
+      else if (sw) { const l = W.lists.find((x) => x.id === sw.dataset.wlsw); if (!l) return Nav.closeMenu(true); l.on = !l.on; sw.setAttribute('aria-checked', l.on); commit(); sw.focus({ preventScroll: true }); }
+    };
+  }
   // A typed name: a player in this set by her full name, or the only one whose name contains the text, is added at once.
   // Anything else asks first, under the box; adding again takes it as typed, for a player from another set.
   function add(l, input) {
@@ -250,6 +265,9 @@
   .wdd { flex: none; margin-left: auto; } .wddb { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; max-width: 220px; padding: 0 14px; border: 1px solid #D6D2C9; border-radius: 20px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; } .wddb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wddb:hover, .wddb[aria-expanded="true"] { border-color: var(--ink); } .wddb .ico { flex: none; width: 12px; height: 12px; color: var(--muted); }
   .menu.wlmenu { width: 250px; } .wlmenu .mi { min-height: 42px; } .wlmenu .mi span { overflow-wrap: anywhere; } .wlmenu .mi .ico { width: 14px; height: 14px; color: var(--accent); } .wlmenu .wlnew { margin-top: 4px; color: var(--accent); font-weight: 600; } .wlmenu .wlnew svg { width: 16px; height: 16px; } .wlmenu .wlsep { height: 1px; margin: 4px 6px 0; background: var(--line); }
   .wlmenu .wlsh { display: flex; align-items: center; justify-content: space-between; } .wlsh b { font: 800 22px var(--cond); letter-spacing: .04em; text-transform: uppercase; } .wlmenu .wlsh .mi { width: auto; display: inline-flex; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #EFEDE8; font-weight: 600; cursor: pointer; }
+  .menu.wllists { width: 290px; } .wllists .mi[aria-checked="true"]:not(:hover) { background: none; } .wlrow { display: flex; } .wlrow .mi:first-child { flex: 1; min-width: 0; } .wlrow .mi.wlgo { flex: none; width: 44px; padding: 0; display: grid; grid-template-columns: 1fr; place-items: center; }
+  .wlsw { position: relative; width: 34px; height: 20px; border-radius: 999px; background: #8A857A; } .wlsw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; } [aria-checked="true"] > .wlsw { background: var(--accent); } [aria-checked="true"] > .wlsw::after { left: 16px; }
+  .sheet.wllists .mi { min-height: 48px; }
   .wgo { display: inline-flex; gap: 8px; } .cthead:has(.wgo) { flex-wrap: nowrap; }
   .wsrow { display: flex; align-items: center; gap: 6px; min-height: 40px; padding-left: 10px; font-size: 15px; } .wsrow span { flex: 1; min-width: 0; margin-left: 3px; overflow-wrap: anywhere; } .wsrow .gopen:disabled { opacity: .3; pointer-events: none; }
   /* The page's editor. */
@@ -269,5 +287,5 @@
     // Another page or tab changed the lists.
     window.addEventListener('storage', (e) => { if (e.key === KEY) { W = load(); byName = null; MyTeams.redraw(); host.changed(); } });
   }
-  window.Watch = { mount, open, show, noneHtml: () => bare() ? noneHtml() : '', switchHtml, choose, pickHtml, openPick, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, sorting, sortHtml, tools, marks, counts, has, summary, who, share: (name) => host.share(name), icon, editorHtml, click, input, change, keydown, importCode };
+  window.Watch = { mount, open, show, noneHtml: () => bare() ? noneHtml() : '', switchHtml, choose, pickHtml, openPick, openMenu, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, sorting, sortHtml, tools, marks, counts, has, summary, who, share: (name) => host.share(name), icon, editorHtml, click, input, change, keydown, importCode };
 })();

@@ -367,7 +367,7 @@
     const doc = SetDoc.shown();
     Nav.header({ title: doc.title, sub: doc.sub, menu: doc.title && (SetDoc.count() || S.csv) ? { id: 'setbtn', says: 'Switch checklist', parts: setMenu } : null,
       badge: SetDoc.dev && doc.title ? 'Dev' : '',
-      row: { on: (GroupView.at() || {}).kind === 'list' ? 'watchlists' : 'checklists', owner: SetDoc.owner(), dev: SetDoc.dev, versions: SetDoc.versions(), watchlists: { pick: () => { if (search) Watch.show(); } } },
+      row: { on: (GroupView.at() || {}).kind === 'list' ? 'watchlists' : 'checklists', owner: SetDoc.owner(), dev: SetDoc.dev, versions: SetDoc.versions(), watchlists: { menu: Watch.any(), pick: (b) => { if (search) Watch.any() ? Watch.openMenu(b) : Watch.show(); } } },
       tabs: TABS.map(([tab, label]) => ({ id: 'tab-' + tab, label, selected: tab === selected, pick: () => pickTab(tab) })), panel: 'list' });
     S.selected = selected;
   }
@@ -453,8 +453,8 @@
   // ---------- rendering ----------
   function render() {
     View.scope(S.tab);
-    // An open View sheet stays open while its picks redraw the list.
-    if (!document.querySelector('#viewsheet[aria-expanded="true"]')) closeMenu();
+    // An open View sheet, or the Watchlists menu, stays open while its picks redraw the list.
+    if (!document.querySelector(':is(#viewsheet, #row-watchlists)[aria-expanded="true"]')) closeMenu();
     for (const id of [...S.f.watch]) if (!Watch.live().some((l) => l.id === id)) S.f.watch.delete(id);
     const page = GroupView.render(); if (page) { S.panelOpen = false; S.cardsOpen = new Set(); }
     header(page ? null : S.tab);
