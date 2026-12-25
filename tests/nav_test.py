@@ -91,6 +91,18 @@ def test_sheet_stays(browser, base):
     check("dropdown: it closes when the page scrolls", not pg.evaluate("() => Nav.menuOpen()")); pg.context.close()
 
 
+def test_left_tab(browser, base):
+    """A tab that's left by the browser's Back, so without a click on another, doesn't go on looking selected."""
+    ctx = browser.new_context(viewport={"width": 390, "height": 780}, has_touch=True, is_mobile=True); pg = open_page(browser, base, ctx=ctx)
+    pg.evaluate("() => Nav.header(checklist())"); pg.tap("#tab-ones"); pg.evaluate("() => Nav.header(checklist('checklist'))")
+    colors = pg.evaluate("() => ['checklist', 'ones', 'breakdown'].map((x) => getComputedStyle(document.querySelector('#tab-' + x)).color)")
+    check(f"tabs: on a phone, one that was tapped and left looks like the others ({colors})", colors[1] == colors[2] != colors[0])
+    check("tabs: the focus goes along", focus(pg) == "tab-checklist"); ctx.close()
+    pg = open_page(browser, base); pg.evaluate("() => Nav.header(checklist())"); pg.focus("#custbtn"); pg.evaluate("() => Nav.header(checklist('ones'))")
+    check("tabs: focus elsewhere stays where it is", focus(pg) == "custbtn")
+    pg.hover("#tab-breakdown"); check("tabs: a mouse still lights one up", pg.evaluate("() => getComputedStyle(document.querySelector('#tab-breakdown')).color") == colors[0]); pg.context.close()
+
+
 def test_api(browser, base):
     pg = open_page(browser, base, setup=False); has = pg.evaluate("() => Object.keys(Nav)")
     check(f"api: every name pages use is there ({[x for x in API if x not in has]} missing)", all(x in has for x in API))
@@ -160,9 +172,9 @@ def main():
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT))); threading.Thread(target=srv.serve_forever, daemon=True).start()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_api, test_checklist, test_break, test_fits, test_sheet_stays):
+        for fn in (test_api, test_checklist, test_break, test_fits, test_sheet_stays, test_left_tab):
             # What v1 doesn't have.
-            if FOLDER == "nav/v1" and fn is test_sheet_stays: print("SKIP test_sheet_stays: new in v2"); continue
+            if FOLDER == "nav/v1" and fn in (test_sheet_stays, test_left_tab): print(f"SKIP {fn.__name__}: new in v2"); continue
             try: fn(browser, f"http://127.0.0.1:{srv.server_port}")
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()

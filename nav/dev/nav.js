@@ -274,6 +274,9 @@
       if (s.panel) t.setAttribute('aria-controls', s.panel);
       t.tabIndex = x.selected || (!i && !want.some((y) => y.selected)) ? 0 : -1;
     });
+    // The browser's Back changes the tab without a click: the focus goes along, rather than staying on the one that was left.
+    const now = list.querySelector('[aria-selected="true"]'), had = document.activeElement;
+    if (now && had !== now && list.contains(had)) now.focus({ preventScroll: true });
     if (panel) {
       const on = want.find((x) => x.selected);
       panel.setAttribute('role', 'tabpanel');
@@ -307,7 +310,7 @@
   .mi b { font-weight: 600; }
   .mi small { display: block; color: var(--muted); font-size: 12px; }
   .mi[aria-current="page"], .mi[aria-checked="true"] { background: var(--bg); }
-  .mi:hover, .mi:focus-visible { background: var(--bg); outline: 2px solid var(--focus); outline-offset: -2px; }
+  .mi:focus-visible { background: var(--bg); outline: 2px solid var(--focus); outline-offset: -2px; }
   .mic { display: grid; place-items: center; color: var(--ink); } .mic .ico { width: 14px; height: 14px; display: block; }
   /* The header: an olive band with the set's subtitle and name (the set menu), the Customize gear, and one row of tabs. */
   .band { background: var(--olive, #33301F); color: #fff; }
@@ -318,11 +321,10 @@
   .setsub { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #BDB69A; }
   .setblock { min-width: 0; }
   .setbtn { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 0 -4px; border: 0; background: none; padding: 0 4px; border-radius: 6px; font-family: var(--cond); font-weight: 800; font-size: 40px; line-height: 1.05; text-transform: uppercase; color: #fff; text-align: left; }
-  button.setbtn { cursor: pointer; } button.setbtn:hover { background: rgba(255, 255, 255, .08); }
+  button.setbtn { cursor: pointer; }
   .setbtn .car { display: inline-grid; color: #A9A28A; } .setbtn .car .ico { width: 18px; height: 18px; display: block; }
   .navtabs { display: flex; align-items: center; gap: 28px; margin-top: 8px; font-family: var(--cond); font-weight: 700; font-size: 17px; letter-spacing: .08em; text-transform: uppercase; }
   .navtabs .tab { border: 0; background: none; color: #BDB69A; padding: 10px 0 12px; border-bottom: 3px solid transparent; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; text-decoration: none; white-space: nowrap; }
-  .navtabs .tab:hover { color: #fff; }
   .navtabs .tab[aria-selected="true"] { color: #fff; border-bottom-color: var(--mustard, #E9B824); }
   .navtabs .tsep { width: 1px; height: 18px; background: #5A5644; }
   @media (max-width: 600px) { .bandin { padding: 12px 16px 0; } .setbtn { font-size: 30px; } .navtabs { gap: 14px; font-size: 14px; letter-spacing: .06em; } }
@@ -342,14 +344,20 @@
   .setbtn > span:first-child { min-width: 0; overflow-wrap: anywhere; } h1.setbtn { overflow-wrap: anywhere; } .setbtn.long { font-size: 28px; line-height: 1.1; }
   .devtag { display: inline-block; margin-left: 4px; padding: 3px 9px; border-radius: 5px; background: var(--orange, #B85A22); color: #fff; font: 700 15px var(--cond); letter-spacing: .06em; text-transform: uppercase; }
   .band .custbtn { flex: none; position: relative; width: 40px; height: 40px; margin: 0; padding: 0; display: grid; place-items: center; border: 1px solid #5A5644; background: transparent; color: #fff; border-radius: 6px; cursor: pointer; } .band .custbtn .ico { width: 20px; height: 20px; display: block; }
-  .band .custbtn:hover, .band .custbtn[aria-expanded="true"] { border-color: #BDB69A; background: rgba(255, 255, 255, .06); }
+  .band .custbtn[aria-expanded="true"] { border-color: #BDB69A; background: rgba(255, 255, 255, .06); }
   /* A row with more than tabs: links, All checklists and a button. Links are left out when they don't fit (.tight). */
   .navtabs.more { white-space: nowrap; } .nlinks { display: contents; } .navtabs.more .tab { display: inline-flex; align-items: center; gap: 7px; } #tab-lists[aria-expanded="true"] { color: #fff; }
   .navtabs .sm, .navtabs.tight .lg, .navtabs.tight .nlinks { display: none; } .navtabs.tight .sm { display: inline; }
-  .nact { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px; border: 1px solid #8D8872; border-radius: 6px; background: none; color: #fff; font: 600 14px var(--body); letter-spacing: 0; text-transform: none; cursor: pointer; } .nact:hover { border-color: #fff; }
+  .nact { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px; border: 1px solid #8D8872; border-radius: 6px; background: none; color: #fff; font: 600 14px var(--body); letter-spacing: 0; text-transform: none; cursor: pointer; }
   @media (max-width: 600px) {
     .band .custbtn { width: 44px; height: 44px; } .setbtn.long { font-size: 24px; } button.setbtn { min-height: 44px; } .navtabs.more .tab { min-height: 44px; padding: 8px 0 7px; } .nact { height: 44px; margin-bottom: 6px; }
     .nact.short { width: 44px; padding: 0; justify-content: center; } .nact.short span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  /* Only where there's a mouse: a touch screen keeps :hover on what was tapped last, so a tab that was left still looked
+     selected. */
+  @media (hover: hover) {
+    .mi:hover { background: var(--bg); outline: 2px solid var(--focus); outline-offset: -2px; } button.setbtn:hover { background: rgba(255, 255, 255, .08); }
+    .navtabs .tab:hover { color: #fff; } .nact:hover { border-color: #fff; } .band .custbtn:hover { border-color: #BDB69A; background: rgba(255, 255, 255, .06); }
   }
   @media (max-width: 360px) { .navtabs.more { gap: 0 10px; flex-wrap: wrap; } .nact:not(.short) { padding: 0 9px; } }
 `;
