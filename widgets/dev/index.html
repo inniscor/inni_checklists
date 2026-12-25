@@ -365,7 +365,8 @@
   const TABS = [['checklist', 'Checklist'], ['ones', '1/1s'], ['breakdown', 'Rankings']];
   function header(selected = null) {
     const doc = SetDoc.shown();
-    Nav.header({ title: doc.title, sub: doc.sub, menu: doc.others ? { id: 'setbtn', says: 'Switch checklist', open: (b) => Nav.menu(b, { label: 'Checklists', cls: 'setmenu', groups: Nav.setGroups({ featured: true, current: doc.id }) }) } : null,
+    Nav.header({ title: doc.title, sub: doc.sub, menu: doc.others ? { id: 'setbtn', says: 'Switch checklist', open: (b) => Nav.menu(b, { label: 'Checklists', cls: 'setmenu', groups: [...Nav.setGroups({ featured: true, current: doc.id }), ...Nav.versions()] }) } : null,
+      badge: SetDoc.dev && doc.title ? 'Dev' : '', row: { on: 'checklists', owner: SetDoc.access() === 'owners', dev: SetDoc.dev, versions: SetDoc.versions() },
       tabs: TABS.map(([tab, label]) => ({ id: 'tab-' + tab, label, selected: tab === selected, pick: () => pickTab(tab) })), panel: 'list' });
     S.selected = selected;
   }

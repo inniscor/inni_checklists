@@ -37,7 +37,8 @@
 //       - the tools are at its end, and the action is beside the title. On phones the action is in the title's menu, if it has one
 //       - tabs are only views: with fewer than two none are drawn, and links and lists aren't either (Nav.tight() is true)
 //       - menu can have parts() in place of open: { label, recent, all, actions }, items for Nav.menu. They're always in that
-//         order. The action comes first among the actions, and the Live / Dev switch comes last on phones
+//         order. The action comes first among the actions, and the Live / Dev switch comes last on phones. A menu with open()
+//         adds that switch itself: Nav.versions() gives its groups for Nav.menu, none where the switch is in the row
 //   Nav.tight()         whether the links are left out for lack of room
 //
 //   Nav.menu(button, { label, groups, cls, align, under })   a menu under a button; a bottom sheet on phones
@@ -307,12 +308,15 @@
     box.classList.remove('less', 'least');
     for (const c of ['less', 'least']) if (inner.scrollWidth > inner.clientWidth) box.classList.add(c);
   }
+  function versions() {
+    const s = drawn; if (!s || !switches(s) || !phone.matches) return [];
+    return [{ heading: 'Version', line: true, items: [['live', 'Live'], ['dev', 'Dev']].map(([key, label]) => ({ key, label, href: s.row.versions[key], current: (key === 'dev') === !!s.row.dev })) }];
+  }
   // The title's menu: recent ones, the way to all of them, then actions.
   function titleMenu(b) {
-    const s = drawn, m = s.menu && s.menu.parts ? s.menu.parts() : {}, a = s.menu && s.action, r = s.row;
+    const s = drawn, m = s.menu && s.menu.parts ? s.menu.parts() : {}, a = s.menu && s.action;
     const actions = [...(a ? [{ key: a.id, label: a.label, icon: 'plus', pick: a.pick }] : []), ...(m.actions || [])];
-    const versions = switches(s) && phone.matches ? [['live', 'Live'], ['dev', 'Dev']].map(([key, label]) => ({ key, label, href: r.versions[key], current: (key === 'dev') === !!r.dev })) : [];
-    const groups = [{ heading: 'Recent', items: m.recent || [] }, { items: m.all || [] }, { items: actions }, { heading: 'Version', items: versions }].filter((g) => g.items.length);
+    const groups = [{ heading: 'Recent', items: m.recent || [] }, { items: m.all || [] }, { items: actions }, ...versions()].filter((g) => g.items.length);
     menu(b, { label: m.label || s.title, cls: 'titlemenu', groups: groups.map((g, i) => ({ ...g, line: i > 0 })) });
   }
 
@@ -451,5 +455,5 @@
     const s = document.createElement('style'); s.id = 'nav-styles'; s.textContent = STYLES; document.head.appendChild(s);
   }
 
-  window.Nav = { mount, header, tight: () => !!narrow, menu, sets, loadSets, setGroups, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, dragClose, injectStyles };
+  window.Nav = { mount, header, tight: () => !!narrow, menu, versions, sets, loadSets, setGroups, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, dragClose, injectStyles };
 })();

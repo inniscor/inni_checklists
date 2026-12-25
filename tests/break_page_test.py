@@ -31,6 +31,8 @@ ONE, TWO = "docOne11111111111111111", "docTwo22222222222222222"
 SETS = {"years": [{"year": "2026", "sets": [{"name": "Prizm Black", "doc": ONE, "url": "x"}, {"name": "Crown Royale (incomplete)", "doc": TWO, "url": "x"}]}]}
 FACTS = [(1, "Autos", None, 1, "Stated", False), (1, "Parallels", None, 6, "Stated", False), (1, "Inserts", None, 3, "Estimate", False)]
 LOADS = wt.versions.entry(FOLDER)
+# Whether this version has the row of products (from v5).
+ROW = "row: { on:" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()
 # A page's text, apart from which version of a part it loads and from how far up.
 loose = lambda html: re.sub(r"\?v=\w+", "", wt.versions.LOADS.sub(r"\1\3/", html))
 results, errors = [], []
@@ -191,6 +193,22 @@ def test_headings(browser, base):
         except Exception: pass
         got = pg.evaluate(top)
         check(f"spot page, {w}px: its section's heading stays in view ({got})", 0 <= got < 40 and pg.evaluate("document.documentElement.scrollWidth <= innerWidth")); pg.context.close()
+
+
+def test_row(browser, base):
+    """The row of products on Break, as anyone sees it: Break can't tell who the owner is."""
+    if not ROW: return
+    data = stand_ins(); pg = open_page(browser, base, data, w=1100); row = lambda: pg.evaluate("() => [...document.querySelectorAll('.nrow .prod, .nrow .custbtn, .rswin')].filter((x) => x.offsetParent).map((x) => x.id)")
+    check(f"row: Checklists, Breaks, and the tools, with no switch ({row()})", row() == ["row-checklists", "row-breaks", "lgbtn", "custbtn"] and pg.get_attribute("#row-breaks", "aria-current") == "true")
+    check("row: with no breaks, New break is beside the title", pg.is_visible("#bnew") and not pg.is_visible(".navtabs"))
+    new_break(pg, "One", ("Prizm Black Hobby", 6, 150)); check("row: a break has no row of tabs, and its boxes are the links", not pg.is_visible(".navtabs") and pg.locator(".bchip a").count() == 1)
+    pg.click("#row-breaks"); check("row: Breaks shows the list", pg.is_visible("#blists") and pg.is_visible("#tab-active") and pg.evaluate("document.activeElement.id") == "tab-active")
+    pg.go_back(); pg.wait_for_timeout(100); check("row: and Back returns to the break", pg.is_visible("#bedit") and not pg.is_visible("#blists"))
+    pg.click("#bedit"); pg.click("#row-breaks"); check("row: an edit with nothing to lose is left for the list", pg.is_visible("#blists")); pg.go_back(); pg.wait_for_timeout(100)
+    pg.click("#bedit"); pg.fill("#bnamein", "Changed"); pg.click("#row-breaks"); check("row: one with changes asks first", pg.is_visible("#ediscard") and not pg.is_visible("#blists") and pg.input_value("#bnamein") == "Changed")
+    pg.click("#ediscard"); pg.click("#lgbtn"); check("row: ? opens the icons", pg.is_visible("#legend")); pg.keyboard.press("Escape"); pg.click("#custbtn"); check("row: the gear opens Customize", pg.is_visible("#ctdrawer")); pg.context.close()
+    pg = open_page(browser, base, data, w=320); check("row, 320px: with no breaks, New break stays", pg.is_visible("#bnew")); new_break(pg, "One", ("Prizm Black Hobby", 6, 150))
+    check("row, 320px: it fits, and New break is in the menu", not pg.is_visible("#bnew") and pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth")); pg.click("#bmenu"); check("row, 320px: there it is", pg.is_visible('.breakmenu [data-key="new"]')); pg.context.close()
 
 
 def test_moved_player(browser, base):
@@ -416,7 +434,9 @@ ROWS = lambda pg: pg.evaluate("() => [...document.querySelectorAll('#blists tbod
 
 
 def new_break(pg, name, *boxes):
-    pg.click("#bnew"); pg.fill("#bnamein", name)
+    if pg.is_visible("#bnew"): pg.click("#bnew")
+    else: pg.click("#bmenu"); pg.click('.breakmenu [data-key="new"]')  # on phones, with the row of products
+    pg.fill("#bnamein", name)
     for b in boxes: add_box(pg, *b)
     pg.click("#esave")
 
@@ -431,7 +451,7 @@ def test_navigation(browser, base):
     check("nav: with no breaks it says so, and offers a new one", "0 breaks" in pg.text_content("#list") and pg.is_visible("#bnew") and not pg.is_visible("#q") and pg.locator("#bmenu").count() == 0)
     new_break(pg, "One", P); new_break(pg, "Two", C); new_break(pg, "Three", P); new_break(pg, "Four", P, C)
     links = pg.evaluate("() => [...document.querySelectorAll('.nlinks a')].filter((a) => a.offsetParent).map((a) => a.textContent)")
-    check(f"nav: the break's name is in the header, with its boxes' checklists ({links})", NAMED(pg) == "Four" and links == ["Prizm Black", "Crown Royale (incomplete)"] and pg.locator(".bchip a").count() == 0)
+    check(f"nav: the break's name is in the header, with its boxes' checklists ({links})", NAMED(pg) == "Four" and (links, pg.locator(".bchip a").count()) == (([], 2) if ROW else (["Prizm Black", "Crown Royale (incomplete)"], 0)))
     pg.click("#bmenu"); check(f"menu: the last three opened, latest first ({MENU(pg)})", MENU(pg) == ["Four", "Three", "Two"])
     check("menu: the one shown is marked", pg.locator('.breakmenu [aria-checked="true"]').text_content().startswith("Four"))
     pg.click('.breakmenu [data-key="active"]'); r = ROWS(pg)
@@ -463,9 +483,9 @@ def test_navigation(browser, base):
     pg.click("#bnew"); check("new: from a list, it opens the editor", pg.is_visible("#beditor") and not pg.is_visible("#blists")); pg.click("#ecancel")
 
     # The checklists.
-    pg.click("#tab-lists"); got = pg.evaluate("() => [...document.querySelectorAll('.setmenu .mi')].filter((x) => x.offsetParent).map((x) => x.textContent)")
-    check(f"checklists: by year only ({got})", got == ["20262 checklists", "Prizm Black", "Crown Royale (incomplete)"]); pg.keyboard.press("Escape")
-    check("checklists: Escape returns to the button", pg.evaluate("document.activeElement.id") == "tab-lists")
+    if not ROW: pg.click("#tab-lists"); got = pg.evaluate("() => [...document.querySelectorAll('.setmenu .mi')].filter((x) => x.offsetParent).map((x) => x.textContent)")
+    if not ROW: check(f"checklists: by year only ({got})", got == ["20262 checklists", "Prizm Black", "Crown Royale (incomplete)"]); pg.keyboard.press("Escape")
+    if not ROW: check("checklists: Escape returns to the button", pg.evaluate("document.activeElement.id") == "tab-lists")
     # From a spot's page, the menu opens another break.
     pg.click("#list [data-toggle]"); pg.locator("[data-gvopen]").first.click(); pg.wait_for_selector("#gvback"); pg.click("#bmenu"); pg.click(".breakmenu .si:has-text('Three')")
     check("menu: from a spot's page it opens the other break", NAMED(pg) == "Three" and not pg.is_visible("#gvback") and pg.is_visible("#bstart"))
@@ -684,7 +704,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_costs, test_headings, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)

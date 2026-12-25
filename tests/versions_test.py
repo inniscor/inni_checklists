@@ -36,6 +36,7 @@ def copy():
     nav = "../../nav/%s/nav.js"; lib = "../../widgets/%s/lib/own.js"
     tree = {"nav/v1": {"nav.js": "1"}, "nav/v2": {"nav.js": "2"}, "nav/dev": {"nav.js": "dev"},
             "widgets/v1": page("one" + tags(nav % "latest")), "widgets/v2": page("two" + tags(nav % "latest")), "widgets/dev": page("widgets dev" + tags(nav % "dev")),
+            "checklists/dev": page("checklists dev" + tags(nav % "dev")),
             "break/v1": page("break one" + tags(nav % "latest", lib % "v1")), "break/dev": page("break dev" + tags(nav % "dev", lib % "v1"))}
     for folder, files in tree.items():
         for name, text in files.items():
@@ -46,7 +47,7 @@ def copy():
 
 def data(**changes):
     d = {"live": {"widgets": {"nav": "v2"}, "break": {"nav": "v2", "widgets": "v1"}},
-         "dev": {"widgets": {"nav": "dev"}, "break": {"nav": "dev", "widgets": "v1"}}}
+         "dev": {"checklists": {"nav": "dev"}, "widgets": {"nav": "dev"}, "break": {"nav": "dev", "widgets": "v1"}}}
     for path, value in changes.items():
         where, page, part = path.split("_"); d[where][page][part] = value
     return d
@@ -55,7 +56,7 @@ def data(**changes):
 def made(root, d):
     (root / "versions.json").write_text(json.dumps(d))
     site = Path(tempfile.mkdtemp(prefix="versions-site-"))
-    for folder in ("nav", "widgets", "break"):
+    for folder in ("nav", "widgets", "break", "checklists"):
         shutil.copytree(root / folder, site / folder)
     with contextlib.redirect_stdout(io.StringIO()):
         versions.build(site, root)
@@ -67,6 +68,7 @@ def test_build():
     text, loads, site = at("widgets/latest"); check("live checklists: the version named, with the navigation named", text.startswith("two") and loads == {"nav": "../../v2"})
     text, loads, _ = at("break"); check("live Break: the same, with its checklist files, one folder higher", text.startswith("break one") and loads == {"nav": "../v2", "widgets": "../v1"})
     check("dev: each page stays its own", at("widgets/dev")[0].startswith("widgets dev") and at("break/dev")[1] == {"nav": "../../dev", "widgets": "../../v1"})
+    check("dev: a page that isn't live yet is only there", at("checklists/dev")[1] == {"nav": "../../dev"} and not (site / "checklists/index.html").exists())
     check("a page's own files come with it", (site / "break/lib/own.js").is_file() and (site / "widgets/latest/lib/own.js").is_file())
     check("numbered pages are published as they are, and get the live navigation", at("widgets/v1")[1] == {"nav": "../../latest"} and (site / "nav/latest/nav.js").read_text() == "2")
     (root / "widgets/LATEST").write_text("v1\n"); at = made(root, data()); check("a page's own version comes from its LATEST", at("widgets/latest")[0].startswith("one") and at("widgets/latest")[1] == {"nav": "../../v2"}); (root / "widgets/LATEST").write_text("v2\n")
@@ -85,7 +87,8 @@ def test_mistakes():
     check("dev isn't allowed live", "needs a number like v1" in said(data(live_widgets_nav="dev")))
     check("a name that's misspelled", "the page doesn't load navv" in said(data(live_widgets_navv="v1")))
     d = data(); del d["live"]["break"]["widgets"]; check("a part left out", "live break: widgets is missing" in said(d))
-    d = data(); del d["dev"]["break"]; check("a page left out", "dev needs break and widgets" in said(d))
+    d = data(); del d["dev"]["break"]; check("a page left out", "dev needs break, checklists, widgets" in said(d))
+    d = data(); d["live"]["checklists"] = {"nav": "v2"}; check("a page that isn't live yet", "live needs break, widgets, and" in said(d))
     check("a page isn't given its own version here", "the page doesn't load version" in said(data(live_break_version="v1")))
     check("a file that can't be read", "can't be read" in said("{"))
     (root / "widgets/LATEST").write_text("v9\n"); check("a LATEST that names no version", "widgets/LATEST is 'v9'" in said(data()))

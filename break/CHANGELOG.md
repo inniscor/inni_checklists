@@ -4,6 +4,10 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+- **The row of products is at the top** (#158, first part): Checklists, which opens the page listing every set, and Breaks, which opens the list of breaks. While a break is edited, Breaks leaves it as Cancel does, and asks first if something would be lost.
+- **A break has no row of tabs.** Its boxes' names in the summary link to their checklists at every width, as they did on phones. All checklists is gone, as Checklists replaces it.
+- New break is beside the title. On phones it's in the break's menu, or beside the title when there are no breaks.
+
 ## v4 — 2026-12-24
 
 - **The files shared with the checklists are a component of their own,** in `shared/` (#161), in place of the copies in widget v14. Every spot's cost is the same. Break gets what the checklists changed since v14:

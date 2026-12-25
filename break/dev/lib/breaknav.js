@@ -90,6 +90,8 @@
     Steps.go(() => { page = p; redraw(); });
     window.scrollTo(0, 0); $('#tab-' + p).focus({ preventScroll: true });
   }
+  // Breaks, in the row of products. An edit is left as Cancel leaves it, which asks first when something would be lost.
+  function toList() { if (host.editing()) $('#ecancel').click(); if (!host.editing()) go('active'); }
   function begin(how) { page = null; if (GroupView.isOpen()) GroupView.show(null); host.start(how); }
 
   // ---------- the header (nav/) ----------
@@ -104,13 +106,13 @@
   }
   function header() {
     const edit = host.editing(), run = Runs.active(), any = !!shown();
-    const docs = page ? [] : host.docs();
     const list = (p, label) => ({ id: 'tab-' + p, label, selected: page === p, pick: () => { if (page !== p) go(p); } });
     Nav.header({
       title: page ? 'Breaks' : edit ? Breaks.label() : run ? run.name : any ? Breaks.label() : 'Break', badge: Channel.dev && 'Dev',
       menu: !edit && (any || page) ? { id: 'bmenu', says: 'Switch break', open: openBreaks } : null,
       tabs: page ? [list('active', 'Active'), list('finished', 'Finished')] : [{ id: 'tab-break', label: 'Break', selected: !GroupView.isOpen(), pick: host.back }], panel: 'bpanel',
-      links: Sets.years().flatMap((y) => y.sets).filter((s) => docs.includes(s.doc)).map((s) => ({ label: s.name, href: s.url })), lists: true,
+      // Nobody is known to be the owner here yet, so there's no Live / Dev switch.
+      row: { on: 'breaks', dev: Channel.dev, go: { breaks: toList } },
       action: edit ? null : { id: 'bnew', label: 'New break', short: !!page, pick: () => begin(Breaks.create) },
     });
   }

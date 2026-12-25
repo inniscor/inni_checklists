@@ -16,6 +16,7 @@ Soccer card checklists: the data is in Grist, one document per set. The widgets 
 | `break/v1/`, … | Released and frozen, like the widgets'. The live page, `/break/`, is made from the one named in `break/LATEST` |
 | `nav/dev/` | Changes to the shared navigation go here. A new version may only add to what pages use: see [Navigation](README.md#navigation) |
 | `nav/v1/`, … | Released and frozen. `nav/latest/` is generated, like the widgets' |
+| `checklists/dev/` | The page listing every set, at `/checklists/dev/`. It has no live version yet |
 | `shared/dev/` | Changes to what the checklists and Break share go here, such as the cards, the values and the watchlists. They reach both dev pages, so run both pages' tests. See [Shared files](README.md#shared-files) |
 | `shared/v1/`, … | Released and frozen |
 | `versions.json` | Which version of each component (the navigation, and the shared files) the live and dev pages load. It overrides the pages' script tags. The pages' own live versions are in `widgets/LATEST` and `break/LATEST`. See [Which components each page loads](README.md#which-components-each-page-loads) |
@@ -27,6 +28,7 @@ pip install playwright && python3 -m playwright install chromium
 python3 tests/widget_test.py        # widgets/dev, about 2 minutes
 python3 tests/break_page_test.py    # break/dev
 python3 tests/nav_test.py           # nav/dev
+python3 tests/checklists_page_test.py  # checklists/dev
 python3 tests/versions_test.py      # versions.json and the site's build
 python3 scripts/test-live.py --all  # everything that's live
 ```
@@ -38,6 +40,6 @@ Set `CHROME_PATH` to use an installed Chrome. Add a test for every fault you fix
 - Before changing a document's widget URL. Grist then resets the widget's access to "none", and it stops loading.
 
 ## With each change
-- Note a widget change under **Unreleased** in `widgets/CHANGELOG.md`, with anything the documents need under **Requires**. A Break change goes in `break/CHANGELOG.md`, a navigation change in `nav/CHANGELOG.md`, and a change to the shared files in `shared/CHANGELOG.md`.
+- Note a widget change under **Unreleased** in `widgets/CHANGELOG.md`, with anything the documents need under **Requires**. A Break change goes in `break/CHANGELOG.md`, a navigation change in `nav/CHANGELOG.md`, a change to the page listing every set in `checklists/CHANGELOG.md`, and a change to the shared files in `shared/CHANGELOG.md`.
 - If visitors will see a difference, update the user guide section of the README, and tell the owner that the User Guide needs it too.
 - Text on screen is labels only: no explanations, and counts or actions rather than "No …" or "Not …".
