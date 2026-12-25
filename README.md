@@ -54,8 +54,8 @@ A watchlist marks the players you follow with an icon wherever they appear, with
 
 ```json
 "live": {
-  "widgets": { "nav": "v2" },
-  "break": { "nav": "v2", "widgets": "v14" }
+  "widgets": { "nav": "v2", "shared": "v1" },
+  "break": { "nav": "v2", "shared": "v1" }
 }
 ```
 
@@ -64,15 +64,14 @@ A watchlist marks the players you follow with an icon wherever they appear, with
 | `widgets` | The checklists |
 | `break` | Break |
 | `nav` | The navigation the page loads, from `nav/` |
-| `shared` | The shared files the page loads, from `shared/`. Dev only so far |
-| `widgets`, inside `break` | The checklist release whose shared files Break loads, up to v3 |
+| `shared` | The shared files the page loads, from `shared/` |
 
 - **To give a page another version of a component,** or to go back to an older one, change its value in a pull request. Merging publishes it. The page itself needs no release.
 - **It overrides the pages.** A page's script tags also name a version of each component, and the build replaces it with the one given here.
 - **Live takes only numbered versions.** Dev takes those or `dev`, which is the work in progress.
 - **Mistakes stop the build:** a version that doesn't exist, a misspelled name, or a component that's left out.
 - **The pull request's tests run the live pages it affects,** with the components it gives them (`scripts/test-live.py`).
-- **The pages aren't in it.** Grist links to the checklists' pages by address, so those stay as they are, and the live version of each page is the one in `widgets/LATEST` or `break/LATEST`. A numbered page opened by its own address, such as `widgets/v17/`, gets the navigation of the live checklists.
+- **The pages aren't in it.** Grist links to the checklists' pages by address, so those stay as they are, and the live version of each page is the one in `widgets/LATEST` or `break/LATEST`. A numbered page opened by its own address, such as `widgets/v17/`, gets the navigation of the live checklists, and the shared files its own script tags name.
 
 ## Widget channels
 
@@ -89,7 +88,7 @@ A widget folder can hold more than `index.html`: it also has `lib/`, the compone
 `break/` is the standalone Break page, a prototype served at `/break/`: an ordinary web page rather than a Grist widget, so a break can mix products from several sets. It reads every set listed in `sets.json` from its public Grist document (first the products of every set and the sets the open break uses, then the rest), keeps breaks and runs only in the browser, and shares its cards, values and lists with the checklists (see [Shared files](#shared-files)). It has its own dev folder and releases: see [Break](#break).
 
 ### Shared files
-`shared/` is what the checklists and Break both use, with versions of its own, like the navigation. Work happens in `shared/dev/`, and only the two dev pages load it so far. The live checklists (v18) carry their own copies in `lib/`, and live Break (v3) takes v14's.
+`shared/` is what the checklists and Break both use, with versions of its own, like the navigation. Work happens in `shared/dev/`, which only the two dev pages load. The numbered folders are frozen once released. Checklists up to v18 carry their own copies in `lib/`, and Break up to v3 takes v14's.
 
 | File | What it does |
 |---|---|
@@ -105,7 +104,11 @@ A widget folder can hold more than `index.html`: it also has `lib/`, the compone
 | `legend.js` | The ? panel |
 | `steps.js` | The browser's Back and Forward |
 
-A change there reaches both dev pages, so both pages' tests run on it.
+A change there reaches both dev pages, so both pages' tests run on it. Note it under **Unreleased** in `shared/CHANGELOG.md`.
+
+**To release,** copy `shared/dev/` to the next numbered folder, name it in `versions.json` for each live page that should have it, and turn **Unreleased** into that version and date. When the pages only need the new files, they need no release of their own. When a page changed along with them, release it in the same PR (see [Releasing](#releasing)).
+
+**To roll back,** change `shared` back in `versions.json`.
 
 Each set in `sets.json` has `url` (its Checklist page), which the set menu opens. `breakdown` pointed to its Break page, which has been deleted; only widgets up to v16 read it. Releases copy the whole folder, so each version keeps the components it was tested with.
 
@@ -119,7 +122,8 @@ Widget URL pattern: `https://inniscor.github.io/inni_checklists/widgets/<folder>
 ### Releasing
 1. **Bring the live docs up to date first.** Check the **Requires** notes under Unreleased and make each change in every live set doc, so the new version finds what it needs the moment it goes live.
 2. **Open one release PR** that:
-   - copies `widgets/dev/` to the next numbered folder (e.g. `widgets/v4/`), and in the copy changes `nav/dev/` to `nav/latest/` in `index.html`, its only edit,
+   - copies `widgets/dev/` to the next numbered folder (e.g. `widgets/v4/`), and in the copy's `index.html` changes `nav/dev/` to `nav/latest/` and `shared/dev/` to the numbered version it goes live with, its only edits,
+   - releases the [shared files](#shared-files) in the same PR if they changed since their last version,
    - renames **Unreleased** in `widgets/CHANGELOG.md` to the version and date (e.g. `## v4 — 2026-12-01`) and adds a fresh **Unreleased** section above it,
    - changes `widgets/LATEST` to the new version,
    - if the release has **Requires** notes, refreshes the template from the sandbox doc, which already has the changes (see [Updating the template](#updating-the-template)).
@@ -137,6 +141,8 @@ Set the doc's custom widget URL to a numbered folder instead of `latest/`.
 
 ### Rolling back
 Change `widgets/LATEST` back to the previous version and push, or pin the affected doc to the previous version.
+
+Going back to v18 or earlier also needs `shared` taken out of the live `widgets` line in `versions.json`: those versions have their own copies. The site doesn't build until it is.
 
 Before going back to v14 or earlier, hide `Products.Box_Price` from everyone but the owner again, with an access rule. Those versions show a Break link to anyone who can read it, and the Break pages are gone.
 
@@ -157,9 +163,9 @@ Break is released apart from the widgets, in the same way:
 
 **To change Break,** edit `break/dev/`, run `python3 tests/break_page_test.py`, and note the change under **Unreleased** in `break/CHANGELOG.md`.
 
-**To release,** open one PR that copies `break/dev/` to the next numbered folder, names it in `break/LATEST`, and turns **Unreleased** in `break/CHANGELOG.md` into that version and date, with a fresh **Unreleased** above it. In the copy, change `nav/dev/` to `nav/latest/` in `index.html`; that's its only edit. Run `python3 tests/break_page_test.py break/v3` (its folder) first.
+**To release,** open one PR that copies `break/dev/` to the next numbered folder, names it in `break/LATEST`, and turns **Unreleased** in `break/CHANGELOG.md` into that version and date, with a fresh **Unreleased** above it. In the copy's `index.html`, change `nav/dev/` to `nav/latest/` and `shared/dev/` to the numbered version it goes live with; those are its only edits. Run `python3 tests/break_page_test.py break/v3` (its folder) first.
 
-**To roll back,** change `break/LATEST` to the previous version.
+**To roll back,** change `break/LATEST` to the previous version. For v3 or earlier, also change `"shared": "v1"` to `"widgets": "v14"` in the live `break` line of `versions.json`: those versions take the shared files from there.
 
 ### Navigation
 `nav/` is the header, its row of tabs, and the menus and sheets that open over a page. It has versions of its own, so it can change without releasing the pages that use it.

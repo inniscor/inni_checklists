@@ -1,9 +1,10 @@
 """versions.json: which version of each component the live and dev pages load. The site's build and the tests read it here.
 
 The pages themselves aren't in it: Grist links to them, so they stay where they are, and the live version of each is the one
-in its LATEST file. The components are "nav", the navigation, and "shared", the files both pages use. Break up to v3 takes
-those from a checklist release instead, "widgets". A page's script tags name a version of each too, but what's in versions.json replaces it, so a released page can
-be given another without changing its folder.
+in its LATEST file. The components are "nav", the navigation, and "shared", the files both pages use. Checklists up
+to v18 have their own copies of those, and Break up to v3 takes them from a checklist release, "widgets". A page's script
+tags name a version of each too, but what's in versions.json replaces it, so a released page can be given another without
+changing its folder.
 
     python3 scripts/versions.py            checks versions.json, and the LATEST files
     python3 scripts/versions.py _site      makes the live and dev pages in the site, once the repository's files are there
