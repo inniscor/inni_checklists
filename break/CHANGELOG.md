@@ -4,6 +4,8 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+## v6 — 2026-12-25
+
 - **One mark for the owner covers dev, live and the page listing every set.** The Live / Dev switch no longer passes it on. A browser marked only on dev needs `#owner` once more.
 
 - The browser tab says which break is open, as in "Friday night mix · BRT". A shared link shows a title, a description and BRT's picture (#162).

@@ -1,9 +1,9 @@
-# inni_checklists
-Checklist widget to serve as a frontend for a grist table
+# BRT
+Trading card toolbox: checklists and tools for women's soccer trading cards, with the card data in Grist.
 
 ## User guide
 
-These checklists help you understand a trading card set and decide what to buy from it. You don't need an account. Open a set to start, or see [all of them by year](https://inniscor.github.io/inni_checklists/checklists/):
+BRT's checklists help you understand a trading card set and decide what to buy from it. You don't need an account. Open a set to start, or see [all of them by year](https://inniscor.github.io/inni_checklists/checklists/):
 
 - [Donruss Optic](https://docs.getgrist.com/sYMudGfTRcz9/2026-Panini-Donruss-Optic-NWSL/p/10?style=singlePage) (2026 Panini, NWSL)
 - [Crown Royale](https://docs.getgrist.com/pP9URx4nq9TW/2026-Panini-Crown-Royale-NWSL/p/10?style=singlePage) (2026 Panini, NWSL)
@@ -47,16 +47,16 @@ A blue stripe with an arrow opens a page with all of a team's or player's cards.
 
 ![A player's page](docs/user-guide/player.png)
 
-A watchlist marks the players you follow with an icon wherever they appear, without changing the counts or values of their team. Add someone from her page, and manage your lists in **Watchlists**, at the top. Each list has a **Show** switch that turns its icons on or off. Watchlists are saved in your browser and work across every set. To move one to another device, export it while editing the list, then press **Import** beside your lists there.
+A watchlist marks the players you follow with an icon wherever they appear, without changing the counts or values of their team. Add someone from her page, and manage your lists in **Watchlists**, at the top. Its menu has a switch for each list that turns its icons on or off, and an arrow that opens the list's page. Watchlists are saved in your browser and work across every set. To move one to another device, export it while editing the list, then press **Import** on the Watchlists page there.
 
 ## Which components each page loads
 `versions.json` sets it for the live and dev pages, in one place:
 
 ```json
 "live": {
-  "checklists": { "nav": "v3", "shared": "v2" },
-  "widgets": { "nav": "v3", "shared": "v2" },
-  "break": { "nav": "v3", "shared": "v2" }
+  "checklists": { "nav": "v4", "shared": "v3" },
+  "widgets": { "nav": "v4", "shared": "v3" },
+  "break": { "nav": "v4", "shared": "v3" }
 }
 ```
 
@@ -169,7 +169,7 @@ Break is released apart from the widgets, in the same way:
 
 **To release,** open one PR that copies `break/dev/` to the next numbered folder, names it in `break/LATEST`, and turns **Unreleased** in `break/CHANGELOG.md` into that version and date, with a fresh **Unreleased** above it. In the copy's `index.html`, change `nav/dev/` to `nav/latest/` and `shared/dev/` to the numbered version it goes live with; those are its only edits. Run `python3 tests/break_page_test.py break/v3` (its folder) first.
 
-**To roll back,** change `break/LATEST` to the previous version. For v3 or earlier, also change `"shared": "v1"` to `"widgets": "v14"` in the live `break` line of `versions.json`: those versions take the shared files from there.
+**To roll back,** change `break/LATEST` to the previous version. For v3 or earlier, also change `"shared": "v3"` to `"widgets": "v14"` in the live `break` line of `versions.json`: those versions take the shared files from there.
 
 ### Navigation
 `nav/` is the header, its row of tabs, and the menus and sheets that open over a page. It has versions of its own, so it can change without releasing the pages that use it.

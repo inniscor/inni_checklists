@@ -4,6 +4,8 @@ All changes to the shared navigation, newest first. **Unreleased** describes wha
 
 ## Unreleased
 
+## v4 — 2026-12-25
+
 - `watchlists.pick` is given its button, and `watchlists.menu` says that it opens a menu (#182).
 
 - **No link carries the owner's mark any more.** Opening Break or the page listing every set once with `#owner` at the end of the address marks the browser, so an address that's copied and sent never does.

@@ -4,6 +4,8 @@ All changes to the page listing every set, newest first. **Unreleased** describe
 
 ## Unreleased
 
+## v2 — 2026-12-25
+
 - The browser tab is "Checklists · BRT". A shared link shows a title, a description and BRT's picture (#162).
 
 ## v1 — 2026-12-25
