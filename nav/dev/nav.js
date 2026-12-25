@@ -11,7 +11,8 @@
 //
 // The page tells it what to show, and it does the drawing:
 //   Nav.mount(el, { tools, fitted })   once: makes el, an empty <header>, the page's header
-//     tools: buttons at the right, [{ id, label, icon: 'gear', controls }]; controls is the id of the dialog it opens
+//     tools: buttons at the right, [{ id, label, icon: 'gear', controls }]; controls is the id of the dialog it opens. text
+//       in place of icon: a character, such as '?'
 //     fitted(tight): called when the row of tabs runs out of room, or has it again, but not for the first header drawn
 //   Nav.header(state)   draws the header, as often as needed: only what changed is redrawn, and the focus stays. A part
 //                       that's left out isn't shown.
@@ -24,6 +25,19 @@
 //                       page should offer them somewhere else
 //     lists             true: "All checklists", which opens the sets by year (needs Nav.sets)
 //     action            { id, label, pick, short } a button at the end of the row; short: only its + on phones
+//     row               the row of products, at the top. Left out, the header is as it was before there was one
+//       on                the product this is: 'checklists', 'breaks' or 'watchlists'
+//       owner             true when the visitor is known to be the owner, who also sees the products that are unlisted, and
+//                         the Live / Dev switch. Anything else is a visitor
+//       dev               true when this page is the dev one
+//       versions          { live, dev } the addresses that the switch goes to
+//       watchlists        { pick } shows Watchlists; pick(): opens them
+//       go                { checklists, breaks } pick() for a product that this page can show without leaving
+//     With a row:
+//       - the tools are at its end, and the action is beside the title. On phones the action is in the title's menu, if it has one
+//       - tabs are only views: with fewer than two none are drawn, and links and lists aren't either (Nav.tight() is true)
+//       - menu can have parts() in place of open: { label, recent, all, actions }, items for Nav.menu. They're always in that
+//         order. The action comes first among the actions, and the Live / Dev switch comes last on phones
 //   Nav.tight()         whether the links are left out for lack of room
 //
 //   Nav.menu(button, { label, groups, cls, align, under })   a menu under a button; a bottom sheet on phones
@@ -43,13 +57,21 @@
 // The page has the colors and fonts, as shared/page.js sets them: --surface --bg --ink --muted --line --focus --olive
 // --mustard --cond --body. Links open in the whole window (target="_top"), because the checklists sit in Grist's page.
 (function () {
+  // The products, in the order of the row, with their addresses on the site. listed: false: only the owner sees it in the
+  // row, or who's already there. That hides it and doesn't protect it: the page is public, and opens by its address.
+  const PRODUCTS = [
+    { id: 'checklists', label: 'Checklists', icon: 'lists', live: 'checklists/', dev: 'checklists/dev/', listed: true },
+    { id: 'breaks', label: 'Breaks', icon: 'box', live: 'break/', dev: 'break/dev/', listed: false },
+  ];
   // The site's address, from where this file is: nav/<version>/nav.js.
   const ROOT = document.currentScript ? new URL('../../', document.currentScript.src).href : new URL('../../', location.href).href;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const line = (d, w) => `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const shape = (d) => `<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const ICON = {
+    lists: shape('M3 5.5 4.6 7.1 7.4 4.1M10.5 5.8H17M3 13.2 4.6 14.8 7.4 11.8M10.5 13.5H17'), box: shape('M4 8.8V16.5H16V8.8M10 8.8 7.9 4.2 1.8 5.4 4 8.8H16L18.2 5.4 12.1 4.2Z'), mark: shape('M5.5 3H14.5V17L10 13.4 5.5 17Z'),
     chev: line('M4.5 2.5 8 6l-3.5 3.5', 1.8), check: line('M2.4 6.3 4.9 8.7 9.7 3.5', 1.9), caret: line('M3 4.6 6 7.6l3-3', 1.7), plus: line('M6 2v8M2 6h8', 1.8),
     gear: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M18.55 9.53 L21.31 10.11 L21.31 13.89 L18.55 14.47 L18.38 14.89 L19.92 17.25 L17.25 19.92 L14.89 18.38 L14.47 18.55 L13.89 21.31 L10.11 21.31 L9.53 18.55 L9.11 18.38 L6.75 19.92 L4.08 17.25 L5.62 14.89 L5.45 14.47 L2.69 13.89 L2.69 10.11 L5.45 9.53 L5.62 9.11 L4.08 6.75 L6.75 4.08 L9.11 5.62 L9.53 5.45 L10.11 2.69 L13.89 2.69 L14.47 5.45 L14.89 5.62 L17.25 4.08 L19.92 6.75 L18.38 9.11 Z"/><circle cx="12" cy="12" r="3"/></svg>',
   };
@@ -219,37 +241,84 @@
   }
 
   // ---------- the header ----------
-  let el = null, opts = {}, drawn = null, titled = '', linked = '', narrow = null;
+  let el = null, opts = {}, drawn = null, titled = '', linked = '', rowed = '', narrow = null;
+  const phone = matchMedia('(max-width: 600px)');
   const part = (q) => el.querySelector(q);
   function mount(header, o = {}) {
     injectStyles(); el = header; opts = o;
     el.classList.add('band');
-    el.innerHTML = `<div class="bandin"><div class="bandrow"><div class="sethead" id="sethead"></div>${(o.tools || []).map((t) => `<button class="custbtn" id="${esc(t.id)}" aria-haspopup="dialog" aria-expanded="false" aria-controls="${esc(t.controls)}" aria-label="${esc(t.label)}" title="${esc(t.label)}">${ICON[t.icon] || ''}</button>`).join('')}</div>
+    el.innerHTML = `<div class="nrow" hidden><div class="nrowin"><nav aria-label="Products"></nav><span class="rsp"></span><span class="rsw"></span><span class="rwatch"></span><span class="rtools"></span></div></div><div class="bandin"><div class="bandrow"><div class="sethead" id="sethead"></div>${(o.tools || []).map((t) => `<button class="custbtn" id="${esc(t.id)}" aria-haspopup="dialog" aria-expanded="false" aria-controls="${esc(t.controls)}" aria-label="${esc(t.label)}" title="${esc(t.label)}">${t.text ? `<b aria-hidden="true">${esc(t.text)}</b>` : ICON[t.icon] || ''}</button>`).join('')}</div>
       <div class="tabs navtabs" hidden><div class="tgroup" role="tablist" aria-label="Views"></div><span class="tsep" aria-hidden="true"></span><nav class="tgroup" aria-label="Checklists"><span class="nlinks"></span><button class="tab" id="tab-lists" aria-haspopup="menu" aria-expanded="false"><span class="lg">All checklists</span><span class="sm">Checklists</span>${ICON.caret}</button></nav><button class="nact">${ICON.plus}<span></span></button></div></div>`;
     part('#tab-lists').onclick = (e) => menu(e.currentTarget, { label: 'Checklists', cls: 'setmenu', groups: setGroups() });
     part('.nact').onclick = () => drawn.action.pick();
     part('[role="tablist"]').addEventListener('keydown', arrows);
     window.addEventListener('resize', fit);
+    // What's in the title's menu on phones is beside it on wider screens.
+    phone.addEventListener('change', () => { if (drawn && drawn.row) Nav.header(drawn); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    // Letters that arrive late are narrower than the ones they replace.
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', fit);
   }
   function header(s) {
     if (!el) return;
     drawn = s;
-    title(s); tabs(s);
-    const links = (s.links || []).map((x) => `<a class="tab" href="${esc(x.href)}" target="_top">${esc(x.label)}</a>`).join('');
+    productRow(s); title(s); tabs(s);
+    const links = (s.row ? [] : s.links || []).map((x) => `<a class="tab" href="${esc(x.href)}" target="_top">${esc(x.label)}</a>`).join('');
     if (links !== linked) { linked = links; part('.nlinks').innerHTML = links; }
-    const lists = !!s.lists && known.years.length > 0, act = part('.nact');
+    const lists = !s.row && !!s.lists && known.years.length > 0, act = part('.nact');
     part('#tab-lists').hidden = !lists;
-    act.hidden = !s.action;
+    act.hidden = !s.action || !!(s.row && s.menu && phone.matches);
     if (s.action) { act.id = s.action.id; act.querySelector('span').textContent = s.action.label; act.classList.toggle('short', !!s.action.short); }
+    // With a row of products, the action is beside the title rather than after the tabs.
+    const home = part(s.row ? '.bandrow' : '.navtabs'); if (act.parentNode !== home) home.append(act);
     const row = part('.navtabs'), more = lists || !!links;
-    part('.tsep').hidden = part('nav').hidden = !more;
-    row.classList.toggle('more', more || !!s.action);
-    row.hidden = !(more || s.action || (s.tabs || []).length);
+    part('.tsep').hidden = part('.navtabs nav').hidden = !more;
+    row.classList.toggle('more', !s.row && (more || !!s.action));
+    row.hidden = s.row ? views(s).length < 2 : !(more || s.action || (s.tabs || []).length);
     fit();
   }
+  // ---------- the row of products ----------
+  // Tabs are views of what's open: a single one says nothing.
+  const views = (s) => s.row && (s.tabs || []).length < 2 ? [] : s.tabs || [];
+  const switches = (s) => !!(s.row && s.row.owner === true && s.row.versions);
+  function productRow(s) {
+    const r = s.row, box = part('.nrow'), tools = part(r ? '.rtools' : '.bandrow'); box.hidden = !r;
+    el.classList.toggle('rowed', !!r); el.classList.toggle('dev', !!(r && r.dev));
+    // The tools, and those a page's shared files have put beside them (the ? of legend.js).
+    for (const b of el.querySelectorAll('.custbtn')) if (b.parentNode !== tools) tools.append(b);
+    if (!r) return;
+    const inside = (p) => `${ICON[p.icon]}<span class="rl">${p.label}</span>`, on = (id) => r.on === id ? ' aria-current="true"' : '';
+    const nav = PRODUCTS.filter((p) => p.listed || r.owner === true || r.on === p.id).map((p) => r.go && r.go[p.id]
+      ? `<button class="prod" id="row-${p.id}" data-go="${p.id}"${on(p.id)}>${inside(p)}</button>`
+      : `<a class="prod" id="row-${p.id}" href="${esc(new URL(r.dev ? p.dev : p.live, ROOT).href)}" target="_top"${on(p.id)}>${inside(p)}</a>`).join('');
+    const one = (key, label) => key === (r.dev ? 'dev' : 'live') ? `<span class="${key}" aria-current="true">${label}</span>` : `<a href="${esc(r.versions[key])}" target="_top">${label}</a>`;
+    const sw = switches(s) ? `<span class="rswin" role="group" aria-label="Version">${one('live', 'Live')}${one('dev', 'Dev')}</span>` : '';
+    const watch = r.watchlists ? `<button class="prod" id="row-watchlists" data-go="watchlists"${on('watchlists')}>${inside({ icon: 'mark', label: 'Watchlists' })}</button>` : '';
+    const html = JSON.stringify([nav, sw, watch]);
+    if (html === rowed) return;
+    const had = box.contains(document.activeElement) && document.activeElement.id;
+    rowed = html; part('.nrow nav').innerHTML = nav; part('.rsw').innerHTML = sw; part('.rwatch').innerHTML = watch;
+    for (const b of box.querySelectorAll('[data-go]')) b.onclick = () => { const x = drawn.row, id = b.dataset.go; id === 'watchlists' ? x.watchlists.pick() : x.go[id](); };
+    if (had) document.getElementById(had)?.focus({ preventScroll: true });
+  }
+  // The labels stay while they fit. Then Watchlists shows its icon alone, then every product but the one that's open.
+  function fitRow() {
+    const box = part('.nrow'), inner = part('.nrowin'); if (box.hidden) return;
+    box.classList.remove('less', 'least');
+    for (const c of ['less', 'least']) if (inner.scrollWidth > inner.clientWidth) box.classList.add(c);
+  }
+  // The title's menu: recent ones, the way to all of them, then actions.
+  function titleMenu(b) {
+    const s = drawn, m = s.menu && s.menu.parts ? s.menu.parts() : {}, a = s.menu && s.action, r = s.row;
+    const actions = [...(a ? [{ key: a.id, label: a.label, icon: 'plus', pick: a.pick }] : []), ...(m.actions || [])];
+    const versions = switches(s) && phone.matches ? [['live', 'Live'], ['dev', 'Dev']].map(([key, label]) => ({ key, label, href: r.versions[key], current: (key === 'dev') === !!r.dev })) : [];
+    const groups = [{ heading: 'Recent', items: m.recent || [] }, { items: m.all || [] }, { items: actions }, { heading: 'Version', items: versions }].filter((g) => g.items.length);
+    menu(b, { label: m.label || s.title, cls: 'titlemenu', groups: groups.map((g, i) => ({ ...g, line: i > 0 })) });
+  }
+
   function title(s) {
-    const cls = `setbtn${String(s.title || '').length > 28 ? ' long' : ''}`, m = s.menu;
+    // On phones the owner's switch is in the title's menu, so there's one even when the page has none.
+    const cls = `setbtn${String(s.title || '').length > 28 ? ' long' : ''}`, m = s.menu || (switches(s) && phone.matches ? { id: 'navtitle', says: 'Switch version' } : null);
     const html = `${s.sub ? `<div class="setsub">${esc(s.sub)}</div>` : ''}<div class="setblock">${!s.title ? '' : m
       ? `<h1 class="seth1"><button class="${cls}" id="${esc(m.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(s.title)}. ${esc(m.says)}"><span>${esc(s.title)}</span><span class="car">${ICON.caret}</span></button></h1>`
       : `<h1 class="${cls}">${esc(s.title)}</h1>`}${s.badge ? `<span class="devtag">${esc(s.badge)}</span>` : ''}</div>`;
@@ -257,12 +326,12 @@
     const box = part('#sethead'), had = box.contains(document.activeElement);
     titled = html; box.innerHTML = html;
     const b = box.querySelector('button'); if (!b) return;
-    b.onclick = () => drawn.menu.open(b);
+    b.onclick = () => drawn.menu && drawn.menu.open ? drawn.menu.open(b) : titleMenu(b);
     if (had) b.focus({ preventScroll: true });
   }
   // One tab takes the keyboard, the selected one; the arrow keys, Home and End go between them.
   function tabs(s) {
-    const list = part('[role="tablist"]'), want = s.tabs || [], panel = s.panel && document.getElementById(s.panel);
+    const list = part('[role="tablist"]'), want = views(s), panel = s.panel && document.getElementById(s.panel);
     for (const t of [...list.children]) if (!want.some((x) => x.id === t.id)) t.remove();
     want.forEach((x, i) => {
       let t = [...list.children].find((y) => y.id === x.id);
@@ -279,7 +348,7 @@
     if (now && had !== now && list.contains(had)) now.focus({ preventScroll: true });
     if (panel) {
       const on = want.find((x) => x.selected);
-      panel.setAttribute('role', 'tabpanel');
+      if (s.row && !want.length) panel.removeAttribute('role'); else panel.setAttribute('role', 'tabpanel');
       on ? panel.setAttribute('aria-labelledby', on.id) : panel.removeAttribute('aria-labelledby');
     }
   }
@@ -292,9 +361,10 @@
   }
   function fit() {
     if (!drawn) return;
+    fitRow();
     const row = part('.navtabs'), was = narrow;
     row.classList.remove('tight');
-    narrow = matchMedia('(max-width: 600px)').matches || (!row.hidden && row.scrollWidth > row.clientWidth + 1);
+    narrow = !!drawn.row || phone.matches || (!row.hidden && row.scrollWidth > row.clientWidth + 1);
     row.classList.toggle('tight', narrow);
     if (was !== null && was !== narrow && opts.fitted) opts.fitted(narrow);
   }
@@ -353,11 +423,26 @@
     .band .custbtn { width: 44px; height: 44px; } .setbtn.long { font-size: 24px; } button.setbtn { min-height: 44px; } .navtabs.more .tab { min-height: 44px; padding: 8px 0 7px; } .nact { height: 44px; margin-bottom: 6px; }
     .nact.short { width: 44px; padding: 0; justify-content: center; } .nact.short span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
+  /* The row of products: darker than the header, and the current one runs into it. */
+  .nrow { background: #24221A; } .nrow[hidden] { display: none; } .band.dev { border-top: 4px solid var(--orange, #B85A22); }
+  .nrowin { max-width: 1100px; margin: 0 auto; padding: 0 12px; display: flex; align-items: stretch; height: 46px; } .nrow nav { display: flex; margin-left: -12px; } .rsp { flex: 1; } .rwatch, .rtools { display: flex; } .rtools { margin-right: -12px; }
+  .prod { display: inline-flex; align-items: center; gap: 8px; height: 46px; box-sizing: border-box; padding: 0 16px; border: 0; background: none; color: #BDB69A; font: 700 17px/1 var(--cond); letter-spacing: .03em; text-decoration: none; white-space: nowrap; cursor: pointer; }
+  .prod .ico { flex: none; width: 20px; height: 20px; display: block; } .prod[aria-current] { background: var(--olive, #33301F); color: #fff; } .prod[aria-current] .ico { color: var(--mustard, #E9B824); }
+  .nrow :focus-visible { outline-offset: -3px; }
+  .rsw { display: flex; align-items: center; } .rswin { display: inline-flex; margin-right: 8px; border: 1px solid #5A5644; border-radius: 6px; overflow: hidden; font-size: 13px; font-weight: 600; } .rswin > * { display: grid; place-items: center; height: 30px; padding: 0 11px; color: #BDB69A; text-decoration: none; }
+  .rswin .live { background: #4A4632; color: #fff; } .rswin .dev { background: var(--orange, #B85A22); color: #fff; }
+  .band .nrow .custbtn { width: 44px; height: 46px; border: 0; border-radius: 0; color: #BDB69A; } .band .nrow .custbtn > b { font: 700 17px/1 var(--body); } .band .nrow .custbtn[aria-expanded="true"] { color: #fff; }
+  .rowed .bandin { padding-top: 14px; } .rowed .bandrow { align-items: flex-end; } .rowed .bandrow .nact { height: 38px; }
+  .nrow.less .rwatch .rl, .nrow.least .prod:not([aria-current]) .rl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @media (max-width: 600px) {
+    .nrowin { padding: 0 16px; } .nrow nav { margin-left: -16px; } .prod { padding: 0 11px; gap: 6px; font-size: 16px; min-width: 44px; justify-content: center; } .rsw { display: none; } .rtools { margin-right: -14px; }
+    .rowed .bandin { padding-top: 12px; } .rowed .bandrow { align-items: center; } .rowed .bandrow .nact { height: 44px; margin-bottom: 0; }
+  }
   /* Only where there's a mouse: a touch screen keeps :hover on what was tapped last, so a tab that was left still looked
      selected. */
   @media (hover: hover) {
     .mi:hover { background: var(--bg); outline: 2px solid var(--focus); outline-offset: -2px; } button.setbtn:hover { background: rgba(255, 255, 255, .08); }
-    .navtabs .tab:hover { color: #fff; } .nact:hover { border-color: #fff; } .band .custbtn:hover { border-color: #BDB69A; background: rgba(255, 255, 255, .06); }
+    .navtabs .tab:hover, .prod:hover, .rswin a:hover, .band .nrow .custbtn:hover { color: #fff; } .nact:hover { border-color: #fff; } .band .custbtn:hover { border-color: #BDB69A; background: rgba(255, 255, 255, .06); }
   }
   @media (max-width: 360px) { .navtabs.more { gap: 0 10px; flex-wrap: wrap; } .nact:not(.short) { padding: 0 9px; } }
 `;

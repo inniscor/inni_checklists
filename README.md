@@ -180,6 +180,11 @@ Break is released apart from the widgets, in the same way:
 - **A released page never loads `nav/dev/`.** When you copy a dev folder to a numbered one, change its `nav/dev/` to `nav/latest/`. The site doesn't build until you do.
 - Widgets up to v16 and Break v1 have a navigation of their own (`lib/nav.js`), which this doesn't reach.
 
+**The row of products** is at the top of the header when a page asks for it, with `row` in `Nav.header`; the top of `nav.js` describes it. No page does yet (#157, #158).
+- **The products are listed in one place,** `PRODUCTS` in `nav.js`, with their addresses and whether they're listed. Checklists is, and Breaks isn't.
+- **An unlisted product** is in the row only when the page says that the visitor is the owner, or when it's the page they're on. The owner also gets the Live / Dev switch. When a page doesn't know who the visitor is, they get the visitor's row.
+- **This hides things and doesn't protect them.** The repository and the site are public, and an unlisted page opens by its address.
+
 **To change it,** edit `nav/dev/`, run `python3 tests/nav_test.py` and the tests of the pages that use it, and note the change under **Unreleased** in `nav/CHANGELOG.md`.
 
 **To release,** open one PR that copies `nav/dev/` to the next numbered folder, names it in `versions.json` for each live page that should have it, and turns **Unreleased** into that version and date, with a fresh **Unreleased** above it. The PR's tests also run the live widgets and Break with it, and the release before each (`scripts/test-live.py`).
