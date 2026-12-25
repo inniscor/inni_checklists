@@ -4,6 +4,10 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Changed
+- **The row of products is at the top** (#157, first part): Checklists, which opens the page listing every set, then the ? and gear buttons. The owner, by the role that Grist gives, also gets Breaks and a Live / Dev switch. Dev opens the Sandbox, and Live the live set opened last. On phones the switch is in the set menu.
+- The Sandbox says Dev beside its name, and has Break's orange line.
+
 ## v19 — 2026-12-24
 
 **No doc changes are needed.**

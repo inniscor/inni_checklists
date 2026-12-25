@@ -30,7 +30,7 @@ touch _site/.nojekyll
 python3 - <<'PY'
 import hashlib, pathlib, re, sys
 site = pathlib.Path("_site")
-for page in [*site.glob("widgets/**/*.html"), *site.glob("break/**/*.html")]:
+for page in [*site.glob("widgets/**/*.html"), *site.glob("break/**/*.html"), *site.glob("checklists/**/*.html")]:
     def stamp(m):
         f = page.parent / m.group(2)
         if not f.is_file():
@@ -42,7 +42,7 @@ for page in [*site.glob("widgets/**/*.html"), *site.glob("break/**/*.html")]:
         page.write_text(new)
 
 # Every file a Break page asks for is there, whichever folder the page is in, and so is every component a page loads.
-for page in [*site.glob("widgets/**/*.html"), *site.glob("break/**/index.html")]:
+for page in [*site.glob("widgets/**/*.html"), *site.glob("break/**/index.html"), *site.glob("checklists/**/index.html")]:
     for src in re.findall(r'<script src="([^"?]+)', page.read_text()):
         if ("break" in page.parts or "/nav/" in src or "/shared/" in src) and not (page.parent / src).resolve().is_file():
             sys.exit(f"{page} asks for {src}, which isn't there")

@@ -71,13 +71,14 @@ PAGES = [{"id": 10, "name": "Checklist"}, {"id": 12, "name": "Breakdown"}]
 
 
 def demo_page(browser, tab="checklist", by="subset", w=760, h=900, demo=None, sets=SETS, sort="name",
-              doc="pCMKPajFwTiuzyVLySNiMT", name="2026 Panini Prizm Black NWSL", custom=None, pages=PAGES, url_id="", storage=None, access=None):
+              doc="pCMKPajFwTiuzyVLySNiMT", name="2026 Panini Prizm Black NWSL", custom=None, pages=PAGES, url_id="", storage=None, access=None, dev=False, raw=None):
     """The widget in demo mode: data, set list and doc identity come from window globals instead of Grist."""
     js = ("localStorage.clear();"
           f"localStorage.setItem('cl:tab',{json.dumps(json.dumps(tab))});"
           f"localStorage.setItem('cl:view',{json.dumps(json.dumps({'groupBy': by, 'sortBy': sort}))});"
           f"window.DEMO_DATA={json.dumps(demo or DEMO)};window.DEMO_SETS={json.dumps(sets)};"
-          f"window.DEMO_DOC_ID={json.dumps(doc)};window.DEMO_DOC_NAME={json.dumps(name)};window.DEMO_PAGES={json.dumps(pages)};window.DEMO_URL_ID={json.dumps(url_id)};window.DEMO_ACCESS={json.dumps(access)};")
+          f"window.DEMO_DOC_ID={json.dumps(doc)};window.DEMO_DOC_NAME={json.dumps(name)};window.DEMO_PAGES={json.dumps(pages)};window.DEMO_URL_ID={json.dumps(url_id)};window.DEMO_ACCESS={json.dumps(access)};window.DEMO_DEV={json.dumps(dev)};"
+          + "".join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)});" for k, v in (raw or {}).items()))
     if custom is not None:
         js += f"localStorage.setItem('cl:customTeams',{json.dumps(json.dumps(custom))});"
     for k, v in (storage or {}).items():
@@ -846,7 +847,7 @@ def test_checklist_and_ones(browser, w):
         check("[desktop] Escape closes and returns focus to the status",
               not pg.query_selector(".menu") and pg.evaluate("() => document.activeElement.dataset.status") == "3:9")
         pg.click('[data-status="3:9"]')
-        pg.mouse.click(5, 5)
+        pg.mouse.click(5, 895)
         check("[desktop] clicking outside closes the menu", not pg.query_selector(".menu"))
     else:
         check("[phone] status opens as a bottom sheet", pg.query_selector(".sheet") and pg.query_selector(".scrim"))
@@ -1543,6 +1544,31 @@ def test_navigation(browser):
     pg.close()
 
 
+def test_row(browser):
+    """The row of products: the owner's, by the role that Grist gives, and everyone else's."""
+    if "row: { on:" not in WIDGET.read_text(): return
+    row = lambda pg: pg.evaluate("() => [...document.querySelectorAll('.nrow .prod, .rswin > *, .nrow .custbtn')].filter((x) => x.offsetParent).map((x) => x.id || x.textContent)")
+    pg = demo_page(browser, access="owners", w=1100)
+    check(f"row, owner: both products, the switch and the tools ({row(pg)})", row(pg) == ["row-checklists", "row-breaks", "Live", "Dev", "lgbtn", "custbtn"])
+    check("row, owner: Dev opens the Sandbox, in the whole window", "Checklist-Sandbox" in pg.get_attribute(".rswin a", "href") and pg.get_attribute(".rswin a", "target") == "_top" and not pg.is_visible(".devtag"))
+    check("row: the tabs are as they were", len(pg.query_selector_all(".navtabs [role=tab]")) == 3 and pg.is_visible(".navtabs")); pg.close()
+    for who in ("editors", "viewers", None):
+        pg = demo_page(browser, access=who, w=1100); check(f"row, {who or 'an unknown role'}: no Breaks and no switch ({row(pg)})", row(pg) == ["row-checklists", "lgbtn", "custbtn"]); pg.close()
+    pg = demo_page(browser, access="owners", w=390); pg.click("#setbtn")
+    check("row, owner on a phone: the switch is last in the set menu", pg.evaluate("() => [...document.querySelectorAll('.sheet .mi')].filter((x) => x.offsetParent).map((x) => x.textContent).slice(-2)") == ["Live", "Dev"] and "row-breaks" in row(pg)); pg.close()
+    # The Sandbox: dev, and Live leads to the live set opened last, or to a featured one.
+    prizm, first = "pCMKPajFwTiuzyVLySNiMT", Nav_featured(SETS)
+    for last, want in ((prizm, next(x["url"] for y in SETS["years"] for x in y["sets"] if x.get("doc") == prizm)), (None, first)):
+        pg = demo_page(browser, access="owners", w=1100, doc="9Abbfx43q1qkGw3t1Qm9BL", name="Checklist Sandbox", dev=True, raw={"cl:lastset": last} if last else None)
+        check(f"row, the Sandbox: it's dev, and Live opens {'the live set opened last' if last else 'a featured set'}", pg.is_visible(".devtag") and pg.text_content(".rswin [aria-current]") == "Dev" and pg.get_attribute(".rswin a", "href") == want and pg.get_attribute("#row-breaks", "href").endswith("/break/dev/")); pg.close()
+    pg = demo_page(browser, access="owners"); check("row: a live set is remembered", pg.evaluate("() => localStorage.getItem('cl:lastset')") == prizm); pg.close()
+
+
+def Nav_featured(sets):
+    """The first featured set: the one with the highest number."""
+    return max((x for y in sets["years"] for x in y["sets"] if x.get("featured") and x.get("url")), key=lambda x: x.get("order", 0))["url"]
+
+
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -1759,6 +1785,7 @@ def main():
             ("value from boxes", test_value_from_boxes, ()),
             ("site text", test_text, ()),
             ("navigation", test_navigation, ()),
+            ("row", test_row, ()),
             ("set switcher", test_set_switcher, ())] + [
             (f"sticky toolbar and back to top at {w}px", test_sticky_and_back_to_top, (w,)) for w in (760, 390)] + [
             ("sticky section headings", test_sticky_headings, ()),

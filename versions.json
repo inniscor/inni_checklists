@@ -4,6 +4,7 @@
     "break": { "nav": "v2", "shared": "v1" }
   },
   "dev": {
+    "checklists": { "nav": "dev", "shared": "dev" },
     "widgets": { "nav": "dev", "shared": "dev" },
     "break": { "nav": "dev", "shared": "dev" }
   }

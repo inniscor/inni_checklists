@@ -63,6 +63,7 @@ A watchlist marks the players you follow with an icon wherever they appear, with
 |---|---|
 | `widgets` | The checklists |
 | `break` | Break |
+| `checklists` | The page listing every set. Dev only so far |
 | `nav` | The navigation the page loads, from `nav/` |
 | `shared` | The shared files the page loads, from `shared/` |
 
@@ -86,6 +87,8 @@ The site is published by the **Publish site** GitHub Actions workflow on every p
 A widget folder can hold more than `index.html`: it also has `lib/`, the components only the checklists use: `lib/breakdown.js` (the Rankings tab, called Breakdown up to v17) and `lib/setdoc.js` (which set the document is, and the visitor's access to it). Up to v18, `lib/` also holds that version's own copy of the [shared files](#shared-files). The header and the popups are the shared navigation's (see [Navigation](#navigation)). Folders up to v16 also have `breakdown.html`, which was Break inside Grist up to v14, with files of its own in `lib/`.
 
 `break/` is the standalone Break page, a prototype served at `/break/`: an ordinary web page rather than a Grist widget, so a break can mix products from several sets. It reads every set listed in `sets.json` from its public Grist document (first the products of every set and the sets the open break uses, then the rest), keeps breaks and runs only in the browser, and shares its cards, values and lists with the checklists (see [Shared files](#shared-files)). It has its own dev folder and releases: see [Break](#break).
+
+`checklists/` is the page listing every set by year, from `sets.json` (#156). Like Break it's an ordinary web page, so it doesn't know who the visitor is. It has only its dev version so far, at [`/checklists/dev/`](https://inniscor.github.io/inni_checklists/checklists/dev/).
 
 ### Shared files
 `shared/` is what the checklists and Break both use, with versions of its own, like the navigation. Work happens in `shared/dev/`, which only the two dev pages load. The numbered folders are frozen once released. Checklists up to v18 carry their own copies in `lib/`, and Break up to v3 takes v14's.
@@ -180,9 +183,9 @@ Break is released apart from the widgets, in the same way:
 - **A released page never loads `nav/dev/`.** When you copy a dev folder to a numbered one, change its `nav/dev/` to `nav/latest/`. The site doesn't build until you do.
 - Widgets up to v16 and Break v1 have a navigation of their own (`lib/nav.js`), which this doesn't reach.
 
-**The row of products** is at the top of the header when a page asks for it, with `row` in `Nav.header`; the top of `nav.js` describes it. No page does yet (#157, #158).
+**The row of products** is at the top of the header when a page asks for it, with `row` in `Nav.header`; the top of `nav.js` describes it. The dev pages do; the live ones follow with #157 and #158.
 - **The products are listed in one place,** `PRODUCTS` in `nav.js`, with their addresses and whether they're listed. Checklists is, and Breaks isn't.
-- **An unlisted product** is in the row only when the page says that the visitor is the owner, or when it's the page they're on. The owner also gets the Live / Dev switch. When a page doesn't know who the visitor is, they get the visitor's row.
+- **An unlisted product** is in the row only when the page says that the visitor is the owner, or when it's the page they're on. The owner also gets the Live / Dev switch. When a page doesn't know who the visitor is, they get the visitor's row. A checklist knows, from the role that Grist gives. Break and the page listing every set don't yet.
 - **This hides things and doesn't protect them.** The repository and the site are public, and an unlisted page opens by its address.
 
 **To change it,** edit `nav/dev/`, run `python3 tests/nav_test.py` and the tests of the pages that use it, and note the change under **Unreleased** in `nav/CHANGELOG.md`.

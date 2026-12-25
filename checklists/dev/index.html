@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checklists</title>
+<!-- The page listing every set (#156): the sets in sets.json by year, each opening its checklist in Grist. A set that's added
+     there appears without a release. It's an ordinary web page, so it can't ask Grist who the visitor is: everyone gets the
+     visitor's row. The "../../" below is moved up a level where a live copy is made. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script src="../../shared/dev/page.js"></script>
+<script src="../../nav/dev/nav.js"></script>
+<style>
+  .wrap { padding-top: 18px; }
+  .year { margin: 0 2px 8px; font: 700 18px var(--cond); } .sets + .year { margin-top: 24px; }
+  .sets { margin: 0; padding: 0; list-style: none; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; }
+  .sets li + li { border-top: 1px solid #EFEDE8; }
+  .sets a { display: flex; align-items: center; gap: 16px; padding: 12px 18px; border-radius: 8px; color: inherit; text-decoration: none; } .sets a:focus-visible { outline-offset: -2px; }
+  .sets a > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .sets b { display: block; font: 700 20px/1.25 var(--cond); } .sets small { color: var(--muted); font-size: 13px; }
+  @media (hover: hover) { .sets a:hover { background: #FAF9F6; } }
+  @media (max-width: 600px) { .wrap { padding-left: 16px; padding-right: 16px; } .sets a { padding: 12px 14px; } }
+</style>
+</head>
+<body>
+<header id="band"></header>
+<main class="wrap" id="list" aria-live="polite"><div class="empty">Loading…</div></main>
+<script>
+(function () {
+  const { $, esc, icons } = Page, dev = /\/checklists\/dev\//.test(location.pathname);
+  if (dev) document.title += ' (dev)';
+  Nav.mount($('#band'));
+  Nav.header({ title: 'Checklists', badge: dev ? 'Dev' : '', row: { on: 'checklists', dev } });
+  const row = (x) => `<li><a href="${esc(x.url)}"><span><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span><span class="chev">${icons.chev}</span></a></li>`;
+  async function load(again) {
+    const { years } = await Nav.loadSets(), list = $('#list');
+    list.innerHTML = years.length ? years.map((y) => `<h2 class="year">${esc(y.title)}</h2><ul class="sets">${y.sets.map(row).join('')}</ul>`).join('')
+      : '<div class="empty"><p>Loading failed</p><button class="btn" id="retry">Try again</button></div>';
+    if (again) (list.querySelector('a') || $('#retry')).focus();
+    if ($('#retry')) $('#retry').onclick = () => { list.innerHTML = '<div class="empty">Loading…</div>'; load(true); };
+  }
+  load();
+})();
+</script>
+</body>
+</html>

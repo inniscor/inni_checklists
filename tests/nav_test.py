@@ -163,6 +163,7 @@ def test_row(browser, base):
         check(f"row at {w}px: Watchlists has its name, and shows it where it fits ({label})", label[0] == "Watchlists" and (w == 390 or label[1] == (w == 600)))
         pg.click("#setbtn"); check(f"title menu at {w}px: the switch is last", seen(pg, ".sheet .mi")[-2:] == ["Live", "Dev"] and pg.evaluate("() => [...document.querySelectorAll('.sheet a')].map((a) => [a.href, a.getAttribute('aria-current')])") == [["https://sets.test/live", None], ["https://sets.test/dev", "page"]])
         pg.keyboard.press("Escape"); draw(pg, "lists({})"); pg.click("#setbtn"); check(f"title menu at {w}px: a visitor has no switch", "Dev" not in seen(pg, ".sheet .mi")); pg.keyboard.press("Escape")
+        n = pg.evaluate("() => { Nav.header(lists({ owner: true })); const a = Nav.versions(); Nav.header(lists({})); return [a.length, a[0].items.length, Nav.versions().length]; }"); check(f"versions at {w}px: a page's own menu can have the owner's switch ({n})", n == [1, 2, 0])
         draw(pg, "abreak({ owner: true }, { menu: null })"); pg.click("#navtitle"); check(f"title at {w}px: with no menu of its own it has the owner's switch, and the action stays", seen(pg, ".sheet .mi") == ["Live", "Dev"] and pg.is_visible("#bnew")); pg.keyboard.press("Escape")
         draw(pg, "abreak({}, { menu: null })"); check(f"title at {w}px: for a visitor it's plain", pg.locator("#sethead button").count() == 0); pg.context.close()
 

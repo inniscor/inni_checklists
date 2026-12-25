@@ -17,7 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # Where each page is served.
-PLACES = {("live", "widgets"): "widgets/latest", ("live", "break"): "break", ("dev", "widgets"): "widgets/dev", ("dev", "break"): "break/dev"}
+PLACES = {("live", "widgets"): "widgets/latest", ("live", "break"): "break", ("dev", "widgets"): "widgets/dev", ("dev", "break"): "break/dev",
+          # The page listing every set has only its dev version so far.
+          ("dev", "checklists"): "checklists/dev"}
 # <script src="../../nav/latest/nav.js">: the way up, the part, its version.
 LOADS = re.compile(r'(<script src=")((?:\.\./)+)(\w+)/(latest|dev|v\d+)/')
 
@@ -45,7 +47,7 @@ def problems(root=ROOT):
         return [f"versions.json needs {' and '.join(want)}, and nothing else"]
     for where, pages in data.items():
         if set(pages) != want[where]:
-            out.append(f"{where} needs {' and '.join(sorted(want[where]))}, and nothing else"); continue
+            out.append(f"{where} needs {', '.join(sorted(want[where]))}, and nothing else"); continue
         for page, entry in pages.items():
             at = f"{where} {page}"
             for part, asked in entry.items():
@@ -75,7 +77,7 @@ def entry(folder, root=ROOT):
     page, number = folder.strip("/").split("/")[-2:]
     data = read(root)
     for where in ("live", "dev"):
-        if version(where, page, root) == number:
+        if page in data[where] and version(where, page, root) == number:
             return data[where][page]
     loads = {m[3]: m[4] for m in LOADS.finditer((root / page / number / "index.html").read_text())}
     return {k: data["live"]["widgets"]["nav"] if v == "latest" else v for k, v in loads.items()}
