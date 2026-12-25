@@ -86,9 +86,10 @@
       nodes.push(m);
     }
     nodes.forEach((n) => (document.querySelector('main') || document.body).appendChild(n));
-    if (nodes[0].className === 'scrim') dragClose(nodes[1], () => closeMenu(true));
+    const phone = nodes[0].className === 'scrim';
+    if (phone) { dragClose(nodes[1], () => closeMenu(true)); holdPage(nodes); }
     const box = nodes[nodes.length - 1];
-    menuEl = { anchor, nodes, box, align, under };
+    menuEl = { anchor, nodes, box, align, under, phone };
     placeMenu();
     anchor.setAttribute('aria-expanded', 'true');
     document.addEventListener('keydown', onMenuKey, true);
@@ -119,8 +120,16 @@
   // A tap outside closes the menu; a tap on its own button is left to that button's click handler (which closes it).
   // On phones the scrim catches the tap (and closes the sheet on click) so it doesn't fall through to the row beneath.
   function onMenuOutside(e) { if (menuEl && !menuEl.box.contains(e.target) && !menuEl.anchor.contains(e.target) && !e.target.closest('.scrim')) closeMenu(); }
-  function onMenuScroll(e) { if (menuEl && !(e && e.target && e.target.nodeType === 1 && menuEl.box.contains(e.target))) closeMenu(); }
+  // A dropdown closes when the page moves under it. A sheet covers the page, so it stays: on phones, scrolling also hides
+  // the browser's address bar, which counts as a resize. It closes only when the screen is no longer a phone's.
+  function onMenuScroll(e) { if (menuEl && menuEl.phone && (!e || e.type !== 'resize' || matchMedia('(max-width: 600px)').matches)) return; if (menuEl && !(e && e.target && e.target.nodeType === 1 && menuEl.box.contains(e.target))) closeMenu(); }
 
+  // The page behind a sheet keeps still: a swipe on the scrim, or on a sheet that fits the screen, would scroll it. A longer
+  // sheet scrolls by itself, and stops at its ends (overscroll-behavior).
+  function holdPage([scrim, sheet]) {
+    const hold = (e) => { if (e.cancelable && !(sheet.contains(e.target) && sheet.scrollHeight > sheet.clientHeight)) e.preventDefault(); };
+    for (const n of [scrim, sheet]) n.addEventListener('touchmove', hold, { passive: false });
+  }
 
   // ---------- drag to close (phones) ----------
   // A bottom sheet with a grab handle closes when it's dragged down past a short distance or flicked; otherwise it
@@ -290,7 +299,7 @@
   const STYLES = `
   .menu { position: fixed; z-index: 20; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(20,33,46,.16); padding: 4px; width: 230px; max-height: calc(100vh - 16px); overflow-y: auto; }
   .scrim { position: fixed; inset: 0; background: rgba(20,33,46,.35); z-index: 19; }
-  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--surface); border-radius: 16px 16px 0 0; padding: 8px 14px 18px; box-shadow: 0 -8px 24px rgba(20,33,46,.18); max-height: 85vh; overflow-y: auto; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--surface); border-radius: 16px 16px 0 0; padding: 8px 14px 18px; box-shadow: 0 -8px 24px rgba(20,33,46,.18); max-height: 85vh; overflow-y: auto; overscroll-behavior: contain; }
   .grab { width: 40px; height: 4px; border-radius: 2px; background: #C9C4BA; margin: 2px auto 10px; box-sizing: content-box; padding: 8px 40px; background-clip: content-box; touch-action: none; cursor: grab; }
   .sh { padding: 2px 4px 10px; } .sh strong { display: block; font-size: 16px; } .sh small { color: var(--muted); font-size: 13px; }
   .mi { width: 100%; box-sizing: border-box; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: center; border-radius: 8px; padding: 7px 8px; font-size: 14px; text-decoration: none; }

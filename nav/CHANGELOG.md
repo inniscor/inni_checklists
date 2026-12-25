@@ -4,6 +4,8 @@ All changes to the shared navigation, newest first. **Unreleased** describes wha
 
 ## Unreleased
 
+- **On phones, a sheet stays open while it's swiped.** The checklists, a break's menu, the sort choices and the other sheets closed as soon as the page behind them scrolled, or the browser's address bar came or went. Now the page behind keeps still, and a sheet longer than the screen scrolls by itself. Dropdowns on wider screens still close when the page scrolls.
+
 ## v1 — 2026-12-23
 
 The navigation becomes a component with versions of its own (#143): the header and its menus, the row of tabs, the checklists by year, and the menus and sheets the pages open. Break uses it from v2 on (#144). The checklist widgets come next (#145).

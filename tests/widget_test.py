@@ -1318,6 +1318,9 @@ def test_quick_filter(browser):
     check("filter: on a phone the buttons are 44px tall and the page fits", pg.evaluate("() => [...document.querySelectorAll('.wquick button')].every((b) => b.getBoundingClientRect().height >= 44) && document.documentElement.scrollWidth") == 390)
     pg.click("#lgbtn"); box = pg.query_selector("#legend").bounding_box()
     check("legend: on a phone it opens from the bottom", abs(box["y"] + box["height"] - pg.viewport_size["height"]) < 2 and box["x"] == 0 and box["width"] == 390)
+    if any(k.startswith("shared/") for k in PARTS):
+        size = pg.viewport_size; pg.set_viewport_size({**size, "height": size["height"] - 56}); pg.wait_for_timeout(100)
+        check("legend: on a phone it stays when the address bar comes or goes", pg.is_visible("#legend")); pg.set_viewport_size(size); pg.wait_for_timeout(100)
     pg.click("#legend .lgx"); check("legend: Close returns to the ?", pg.is_hidden("#legend") and pg.evaluate("() => document.activeElement.id") == "lgbtn")
     pg.close()
     for what, pg in (("the Checklist", demo_page(browser, "checklist", by="team", w=1280, storage={"cl:watchlists": {"on": True, "current": "a", "lists": [{"id": "a", "name": "Favorites", "icon": "star", "color": "#B85A22", "players": ["Trinity Rodman"], "on": True}]}})),):
