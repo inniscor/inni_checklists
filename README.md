@@ -54,8 +54,8 @@ A watchlist marks the players you follow with an icon wherever they appear, with
 
 ```json
 "live": {
-  "widgets": { "nav": "v1" },
-  "break": { "nav": "v1", "widgets": "v14" }
+  "widgets": { "nav": "v2" },
+  "break": { "nav": "v2", "widgets": "v14" }
 }
 ```
 
