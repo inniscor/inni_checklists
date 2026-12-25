@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Break</title>
+<!-- The standalone Break page (owner, Dec 23): a prototype outside Grist, for breaks that mix sets. Its own files: lib/channel.js
+     (dev or live, and the saved data of each), lib/sets.js (every set, joined), lib/breaks.js (saved breaks), lib/runs.js (breaks
+     being sold) and lib/breaknav.js (the header, its menus, and the Active and Finished lists). What it shares with the checklists
+     is in shared/, which has versions of its own. Everything is kept in this browser. Changes are made in break/dev/; a release
+     copies it to the next numbered folder. The "../../" below is moved up a level where the live copy is made. -->
+<script src="lib/channel.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script src="../../shared/v2/page.js"></script>
+<script src="../../shared/v2/stats.js"></script>
+<script src="../../shared/v2/teams.js"></script>
+<script src="../../shared/v2/watchlists.js"></script>
+<script src="../../shared/v2/steps.js"></script>
+<script src="../../shared/v2/group.js"></script>
+<script src="../../shared/v2/setdata.js"></script>
+<script src="lib/sets.js"></script>
+<script src="../../shared/v2/search.js"></script>
+<script src="../../shared/v2/ranks.js"></script>
+<script src="../../shared/v2/legend.js"></script>
+<!-- The navigation has versions of its own (nav/). A release of this page asks for nav/latest/ instead of nav/latest/. -->
+<script src="../../nav/latest/nav.js"></script>
+<script src="../../shared/v2/view.js"></script>
+<script src="lib/breaks.js"></script>
+<script src="lib/runs.js"></script>
+<script src="lib/breaknav.js"></script>
+<style>
+  /* Dev says so in the header and with a line along the top of the window, which stays while the page scrolls. */
+  .isdev body::before { content: ""; position: fixed; z-index: 60; top: 0; left: 0; right: 0; height: 5px; background: var(--orange, #B85A22); pointer-events: none; }
+  .wrap { padding-top: 18px; } #gv .back { margin-top: 0; }
+  /* Pinned players show as chips under the search box, like the checklist's filter chips. The toolbar (search and
+     chips), the summary row (count, Expand all, Group by, Sort by) and Back to top are shared with the checklist (shared/view.js). */
+  #list .group, #list button { scroll-margin-top: var(--stick-h, 0px); }
+  /* Phones: the toolbar's second row always shows, for the View button. */
+  #activebar.bare { display: none; }
+  @media (max-width: 600px) { #activebar.bare { display: flex; } }
+  /* Break tab: the price of the break, split over the teams (or players) by their share of the set's value. */
+  /* The price is the boxes (the doc's Products, each with a count and a box price) plus an Other amount. */
+  .breakbar { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .bhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 6px; }
+  .bhead h2, .bhead h3 { margin: 0; font-family: var(--cond); font-weight: 600; font-size: 17px; }
+  .bhead b { font-family: var(--cond); font-weight: 700; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .bline { display: grid; grid-template-columns: minmax(0, 1fr) 128px 112px 84px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+  .bname { min-width: 0; position: relative; display: flex; align-items: center; gap: 2px; } .bname strong { font-weight: 600; min-width: 0; }
+  /* What a box holds: an info button beside the product's name, with the list in a tooltip (hover, focus or tap). */
+  .binfo { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; margin: -6px 0; border: 0; background: none; border-radius: 50%; color: var(--muted); cursor: pointer; }
+  .binfo .ico { width: 16px; height: 16px; }
+  .binfo:hover, .binfo[aria-expanded="true"] { color: var(--ink); }
+  .btip { position: absolute; left: 0; top: calc(100% + 6px); z-index: 20; width: max-content; max-width: min(340px, 86vw); padding: 7px 10px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 12.5px; line-height: 1.4; box-shadow: 0 6px 18px rgba(20, 33, 46, .2); visibility: hidden; opacity: 0; transition: opacity .12s; pointer-events: none; }
+  .binfo:hover:not([data-closed]) + .btip, .binfo:focus-visible:not([data-closed]) + .btip, .binfo[aria-expanded="true"] + .btip { visibility: visible; opacity: 1; }
+  .money { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0 8px; }
+  .money:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .money span { color: var(--muted); }
+  .money input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; padding: 9px 3px; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .step { display: inline-flex; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 999px; }
+  .step button { width: 44px; height: 40px; border: 0; background: none; border-radius: 999px; font-size: 18px; line-height: 1; cursor: pointer; color: var(--ink); }
+  .step button:disabled { color: var(--line); cursor: default; }
+  .step output { min-width: 2ch; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bsum { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; } .bsum.need { color: #B42318; }
+  /* A counted box without a price: its price box is outlined, and the break price shows $— until it has one. */
+  .money:has(input.need) { border-color: #B42318; box-shadow: 0 0 0 1px #B42318; }
+  .breakbar > small { display: block; color: var(--muted); font-size: 13px; padding-top: 6px; border-top: 1px solid var(--line); }
+  /* Phones: the name on its own line, then price × count = total, left to right as on wider screens. */
+  @media (max-width: 600px) { .bline { grid-template-columns: 112px auto minmax(0, 1fr); } .bline .bname { grid-column: 1 / -1; } }
+  /* ---------- Redesign (Dec 17): team cards, player list, product row, Break summary and box editor ---------- */
+  .summary .vgroup .seg button[aria-pressed="true"] { background: var(--accent); }
+  .breakbar { background: none; border: 0; padding: 0; margin: 0 0 12px; }
+  .bsummary { display: flex; align-items: center; gap: 18px; padding: 14px 18px; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; }
+  .bsum1 { display: flex; flex-direction: column; } .bsum1 small { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); } .bsum1 small:last-child { letter-spacing: 0; text-transform: none; font-weight: 400; font-size: 12px; }
+  .bsum1 b { font: 800 34px/1 var(--cond); }
+  .bchips { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 18px; } .bchip { font-size: 14px; color: var(--muted); }
+  .bbtn { height: 38px; padding: 0 14px; border: 1px solid var(--ink); background: var(--surface); border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .bbtn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+  .bbtn.dark { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .beditor { margin-top: 10px; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 2px var(--accent); padding: 16px 20px 18px; }
+  .beditor .bhead h2 { font: 800 20px var(--cond); text-transform: uppercase; letter-spacing: .06em; } .beditor .bhead b { font: 800 30px var(--cond); }
+  .bcols, .beditor .bline { display: grid; grid-template-columns: minmax(0, 1fr) 120px 130px 84px 32px; gap: 12px; align-items: center; }
+  .bcols { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 6px 0; } .bcols span:nth-child(3) { text-align: center; }
+  .beditor .bline { padding: 8px 0; border-top: 0; border-bottom: 1px solid #EFEDE8; }
+  .beditor .bline.ask { grid-template-columns: minmax(0, 1fr) auto; }
+  .beditor .step { border-radius: 6px; height: 36px; } .beditor .step button { width: 30px; height: 34px; color: var(--muted); } .beditor .step button:disabled { color: #D6D2C9; }
+  .bqty { width: 48px; border: 0; outline: 0; background: transparent; text-align: center; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .beditor .step:focus-within { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); }
+  .beditor .money input { padding: 7px 3px; }
+  .brm { width: 32px; height: 32px; border: 0; background: none; border-radius: 6px; display: grid; place-items: center; color: var(--muted); cursor: pointer; } .brm:hover { background: #F3F1EC; color: var(--ink); } .brm .ico { width: 13px; height: 13px; }
+  .bfoot { display: flex; align-items: center; gap: 16px; padding-top: 12px; flex-wrap: wrap; } .bfoot .bact { margin-left: auto; }
+  .beditor .baddw { margin-top: 12px; }
+  .beditor .bhead, .btot { padding-right: 44px; } /* past the lines' × */
+  /* The bar's name and total keep their room, and the boxes wrap (.bchip is kept on one line by lib/runs.js). Where the
+     bar is narrow, as beside a run's money, the boxes get a row of their own. The menus and the editor's lists can't sit
+     inside a size container, so only the bar is one. */
+  .bsummary .bsum1 { flex: none; max-width: 100%; } .bsummary .bchips { min-width: 0; } .bsummary .bchip { white-space: normal; }
+  .breakbar:has(> .bsummary) { container-type: inline-size; }
+  @container (max-width: 760px) { .bsummary { flex-wrap: wrap; } .bsummary .bchips { order: 3; flex: 1 0 100%; } .bsummary .bchips:empty { display: none; } }
+  .bsub { font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* Other costs, Fees and the Total: their fields and amounts line up under the boxes' Price and totals. */
+  .bcosts { margin-top: 16px; border-top: 1px solid #EFEDE8; } .bcost label { cursor: pointer; } .bcost .bsum { grid-column: 4; } .bcost .money { padding-right: 10px; }
+  .btot { display: flex; justify-content: space-between; align-items: baseline; padding-top: 12px; } .btot h2 { margin: 0; font: 800 20px var(--cond); text-transform: uppercase; letter-spacing: .06em; } .btot b { font: 800 30px var(--cond); font-variant-numeric: tabular-nums; }
+  .baddw { position: relative; width: 260px; max-width: 100%; }
+  #badd { width: 100%; height: 36px; padding: 0 10px; border: 1px solid #D6D2C9; border-radius: 6px; font-size: 14px; background: var(--surface); }
+  .baddlist { position: absolute; left: 0; right: 0; top: 40px; z-index: 6; margin: 0; padding: 4px 0; list-style: none; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 1px #D6D2C9, 0 10px 24px rgba(0,0,0,.12); }
+  .baddlist li { padding: 9px 12px; font-size: 14px; cursor: pointer; } .baddlist li[aria-selected="true"], .baddlist li:hover { background: #F3F1EC; font-weight: 600; }
+  .bact { margin-left: auto; display: flex; align-items: center; gap: 14px; } .bq { font-weight: 600; }
+  .btip { background: var(--olive); }
+  /* A box whose product was renamed or removed in its set. */
+  .bsummary .bchip.lost { white-space: normal; }
+  .bchip.lost, .bline.lost small { color: #B42318; font-weight: 600; } .bline:is(.lost, .waits) .bname { display: block; } .bline:is(.lost, .waits) small { display: block; font-size: 13px; } .bline.waits small { color: var(--muted); } .baddlist li.more, .baddlist li.more:hover { background: none; color: var(--muted); font-weight: 400; cursor: default; }
+  .bline.lost .bswap { grid-column: 2 / 5; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid #B42318; border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 14px; } .bline:is(.lost, .waits) .brm { grid-column: 5; }
+  @media (max-width: 600px) { .bline.lost .bswap { grid-column: 1 / 3; height: 44px; font-size: 16px; } .bline:is(.lost, .waits) .brm { grid-column: 3; } }
+  .link { color: var(--ink); font-weight: 600; }
+  @media (max-width: 600px) {
+    .bsummary { flex-wrap: wrap; } .bchips { order: 3; flex-basis: 100%; }
+    .bcols { display: none; } .beditor { padding: 12px 14px; } .beditor .bline .bname { grid-column: 1 / -1; } .beditor .bline .bsum { display: none; } .beditor .step, .beditor .money { height: 46px; } .beditor .money input, .bqty { height: 44px; } .beditor .bline { grid-template-columns: 1fr 1fr 44px; } .brm { width: 44px; height: 44px; } #badd { height: 44px; font-size: 16px; } .baddlist { top: 48px; } #bedit { min-height: 44px; }
+    .beditor .bhead, .btot { padding-right: 0; }
+    .beditor .bline.bcost { grid-template-columns: minmax(0, 1fr) 112px 84px; } .beditor .bcost .bname { grid-column: auto; } .beditor .bcost .bsum { display: block; grid-column: auto; }
+    .baddw { width: 100%; } .bact { margin-left: 0; width: 100%; justify-content: flex-end; }
+  }
+  /* Phones: every control is at least 44px tall to tap (review, Dec 18). */
+  @media (max-width: 600px) { .beditor .step { height: 46px; } .beditor .step button { width: 40px; height: 44px; } .binfo { width: 44px; height: 44px; margin: -12px -6px; } }
+  /* The break's details in edit mode (Dec 21). */
+  .bsum1 { min-width: 0; }
+  /* With no break to show, and until the sets have loaded: what opens may have no search, as a finished break doesn't. */
+  #rcols.none :is(#breakbar, #toolbar, #summary) { display: none; }
+  .bform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; padding-bottom: 16px; margin-bottom: 12px; border-bottom: 1px solid #EFEDE8; }
+  .bform label, .bfield { display: flex; flex-direction: column; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .bform input { width: 280px; max-width: 100%; height: 40px; padding: 0 11px; border: 1px solid #D6D2C9; border-radius: 6px; background: var(--surface); font-size: 15px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink); }
+  .bform .seg button { height: 34px; padding: 0 16px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  /* Edit mode: the sticky toolbar becomes the controls bar. Once stuck, its color runs to the window's edges. */
+  .toolbar.editing { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; min-height: 64px; border-radius: 8px; background: var(--olive); color: #fff; transition: none; }
+  .toolbar.editing.stuck { border-radius: 0; box-shadow: -50vw 0 0 var(--olive), -25vw 0 0 var(--olive), 25vw 0 0 var(--olive), 50vw 0 0 var(--olive); }
+  .toolbar.editing #activebar { display: none; }
+  .toolbar.editing .search { flex: none; width: 210px; } .toolbar.editing #q { height: 44px; border: 0; color: var(--ink); }
+  .toolbar.editing :focus-visible { outline-color: var(--mustard); }
+  .esel { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+  .esel button, .ebtn { flex: none; height: 44px; padding: 0 15px; border: 1px solid #8D8872; border-radius: 6px; background: none; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .esel button:hover, .ebtn:hover { border-color: #fff; }
+  .esel .ego { background: #fff; border-color: #fff; color: var(--ink); }
+  #ecancel { border-color: transparent; padding: 0 10px; } .esave { background: var(--mustard); border-color: var(--mustard); color: var(--olive); }
+  .ewhat { display: flex; flex-direction: column; min-width: 0; padding: 0 4px; line-height: 1.3; } .ewhat b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ewhat small { font-size: 13px; color: #D8D3BC; }
+  .esel .enames { display: inline-flex; align-items: center; gap: 5px; height: auto; padding: 0; border: 0; font-size: 14px; font-weight: 700; }
+  .esel .ex { width: 40px; padding: 0; border-color: transparent; display: grid; place-items: center; } .ex .ico { width: 16px; height: 16px; }
+  #ename { flex: 0 1 200px; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; }
+  .elow { flex: none; display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; white-space: nowrap; } #elowin { width: 64px; height: 44px; padding: 0 10px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; } .esel button:disabled { opacity: .55; cursor: default; }
+  .enamelist { position: absolute; z-index: 7; top: calc(100% + 12px); left: 0; width: 270px; max-width: 86vw; max-height: 300px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; background: var(--surface); color: var(--ink); border-radius: 8px; box-shadow: 0 0 0 1px #D6D2C9, 0 10px 24px rgba(0,0,0,.18); font-size: 14px; }
+  .enamelist li { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 12px; } .esel .enamelist button { width: 36px; height: 36px; padding: 0; border: 0; color: var(--muted); display: grid; place-items: center; } .enamelist li:hover { background: #F3F1EC; }
+  .esel[hidden] { display: none; }
+  .esel .sm { display: none; }
+  /* Narrower screens: Cancel, Search and Save on one row, the selection and its actions under them. */
+  @media (max-width: 1000px) {
+    .toolbar.editing { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+    .toolbar.editing .search { order: 2; flex: 1; width: auto; min-width: 0; } #ecancel { order: 1; } #esave { order: 3; } .esel { order: 4; flex: 1 0 100%; min-height: 44px; flex-wrap: wrap; }
+    .ewhat { flex: 1; } #ename { flex: 1; }
+  }
+  @media (max-width: 600px) {
+    .toolbar.editing.naming .ewhat { display: none; }
+    .esel button { padding: 0 12px; } .esel .lg { display: none; } .esel .sm { display: inline; } .ewhat { min-width: 70px; } .esel .enames { min-height: 26px; }
+    .bform label { width: 100%; } .bform input { width: 100%; height: 44px; font-size: 16px; } .bform .seg button { height: 44px; }
+    #bedit { margin-left: auto; } #bdelete { min-height: 44px; }
+  }
+  @media (max-width: 360px) { .esel { gap: 6px; } .esel button { padding: 0 9px; } .esel .ex { width: 34px; } .ewhat { min-width: 52px; padding: 0; } .ewhat b { font-size: 13px; } .elow { font-size: 13px; } #elowin { width: 50px; padding: 0 7px; } }
+</style>
+</head>
+<body>
+<header id="band"></header>
+<main class="wrap" id="main">
+  <!-- What the tabs show: a break, or one of the lists (lib/breaknav.js). -->
+  <div id="bpanel">
+  <!-- While a break runs, its money and sold spots sit in a second column (lib/runs.js). -->
+  <div id="rcols" class="none"><div class="rmain">
+  <section class="breakbar" id="breakbar" aria-labelledby="bhead" hidden></section>
+  <div class="toolbar" id="toolbar">
+  <div class="search">
+    <input type="search" id="q" placeholder="Search players or teams" aria-label="Search players or teams" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" autocomplete="off">
+    <ul class="suggest" id="suggest" role="listbox" aria-label="Pin a player" hidden></ul>
+  </div>
+  <div class="row bare" id="activebar"><button class="vsheetbtn" id="viewsheet" aria-haspopup="menu" aria-expanded="false"><span class="vsh-lab">View</span><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" style="width:12px;height:12px"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="row" id="chips" style="margin:0"></span><button class="link" id="clear">Clear all</button></div>
+  <div class="esel" id="esel" role="group" aria-label="Selection" hidden></div>
+  <div class="esel" id="rsel" role="group" aria-label="Selected spots" hidden></div>
+  <button class="ebtn" id="ecancel" hidden>Cancel</button>
+  <button class="ebtn esave" id="esave" hidden>Save</button>
+  </div>
+  <div class="summary" id="summary">
+    <span class="left"><span id="count" aria-live="polite"></span></span>
+    <span class="right"><span id="viewbar"></span></span>
+  </div>
+  <div id="list"><div class="empty">Loading…</div></div>
+  </div><aside class="rside" id="rside" aria-label="Break so far" hidden><div class="rmoney" id="rmoney" role="group" aria-label="Money"></div><div class="rsold" id="rsold"></div></aside></div>
+  <div id="blists" hidden></div>
+  </div>
+  <footer class="foot" id="foot" hidden><button class="btn ghost totop"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to top</button></footer>
+</main>
+<button class="fab totop" id="fab" aria-label="Back to top"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Top</span></button>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  if (!window.Channel || !window.Page || !window.Nav || !Nav.header || !window.SetData || !window.Search || !window.Ranks || !window.Steps) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  Nav.mount(document.querySelector('#band'), { tools: [{ id: 'lgbtn', label: 'Icons', text: '?', controls: 'legend' }],
+    // The break's checklists are in the header while they fit, and in the summary bar otherwise.
+    fitted: () => { if (D.mounted && !BreakNav.page()) renderBreakbar(); } });
+  Nav.header({ title: 'Break', badge: Channel.dev && 'Dev' });
+  const { $, esc, toast } = Page, pct1 = Page.pct, { x: XI } = Page.icons;
+  // Dollars: cents under $100, whole dollars from there.
+  const money = (x) => x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // A typed price: digits with an optional $, commas and cents; anything else (or zero) is no price.
+  const parsePrice = (t) => { const s = String(t).replace(/[$,\s]/g, ''); if (!/^\d*\.?\d*$/.test(s)) return null; const n = parseFloat(s); return Number.isFinite(n) && n > 0 ? n : null; };
+  const INFO_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/></svg>';
+  // There's no Group by: a break is by team or by player (lib/breaks.js).
+  const GROUPS = () => [running() ? Runs.active().type : Breaks.type()];
+  // Spots sort by Cost or A–Z, so their ranks always follow their costs; a saved Autos or Cards sort from the
+  // Breakdown shows here as Cost.
+  const SORTS = ['name', 'value'], sortBy = () => View.sort(SORTS), offered = () => ({ groups: GROUPS(), sorts: SORTS, labels: { value: 'Cost' } });
+
+  // ---------- data ----------
+  const D = {};
+  // open: teams opened by the visitor; pins: players pinned from the search;
+  // price / boxCount: the break's total and box count (lib/breaks.js keeps the break).
+  const S = { q: '', open: new Set(), pins: new Set(), price: null, boxCount: 0, ask: null, addIdx: 0,
+    // Edit mode the spots and players selected; naming: 'new' or 'rename' while a spot is being named;
+    // eask: a question in the controls bar; order: the spots' places, held while spots change; others: the selection
+    // came from "Select the other N"; low: the amount typed for Group low costs, while it's open; names: the list of what's selected is open.
+    sel: { spots: new Set(), players: new Set() }, naming: null, eask: null, low: null, order: null, others: false, names: false };
+  // The page is up from the start, before anything has arrived from Grist.
+  const breakOn = () => !!D.mounted;
+  // Saved breaks and runs belong to no set here.
+  const DOC = 'mix';
+  const editing = () => breakOn() && Breaks.editing();
+  // A break being run (lib/runs.js) takes the break's place on the tab.
+  const running = () => breakOn() && !Breaks.editing() && !!Runs.active();
+
+  // What the thing shown needs from Grist (#150): a break being set up, the sets its boxes come from; a run, nothing,
+  // until a spot is opened for its cards.
+  const runDocs = () => { const ids = Runs.active().products; return ids ? [...new Set(ids.map((id) => (Sets.setOf(id) || {}).doc).filter(Boolean))].sort() : Sets.docs().sort(); };
+  const viewDocs = () => !running() ? Breaks.docs() : GroupView.isOpen() ? runDocs() : [];
+  // 'ok', 'wait' or 'bad'. Until it's ok, there's no total and no spot's cost.
+  const viewState = () => (running() ? !GroupView.isOpen() : !Breaks.total().boxes) ? 'ok' : Sets.state(viewDocs());
+  const failedHtml = (names) => `<div class="empty" role="alert"><p>Loading failed: ${esc(names.join(', '))}</p><button class="btn" data-retry>Try again</button></div>`;
+  const stateHtml = () => viewState() === 'bad' ? failedHtml(Sets.failed(viewDocs())) : '<div class="empty">Loading…</div>';
+  // What was last drawn from the sets; when something arrives and this stays the same, the page isn't redrawn.
+  const viewSig = () => JSON.stringify([viewState(), viewDocs(), Breaks.waiting(), Breaks.lost()]);
+
+  // Pulls change value (live 1/1s), but the page only hears about its own changes, so it checks Pulls now and then.
+  async function checkPulls() {
+    const docs = viewDocs();
+    if (document.hidden || !docs.length || viewState() !== 'ok') return;
+    try { if (await Sets.refreshPulls(new Set(docs)) && viewDocs().join() === docs.join()) await join(docs); } catch (e) {}
+  }
+
+  // Joins the sets that the break shown needs, all of them here, and only those: so its costs are the same whichever others
+  // have arrived. This takes no waiting, and the page keeps what it shows until it's done.
+  async function join(docs) {
+    if (D.joining) return;
+    D.joining = true;
+    try { Sets.join(docs); Object.assign(D, await SetData.load(Sets.fetchTable)); D.docs = docs.join(); applyTeams(); } finally { D.joining = false; }
+    refreshBreakbar(); render();
+  }
+  // Something has arrived from Grist, or failed.
+  function arrived(what) {
+    if (what === 'list') Nav.sets({ years: Sets.years() });
+    if (what !== 'set') { D.products = Sets.products(); refreshBreakbar(); addList(); }
+    if (BreakNav.page() || S.drawn !== viewSig()) render(); else { search.render(); BreakNav.render(); }
+    // Try again is still where it was, for another try.
+    if (S.retried && what !== 'retry' && document.activeElement === document.body) { const b = document.querySelector('[data-retry]'); if (b) { S.retried = false; b.focus({ preventScroll: true }); } }
+  }
+
+  async function boot() {
+    Object.assign(D, await SetData.load(Sets.fetchTable), { docs: '' });
+    applyTeams();
+    D.mounted = true;
+    MyTeams.mount({ toast });
+    // Watchlists and a break's spots open as pages of their own (shared/group.js).
+    Legend.mount({ data: () => D });
+    GroupView.mount({ main: $('#rcols'), cards: () => D.cards, pulls: () => D.pulls, parsBySubset: () => D.parsBySubset, excByKey: () => D.excByKey,
+      tint: (t) => D.baseTint.get(t), color: (t) => D.baseColor.get(t) || D.baseTint.get(t) || '#D6D2C9', homes: () => D.basePlayerTeam,
+      stats: () => ({ model: D.baseModel, product: null, name: '' }),
+      kinds: { spot: spotSpec }, back: (kind) => kind === 'spot' ? (running() ? Runs.active().name : Breaks.label()) : 'Break', changed: () => render() });
+    Breaks.mount({
+      doc: () => DOC, title: () => 'Break', enabled: breakOn, toast,
+      products: () => priced().map((p) => ({ id: p.id, key: p.Key, name: String(p.Product).trim(), docPrice: p.Box_Price })),
+      // While the visitor types in the price box, only the totals change (the inputs keep focus); a change from
+      // another page redraws the box.
+      changed: () => { redrawBreakbar(); render(); },
+      imported: () => { BreakNav.setPage(null); Runs.pick(null); },
+    });
+    Runs.mount({ doc: () => DOC, toast, changed: () => { renderBreakbar(); render(); } });
+    BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
+      docs: () => running() ? runDocs() : Breaks.docs(), failed: failedHtml });
+    bind();
+    renderBreakbar(); render();
+    Steps.mount({ page: 'break', sig: 'break', view: () => ({ tab: BreakNav.page() || 'break', list: GroupView.at() }), show: (v) => { BreakNav.setPage(v.tab); GroupView.show(v.list); } });
+    // Coming back by the browser's Back, the place on the page is found once there's a page of that length.
+    try { const t = JSON.parse(sessionStorage.getItem('cl:trail')), y = t.list[t.pos].all.at(-1).y; if (y > 0 && viewState() === 'wait') S.backTo = y; } catch (e) {}
+    for (const k of ['wheel', 'touchstart', 'pointerdown', 'keydown']) document.addEventListener(k, () => { S.backTo = 0; }, { capture: true, passive: true });
+    document.addEventListener('click', (e) => { if (e.target.closest('[data-retry]')) { S.retried = true; Sets.retry(); } });
+    Sets.start(arrived);
+    // A pull logged in a checklist shows here within 20 seconds, or as soon as this page is shown again.
+    setInterval(checkPulls, 20000);
+    document.addEventListener('visibilitychange', checkPulls);
+  }
+  // The break's box again, after something has arrived: what's being typed, chosen or in focus there stays.
+  function refreshBreakbar() {
+    const bar = $('#breakbar'), a = bar.contains(document.activeElement) ? document.activeElement : null;
+    if (S.wasEditing === Breaks.editing() && barHtml() === S.breakHtml) { updatePrice(); return; }
+    if (!a) { const typed = $('#badd')?.value; renderBreakbar(); if (typed && $('#badd')) $('#badd').value = typed; return; }
+    const data = [...a.attributes].find((x) => x.name.startsWith('data-')), own = a.id ? '#' + CSS.escape(a.id) : a.classList[0] ? '.' + a.classList[0] : data ? `[${data.name}="${CSS.escape(data.value)}"]` : a.localName;
+    const line = a.closest('[data-prod], [data-lost]'), at = !line ? '' : line.dataset.prod ? `[data-prod="${line.dataset.prod}"] ` : `[data-lost="${CSS.escape(line.dataset.lost)}"] `;
+    const input = a.localName === 'input', was = input && [a.value, a.selectionStart, a.selectionEnd], open = S.addOpen, idx = S.addIdx;
+    renderBreakbar();
+    const el = bar.querySelector(at + own); if (!el) return;
+    el.focus({ preventScroll: true });
+    if (input) { el.value = was[0]; el.setSelectionRange(was[1], was[2]); }
+    S.addOpen = open; S.addIdx = idx;
+  }
+  function redrawBreakbar() {
+    const typing = $('#breakbar').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+    if (typing && S.wasEditing === Breaks.editing()) updatePrice(); else renderBreakbar();
+  }
+  // Every card keeps the doc's teams; watchlists only mark players (shared/watchlists.js). Here each card goes to its players' spots, which are the break's custom spots, else their
+  // teams (a team break) or their own names (a player break). So here a "team" in the stats is a spot.
+  function applyTeams() {
+    D.basePlayerTeam = teamsInBreak();
+    const from = { cards: D.cards, basePlayerTeam: D.basePlayerTeam, baseTint: D.baseTint, players: D.players };
+    Object.assign(D, MyTeams.assign(from, []), { teamTint: new Map(D.baseTint), customColor: new Map() });
+    buildModel(); D.baseModel = D.model;
+    if (breakOn()) {
+      const spots = Breaks.spots();
+      Object.assign(D, MyTeams.assign(from, spots, Breaks.type() === 'player'),
+        { customColor: new Map(spots.map((x) => [x.name, spotColor(x)])) });
+      D.teamTint = new Map([...D.baseTint, ...spots.map((x) => [x.name, MyTeams.tintOf(D.customColor.get(x.name))])]);
+      buildModel();
+    }
+    D.spotSig = spotSig();
+  }
+  // Each player's own team, from her single-team cards in the break's sets, the only ones joined: a player who moved
+  // between two sets belongs, in a break of one of them, to the team she has there.
+  function teamsInBreak() {
+    const m = new Map();
+    for (const c of D.cards) if (c.baseTeams.length === 1) for (const n of c.playerNames) if (!m.has(n)) m.set(n, c.baseTeams[0]);
+    return m;
+  }
+  // A custom spot's color is its players' team's; with several teams, the color midway between them (owner, Dec 21).
+  // Its own stored color is only for players whose teams have none.
+  function spotColor(spot) {
+    const teams = new Set(D.players.filter((p) => spot.players.some((x) => MyTeams.norm(x) === MyTeams.norm(p))).map(teamOf));
+    const colors = [...teams].map((t) => D.baseColor.get(t) || D.baseTint.get(t)).filter((c) => /^#[0-9a-f]{6}$/i.test(c || ''));
+    return colors.length ? midColor(colors) : spot.color;
+  }
+  // The even mix of some hex colors, in OKLab so that it looks midway to the eye.
+  function midColor(colors) {
+    if (colors.length === 1) return colors[0];
+    const m = [0, 0, 0];
+    for (const c of colors) {
+      const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(c.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+      const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), a = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), z = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+      m[0] += (.2104542553 * l + .793617785 * a - .0040720468 * z) / colors.length;
+      m[1] += (1.9779984951 * l - 2.428592205 * a + .4505937099 * z) / colors.length;
+      m[2] += (.0259040371 * l + .7827717662 * a - .808675766 * z) / colors.length;
+    }
+    const l = (m[0] + .3963377774 * m[1] + .2158037573 * m[2]) ** 3, a = (m[0] - .1055613458 * m[1] - .0638541728 * m[2]) ** 3, z = (m[0] - .0894841775 * m[1] - 1.291485548 * m[2]) ** 3;
+    return '#' + [4.0767416621 * l - 3.3077115913 * a + .2309699292 * z, -1.2684380046 * l + 2.6097574011 * a - .3413193965 * z, -.0041960863 * l - .7034186147 * a + 1.707614701 * z]
+      .map((v) => { const x = Math.min(1, Math.max(0, v)); return Math.round(255 * (x <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055)).toString(16).padStart(2, '0'); }).join('');
+  }
+  // What the cards' teams were last set from: the break's type and custom spots.
+  const spotSig = () => breakOn() ? Breaks.type() + JSON.stringify([Breaks.spots(), D.docs]) : '';
+  function buildModel() { SetData.touch(D); D.boxCache = new Map(); D.model = SetData.model(D); }
+  // The numbers in use: only the cards, parallels and 1/1s in the products with a box counted (the whole set until a box
+  // is counted).
+  function M() {
+    const ids = priced().filter((p) => Breaks.line(p.id).qty > 0).map((p) => p.id);
+    return ids.length ? SetData.model(D, ids, true) : D.model;
+  }
+  // What one box of a product holds for each team and player (shared/stats.js boxModel), or null without Box_Facts.
+  function boxOf(pid) {
+    if (!D.boxCache.has(pid)) D.boxCache.set(pid, SetStats.boxModel(SetData.inputs(D), pid, D.facts.get(pid), Sets.settingsOf(pid)));
+    return D.boxCache.get(pid);
+  }
+  // A product's own shares: its box (Box_Facts), else the card-point shares of the cards in that product.
+  function productShares(pid, kind) {
+    const bm = boxOf(pid);
+    if (bm) return new Map([...bm[kind]].map(([n, v]) => [n, v / bm.total]));
+    const m = SetData.model(D, [pid], true);
+    return new Map(SetStats.rankRows(m, kind, 'value').map((r) => [r.name, r.share]));
+  }
+  // Each spot's exact cost: each line (count × box price) splits by its own box, and Other costs and Fees by the same
+  // proportions. Before any box has a price, they split by the boxes themselves.
+  function exactCosts(kind) {
+    if (S.price == null) return null;
+    const lines = priced().map((p) => ({ p, b: Breaks.line(p.id) })).filter((x) => x.b.qty > 0);
+    if (!lines.length) return null;
+    const some = lines.some((x) => x.b.price > 0), out = new Map();
+    for (const { p, b } of lines) for (const [n, s] of productShares(p.id, kind)) out.set(n, (out.get(n) || 0) + s * b.qty * (some ? b.price || 0 : 1));
+    const sum = [...out.values()].reduce((a, v) => a + v, 0);
+    for (const [n, v] of out) out.set(n, sum > 0 ? S.price * v / sum : 0);
+    return out;
+  }
+  // Spot costs in whole dollars that add up to the break price (rounded to the dollar): each spot's exact cost (its
+  // share of the price), rounded down, then the dollars left over one each to the biggest spots. kind: 'team' or 'player'.
+  function spotCosts(kind, exact) {
+    const rows = exact ? [...exact].map(([name, v]) => ({ name, share: v / S.price })).sort((a, b) => b.share - a.share || a.name.localeCompare(b.name))
+      : SetStats.rankRows(M(), kind, 'value'), total = Math.round(S.price);
+    const out = new Map(rows.map((r) => [r.name, Math.floor(r.share * S.price)]));
+    let left = total - [...out.values()].reduce((a, b) => a + b, 0);
+    for (let i = 0; left > 0 && rows.length; i = (i + 1) % rows.length, left--) out.set(rows[i].name, out.get(rows[i].name) + 1);
+    return out;
+  }
+  const dollars = (n) => '$' + Math.round(n).toLocaleString('en-US');
+
+  // ---------- order ----------
+  const teamAZ = (a, b) => (D.customNames.has(b.name) - D.customNames.has(a.name)) || a.name.localeCompare(b.name);
+  // Teams or players in display order. Sorted by a number: by that number (shares, with half credit for shared cards),
+  // ranked by it, with equal numbers sharing a rank (1, 2, 2, 4). Sorted A–Z: custom spots first, then by name, with no
+  // rank (rank = '').
+  function ordered(kind) {
+    let list = SetStats.rankRows(M(), kind, 'value');
+    // Priced from Box_Facts: each row's share is its share of the break's cost, and the rows follow it.
+    const ex = S.exact && S.exact[kind];
+    if (ex) list = list.map((r) => ({ ...r, share: (ex.get(r.name) || 0) / S.price })).sort((a, b) => b.share - a.share || a.name.localeCompare(b.name));
+    if (sortBy() === 'name') return held(kind, list.map((r) => ({ ...r, rank: '' })).sort(kind === 'team' ? teamAZ : (a, b) => a.name.localeCompare(b.name)));
+    return held(kind, Ranks.ranked(list));
+  }
+  // While a break is being edited, spots keep their places as custom spots are made and undone, and sort again on Save
+  // (owner, Dec 21). Changing the boxes, the type or the sort sorts them at once (S.order = null).
+  function held(kind, list) {
+    if (kind !== 'team' || !editing()) return list;
+    if (!S.order) { S.order = list.map((r) => r.name); return list; }
+    const at = new Map(S.order.map((n, i) => [n, i]));
+    return [...list].sort((a, b) => (at.has(a.name) ? at.get(a.name) : 1e9) - (at.has(b.name) ? at.get(b.name) : 1e9));
+  }
+
+  // ---------- rendering ----------
+  // A player's own team, whatever group she's in here.
+  function teamOf(name) {
+    const x = D.model.player.get(name);
+    return D.basePlayerTeam.get(name) || (x && x.cards[0] && x.cards[0].baseTeams[0]) || '';
+  }
+  // A player's spot; one seen only on shared cards goes under the first spot of her first card.
+  function homeOf(name) {
+    const t = D.playerTeam.get(name); if (t) return t;
+    const x = M().player.get(name) || D.model.player.get(name);
+    return x && x.cards[0] && x.cards[0].teams[0] || '';
+  }
+  // A row's number for screen readers: its cost, or its value until there's a price.
+  const said = (r, kind) => S.price != null ? `cost ${dollars(S.costs[kind].get(r.name) || 0)}, ${pct1(r.share)} of the break's value` : `Value % ${pct1(r.share)}`;
+
+  // ---------- the break (decided Dec 17 and 21) ----------
+  // A summary bar (the break's total; a chip per counted line; Edit break, Start break). The name is in the header.
+  // In edit mode the break's details take its place: the name, the type, and what it costs, added up in order:
+  //   Boxes        the counted lines only: a price, a Quantity field (type a number; ↑/↓ for one more or fewer), the
+  //                line's total and × to remove it (asks first). "Add a box" takes the other products by typing. A box
+  //                with no price counts as $0.
+  //   Other costs  a flat amount, always there (owner, Dec 21)
+  //   Fees         a percentage of the boxes and Other costs together, always there
+  //   Total        what the spots split
+  const priced = () => D.products.filter((p) => String(p.Product ?? '').trim());
+  const LOST = 'Renamed or removed';
+  // The break's total, once all of its sets are here.
+  const total = () => { const t = Breaks.total(), off = viewState() !== 'ok'; return { ...t, price: off ? null : t.price, off: off || t.lost > 0 }; };
+  const total0 = (t) => t.price != null ? money(t.price) : t.off ? '$—' : '$0';
+  const pname = (p) => String(p.Product).trim();
+  const fmtPrice = (n) => n == null ? '' : n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  const counted = () => priced().filter((p) => Breaks.line(p.id).qty > 0);
+  const boxesOf = (n) => `${n} box${n === 1 ? '' : 'es'}`;
+  const typeName = (t) => t === 'player' ? 'Player break' : 'Team break';
+  // A box's name. Where the header has no room for the break's checklists, it's the link to its own.
+  function boxName(id, name) {
+    const set = Nav.tight() && Sets.setOf(id), at = set && Sets.years().flatMap((y) => y.sets).find((x) => x.doc === set.doc);
+    return at ? `<a href="${esc(at.url)}" target="_top">${esc(name)}</a>` : esc(name);
+  }
+  function summaryHtml() {
+    if (running()) {
+      const r = Runs.active(), lines = r.boxes.split(', '), ids = r.products || [];
+      const html = Runs.summaryHtml('').replace('Delete this run?', r.finished ? 'Delete this break?' : 'Delete this run?');
+      // A run keeps its boxes as one line of text, in its products' order.
+      return ids.length !== lines.length ? html : html.replace(`<span class="bchip">${esc(r.boxes)}</span>`, () => lines.map((x, i) => { const [, n, name] = /^(\d+ × )(.*)$/.exec(x) || [0, '', x]; return `<span class="bchip">${n}${boxName(ids[i], name)}</span>`; }).join(''));
+    }
+    const t = total(), o = Breaks.other();
+    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${boxName(p.id, pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + Breaks.lost().map((x) => `<span class="bchip lost">${x.qty} × ${esc(x.name)} · ${LOST}</span>`).join('') + Breaks.waiting().map((x) => `<span class="bchip">${x.qty} × ${esc(x.name)}</span>`).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}%${t.off ? '' : ` · ${money(t.fees)}`}</span>` : '');
+    return `<div class="bsum1"><b id="btotal">${total0(t)}</b><small>${typeName(Breaks.type())} · ${boxesOf(t.boxes)}</small></div>
+      <div class="bchips">${chips}</div><div class="racts"><button class="bbtn" id="bedit">Edit break</button>${t.price != null ? '<button class="bbtn dark" id="bstart">Start break</button>' : ''}</div>`;
+  }
+  function resetView() { S.open = new Set(); S.pins.clear(); S.q = ''; $('#q').value = ''; }
+  // Start a run of the current break: its spots as they are now, biggest first, with their costs, players and card counts.
+  function startRun() {
+    if (!S.costs) return;
+    const by = membersBySpot(), cost = (k, n) => S.costs[k].get(n) || 0;
+    const spots = ordered('team').map((r) => { return {
+      name: spotLabel(r.name), color: colorOf(r.name), custom: D.customNames.has(r.name), base: cost('team', r.name),
+      players: (by.get(r.name) || []).map((p) => [p.name, cost('player', p.name)]) }; }).sort((a, b) => b.base - a.base);
+    const x = { name: Breaks.label(), breakId: Breaks.id(), type: Breaks.type(), set: [...new Set(counted().map((p) => Sets.setOf(p.id).name))].join(' + '), boxes: counted().map((p) => `${Breaks.line(p.id).qty} × ${pname(p)}`).join(', '), products: counted().map((p) => p.id), spots };
+    resetView(); Runs.start(x); $('#q').focus({ preventScroll: true });
+  }
+  function startEdit(how) {
+    clearSel(); S.ask = null; S.addOpen = false; S.order = null; S.pins.clear(); S.q = ''; $('#q').value = '';
+    how(); Runs.pick(null); renderBreakbar(); $('#bnamein')?.focus();
+  }
+  // Leave edit mode: the page works as normal again, sorted by the break as it now is.
+  function endEdit(how) {
+    clearSel(); S.ask = null; S.order = null; S.q = ''; $('#q').value = '';
+    how(); renderBreakbar(); ($('#bedit') || $('#bmenu') || $('#bnew'))?.focus({ preventScroll: true });
+  }
+  function lineHtml(p) {
+    const b = Breaks.line(p.id), name = esc(pname(p));
+    const note = SetStats.boxNote(boxOf(p.id)).replaceAll(Sets.setOf(p.id).name + ' · ', '');
+    const info = note ? `<button type="button" class="binfo" aria-label="${name} box" aria-expanded="false" aria-describedby="btip-${p.id}">${INFO_ICON}</button><span class="btip" role="tooltip" id="btip-${p.id}">${esc(note)}</span>` : '';
+    if (S.ask === p.id) return `<div class="bline ask" data-prod="${p.id}"><span class="bname"><strong>Remove ${name}?</strong></span><span class="bact"><button class="link" data-keep>Keep</button><button class="bbtn dark" data-rmyes>Remove</button></span></div>`;
+    return `<div class="bline" data-prod="${p.id}">
+      <span class="bname"><strong>${name}</strong>${info}</span>
+      <span class="money"><span aria-hidden="true">$</span><input type="text" class="bprice" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="${name} box price" value="${esc(fmtPrice(b.price))}"></span>
+      <span class="step"><button type="button" tabindex="-1" data-step="-1" aria-label="One fewer ${name} box">−</button><input class="bqty" inputmode="numeric" autocomplete="off" aria-label="${name} quantity" value="${b.qty}"><button type="button" tabindex="-1" data-step="1" aria-label="One more ${name} box">+</button></span>
+      <span class="bsum"></span><button class="brm" data-rm aria-label="Remove ${name}">${XI}</button></div>`;
+  }
+  // Other costs and Fees: always shown, so there's nothing to add or remove.
+  const costHtml = (id, name, label, value, pre, post) => `<div class="bline bcost"><label class="bname" for="${id}"><strong>${name}</strong></label>
+      <span class="money">${pre ? `<span aria-hidden="true">${pre}</span>` : ''}<input type="text" id="${id}" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="${label}" value="${esc(value)}">${post ? `<span aria-hidden="true">${post}</span>` : ''}</span>
+      <span class="bsum" id="${id}sum"></span></div>`;
+  const money0 = (x) => x ? money(x) : '$0';
+  // A box whose product was renamed or removed in its set: to replace with another, or remove. Until then the break has
+  // no total, no spot costs and no Start break. A box whose set hasn't arrived is shown the same way, to remove only.
+  function lostHtml(x) {
+    const name = esc(x.name), wait = x.state === 'wait' || x.state === 'bad', opts = wait ? [] : priced().filter((p) => !Breaks.line(p.id).qty);
+    if (S.ask === x.key) return `<div class="bline ask" data-lost="${esc(x.key)}"><span class="bname"><strong>Remove ${name}?</strong></span><span class="bact"><button class="link" data-keep>Keep</button><button class="bbtn dark" data-rmyes>Remove</button></span></div>`;
+    return `<div class="bline ${wait ? 'waits' : 'lost'}" data-lost="${esc(x.key)}"><span class="bname"><strong>${x.qty} × ${name}</strong><small>${wait ? x.bad ? 'Loading failed' : 'Loading…' : LOST}</small></span>
+      ${opts.length ? `<select class="bswap" aria-label="Replace ${name}"><option value="">Replace with…</option>${opts.map((p) => `<option value="${p.id}">${esc(pname(p))}</option>`).join('')}</select>` : ''}<button class="brm" data-rm aria-label="Remove ${name}">${XI}</button></div>`;
+  }
+  const parsePct = (v) => { const n = parseFloat(String(v).replace(/[%\s,]/g, '')); return n > 0 ? n : null; };
+  const fmtPct = () => Breaks.fee() != null ? String(Breaks.fee()) : '';
+  // What "Add a box" offers: products not counted yet; typing narrows the list.
+  function addOptions() {
+    const q = MyTeams.norm($('#badd') ? $('#badd').value : '');
+    const opts = priced().filter((p) => !Breaks.line(p.id).qty).map((p) => ({ id: p.id, name: pname(p) }));
+    return q ? opts.filter((o) => MyTeams.norm(o.name).includes(q)) : opts;
+  }
+  function addList() {
+    const box = $('#baddlist'); if (!box) return;
+    const opts = S.addOpen ? addOptions() : [], more = S.addOpen && Sets.productsState() === 'wait';
+    // The one chosen stays chosen as more boxes arrive.
+    const was = box.querySelector('[aria-selected="true"]'), at = was && S.addWas === S.addIdx ? opts.findIndex((o) => String(o.id) === was.dataset.add) : -1;
+    if (at >= 0 && S.addQ === $('#badd').value) S.addIdx = at;
+    if (S.addIdx >= opts.length) S.addIdx = 0;
+    S.addWas = S.addIdx; S.addQ = $('#badd').value;
+    box.hidden = !opts.length && !more; $('#badd').setAttribute('aria-expanded', !box.hidden);
+    box.innerHTML = opts.map((o, i) => `<li role="option" id="bopt-${i}" data-add="${o.id}" aria-selected="${i === S.addIdx}">${esc(o.name)}</li>`).join('') + (more ? '<li class="more" role="option" aria-disabled="true" aria-selected="false">Loading…</li>' : '');
+    $('#badd').setAttribute('aria-activedescendant', opts.length ? 'bopt-' + S.addIdx : '');
+  }
+  function addBox(id) {
+    S.addOpen = false; S.order = null;
+    Breaks.setQty(Number(id), 1); renderBreakbar();
+    const q = document.querySelector(`#breakbar [data-prod="${id}"] ${Breaks.line(Number(id)).price == null ? '.bprice' : '.bqty'}`); if (q) { q.focus(); q.select(); }
+  }
+  function renderBreakbar() {
+    if (!window.Breaks || !D.mounted) return;
+    S.wasEditing = Breaks.editing();
+    $('#breakbar').innerHTML = S.breakHtml = barHtml();
+    updatePrice();
+  }
+  function barHtml() {
+    if (!Breaks.editing()) return `<div class="bsummary" id="bsummary">${summaryHtml()}</div>`;
+    const lines = counted().map(lineHtml).join('') + [...Breaks.lost(), ...Breaks.waiting()].map(lostHtml).join(''), more = Sets.productsState() !== 'ok' || priced().some((p) => !Breaks.line(p.id).qty), t = Breaks.type();
+    return `<div class="beditor" id="beditor">
+      <div class="bform"><label>Name<input id="bnamein" autocomplete="off" maxlength="60" value="${esc(Breaks.name())}" placeholder="${esc(Breaks.boxLabel())}"></label>
+        <span class="bfield"><span id="btypel">Type</span><span class="seg" role="group" aria-labelledby="btypel"><button data-btype="team" aria-pressed="${t === 'team'}">Team</button><button data-btype="player" aria-pressed="${t === 'player'}">Player</button></span></span></div>
+      <div class="bhead"><h2 id="bhead">Boxes</h2><span class="bsub" id="bboxsum"></span></div>
+      ${lines ? `<div class="bcols" aria-hidden="true"><span></span><span>Price</span><span>Quantity</span><span></span><span></span></div>${lines}` : ''}
+      ${more ? `<div class="baddw"><input id="badd" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="baddlist" autocomplete="off" placeholder="+ Add a box" aria-label="Add a box"><ul class="baddlist" id="baddlist" role="listbox" aria-label="Boxes to add" hidden></ul></div>` : ''}
+      ${Sets.productsState() === 'bad' ? failedHtml(Sets.failed()) : ''}
+      <div class="bcosts">${costHtml('price', 'Other costs', 'Other costs', fmtPrice(Breaks.other()), '$', '')}${costHtml('fee', 'Fees', 'Fees, percent', fmtPct(), '', '%')}
+        <div class="btot"><h2>Total</h2><b id="btotal2"></b></div></div>
+      ${Breaks.isNew() ? '' : `<div class="bfoot"><span class="bact">${S.ask === 'delete' ? '<span class="bq">Delete break?</span><button class="link" data-keep>Keep</button><button class="bbtn dark" data-delyes>Delete</button>' : '<button class="link" id="bdelete">Delete break</button>'}</span></div>`}</div>`;
+  }
+  // Recount the lines and the totals (inputs being typed in aren't redrawn, so they keep focus).
+  function updatePrice() {
+    if (!window.Breaks || !D.mounted) return;
+    for (const line of document.querySelectorAll('#breakbar .bline[data-prod]:not(.ask)')) {
+      const b = Breaks.line(Number(line.dataset.prod)), q = line.querySelector('.bqty');
+      if (q !== document.activeElement) q.value = b.qty;
+      line.querySelector('[data-step="-1"]').disabled = b.qty <= 1;
+      line.querySelector('.bsum').textContent = money((b.price || 0) * b.qty);
+    }
+    const t = total();
+    S.price = running() ? null : t.price; S.boxCount = t.boxes;
+    const sum = $('#bsummary'); if (sum && !sum.contains(document.activeElement)) sum.innerHTML = summaryHtml();
+    const t2 = $('#btotal2'); if (t2) t2.textContent = total0(t);
+    if ($('#pricesum')) { $('#bboxsum').textContent = t.off ? '$—' : money0(t.boxCost); $('#pricesum').textContent = money0(Breaks.other()); $('#feesum').textContent = t.off && Breaks.fee() != null ? '$—' : money0(t.fees); }
+    const nm = $('#bnamein'); if (nm) nm.placeholder = Breaks.boxLabel();
+  }
+
+  function renderControls() {
+    $('#viewbar').innerHTML = View.controls(offered());
+    updateViewBtn();
+  }
+
+  // ---------- edit mode: selecting spots and players (decided Dec 21) ----------
+  // Cards (or rows) and the players in an opened spot are selectable, and the controls bar offers what fits the
+  // selection. The bar is the sticky toolbar: Search, what's selected with its actions, Cancel and Save. So the break's
+  // details can scroll away while the controls stay put.
+  //   Custom spot       puts every player selected (a whole team, spots, or one player) in one named spot
+  //   Spot for each     (team breaks) gives every player selected a spot of her own, named after her
+  //   Remove from spot  sends players back to their default spots
+  //   Rename, Delete    a custom spot; deleting it sends all its players back
+  //   Group low costs   (player breaks, with nothing selected) puts the players under an amount in their teams' Others
+  //   Select the other N   (player breaks) turns the selection into every other player's spot, to group the rest
+  function clearSel() { S.sel = { spots: new Set(), players: new Set() }; S.naming = null; S.eask = null; S.low = null; S.others = false; S.names = false; }
+  // In a team break, a team that has lost players of this break to custom spots holds the rest of the team, and is
+  // labeled so: "Washington Spirit - Others" (owner, Dec 21). Its key stays the team's name.
+  const REST = ' - Others', othersName = (team) => (team + REST).slice(0, 40);
+  function restTeams() {
+    if (Breaks.type() !== 'team') return new Set();
+    return new Set([...M().player.keys()].filter((p) => D.customNames.has(homeOf(p))).map(teamOf));
+  }
+  const spotLabel = (n) => S.rest && S.rest.has(n) && !D.customNames.has(n) && !D.customNames.has(othersName(n)) ? n + REST : n;
+  const customOf = (name) => Breaks.spots().find((x) => x.name === name);
+  const customWith = (player) => { const k = MyTeams.norm(player); return Breaks.spots().find((x) => x.players.some((p) => MyTeams.norm(p) === k)); };
+  // Each spot's players in this break, biggest first.
+  function membersBySpot() {
+    const m = new Map();
+    for (const p of ordered('player')) { const t = homeOf(p.name); if (!m.has(t)) m.set(t, []); m.get(t).push(p); }
+    return m;
+  }
+  // Every player selected. A custom spot brings its whole list, players from products this break leaves out included.
+  function chosen() {
+    const by = membersBySpot(), out = new Set();
+    for (const n of S.sel.spots) { const c = customOf(n); for (const p of c ? c.players : (by.get(n) || []).map((x) => x.name)) out.add(p); }
+    for (const p of S.sel.players) out.add(p);
+    return [...out];
+  }
+  // A spot's page (shared/group.js): its cost and its players', and its cards in the boxes counted. In a running break,
+  // its asking price and cost as they stand there (lib/runs.js).
+  function spotSpec(id) {
+    if (editing()) return null;
+    const wait = viewState() !== 'ok';
+    if (running()) {
+      const x = Runs.spot(Number(id)); if (!x) return null;
+      const names = new Set(x.players.map((p) => p.name)), product = x.products ? new Set(x.products) : null;
+      return { ...x, product, cards: wait ? [] : GroupView.cardsIn((c) => c.playerNames.length ? c.playerNames.some((n) => names.has(n)) : c.baseTeams.includes(x.team), product), team: x.players.length > 1 && !x.custom, plain: true };
+    }
+    if (wait) return { label: 'Spots', items: [], id, name: id, mark: GroupView.dot('#D6D2C9'), nums: [], count: '', players: [], cards: [], plain: true };
+    const spots = ordered('team'), me = spots.find((r) => r.name === id); if (!me) return null;
+    const fig = (r, kind) => S.price != null ? dollars(S.costs[kind].get(r.name) || 0) : pct1(r.share), n = counted();
+    const product = n.length ? new Set(n.map((p) => p.id)) : null;
+    return { label: 'Spots', items: spots.map((r) => ({ id: r.name, name: spotLabel(r.name), mark: GroupView.dot(colorOf(r.name)), figure: fig(r, 'team') })), id, name: spotLabel(id), mark: GroupView.dot(colorOf(id)),
+      nums: S.price != null ? [[fig(me, 'team'), 'cost'], [pct1(me.share), 'of break']] : [[fig(me, 'team'), 'of value']], players: (membersBySpot().get(id) || []).map((p) => ({ name: p.name, figure: fig(p, 'player') })),
+      cards: GroupView.cardsIn((c) => c.teams.includes(id), product), product, team: Breaks.type() === 'team' && !D.customNames.has(id), plain: true };
+  }
+  // Drop anything selected that this break no longer shows.
+  function pruneSel() {
+    const spots = new Set(M().team.keys()), players = new Set(M().player.keys());
+    for (const n of S.sel.spots) if (!spots.has(n)) S.sel.spots.delete(n);
+    for (const n of S.sel.players) if (!players.has(n)) S.sel.players.delete(n);
+    if (!S.sel.spots.size && !S.sel.players.size) { S.naming = null; S.names = false; if (S.eask === 'spot') S.eask = null; }
+  }
+  function changeSel(f) { f(S.sel); S.naming = null; S.eask = null; S.low = null; S.others = false; render(); }
+  function toggleSpot(name) {
+    changeSel((x) => { if (x.spots.delete(name)) return; x.spots.add(name); for (const p of [...x.players]) if (homeOf(p) === name) x.players.delete(p); });
+    $(`#list [data-selspot="${CSS.escape(name)}"]`)?.focus({ preventScroll: true });
+  }
+  // A player inside a selected spot shows as selected; taking her out leaves the spot's other players selected.
+  function togglePlayer(name) {
+    const home = homeOf(name);
+    changeSel((x) => {
+      if (x.spots.delete(home)) { for (const p of membersBySpot().get(home) || []) if (p.name !== name) x.players.add(p.name); return; }
+      if (!x.players.delete(name)) x.players.add(name);
+    });
+    $(`#list [data-selplayer="${CSS.escape(name)}"]`)?.focus({ preventScroll: true });
+  }
+  function selectOthers() {
+    const rest = ordered('team').map((r) => r.name).filter((n) => !S.sel.spots.has(n) && !D.customNames.has(n));
+    changeSel((x) => { x.players.clear(); x.spots = new Set(rest); });
+    S.others = true; renderEditbar(); $('#eadd')?.focus();
+  }
+  // A name to start from: the custom spot being added to, one player's name, the teams' or players' names joined, or
+  // Others for the rest of a player break.
+  function nameFor(players) {
+    const { spots } = S.sel, customs = [...spots].filter((n) => D.customNames.has(n));
+    if (customs.length === 1 && spots.size + S.sel.players.size > 1) return customs[0];
+    if (S.others) return 'Others';
+    if (players.length === 1) return players[0];
+    const parts = Breaks.type() === 'team' && !S.sel.players.size ? [...spots].map((n) => n.replace(/ (FC|SC|CF)$/, '')) : players.map((n) => n.split(' ').pop());
+    const name = parts.join(' + ');
+    return parts.length <= 3 && name.length <= 40 ? name : '';
+  }
+  // A custom spot can't share a name with a team, a player outside it, or another custom spot that stays.
+  function spotNameTaken(name, players, except) {
+    const k = MyTeams.norm(name), mine = new Set(players.map(MyTeams.norm));
+    const all = Sets.names();
+    return [...all.teams].some((t) => MyTeams.norm(t) === k || MyTeams.norm(t + REST) === k) || [...all.players].some((p) => MyTeams.norm(p) === k && !mine.has(k))
+      || Breaks.spots().some((x) => x.id !== except && MyTeams.norm(x.name) === k && x.players.some((p) => !mine.has(MyTeams.norm(p))));
+  }
+  const showSpot = (name) => { const el = $(`#list [data-selspot="${CSS.escape(name)}"]`); if (el) { el.focus({ preventScroll: true }); el.closest('.group').scrollIntoView({ block: 'nearest' }); } };
+  function submitName() {
+    const name = $('#ename').value.replace(/\s+/g, ' ').trim();
+    if (!name) { $('#ename').focus(); return; }
+    if (S.naming === 'rename') {
+      const old = [...S.sel.spots][0], c = customOf(old); if (!c) return;
+      if (name === old) { clearSel(); render(); showSpot(old); return; }
+      if (spotNameTaken(name, c.players, c.id)) { toast(`“${name}” is already in use`); $('#ename').select(); return; }
+      if (S.order) S.order = S.order.map((n) => n === old ? name : n);
+      if (S.open.delete(old)) S.open.add(name);
+      clearSel(); Breaks.renameSpot(c.id, name); showSpot(name);
+      return;
+    }
+    const players = chosen();
+    if (spotNameTaken(name, players)) { toast(`“${name}” is already in use`); $('#ename').select(); return; }
+    // The new spot takes the first selected spot's place, or the one after it when only some of its players move.
+    if (S.order) {
+      const at = [...[...S.sel.spots].map((n) => S.order.indexOf(n)), ...[...S.sel.players].map((p) => S.order.indexOf(homeOf(p)) + 1)].filter((i) => i >= 0);
+      const i = at.length ? Math.min(...at) : S.order.length, next = S.order.map((n) => n === name ? null : n);
+      next.splice(i, 0, name); S.order = next.filter((n) => n != null);
+    }
+    clearSel(); S.open = new Set(); S.q = ''; $('#q').value = '';
+    Breaks.addSpot(name, players); showSpot(name);
+    toast(`${name} · ${players.length} player${players.length === 1 ? '' : 's'}`);
+  }
+  // Each player selected gets her own custom spot, right after the spot she leaves, biggest first. One who has a spot to
+  // herself keeps it.
+  function spotForEach() {
+    const alone = (p) => { const c = customWith(p); return c && c.players.length === 1; };
+    const names = ordered('player').map((r) => r.name).filter((p) => S.sel.players.has(p) && !alone(p));
+    // A spot with her name that she's in is renamed as she leaves it (lib/breaks.js); one she isn't in keeps the name.
+    const clash = names.find((p) => Breaks.spots().some((x) => MyTeams.norm(x.name) === MyTeams.norm(p) && x !== customWith(p)));
+    if (clash) { toast(`“${clash}” is already in use`); return; }
+    const all = [...S.sel.players], home = new Map(names.map((p) => [p, homeOf(p)]));
+    if (S.order) S.order = [...S.order.flatMap((n) => [n, ...names.filter((p) => home.get(p) === n)]), ...names.filter((p) => !S.order.includes(home.get(p)))];
+    clearSel(); S.open = new Set(); S.q = ''; $('#q').value = '';
+    if (names.length) Breaks.addSpots(names.map((p) => ({ name: p, players: [p] }))); else render();
+    showSpot(names[0] || customWith(all[0]).name);
+    toast(`${all.length} spots`);
+  }
+  // Low-cost players grouped by team (owner, Dec 23): each one whose own spot costs less than the amount goes to her
+  // team's Others, "Washington Spirit - Others". A team with only one keeps her as she is. Others spots made before are
+  // worked out again; no other custom spot can have such a name (spotNameTaken), and none is touched.
+  function lowPlan(under) {
+    const teamNames = [...Sets.names().teams], auto = Breaks.spots().filter((x) => teamNames.some((t) => othersName(t) === x.name)), names = new Set(auto.map((x) => x.name));
+    const teams = new Map();
+    let cost = 0, players = 0;
+    if (under) for (const { name } of ordered('player')) {
+      const home = homeOf(name), mine = names.has(home), t = teamOf(name);
+      if (!t || (D.customNames.has(home) && !mine)) continue;
+      // Her own cost, which stays the same whichever spot she's in.
+      const c = S.costs.player.get(name) || 0;
+      if (c < under) { if (!teams.has(t)) teams.set(t, []); teams.get(t).push([name, c]); }
+    }
+    const add = [...teams].filter(([, l]) => l.length > 1).map(([t, l]) => { players += l.length; cost += l.reduce((a, [, c]) => a + c, 0); return { name: othersName(t), players: l.map(([n]) => n) }; });
+    // Players of products this break leaves out stay in an Others that's kept.
+    const seen = new Set([...M().player.keys()].map(MyTeams.norm));
+    for (const x of add) { const old = auto.find((s) => s.name === x.name); if (old) x.players.push(...old.players.filter((p) => !seen.has(MyTeams.norm(p)))); }
+    const sig = (l) => JSON.stringify(l.map((x) => [x.name, [...x.players].sort()]).sort((a, b) => a[0].localeCompare(b[0])));
+    return { add, drop: auto.map((x) => x.id), cost, players, changes: sig(add) !== sig(auto) };
+  }
+  function lowNote() {
+    const el = $('#elowwhat'); if (!el) return;
+    const x = lowPlan(parsePrice(S.low)), n = x.add.length;
+    el.innerHTML = `<b>${x.players} player${x.players === 1 ? '' : 's'}</b><small>${n} spot${n === 1 ? '' : 's'} · ${dollars(x.cost)}</small>`;
+    $('#elowgo').disabled = !x.changes;
+  }
+  function groupLow() {
+    const x = lowPlan(parsePrice(S.low)), n = x.add.length; if (!x.changes) return;
+    S.lowLast = S.low; clearSel(); S.open = new Set(); S.order = null; S.q = ''; $('#q').value = '';
+    Breaks.addSpots(x.add, x.drop);
+    if (n) showSpot(x.add[0].name); else $('#elow')?.focus();
+    toast(`${x.players} player${x.players === 1 ? '' : 's'} in ${n} spot${n === 1 ? '' : 's'}`);
+  }
+  // Players going back to their default spots. A spot that wasn't there returns beside the custom spot they came from,
+  // biggest first.
+  function sendBack(spot, how) {
+    clearSel(); how();
+    const order = S.order; S.order = null;
+    const now = ordered('team').map((r) => r.name);
+    if (order) { const back = now.filter((n) => !order.includes(n)), i = order.indexOf(spot); order.splice(i < 0 ? order.length : i + 1, 0, ...back); S.order = order; }
+    if (!customOf(spot)) S.open.delete(spot);
+    render();
+    ($(`#list [data-toggle="${CSS.escape(spot)}"]`) || $('#q')).focus({ preventScroll: true });
+  }
+  function renderEditbar() {
+    const on = editing(), bar = $('#toolbar');
+    bar.classList.toggle('editing', on || running());
+    $('#q').placeholder = on || running() ? 'Search' : 'Search players or teams';
+    $('#esel').hidden = $('#ecancel').hidden = $('#esave').hidden = !on;
+    if (!on) { S.barHtml = ''; $('#esel').innerHTML = ''; return; }
+    const { spots, players } = S.sel, priceOf = (kind, n) => S.costs ? S.costs[kind].get(n) || 0 : 0;
+    const amount = (n) => S.costs ? dollars(n) : '';
+    const n = spots.size + players.size, sum = [...spots].reduce((a, x) => a + priceOf('team', x), 0) + [...players].reduce((a, x) => a + priceOf('player', x), 0);
+    const info = (a, b, more) => `<span class="ewhat">${more ? `<button class="enames" id="enames" aria-expanded="${S.names}" aria-controls="enamelist">${esc(a)}${CARET}</button>` : `<b>${esc(a)}</b>`}<small>${esc(b)}</small></span>`;
+    const line = (...x) => x.filter(Boolean).join(' · ');
+    const X = `<button class="ex" id="eclear" aria-label="Clear selection" title="Clear selection">${XI}</button>`;
+    const wait = viewState() !== 'ok';
+    // A spot being named stays while a set arrives, without its cost.
+    if (wait && S.naming && $('#ename')) { const c = $('#esel .ewhat small'); if (c) c.textContent = ''; S.barHtml = null; return; }
+    let h;
+    if (S.eask === 'discard') h = `<span class="ewhat"><b>Discard changes?</b></span><button data-ekeep>Keep editing</button><button class="ego" id="ediscard">Discard</button>`;
+    else if (wait) h = '<span class="ewhat"></span>';
+    else if (!n) {
+      const k = M().team.size, can = S.price != null && Breaks.type() === 'player' && k > 1;
+      if (!can) S.low = null;
+      h = S.low != null ? `<span class="ewhat" id="elowwhat" aria-live="polite"></span><label class="elow">Under $<input id="elowin" inputmode="decimal" maxlength="6" autocomplete="off" value="${esc(S.lowLast || '10')}"></label><button class="ego" id="elowgo">Group</button><button class="ex" id="elowx" aria-label="Close" title="Close">${XI}</button>`
+        : info(`${k} spot${k === 1 ? '' : 's'}`, S.price != null ? money(S.price) : '') + (can ? '<button id="elow">Group low costs</button>' : '');
+    }
+    else {
+      const names = [...[...spots].map(spotLabel), ...players], one = n === 1 && [...spots, ...players][0], custom = one && spots.size && customOf(one);
+      const what = !players.size ? 'spots' : !spots.size ? 'players' : 'selected';
+      const who = chosen().length, count = `${who} player${who === 1 ? '' : 's'}`;
+      const sub = one ? line(spots.size && (custom || Breaks.type() === 'team') ? count : spots.size ? teamOf(one) : spotLabel(homeOf(one)), amount(sum)) : n <= 2 ? line(`${n} ${what}`, amount(sum)) : amount(sum);
+      h = info(n <= 2 ? names.join(', ') : `${n} ${what}`, sub, n > 2);
+      if (S.naming) h += `<input id="ename" aria-label="Spot name" placeholder="Spot name" maxlength="40" autocomplete="off" value="${esc(S.naming === 'rename' ? one : nameFor(chosen()))}"><button class="ego" id="ecreate">${S.naming === 'rename' ? 'Rename' : 'Create spot'}</button>`;
+      else if (S.eask === 'spot') h = `<span class="ewhat"><b>Delete ${esc(one)}?</b></span><button data-ekeep>Keep</button><button class="ego" id="edelyes">Delete</button>`;
+      else if (custom) h += '<button class="ego" id="erename">Rename</button><button id="edel">Delete</button>';
+      else {
+        const inCustom = !spots.size && [...players].every(customWith), many = who > 1 || Breaks.type() === 'team';
+        if (inCustom) h += '<button class="ego" id="eremove">Remove from spot</button>';
+        if (many) h += `<button${inCustom ? '' : ' class="ego"'} id="eadd">Custom spot</button>`;
+        if (Breaks.type() === 'team' && !spots.size && players.size > 1) h += '<button id="eeach" aria-label="Spot for each"><span class="lg">Spot for each</span><span class="sm">Each</span></button>';
+        if (Breaks.type() === 'player' && spots.size && !S.others) { const rest = [...M().team.keys()].filter((x) => !spots.has(x) && !D.customNames.has(x)).length; if (rest) h += `<button id="eothers" aria-label="Select the other ${rest}"><span class="lg">Select the other</span><span class="sm">Other</span> ${rest}</button>`; }
+      }
+      if (S.eask !== 'spot') h += X;
+      if (S.names && n > 2) h += `<ul class="enamelist" id="enamelist" aria-label="Selected">${[...spots].map((x) => `<li><span>${esc(spotLabel(x))}</span><button data-unspot="${esc(x)}" aria-label="Remove ${esc(spotLabel(x))}">${XI}</button></li>`).join('')}${[...players].map((x) => `<li><span>${esc(x)}</span><button data-unplayer="${esc(x)}" aria-label="Remove ${esc(x)}">${XI}</button></li>`).join('')}</ul>`;
+    }
+    bar.classList.toggle('naming', !!S.naming);
+    // Redrawn only when it changes, so a name being typed keeps its text and focus.
+    if (h !== S.barHtml) {
+      const a = document.activeElement, was = S.barHtml === null && a && a.id === 'ename' ? [a.value, a.selectionStart, a.selectionEnd] : null, typed = $('#ename')?.value, kept = S.barHtml === null && typed != null;
+      S.barHtml = h; $('#esel').innerHTML = h;
+      if (kept && $('#ename')) { $('#ename').value = typed; if (was) { $('#ename').focus({ preventScroll: true }); $('#ename').setSelectionRange(was[1], was[2]); } }
+      if (S.low != null && $('#elowin')) $('#elowin').value = S.low;
+    }
+    if (S.low != null) lowNote();
+  }
+
+  let updateScroll = () => {}, updateViewBtn = () => {}, search = null;
+  function render() {
+    // Something else is shown when the break or run that was here is gone, and that redraws the page.
+    if (BreakNav.settle()) return;
+    // Edit mode is always on the break itself.
+    if (editing()) BreakNav.setPage(null);
+    if (BreakNav.page()) { $('#rcols').hidden = true; BreakNav.render(); updateScroll(); Steps.sync(); return; }
+    renderBreak();
+    BreakNav.render(); updateScroll();
+  }
+  function renderBreak() {
+    const none = !editing() && !running() && Breaks.id() == null;
+    $('#rcols').classList.toggle('none', none);
+    $('#breakbar').hidden = false;
+    const docs = viewDocs(), state = viewState(), wait = state !== 'ok';
+    Sets.need(running() ? runDocs() : docs); S.drawn = viewSig();
+    if (!wait && !(running() && !GroupView.isOpen()) && D.docs !== docs.join()) { join(docs); return; }
+    if (!wait && spotSig() !== D.spotSig) applyTeams();
+    // A run draws itself: its spots are locked, so nothing here is worked out from the set.
+    const run = running();
+    $('#toolbar').classList.toggle('running', run); $('#rsel').hidden = !run;
+    if (!run) { $('#toolbar').hidden = $('#summary').hidden = false; $('#rside').hidden = true; $('#rcols').classList.remove('running'); }
+    if (editing() && !wait) pruneSel();
+    S.rest = wait ? new Set() : restTeams();
+    if (!document.querySelector('#viewsheet[aria-expanded="true"]')) Nav.closeMenu();
+    MyTeams.render(true);
+    renderControls(); renderChips(); search.render();
+    const ex = S.price != null ? { team: exactCosts('team'), player: exactCosts('player') } : null;
+    S.exact = ex && ex.team ? ex : null;
+    S.costs = S.price != null ? { team: spotCosts('team', S.exact && S.exact.team), player: spotCosts('player', S.exact && S.exact.player) } : null;
+    if (GroupView.isOpen()) {
+      // The card and the filter opened on a spot's page come back with its cards.
+      const at = GroupView.at();
+      if (wait) { if (!S.held || S.held.id !== at.id) S.held = at; }
+      else if (S.held) { const was = S.held, a = document.activeElement; S.held = null; if (was.id === at.id && (was.fig || was.card)) { GroupView.show(was); if (a && a.isConnected && a !== document.body) a.focus({ preventScroll: true }); return; } }
+      const page = GroupView.render();
+      if (page && wait) { $('#gv .wstats > div:last-child')?.remove(); $('#gv .gvmain').insertAdjacentHTML('beforeend', stateHtml()); } if (!page) renderControls(); updateScroll(); Steps.sync(); if (page) { $('#list').innerHTML = ''; comeBack(); return; }
+    } else { S.held = null; GroupView.render(); }
+    if (run) { renderEditbar(); Runs.render({ q: S.q, byName: sortBy() === 'name', open: S.open }); updateScroll(); Steps.sync(); return; }
+    // With no box counted there's nothing to split.
+    if (wait) { $('#count').textContent = ''; $('#list').innerHTML = stateHtml(); }
+    else if (none) $('#list').innerHTML = '<div class="empty"><p class="ebig">0 breaks</p></div>'; else if (counted().length) renderRanks(); else { $('#count').textContent = '0 boxes'; $('#list').innerHTML = ''; }
+    renderEditbar();
+    updateScroll(); comeBack(); Steps.sync();
+  }
+  function comeBack() { if (S.backTo && viewState() === 'ok') { const y = S.backTo; S.backTo = 0; window.scrollTo(0, y); } }
+  const priceNote = () => S.price != null ? ` · ${money(S.price)} break` : '';
+  const countedNote = (n, all, what) => (n === all ? `${all} ${what}` : `${n} of ${all} ${what}`) + priceNote();
+  const noMatch = () => { $('#list').innerHTML = '<div class="empty"><p class="ebig">0</p><button class="btn ghost" data-clear-all>Clear filters</button></div>'; };
+  const colorOf = (t) => (D.customColor && D.customColor.get(t)) || D.baseColor.get(t) || D.teamTint.get(t) || '#D6D2C9';
+  const tagOf = (t) => D.customNames.has(t) ? '<span class="ctag">Custom</span>' : '';
+  // What shared/ranks.js draws the spots from: costs, with each one's share beside it; shares until there's a price.
+  function renderRanks() {
+    const cost = S.price != null, share = (r) => pct1(r.share), money = (r, kind) => dollars(S.costs[kind].get(r.name) || 0), fig = cost ? money : share;
+    const h = { teams: ordered('team'), players: ordered('player'), home: homeOf, q: S.q, pins: S.pins, open: S.open, what: 'spots', big: fig, side: cost ? share : () => '', said, fig,
+      color: colorOf, label: (n) => spotLabel(n) === n ? { name: n } : { name: n, rest: REST.trim() }, mark: () => '', tag: tagOf, counts: false, cost,
+      link: (n) => GroupView.openButton(`spot:${n}`, spotLabel(n)), select: editing() ? S.sel : null, sort: sortBy(), sorts: SORTS, kinds: D.kinds, rookies: D.rookies, spots: { custom: (n) => D.customNames.has(n), team: teamOf } };
+    const n = (Breaks.type() === 'player' ? Ranks.players : Ranks.teams)($('#list'), h);
+    $('#count').textContent = countedNote(n, h.teams.length, 'spots');
+    if (!n) noMatch();
+  }
+
+  // Pinned players show as chips under the search box, with Clear all (which also clears the search).
+  function renderChips() {
+    const none = !(S.pins.size || S.q.trim()) || editing() || running();
+    $('#activebar').classList.toggle('bare', none);
+    $('#clear').hidden = none;
+    $('#chips').innerHTML = [...S.pins].map((n) => `<button class="chip" data-player="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}<span aria-hidden="true">${XI}</span></button>`).join('');
+  }
+  function bind() {
+    search = Search.mount({ players: () => viewState() === 'ok' ? [...M().player.keys()].sort() : [], pinned: () => S.pins, label: teamOf, enabled: () => !editing() && !running(), typed: (t) => { S.q = t; render(); }, pin: (n) => { S.pins.add(n); render(); $('#q').focus(); } });
+    $('#chips').onclick = (e) => { const b = e.target.closest('[data-player]'); if (b) { S.pins.delete(b.dataset.player); render(); } };
+    $('#clear').onclick = () => { S.pins.clear(); S.q = ''; $('#q').value = ''; render(); };
+    View.bind($('#viewbar'), () => { S.order = null; render(); });
+    // Phones: Group by, Sort by and Expand all in one View sheet (shared/view.js).
+    updateViewBtn = View.sheetButton($('#viewsheet'), {
+      offered, changed: () => { render(); }, actions: () => [], onAction: () => {},
+    });
+    View.onChange(() => render());
+    // The box editor: prices, Quantity fields and Other update the list as they change; inputs keep focus.
+    const bar = $('#breakbar'), resort = () => { S.order = null; }, prodOf = (el) => { const l = el.closest('[data-prod]'); return l && Number(l.dataset.prod); };
+    bar.addEventListener('input', (e) => {
+      if (e.target.id === 'bnamein') { Breaks.setName(e.target.value); return; }
+      if (e.target.id !== 'badd') S.order = null;
+      if (e.target.id === 'price') Breaks.setOther(parsePrice(e.target.value));
+      else if (e.target.id === 'fee') Breaks.setFee(parsePct(e.target.value));
+      else if (e.target.id === 'badd') { S.addOpen = true; S.addIdx = 0; addList(); }
+      else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) Breaks.setPrice(id, parsePrice(e.target.value)); }
+      else if (e.target.classList.contains('bqty')) { const id = prodOf(e.target), n = parseInt(e.target.value.replace(/\D/g, ''), 10); if (id != null && n > 0) Breaks.setQty(id, n); }
+    });
+    bar.addEventListener('change', (e) => {
+      if (!e.target.classList.contains('bswap') || !e.target.value) return;
+      const id = Number(e.target.value); resort(); Breaks.replaceLost(e.target.closest('[data-lost]').dataset.lost, id); renderBreakbar();
+      bar.querySelector(`[data-prod="${id}"] .bqty`)?.focus();
+    });
+    bar.addEventListener('keydown', (e) => {
+      const t = e.target;
+      if (t.classList.contains('bqty') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault(); resort(); const id = prodOf(t), n = Math.max(1, Breaks.line(id).qty + (e.key === 'ArrowUp' ? 1 : -1)); Breaks.setQty(id, n); t.value = n; t.select();
+      } else if (t.id === 'badd') {
+        const opts = addOptions();
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); S.addOpen = true; if (opts.length) S.addIdx = (S.addIdx + (e.key === 'ArrowDown' ? 1 : opts.length - 1)) % opts.length; addList(); }
+        else if (e.key === 'Enter' && opts.length) { e.preventDefault(); addBox(opts[Math.min(S.addIdx, opts.length - 1)].id); }
+        else if (e.key === 'Escape') { S.addOpen = false; addList(); }
+      }
+    });
+    bar.addEventListener('focusin', (e) => { if (e.target.id === 'badd') { S.addOpen = true; addList(); } });
+    bar.addEventListener('focusout', (e) => { if (e.target.id === 'badd') setTimeout(() => { if (document.activeElement !== $('#badd') && S.addOpen) { S.addOpen = false; addList(); } }, 0); });
+    bar.addEventListener('mousedown', (e) => { if (e.target.closest('#baddlist')) e.preventDefault(); });
+    const closeTips = (except) => { for (const b of bar.querySelectorAll('.binfo')) if (b !== except) { if (b.getAttribute('aria-expanded') === 'true' || b.matches(':hover, :focus')) b.dataset.closed = ''; b.setAttribute('aria-expanded', 'false'); } };
+    document.addEventListener('click', (e) => { if (!e.target.closest('.binfo')) closeTips(); if (!e.target.closest('.baddw') && S.addOpen && document.activeElement !== $('#badd')) { S.addOpen = false; addList(); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTips(); });
+    for (const ev of ['mouseleave', 'focusout']) bar.addEventListener(ev, (e) => { if (e.target.classList && e.target.classList.contains('binfo') && !e.target.matches(':hover, :focus')) delete e.target.dataset.closed; }, true);
+    bar.addEventListener('click', (e) => {
+      const t = e.target;
+      const tip = t.closest('.binfo');
+      if (tip) { closeTips(tip); const open = tip.getAttribute('aria-expanded') !== 'true'; tip.setAttribute('aria-expanded', open); if (open) delete tip.dataset.closed; else tip.dataset.closed = ''; return; }
+      if (t.closest('#bstart')) { startRun(); return; }
+      // Deleting a run that's still going brings back the break's setup. Deleting a finished break removes that too.
+      const gone = running() && Runs.active().finished && t.closest('#rdelyes') ? Runs.active().breakId : null;
+      if (running() && Runs.click(e)) {
+        if (gone != null) { if (!Runs.list().some((r) => r.breakId === gone)) Breaks.destroy(gone); toast('Break deleted'); $('#bmenu')?.focus(); }
+        return;
+      }
+      if (t.closest('#bedit')) { startEdit(Breaks.edit); return; }
+      const ty = t.closest('[data-btype]');
+      if (ty) { if (ty.dataset.btype !== Breaks.type()) { clearSel(); resort(); S.open = new Set(); Breaks.setType(ty.dataset.btype); bar.querySelector(`[data-btype="${ty.dataset.btype}"]`)?.focus(); } return; }
+      const opt = t.closest('[data-add]'); if (opt) { addBox(opt.dataset.add); return; }
+      if (t.closest('[data-rm]')) { const l = t.closest('.bline'); S.ask = l.dataset.lost || Number(l.dataset.prod); renderBreakbar(); bar.querySelector('[data-rmyes]')?.focus(); return; }
+      if (t.closest('[data-rmyes]')) { resort(); const k = S.ask; S.ask = null; typeof k === 'string' ? Breaks.removeLost(k) : Breaks.remove(k); renderBreakbar(); $('#badd')?.focus(); return; }
+      if (t.closest('#bdelete')) { S.ask = 'delete'; renderBreakbar(); bar.querySelector('[data-delyes]')?.focus(); return; }
+      if (t.closest('[data-delyes]')) { const id = Breaks.id(); endEdit(() => Breaks.destroy(id)); toast('Break deleted'); return; }
+      if (t.closest('[data-keep]')) { S.ask = null; renderBreakbar(); $('#badd')?.focus(); return; }
+      const st = t.closest('[data-step]'), id = st && prodOf(st); if (id == null || !st) return;
+      resort(); Breaks.setQty(id, Math.max(1, Breaks.line(id).qty + Number(st.dataset.step)));
+    });
+    bar.addEventListener('focusout', (e) => {
+      if (e.target.id === 'price') e.target.value = fmtPrice(Breaks.other());
+      if (e.target.id === 'fee') e.target.value = fmtPct();
+      else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) e.target.value = fmtPrice(Breaks.line(id).price); }
+      else if (e.target.classList.contains('bqty')) { const id = prodOf(e.target); if (id != null) e.target.value = Breaks.line(id).qty; }
+    });
+    // A run's controls bar.
+    for (const el of [$('#rsel'), $('#rside')]) { el.addEventListener('click', Runs.click); el.addEventListener('input', Runs.input); el.addEventListener('keydown', Runs.keydown); }
+    // Edit mode's controls bar.
+    $('#esave').onclick = () => { endEdit(Breaks.save); toast('Break saved'); };
+    $('#ecancel').onclick = () => {
+      if (!Breaks.dirty()) { endEdit(Breaks.cancel); return; }
+      S.eask = 'discard'; S.naming = null; S.names = false; renderEditbar(); $('#ediscard').focus();
+    };
+    $('#esel').addEventListener('click', (e) => {
+      const t = e.target, is = (x) => t.closest(x);
+      if (is('#eadd') || is('#erename')) { S.naming = is('#eadd') ? 'new' : 'rename'; S.names = false; renderEditbar(); $('#ename').focus(); $('#ename').select(); }
+      else if (is('#ecreate')) submitName();
+      else if (is('#eeach')) spotForEach();
+      else if (is('#elow')) { S.low = S.lowLast || '10'; S.eask = null; renderEditbar(); $('#elowin').focus(); $('#elowin').select(); }
+      else if (is('#elowgo')) groupLow();
+      else if (is('#elowx')) { S.low = null; renderEditbar(); $('#elow')?.focus(); }
+      else if (is('#eothers')) selectOthers();
+      else if (is('#edel')) { S.eask = 'spot'; renderEditbar(); $('#edelyes').focus(); }
+      else if (is('#edelyes')) { const c = customOf([...S.sel.spots][0]); if (c) sendBack(c.name, () => Breaks.deleteSpot(c.id)); }
+      else if (is('#eremove')) { const ps = [...S.sel.players], c = customWith(ps[0]); sendBack(c && c.name, () => Breaks.removePlayers(ps)); }
+      else if (is('#ediscard')) endEdit(Breaks.cancel);
+      else if (is('[data-ekeep]')) { const spot = S.eask === 'spot'; S.eask = null; renderEditbar(); $(spot ? '#edel' : '#ecancel')?.focus(); }
+      else if (is('#eclear')) { clearSel(); render(); $('#q').focus(); }
+      else if (is('#enames')) { S.names = !S.names; renderEditbar(); $('#enames').focus(); }
+      else if (is('[data-unspot]')) { S.sel.spots.delete(is('[data-unspot]').dataset.unspot); S.naming = null; render(); ($('#enamelist button') || $('#eclear') || $('#q')).focus(); }
+      else if (is('[data-unplayer]')) { S.sel.players.delete(is('[data-unplayer]').dataset.unplayer); S.naming = null; render(); ($('#enamelist button') || $('#eclear') || $('#q')).focus(); }
+    });
+    $('#esel').addEventListener('input', (e) => { if (e.target.id === 'elowin') { S.low = e.target.value; lowNote(); } });
+    $('#esel').addEventListener('keydown', (e) => {
+      if (S.low != null && (e.key === 'Escape' || (e.target.id === 'elowin' && e.key === 'Enter'))) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Enter') groupLow(); else { S.low = null; renderEditbar(); $('#elow')?.focus(); } return; }
+      if (e.target.id === 'ename' && e.key === 'Enter') { e.preventDefault(); submitName(); }
+      else if (e.key === 'Escape' && (S.naming || S.names || S.eask)) { e.stopPropagation(); const back = S.naming === 'new' ? '#eadd' : S.naming ? '#erename' : S.names ? '#enames' : S.eask === 'spot' ? '#edel' : '#ecancel'; S.naming = null; S.names = false; S.eask = null; renderEditbar(); $(back)?.focus(); }
+    });
+    document.addEventListener('click', (e) => { if (S.names && !e.composedPath().includes($('#esel'))) { S.names = false; renderEditbar(); } });
+    $('#list').addEventListener('click', (e) => {
+      const ps = e.target.closest('[data-psort]'); if (ps) { S.order = null; const k = ps.dataset.psort; View.set({ sortBy: k }); render(); $(`#list [data-psort="${k}"]`)?.focus(); return; }
+      // A badge says what it counts when tapped: phones have no hover title.
+      const badge = e.target.closest('.tbadge'); if (badge) { toast(badge.title); return; }
+      if (e.target.closest('[data-clear-all]')) { $('#clear').click(); $('#q').focus(); return; }
+      const t = e.target.closest('[data-toggle]');
+      if (t && t.getAttribute('aria-disabled') !== 'true') { const n = t.dataset.toggle; toggleOpen(n); return; }
+      if (running()) { Runs.click(e); return; }
+      // Edit mode: a click on a card, a row or a player in an opened spot selects it.
+      if (editing()) {
+        const pl = e.target.closest('.tpanel .tp'), g = e.target.closest('.tpanel') ? null : e.target.closest('.group');
+        if (pl) { const c = pl.querySelector('.ck'); if (c) togglePlayer(c.dataset.selplayer); }
+        else if (g && !e.target.closest('.tmore')) toggleSpot(g.dataset.group);
+        return;
+      }
+      // The whole card opens a spot's players, as on the Breakdown.
+      const card = e.target.closest('.tcard:not(.open)'), more = card && card.querySelector('.tmore'); if (more) { if (more.getAttribute('aria-disabled') !== 'true') toggleOpen(more.dataset.toggle); return; }
+      // One is open at a time and the rest fades; a click anywhere else in the list closes it.
+      if (S.open.size && !e.target.closest('.tcard.open, .tpanel')) closeTeam();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open.size && !GroupView.isOpen() && !MyTeams.isOpen() && !Nav.menuOpen()) closeTeam(); });
+    updateScroll = View.mountScroll({ toolbar: $('#toolbar'), foot: $('#foot'), fab: $('#fab'),
+      top: () => [...document.querySelectorAll('.tab[aria-selected="true"]')].find((t) => t.offsetParent) || $('#q') });
+  }
+
+  function toggleOpen(n) { S.open = S.open.has(n) ? new Set() : new Set([n]); render(); [...document.querySelectorAll(`[data-toggle="${CSS.escape(n)}"]`)].find((x) => x.offsetParent)?.focus({ preventScroll: true }); Ranks.reveal(); }
+  function closeTeam() { const n = [...S.open][0]; S.open = new Set(); render(); if (n) document.querySelector(`[data-toggle="${CSS.escape(n)}"]`)?.focus({ preventScroll: true }); }
+  // ---------- codes from a set's own Break page ----------
+  // The drawer (shared/teams.js) knows BK2: and RN1:. A BK3: code is passed to it as BK2:, which lib/breaks.js here reads
+  // the same way, and a run is moved to this page, with its products' ids as they are here.
+  document.addEventListener('click', (e) => {
+    const box = e.target.closest && e.target.closest('#ctboxgo') && $('#ctboxin');
+    if (box) box.value = box.value.trim().replace(/^BK3:/i, 'BK2:');
+  }, true);
+  const importRun = Runs.importCode;
+  Runs.importCode = (code) => {
+    try {
+      const x = JSON.parse(decodeURIComponent(escape(atob(String(code).trim().replace(/^RN1:/i, '')))));
+      if (x.d !== DOC) {
+        // Its products' ids are moved with the list of sets.
+        if (Sets.state([]) !== 'ok') { toast(Sets.state([]) === 'bad' ? 'Loading failed: Checklists' : 'Loading…'); return false; }
+        const ids = (x.r.products || []).map((id) => Sets.localize(x.d, id));
+        x.r.products = ids.length && ids.every(Boolean) ? ids : null; x.d = DOC;
+        code = 'RN1:' + btoa(unescape(encodeURIComponent(JSON.stringify(x))));
+      }
+    } catch (e) {}
+    BreakNav.setPage(null);
+    return importRun(code);
+  };
+
+  // ---------- boot ----------
+  if (!window.Sets || !window.Breaks || !Breaks.spots || !window.BreakNav || !SetStats.boxModel) { $('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  boot();
+})();
+</script>
+</body>
+</html>

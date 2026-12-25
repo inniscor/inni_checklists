@@ -4,7 +4,9 @@ All changes to the shared navigation, newest first. **Unreleased** describes wha
 
 ## Unreleased
 
-- **A row of products at the top** (#155): Checklists and Breaks, then Watchlists and the ? button. A page asks for it with `row` in `Nav.header`; without it, the header is as it was. The Sandbox, Break's dev page and the page listing every set ask for it.
+## v3 — 2026-12-25
+
+- **A row of products at the top** (#155): Checklists and Breaks, then Watchlists and the ? button. A page asks for it with `row` in `Nav.header`; without it, the header is as it was. Checklists v20, Break v5 and the page listing every set ask for it.
   - Breaks is unlisted: it's left out unless the page says that the visitor is the owner, or it's the page they're on. The owner also gets a Live / Dev switch.
   - Under the row, the title's menu is always recent ones, all of them, then actions. A page's main action is beside the title, and a single tab isn't drawn.
   - On phones the action and the switch are in the title's menu. At 320px Watchlists shows its icon alone.

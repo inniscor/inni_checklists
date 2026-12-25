@@ -18,8 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # Where each page is served.
 PLACES = {("live", "widgets"): "widgets/latest", ("live", "break"): "break", ("dev", "widgets"): "widgets/dev", ("dev", "break"): "break/dev",
-          # The page listing every set has only its dev version so far.
-          ("dev", "checklists"): "checklists/dev"}
+          ("live", "checklists"): "checklists", ("dev", "checklists"): "checklists/dev"}
 # <script src="../../nav/latest/nav.js">: the way up, the part, its version.
 LOADS = re.compile(r'(<script src=")((?:\.\./)+)(\w+)/(latest|dev|v\d+)/')
 
