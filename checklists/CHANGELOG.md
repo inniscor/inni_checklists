@@ -4,4 +4,4 @@ All changes to the page listing every set, newest first. **Unreleased** describe
 
 ## Unreleased
 
-- The page listing every set by year, from `sets.json` (#156). Each set opens its checklist. It has the row of products (#155), as a visitor sees it.
+- The page listing every set by year, from `sets.json` (#156). Each set opens its checklist. It has the row of products (#155), as a visitor sees it, or as the owner does once a checklist's link has marked the browser.

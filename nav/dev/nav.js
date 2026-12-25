@@ -38,8 +38,13 @@
 //       - tabs are only views: with fewer than two none are drawn, and links and lists aren't either (Nav.tight() is true)
 //       - menu can have parts() in place of open: { label, recent, all, actions }, items for Nav.menu. They're always in that
 //         order. The action comes first among the actions, and the Live / Dev switch comes last on phones. A menu with open()
+//         (parts() can give cls too, a class for the menu.) A menu with open()
 //         adds that switch itself: Nav.versions() gives its groups for Nav.menu, none where the switch is in the row
 //   Nav.tight()         whether the links are left out for lack of room
+//
+//   Nav.address(product, dev)   a product's address on the site
+//   Nav.owner()   for a page outside Grist: whether this browser is the owner's. An owner's links to other products end in
+//         #owner, which marks it (localStorage "cl:owner")
 //
 //   Nav.menu(button, { label, groups, cls, align, under })   a menu under a button; a bottom sheet on phones
 //     groups: [{ items, heading, line, fold, note, open, key }]   heading: a small title. line: a line above.
@@ -281,6 +286,15 @@
   // ---------- the row of products ----------
   // Tabs are views of what's open: a single one says nothing.
   const views = (s) => s.row && (s.tabs || []).length < 2 ? [] : s.tabs || [];
+  const address = (id, dev) => { const p = PRODUCTS.find((x) => x.id === id); return new URL(dev ? p.dev : p.live, ROOT).href; };
+  let mine = null;
+  function owner() {
+    if (mine === null) try {
+      if (location.hash === '#owner') { localStorage.setItem('cl:owner', 'true'); history.replaceState(history.state, '', location.pathname + location.search); }
+      mine = localStorage.getItem('cl:owner') === 'true';
+    } catch (e) { mine = false; }
+    return mine;
+  }
   const switches = (s) => !!(s.row && s.row.owner === true && s.row.versions);
   function productRow(s) {
     const r = s.row, box = part('.nrow'), tools = part(r ? '.rtools' : '.bandrow'); box.hidden = !r;
@@ -291,7 +305,7 @@
     const inside = (p) => `${ICON[p.icon]}<span class="rl">${p.label}</span>`, on = (id) => r.on === id ? ' aria-current="true"' : '';
     const nav = PRODUCTS.filter((p) => p.listed || r.owner === true || r.on === p.id).map((p) => r.go && r.go[p.id]
       ? `<button class="prod" id="row-${p.id}" data-go="${p.id}"${on(p.id)}>${inside(p)}</button>`
-      : `<a class="prod" id="row-${p.id}" href="${esc(new URL(r.dev ? p.dev : p.live, ROOT).href)}" target="_top"${on(p.id)}>${inside(p)}</a>`).join('');
+      : `<a class="prod" id="row-${p.id}" href="${esc(address(p.id, r.dev))}${r.owner === true && r.on !== p.id ? '#owner' : ''}" target="_top"${on(p.id)}>${inside(p)}</a>`).join('');
     const one = (key, label) => key === (r.dev ? 'dev' : 'live') ? `<span class="${key}" aria-current="true">${label}</span>` : `<a href="${esc(r.versions[key])}" target="_top">${label}</a>`;
     const sw = switches(s) ? `<span class="rswin" role="group" aria-label="Version">${one('live', 'Live')}${one('dev', 'Dev')}</span>` : '';
     const watch = r.watchlists ? `<button class="prod" id="row-watchlists" data-go="watchlists"${on('watchlists')}>${inside({ icon: 'mark', label: 'Watchlists' })}</button>` : '';
@@ -317,7 +331,7 @@
     const s = drawn, m = s.menu && s.menu.parts ? s.menu.parts() : {}, a = s.menu && s.action;
     const actions = [...(a ? [{ key: a.id, label: a.label, icon: 'plus', pick: a.pick }] : []), ...(m.actions || [])];
     const groups = [{ heading: 'Recent', items: m.recent || [] }, { items: m.all || [] }, { items: actions }, ...versions()].filter((g) => g.items.length);
-    menu(b, { label: m.label || s.title, cls: 'titlemenu', groups: groups.map((g, i) => ({ ...g, line: i > 0 })) });
+    menu(b, { label: m.label || s.title, cls: `titlemenu ${m.cls || ''}`, groups: groups.map((g, i) => ({ ...g, line: i > 0 })) });
   }
 
   function title(s) {
@@ -455,5 +469,5 @@
     const s = document.createElement('style'); s.id = 'nav-styles'; s.textContent = STYLES; document.head.appendChild(s);
   }
 
-  window.Nav = { mount, header, tight: () => !!narrow, menu, versions, sets, loadSets, setGroups, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, dragClose, injectStyles };
+  window.Nav = { mount, header, address, owner, tight: () => !!narrow, menu, versions, sets, loadSets, setGroups, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, dragClose, injectStyles };
 })();

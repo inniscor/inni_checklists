@@ -5,10 +5,12 @@
 //   MyTeams.render(soft)       with the page's render; redraws the open drawer, unless the visitor is typing in it
 //   MyTeams.addSection({ html, click, change })   html() → its markup ('' to hide it); click(e) and change(e) → true when
 //     the event was its own. MyTeams.redraw() redraws the drawer.
+//   Without a #custbtn in the header there's no Customize: the drawer then holds only a code, to import or to copy.
+//   MyTeams.openImport(from)   opens it to import one; from: what gets the focus back, as selectors, the first one in view
 //   MyTeams.assign(from, groups, byPlayer)   sets each card's teams, with some players claimed by named groups: a break's
 //     custom spots (break/). With no groups, every card keeps the doc's teams.
 // (The names are from My teams, which was here until Dec 2026; watchlists replaced it.)
-// The page's markup has the Customize button (#custbtn); the drawer is added to <body> here.
+// The page's header can have the Customize button (#custbtn); the drawer is added to <body> here.
 (function () {
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -79,7 +81,8 @@
   }
   let host = null;
   const sections = [];
-  const ui = { open: false, box: null, dirty: false };
+  const ui = { open: false, box: null, dirty: false, from: null };
+  const bare = () => !$('#custbtn');
 
   // ---------- drawer ----------
   // The Customize button (top right, across from the set title) opens a side drawer, or a bottom sheet on phones, with
@@ -95,7 +98,8 @@
     // Redrawing replaces the controls; keep keyboard focus on the same one when it had it.
     const a = document.activeElement, keep = a && panel.contains(a) && a.id ? '#' + CSS.escape(a.id) : '';
     $('#ctimpbtn')?.setAttribute('aria-expanded', !!ui.box && ui.box.mode === 'import');
-    panel.innerHTML = boxHtml() + sections.map((x) => x.html()).join('');
+    $('#ctimpbtn').hidden = bare(); $('#ctdtitle').textContent = !bare() ? 'Customize' : ui.box && ui.box.mode === 'export' ? 'Export' : 'Import';
+    panel.innerHTML = boxHtml() + (bare() ? '' : sections.map((x) => x.html()).join(''));
     if (keep) panel.querySelector(keep)?.focus();
     if (!drawer.contains(document.activeElement)) $('#ctclose').focus();
   }
@@ -109,30 +113,32 @@
     return `<div class="ctbox" id="ctbox"><textarea id="ctboxin" aria-label="Code">${esc(b.code || '')}</textarea>
       <span class="ctboxact"><button class="ctlink" id="ctboxno">Cancel</button><button class="ctbtn dark" id="ctboxgo">Import</button></span></div>`;
   }
+  function imported() { if (bare()) { closeDrawer(); return; } ui.box = null; ui.dirty = true; render(); $('#ctimpbtn')?.focus(); }
   function importAny(code) {
     const v = String(code || '').trim();
     if (!v) { host.toast('Empty code'); return; }
     if (/^BK[12]:/i.test(v)) {
       if (!window.Breaks || !Breaks.ready || !Breaks.ready()) { host.toast('Unrecognized code'); return; }
-      if (Breaks.importCode(v)) { ui.box = null; render(); $('#ctimpbtn')?.focus(); }
+      if (Breaks.importCode(v)) imported();
       return;
     }
     if (/^RN1:/i.test(v)) {
       if (!window.Runs || !Runs.ready() || !Breaks.ready()) { host.toast('Unrecognized code'); return; }
-      if (Runs.importCode(v)) { ui.box = null; render(); $('#ctimpbtn')?.focus(); }
+      if (Runs.importCode(v)) imported();
       return;
     }
     if (!window.Watch || !Watch.ready()) { host.toast('Unrecognized code'); return; }
-    if (Watch.importCode(v)) { ui.box = null; ui.dirty = true; render(); $('#ctimpbtn')?.focus(); }
+    if (Watch.importCode(v)) imported();
   }
   // Export copies the code; where the browser refuses, the code shows in the top box, selected, to copy by hand.
-  function exportCopy(code) {
+  function exportCopy(code, from) {
     const done = () => host.toast('Export code copied to clipboard');
-    const show = () => { if (!ui.open) openDrawer(); ui.box = { mode: 'export', code }; render(); const t = $('#ctboxin'); if (t) { t.focus(); t.select(); } };
+    const show = () => { ui.box = { mode: 'export', code }; if (!ui.open) openDrawer(from); render(); const t = $('#ctboxin'); if (t) { t.focus(); t.select(); } };
     try { (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(code) : Promise.reject()).then(done, show); } catch (e) { show(); }
   }
-  function openDrawer() {
-    ui.open = true; ui.dirty = true;
+  function openImport(from) { ui.box = { mode: 'import' }; openDrawer(from); $('#ctboxin').focus(); }
+  function openDrawer(from) {
+    ui.from = from || null; ui.open = true; ui.dirty = true;
     render();
     document.documentElement.style.overflow = 'hidden';
     $('#ctclose').focus();
@@ -142,7 +148,7 @@
     ui.open = false; ui.box = null;
     render();
     document.documentElement.style.overflow = '';
-    $('#custbtn')?.focus();
+    const back = bare() ? ui.from && ui.from.split(',').flatMap((q) => [...document.querySelectorAll(q)]).find((x) => x.offsetParent) : $('#custbtn'); if (back) back.focus({ preventScroll: true });
   }
 
   const MARKUP = `<div class="dscrim" id="ctscrim" hidden></div>
@@ -189,6 +195,7 @@
   .switch.sm input { width: 28px; height: 16px; } .switch.sm input::after { width: 12px; height: 12px; } .switch.sm input:checked::after { transform: translateX(12px); }
   .ctimpbtn { margin-left: auto; margin-right: 10px; min-height: 36px; font-weight: 600; }
   .ctbox { display: grid; gap: 8px; padding: 2px 0 16px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .ctbox:last-child { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
   .ctboxact { display: flex; justify-content: flex-end; align-items: center; gap: 14px; }
   .ctexport { color: var(--accent, #2B5C8F); }
   @media (max-width: 820px) { .ctimpbtn, .ctexport, .ctboxact button { min-height: 44px; } }
@@ -222,14 +229,14 @@
       const t = e.target;
       for (const x of sections) if (x.click && x.click(e)) return;
       if (t.closest('#ctboxgo')) return importAny($('#ctboxin').value);
-      if (t.closest('#ctboxno')) { ui.box = null; render(); $('#ctimpbtn')?.focus(); return; }
+      if (t.closest('#ctboxno')) { if (bare()) return closeDrawer(); ui.box = null; render(); $('#ctimpbtn')?.focus(); return; }
     });
     panel.addEventListener('change', (e) => { for (const x of sections) if (x.change && x.change(e)) return; });
   }
 
   window.__tintOf = tintOf; // for the tests
   const addSection = (x) => { sections.push(x); ui.dirty = true; render(); };
-  const exportCopyPublic = (code) => exportCopy(code);
+  const exportCopyPublic = (code, from) => exportCopy(code, from);
   const redraw = () => { ui.dirty = true; render(); };
-  window.MyTeams = { mount, assign, render, redraw, addSection, close: closeDrawer, isOpen: () => ui.open, tintOf, norm, exportCopy: exportCopyPublic };
+  window.MyTeams = { mount, assign, render, redraw, addSection, openImport, close: closeDrawer, isOpen: () => ui.open, tintOf, norm, exportCopy: exportCopyPublic };
 })();
