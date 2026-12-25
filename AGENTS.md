@@ -13,10 +13,10 @@ Soccer card checklists: the data is in Grist, one document per set. The widgets 
 | `widgets/v1/`, `v2/`, … | Released and frozen. Never edit one, not even for a small fix |
 | `widgets/latest/` | Generated when the site is published. Never commit it |
 | `break/dev/` | Changes to the Break page go here. It's at `/break/dev/`, with its own saved breaks. It loads shared files from `widgets/v14/lib/`, so a change in `widgets/dev/lib/` doesn't reach it |
-| `break/v1/`, … | Released and frozen, like the widgets'. The live page, `/break/`, is made from the one `versions.json` names |
+| `break/v1/`, … | Released and frozen, like the widgets'. The live page, `/break/`, is made from the one named in `break/LATEST` |
 | `nav/dev/` | Changes to the shared navigation go here. A new version may only add to what pages use: see [Navigation](README.md#navigation) |
 | `nav/v1/`, … | Released and frozen. `nav/latest/` is generated, like the widgets' |
-| `versions.json` | What live and dev point to: each page's version, and the version of each part it loads. The only place that's set, whatever a page's script tags say. See [What live and dev point to](README.md#what-live-and-dev-point-to) |
+| `versions.json` | Which version of each component (the navigation, and the shared files Break uses) the live and dev pages load. It overrides the pages' script tags. The pages' own live versions are in `widgets/LATEST` and `break/LATEST`. See [Which components each page loads](README.md#which-components-each-page-loads) |
 | `sets.json` | Read by every live set and by Break as soon as it's merged |
 
 ## Testing
@@ -31,7 +31,7 @@ python3 scripts/test-live.py --all  # everything that's live
 Set `CHROME_PATH` to use an installed Chrome. Add a test for every fault you fix.
 
 ## Ask the owner first
-- Before **merging** a pull request, and before **releasing** (changing anything under `live` in `versions.json`). You can make a change, run the tests and open a pull request without asking.
+- Before **merging** a pull request, and before **releasing** (changing `widgets/LATEST`, `break/LATEST`, or anything under `live` in `versions.json`). You can make a change, run the tests and open a pull request without asking.
 - Before changing anything in a live Grist document. Checks in the Sandbox and the live sets are done by hand.
 - Before changing a document's widget URL. Grist then resets the widget's access to "none", and it stops loading.
 

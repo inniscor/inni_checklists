@@ -1,11 +1,13 @@
-"""Tests for versions.json and what the site makes of it (scripts/versions.py, scripts/test-live.py).
+"""Tests for versions.json, the LATEST files and what the site makes of it (scripts/versions.py, scripts/test-live.py).
 
 Usage:
     python3 tests/versions_test.py
 
 No browser. Most checks change a copy of versions.json and see what the site would hold.
 """
+import contextlib
 import importlib
+import io
 import json
 import re
 import shutil
@@ -38,12 +40,13 @@ def copy():
     for folder, files in tree.items():
         for name, text in files.items():
             f = root / folder / name; f.parent.mkdir(parents=True, exist_ok=True); f.write_text(text)
+    (root / "widgets/LATEST").write_text("v2\n"); (root / "break/LATEST").write_text("v1\n")
     return root
 
 
 def data(**changes):
-    d = {"live": {"widgets": {"version": "v2", "nav": "v2"}, "break": {"version": "v1", "nav": "v2", "widgets": "v1"}},
-         "dev": {"widgets": {"version": "dev", "nav": "dev"}, "break": {"version": "dev", "nav": "dev", "widgets": "v1"}}}
+    d = {"live": {"widgets": {"nav": "v2"}, "break": {"nav": "v2", "widgets": "v1"}},
+         "dev": {"widgets": {"nav": "dev"}, "break": {"nav": "dev", "widgets": "v1"}}}
     for path, value in changes.items():
         where, page, part = path.split("_"); d[where][page][part] = value
     return d
@@ -54,7 +57,8 @@ def made(root, d):
     site = Path(tempfile.mkdtemp(prefix="versions-site-"))
     for folder in ("nav", "widgets", "break"):
         shutil.copytree(root / folder, site / folder)
-    versions.build(site, root)
+    with contextlib.redirect_stdout(io.StringIO()):
+        versions.build(site, root)
     return lambda place: ((site / place / "index.html").read_text(), {m[3]: m[2] + m[4] for m in versions.LOADS.finditer((site / place / "index.html").read_text())}, site)
 
 
@@ -65,10 +69,10 @@ def test_build():
     check("dev: each page stays its own", at("widgets/dev")[0].startswith("widgets dev") and at("break/dev")[1] == {"nav": "../../dev", "widgets": "../../v1"})
     check("a page's own files come with it", (site / "break/lib/own.js").is_file() and (site / "widgets/latest/lib/own.js").is_file())
     check("numbered pages are published as they are, and get the live navigation", at("widgets/v1")[1] == {"nav": "../../latest"} and (site / "nav/latest/nav.js").read_text() == "2")
-    at = made(root, data(live_widgets_version="v1")); check("a rollback is one number", at("widgets/latest")[0].startswith("one"))
+    (root / "widgets/LATEST").write_text("v1\n"); at = made(root, data()); check("a page's own version comes from its LATEST", at("widgets/latest")[0].startswith("one") and at("widgets/latest")[1] == {"nav": "../../v2"}); (root / "widgets/LATEST").write_text("v2\n")
     at = made(root, data(live_break_nav="v1")); check("one page can stay on an older navigation", at("break")[1]["nav"] == "../v1" and at("widgets/latest")[1]["nav"] == "../../v2")
     at = made(root, data(live_break_widgets="v2", dev_break_widgets="dev")); check("Break's checklist files can be moved, live and dev apart", at("break")[1]["widgets"] == "../v2" and at("break/dev")[1]["widgets"] == "../../dev")
-    at = made(root, data(dev_widgets_version="v2", dev_widgets_nav="v1")); check("dev can be pointed at a release", at("widgets/dev")[0].startswith("two") and at("widgets/dev")[1]["nav"] == "../../v1")
+    at = made(root, data(dev_widgets_nav="v1")); check("dev can load a released component", at("widgets/dev")[1] == {"nav": "../../v1"} and at("widgets/dev")[0].startswith("widgets dev"))
 
 
 def test_mistakes():
@@ -77,17 +81,20 @@ def test_mistakes():
     def said(d):
         (root / "versions.json").write_text(d if isinstance(d, str) else json.dumps(d)); return " | ".join(versions.problems(root))
     check("nothing is said about a right one", said(data()) == "")
-    check("a version that doesn't exist", "live widgets: version points to widgets/v9/, which doesn't exist" in said(data(live_widgets_version="v9")))
-    check("a part's version that doesn't exist", "live break: nav points to nav/v7/" in said(data(live_break_nav="v7")))
+    check("a component's version that doesn't exist", "live break: nav points to nav/v7/" in said(data(live_break_nav="v7")))
     check("dev isn't allowed live", "needs a number like v1" in said(data(live_widgets_nav="dev")))
     check("a name that's misspelled", "the page doesn't load navv" in said(data(live_widgets_navv="v1")))
     d = data(); del d["live"]["break"]["widgets"]; check("a part left out", "live break: widgets is missing" in said(d))
     d = data(); del d["dev"]["break"]; check("a page left out", "dev needs break and widgets" in said(d))
+    check("a page isn't given its own version here", "the page doesn't load version" in said(data(live_break_version="v1")))
     check("a file that can't be read", "can't be read" in said("{"))
+    (root / "widgets/LATEST").write_text("v9\n"); check("a LATEST that names no version", "widgets/LATEST is 'v9'" in said(data()))
 
 
 def test_plan():
-    live = data()["live"]; new = lambda **c: data(**c)["live"]; yes = lambda f: True
+    def new(**c):
+        d = data(**c)["live"]; d["widgets"].setdefault("version", "v2"); d["break"].setdefault("version", "v1"); return d
+    live = new(); yes = lambda f: True
     check("tests: nothing changed, nothing to test", plan(live, live, yes) == [])
     check("tests: a release tests that page", plan(live, new(live_widgets_version="v3"), yes) == ["widgets/v3"])
     check("tests: other checklist files for Break test Break", plan(live, new(live_break_widgets="v2"), yes) == ["break/v1"])
@@ -102,8 +109,8 @@ def test_here():
     for (where, page), place in versions.PLACES.items():
         text = (ROOT / "_site" / place / "index.html").read_text()
         got = {m[3]: m[4] for m in versions.LOADS.finditer(text)}
-        check(f"here: {place}/ loads what versions.json says ({got})", got == {k: v for k, v in d[where][page].items() if k != "version"})
-    check("here: no LATEST file is left to disagree with it", not list(ROOT.glob("*/LATEST")))
+        check(f"here: {place}/ loads what versions.json says ({got})", got == d[where][page])
+    check("here: a component has no LATEST to disagree with it", not (ROOT / "nav/LATEST").exists())
 
 
 if __name__ == "__main__":

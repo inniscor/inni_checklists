@@ -597,7 +597,7 @@ def test_dev_and_live(browser, base):
     root = str(wt.ROOT); built = subprocess.run(["bash", "scripts/build-site.sh"], cwd=root, capture_output=True, text=True)
     check(f"site: it builds ({(built.stdout + built.stderr).strip()[-160:]})", built.returncode == 0)
     if built.returncode: return
-    site, version = wt.ROOT / "_site", wt.versions.read()["live"]["break"]["version"]
+    site, version = wt.ROOT / "_site", wt.versions.version("live", "break")
     live, numbered = (site / "break/index.html").read_text(), (site / f"break/{version}/index.html").read_text()
     check(f"site: /break/ is {version}, apart from its paths", loose(live) == loose(numbered) and all((site / "break/lib" / f.name).read_text() == f.read_text() for f in (wt.ROOT / f"break/{version}/lib").iterdir()))
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(site))); threading.Thread(target=srv.serve_forever, daemon=True).start()

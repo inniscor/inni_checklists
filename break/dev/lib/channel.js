@@ -1,7 +1,7 @@
 // Which Break this is. The page loads this file first.
 //
 //   /break/dev/   work in progress, changed by every merge
-//   /break/       live: a copy of the version versions.json names (scripts/versions.py); /break/v1/ and later are the
+//   /break/       live: a copy of the version named in break/LATEST (scripts/build-site.sh); /break/v1/ and later are the
 //                 numbered versions themselves
 //
 //   Channel.dev    whether this is dev

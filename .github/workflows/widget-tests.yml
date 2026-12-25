@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2 # the commit before, to see whether versions.json changed
+          fetch-depth: 2 # the commit before, to see whether what's live changed
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -47,6 +47,6 @@ jobs:
         run: python tests/widget_test.py widgets/dev
       - name: Test break/dev
         run: python tests/break_page_test.py break/dev
-      # A release, a rollback or a page pointed to another version of a part: test what's about to be live.
-      - name: Test what versions.json makes live
+      # A release, a rollback or another version of a component: test what's about to be live.
+      - name: Test what's about to be live
         run: python scripts/test-live.py

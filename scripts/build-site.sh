@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the GitHub Pages site into _site/.
-# Copies every tracked file except .github/, scripts/ and tests/, then makes the live and dev pages from the versions that
-# versions.json names (scripts/versions.py).
+# Copies every tracked file except .github/, scripts/ and tests/, then makes the live pages from the versions named in
+# widgets/LATEST and break/LATEST, and gives the live and dev pages the components in versions.json (scripts/versions.py).
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"

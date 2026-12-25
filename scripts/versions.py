@@ -1,10 +1,11 @@
-"""versions.json: what live and dev point to. The site's build and the tests read it here.
+"""versions.json: which version of each component the live and dev pages load. The site's build and the tests read it here.
 
-For each page, "version" is the folder it's made from, and the other names are the parts it loads: "nav" for nav/, "widgets"
-for the files Break takes from a checklist release. A page's own script tags name a version of each part too, but what's
-in versions.json replaces it, so a released page can be pointed elsewhere without changing its folder.
+The pages themselves aren't in it: Grist links to them, so they stay where they are, and the live version of each is the one
+in its LATEST file. The components are "nav", the navigation, and "widgets", the shared files Break takes from a checklist
+release. A page's script tags name a version of each too, but what's in versions.json replaces it, so a released page can
+be given another without changing its folder.
 
-    python3 scripts/versions.py            checks versions.json
+    python3 scripts/versions.py            checks versions.json, and the LATEST files
     python3 scripts/versions.py _site      makes the live and dev pages in the site, once the repository's files are there
 """
 import json
@@ -24,6 +25,11 @@ def read(root=ROOT):
     return json.loads((root / "versions.json").read_text())
 
 
+def version(where, page, root=ROOT):
+    """The folder a page is made from."""
+    return "dev" if where == "dev" else (root / page / "LATEST").read_text().strip()
+
+
 def problems(root=ROOT):
     """What's wrong with versions.json, a line each."""
     try:
@@ -41,19 +47,23 @@ def problems(root=ROOT):
             out.append(f"{where} needs {' and '.join(sorted(want[where]))}, and nothing else"); continue
         for page, entry in pages.items():
             at = f"{where} {page}"
-            for part, version in entry.items():
-                folder = f"{page if part == 'version' else part}/{version}"
-                if not re.fullmatch(r"v\d+" if where == "live" else r"v\d+|dev", str(version)):
-                    out.append(f"{at}: {part} is {version!r}, and needs {'a number like v1' if where == 'live' else 'a number like v1, or dev'}")
+            for part, asked in entry.items():
+                folder = f"{part}/{asked}"
+                if not re.fullmatch(r"v\d+" if where == "live" else r"v\d+|dev", str(asked)):
+                    out.append(f"{at}: {part} is {asked!r}, and needs {'a number like v1' if where == 'live' else 'a number like v1, or dev'}")
                 elif not (root / folder).is_dir():
                     out.append(f"{at}: {part} points to {folder}/, which doesn't exist")
-            html = root / page / str(entry.get("version")) / "index.html"
-            if not html.is_file():
-                out.append(f"{at}: there's no {page}/{entry.get('version')}/index.html"); continue
+            try:
+                made_from = version(where, page, root)
+            except OSError:
+                out.append(f"{page}/LATEST is missing"); continue
+            html = root / page / made_from / "index.html"
+            if not re.fullmatch(r"v\d+|dev" if where == "dev" else r"v\d+", made_from) or not html.is_file():
+                out.append(f"{page}/LATEST is {made_from!r}, and there's no such version"); continue
             loads = {m[3] for m in LOADS.finditer(html.read_text())}
             for part in sorted(loads - set(entry)):
                 out.append(f"{at}: {part} is missing, and the page loads it")
-            for part in sorted(set(entry) - loads - {"version"}):
+            for part in sorted(set(entry) - loads):
                 out.append(f"{at}: the page doesn't load {part}")
     return out
 
@@ -61,12 +71,12 @@ def problems(root=ROOT):
 def entry(folder, root=ROOT):
     """What a page's folder loads: what versions.json gives it when it's live or dev, and otherwise what its own script tags
     say, latest being the live widgets' navigation."""
-    page, version = folder.strip("/").split("/")[-2:]
+    page, number = folder.strip("/").split("/")[-2:]
     data = read(root)
     for where in ("live", "dev"):
-        if data[where][page]["version"] == version:
-            return {k: v for k, v in data[where][page].items() if k != "version"}
-    loads = {m[3]: m[4] for m in LOADS.finditer((root / page / version / "index.html").read_text())}
+        if version(where, page, root) == number:
+            return data[where][page]
+    loads = {m[3]: m[4] for m in LOADS.finditer((root / page / number / "index.html").read_text())}
     return {k: data["live"]["widgets"]["nav"] if v == "latest" else v for k, v in loads.items()}
 
 
@@ -78,17 +88,15 @@ def point(html, loads):
 def build(site, root=ROOT):
     data = read(root)
     for (where, page), place in PLACES.items():
-        e = data[where][page]; source, target = root / page / e["version"], site / place
-        if where == "dev":
-            shutil.rmtree(target, ignore_errors=True)
-        shutil.copytree(source, target, dirs_exist_ok=True)
+        e, made_from, target = data[where][page], version(where, page, root), site / place
+        shutil.copytree(root / page / made_from, target, dirs_exist_ok=True)
         for f in target.glob("*.html"):
             text = point(f.read_text(), e)
             # A page served one folder higher than the one it's made from has one step less to go up.
             if "/" not in place:
                 text = LOADS.sub(lambda m: f"{m[1]}{m[2][3:]}{m[3]}/{m[4]}/", text)
             f.write_text(text)
-        print(f"{place}/ is {page}/{e['version']}, with {', '.join(f'{k}/{v}' for k, v in e.items() if k != 'version')}")
+        print(f"{place}/ is {page}/{made_from}, with {', '.join(f'{k}/{v}' for k, v in e.items())}")
     # Numbered pages that aren't live, such as one that a document is pinned to, ask for nav/latest/.
     shutil.copytree(root / "nav" / data["live"]["widgets"]["nav"], site / "nav/latest")
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Tests the live pages that a change to versions.json affects, with the parts it gives them.
+"""Tests the live pages that a change to versions.json or a LATEST file affects, with the components they load.
 
-Compares it with the commit before (HEAD^1, main as it was before a pull request). A new navigation is also tested by
+Compares them with the commit before (HEAD^1, main as it was before a pull request). A new navigation is also tested by
 itself, and with the release before each page's, which a rollback would bring back. --all tests everything that's live.
 """
 import json
@@ -14,16 +14,23 @@ import versions
 ROOT, TESTS = versions.ROOT, {"widgets": "tests/widget_test.py", "break": "tests/break_page_test.py"}
 
 
-def before():
-    r = subprocess.run(["git", "show", "HEAD^1:versions.json"], cwd=ROOT, capture_output=True, text=True)
-    return json.loads(r.stdout)["live"] if r.returncode == 0 else {}
+def live(show):
+    """Each live page's version and components. show: gives a file's text."""
+    try:
+        return {page: {"version": show(f"{page}/LATEST").strip(), **e} for page, e in json.loads(show("versions.json"))["live"].items()}
+    except (OSError, subprocess.CalledProcessError):
+        return {}
 
 
-def plan(was, now, exists=lambda folder: (ROOT / folder).is_dir()):
+now = lambda: live(lambda f: (ROOT / f).read_text())
+before = lambda: live(lambda f: subprocess.run(["git", "show", f"HEAD^1:{f}"], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+
+
+def plan(was, live, exists=lambda folder: (ROOT / folder).is_dir()):
     """The folders to test, in order."""
-    navs = {e["nav"] for page, e in now.items() if (was.get(page) or {}).get("nav") != e["nav"]}
+    navs = {e["nav"] for page, e in live.items() if (was.get(page) or {}).get("nav") != e["nav"]}
     out = [f"nav/{n}" for n in sorted(navs)]
-    for page, e in now.items():
+    for page, e in live.items():
         if was.get(page) == e:
             continue
         out.append(f"{page}/{e['version']}")
@@ -34,13 +41,13 @@ def plan(was, now, exists=lambda folder: (ROOT / folder).is_dir()):
 
 
 if __name__ == "__main__":
-    todo = plan({} if "--all" in sys.argv else before(), versions.read()["live"])
+    todo = plan({} if "--all" in sys.argv else before(), now())
     if not todo:
         print("What's live is unchanged")
     for folder in todo:
         page = folder.split("/")[0]
         # Widgets up to v16 and Break v1 have a navigation of their own.
-        if page != "nav" and not re.search(r'src="[^"]*nav/latest/', (ROOT / folder / "index.html").read_text()) and folder != f"{page}/{versions.read()['live'][page]['version']}":
+        if page != "nav" and not re.search(r'src="[^"]*nav/latest/', (ROOT / folder / "index.html").read_text()) and folder != f"{page}/{now()[page]['version']}":
             print(f"{folder} has its own navigation"); continue
         print(f"--- {folder}", flush=True)
         subprocess.run([sys.executable, "tests/nav_test.py" if page == "nav" else TESTS[page], folder], cwd=ROOT, check=True)
