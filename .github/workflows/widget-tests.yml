@@ -28,6 +28,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # whether the pull request's tests passed
 
 jobs:
   test:
@@ -36,23 +37,44 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2 # the commit before, to see whether what's live changed
+      # A merge that adds nothing to its pull request holds the files that were tested there. Anything unclear runs the tests.
+      - name: See whether the pull request tested these files
+        id: tested
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=0
+          if head=$(git rev-parse --verify --quiet HEAD^2) && [ "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$head^{tree}")" ]; then
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/widget-tests.yml/runs?event=pull_request&status=success&head_sha=$head" --jq .total_count) || passed=0
+          fi
+          echo "Passed runs of these files: $passed"
+          if [ "$passed" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-python@v5
+        if: steps.tested.outputs.skip != 'true'
         with:
           python-version: "3.12"
       - name: Install Playwright
+        if: steps.tested.outputs.skip != 'true'
         run: |
           pip install playwright
           python -m playwright install --with-deps chromium
       - name: Test versions.json
+        if: steps.tested.outputs.skip != 'true'
         run: python tests/versions_test.py
       - name: Test nav/dev
+        if: steps.tested.outputs.skip != 'true'
         run: python tests/nav_test.py nav/dev
       - name: Test widgets/dev
+        if: steps.tested.outputs.skip != 'true'
         run: python tests/widget_test.py widgets/dev
       - name: Test break/dev
+        if: steps.tested.outputs.skip != 'true'
         run: python tests/break_page_test.py break/dev
       - name: Test checklists/dev
+        if: steps.tested.outputs.skip != 'true'
         run: python tests/checklists_page_test.py
       # A release, a rollback or another version of a component: test what's about to be live.
       - name: Test what's about to be live
-        run: python scripts/test-live.py
+        if: steps.tested.outputs.skip != 'true'
+        run: python scripts/test-live.py --dev-tested

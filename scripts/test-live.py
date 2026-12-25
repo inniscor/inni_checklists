@@ -2,7 +2,10 @@
 """Tests the live pages that a change to versions.json or a LATEST file affects, with the components they load.
 
 Compares them with the commit before (HEAD^1, main as it was before a pull request). A new navigation is also tested by
-itself, and with the release before each page's, which a rollback would bring back. --all tests everything that's live.
+itself, and with the release before each page's, which a rollback would bring back.
+
+    --all          everything that's live
+    --dev-tested   the dev folders have passed: a version that matches its dev folder is only tested for what depends on its address
 """
 import json
 import re
@@ -40,6 +43,20 @@ def plan(was, live, exists=lambda folder: (ROOT / folder).is_dir()):
     return out
 
 
+def matches_dev(folder, root=ROOT):
+    """Whether a version is its dev folder over again, with components that are too, apart from the addresses they're asked for at."""
+    def files(at):
+        text = lambda f: re.sub(rb"\b(nav|shared)/(latest|dev|v\d+)/", rb"\1/", f.read_bytes()) if f.suffix == ".html" else f.read_bytes()
+        return {f.relative_to(root / at): text(f) for f in sorted((root / at).rglob("*")) if f.is_file()}
+    part = folder.split("/")[0]
+    if files(folder) != files(f"{part}/dev"):
+        return False
+    if part not in TESTS:
+        return True
+    here, dev = versions.entry(folder, root), versions.entry(f"{part}/dev", root)
+    return set(here) == set(dev) and all(files(f"{p}/{here[p]}") == files(f"{p}/{dev[p]}") for p in here)
+
+
 if __name__ == "__main__":
     todo = plan({} if "--all" in sys.argv else before(), now())
     if not todo:
@@ -49,5 +66,11 @@ if __name__ == "__main__":
         # Widgets up to v16 and Break v1 have a navigation of their own.
         if page != "nav" and not re.search(r'src="[^"]*nav/latest/', (ROOT / folder / "index.html").read_text()) and folder != f"{page}/{now()[page]['version']}":
             print(f"{folder} has its own navigation"); continue
-        print(f"--- {folder}", flush=True)
-        subprocess.run([sys.executable, "tests/nav_test.py" if page == "nav" else TESTS[page], folder], cwd=ROOT, check=True)
+        extra = []
+        if "--dev-tested" in sys.argv and page != "checklists" and matches_dev(folder):
+            # The tests of the widgets and the navigation don't use the folder's address. Break's do.
+            if page != "break":
+                print(f"{folder} matches {page}/dev, which is tested"); continue
+            extra = ["--as-dev"]
+        print(f"--- {' '.join([folder, *extra])}", flush=True)
+        subprocess.run([sys.executable, "tests/nav_test.py" if page == "nav" else TESTS[page], folder, *extra], cwd=ROOT, check=True)

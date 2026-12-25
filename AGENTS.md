@@ -26,7 +26,7 @@ Soccer card checklists: the data is in Grist, one document per set. The widgets 
 ## Testing
 ```
 pip install playwright && python3 -m playwright install chromium
-python3 tests/widget_test.py        # widgets/dev, about 2 minutes
+python3 tests/widget_test.py        # widgets/dev, about 1 minute
 python3 tests/break_page_test.py    # break/dev
 python3 tests/nav_test.py           # nav/dev
 python3 tests/checklists_page_test.py  # checklists/dev

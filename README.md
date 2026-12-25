@@ -117,7 +117,7 @@ A change there reaches every dev page, so the tests of all three run on it. Note
 Widget URL pattern: `https://inniscor.github.io/inni_checklists/widgets/<folder>/`
 
 ### Making a change
-1. Work on a branch and open a pull request. The **Widget tests** workflow tests the widgets, Break, the page listing every set, the navigation and `versions.json` on every PR that touches `widgets/`, `break/`, `checklists/`, `nav/`, `shared/`, `scripts/`, `tests/`, `sets.json` or `versions.json`. It also tests what the PR makes live. To run the tests locally, see [Tests](#tests).
+1. Work on a branch and open a pull request. The **Widget tests** workflow tests the widgets, Break, the page listing every set, the navigation and `versions.json` on every PR that touches `widgets/`, `break/`, `checklists/`, `nav/`, `shared/`, `scripts/`, `tests/`, `sets.json` or `versions.json`. It also tests what the PR makes live: a release that matches its dev folder only for what depends on its address, as dev's tests cover the rest. After a merge the tests run again when `main` has something the PR's tests didn't. To run the tests locally, see [Tests](#tests).
 2. Note the change under **Unreleased** in `widgets/CHANGELOG.md`. If it needs something new in the docs (a table, a column, an access rule), make that change in the sandbox doc and list it under a **Requires** heading in the changelog. The live docs and the template catch up at release.
 3. Merge to `main`. The site republishes `widgets/dev/`, so only the sandbox doc sees the change. GitHub Pages caches pages for about 10 minutes, so wait and reload the widget before testing in the sandbox.
 
@@ -254,7 +254,7 @@ A schema change (a table, column, formula, page or access rule) moves through th
 
 ## Tests
 
-`tests/widget_test.py` loads a widget folder in a headless browser with sample data (`tests/fixtures/demo.json`) and checks layout, team shading and multi-team cards, the 1/1 status menu and the Pulls changes it makes, the Status filter, watchlists and the set switcher, at desktop and phone widths. It also runs the widget inside a frame with a stand-in Grist API.
+`tests/widget_test.py` loads a widget folder in a headless browser with sample data (`tests/fixtures/demo.json`) and checks layout, team shading and multi-team cards, the 1/1 status menu and the Pulls changes it makes, the Status filter, watchlists and the set switcher, at desktop and phone widths. It also runs the widget inside a frame with a stand-in Grist API. It runs one group of checks per processor at a time; set `JOBS` to another number, such as `JOBS=1` to run them one by one.
 
 ```
 pip install playwright
