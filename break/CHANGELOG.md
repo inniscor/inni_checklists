@@ -4,6 +4,8 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+- The browser tab says which break is open, as in "Friday night mix · BRT". A shared link shows a title, a description and BRT's picture (#162).
+
 ## v5 — 2026-12-25
 
 - **The row of products is at the top** (#158): Checklists, which opens the page listing every set, and Breaks, which opens the list of breaks. While a break is edited, Breaks leaves it as Cancel does, and asks first if something would be lost.

@@ -34,6 +34,7 @@
 //       watchlists        { pick } shows Watchlists; pick(): opens them
 //       go                { checklists, breaks } pick() for a product that this page can show without leaving
 //     With a row:
+//       - BRT's mark comes first and opens the page listing every set, with "Trading card tools" beside it where there's room
 //       - the tools are at its end, and the action is beside the title. On phones the action is in the title's menu, if it has one
 //       - tabs are only views: with fewer than two none are drawn, and links and lists aren't either (Nav.tight() is true)
 //       - menu can have parts() in place of open: { label, recent, all, actions }, items for Nav.menu. They're always in that
@@ -43,6 +44,7 @@
 //   Nav.tight()         whether the links are left out for lack of room
 //
 //   Nav.address(product, dev)   a product's address on the site
+//   Nav.pageTitle(name, dev)   for a page outside Grist: names the browser's tab, "Friday night mix · BRT"
 //   Nav.owner()   for a page outside Grist: whether this browser is the owner's. An owner's links to other products end in
 //         #owner, which marks it (localStorage "cl:owner")
 //
@@ -76,6 +78,8 @@
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const line = (d, w) => `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const shape = (d) => `<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  // BRT's mark as the header has it (#162): without the outlines, which blur at this size. The other forms are in brand/.
+  const MARK = '<svg class="brtm" viewBox="88 98 1062 677" role="img" aria-label="BRT"><path d="M95 104H340Q350 104 360 113L418 168Q429 178 429 194V356Q429 370 420 380L375 431L424 480Q434 490 434 506V662Q434 676 425 686L355 759Q346 769 332 769H95ZM192 192V388H290Q335 388 335 345V240Q335 192 290 192ZM192 477V682H290Q339 682 339 635V525Q339 477 290 477Z" fill="#fff" fill-rule="evenodd"/><path d="M484 104H1143V192H1018V769H921V192H524Q520 140 484 104Z" fill="#fff"/><path d="M524 284H715Q816 284 816 385V440Q816 530 745 570L822 769H724L668 577H604V769H524Z" fill="#E9B824"/><ellipse cx="662" cy="428" rx="92" ry="76" fill="#24221A"/><ellipse cx="662" cy="428" rx="66" ry="50" fill="#FF6A2B"/></svg>';
   const ICON = {
     lists: shape('M3 5.5 4.6 7.1 7.4 4.1M10.5 5.8H17M3 13.2 4.6 14.8 7.4 11.8M10.5 13.5H17'), box: shape('M4 8.8V16.5H16V8.8M10 8.8 7.9 4.2 1.8 5.4 4 8.8H16L18.2 5.4 12.1 4.2Z'), mark: shape('M5.5 3H14.5V17L10 13.4 5.5 17Z'),
     chev: line('M4.5 2.5 8 6l-3.5 3.5', 1.8), check: line('M2.4 6.3 4.9 8.7 9.7 3.5', 1.9), caret: line('M3 4.6 6 7.6l3-3', 1.7), plus: line('M6 2v8M2 6h8', 1.8),
@@ -251,9 +255,9 @@
   const phone = matchMedia('(max-width: 600px)');
   const part = (q) => el.querySelector(q);
   function mount(header, o = {}) {
-    injectStyles(); el = header; opts = o;
+    injectStyles(); tabIcon(); el = header; opts = o;
     el.classList.add('band');
-    el.innerHTML = `<div class="nrow" hidden><div class="nrowin"><nav aria-label="Products"></nav><span class="rsp"></span><span class="rsw"></span><span class="rwatch"></span><span class="rtools"></span></div></div><div class="bandin"><div class="bandrow"><div class="sethead" id="sethead"></div>${(o.tools || []).map((t) => `<button class="custbtn" id="${esc(t.id)}" aria-haspopup="dialog" aria-expanded="false" aria-controls="${esc(t.controls)}" aria-label="${esc(t.label)}" title="${esc(t.label)}">${t.text ? `<b aria-hidden="true">${esc(t.text)}</b>` : ICON[t.icon] || ''}</button>`).join('')}</div>
+    el.innerHTML = `<div class="nrow" hidden><div class="nrowin"><span class="rmark"></span><nav aria-label="Products"></nav><span class="rsp"></span><span class="rsw"></span><span class="rwatch"></span><span class="rtools"></span></div></div><div class="bandin"><div class="bandrow"><div class="sethead" id="sethead"></div>${(o.tools || []).map((t) => `<button class="custbtn" id="${esc(t.id)}" aria-haspopup="dialog" aria-expanded="false" aria-controls="${esc(t.controls)}" aria-label="${esc(t.label)}" title="${esc(t.label)}">${t.text ? `<b aria-hidden="true">${esc(t.text)}</b>` : ICON[t.icon] || ''}</button>`).join('')}</div>
       <div class="tabs navtabs" hidden><div class="tgroup" role="tablist" aria-label="Views"></div><span class="tsep" aria-hidden="true"></span><nav class="tgroup" aria-label="Checklists"><span class="nlinks"></span><button class="tab" id="tab-lists" aria-haspopup="menu" aria-expanded="false"><span class="lg">All checklists</span><span class="sm">Checklists</span>${ICON.caret}</button></nav><button class="nact">${ICON.plus}<span></span></button></div></div>`;
     part('#tab-lists').onclick = (e) => menu(e.currentTarget, { label: 'Checklists', cls: 'setmenu', groups: setGroups() });
     part('.nact').onclick = () => drawn.action.pick();
@@ -287,6 +291,12 @@
   // Tabs are views of what's open: a single one says nothing.
   const views = (s) => s.row && (s.tabs || []).length < 2 ? [] : s.tabs || [];
   const address = (id, dev) => { const p = PRODUCTS.find((x) => x.id === id); return new URL(dev ? p.dev : p.live, ROOT).href; };
+  const pageTitle = (name, dev) => { const t = `${name ? name + ' · ' : ''}BRT${dev ? ' (dev)' : ''}`; if (document.title !== t) document.title = t; };
+  // The tab's icon, for a page outside Grist. In a checklist the tab is Grist's.
+  function tabIcon() {
+    if (window.top !== window || document.querySelector('link[rel="icon"]')) return;
+    for (const [rel, file, type] of [['icon', 'icon.svg', 'image/svg+xml'], ['apple-touch-icon', 'icon-180.png', 'image/png']]) document.head.append(Object.assign(document.createElement('link'), { rel, type, href: new URL('brand/' + file, ROOT).href }));
+  }
   let mine = null;
   function owner() {
     if (mine === null) try {
@@ -306,21 +316,23 @@
     const nav = PRODUCTS.filter((p) => p.listed || r.owner === true || r.on === p.id).map((p) => r.go && r.go[p.id]
       ? `<button class="prod" id="row-${p.id}" data-go="${p.id}"${on(p.id)}>${inside(p)}</button>`
       : `<a class="prod" id="row-${p.id}" href="${esc(address(p.id, r.dev))}${r.owner === true && r.on !== p.id ? '#owner' : ''}" target="_top"${on(p.id)}>${inside(p)}</a>`).join('');
+    const brand = `<a class="brt" id="row-brt" href="${esc(address('checklists', r.dev))}${r.owner === true && r.on !== 'checklists' ? '#owner' : ''}" target="_top">${MARK}<span class="brtt">Trading card<br>tools</span></a>`;
     const one = (key, label) => key === (r.dev ? 'dev' : 'live') ? `<span class="${key}" aria-current="true">${label}</span>` : `<a href="${esc(r.versions[key])}" target="_top">${label}</a>`;
     const sw = switches(s) ? `<span class="rswin" role="group" aria-label="Version">${one('live', 'Live')}${one('dev', 'Dev')}</span>` : '';
     const watch = r.watchlists ? `<button class="prod" id="row-watchlists" data-go="watchlists"${on('watchlists')}>${inside({ icon: 'mark', label: 'Watchlists' })}</button>` : '';
-    const html = JSON.stringify([nav, sw, watch]);
+    const html = JSON.stringify([brand, nav, sw, watch]);
     if (html === rowed) return;
     const had = box.contains(document.activeElement) && document.activeElement.id;
-    rowed = html; part('.nrow nav').innerHTML = nav; part('.rsw').innerHTML = sw; part('.rwatch').innerHTML = watch;
+    rowed = html; part('.rmark').innerHTML = brand; part('.nrow nav').innerHTML = nav; part('.rsw').innerHTML = sw; part('.rwatch').innerHTML = watch;
     for (const b of box.querySelectorAll('[data-go]')) b.onclick = () => { const x = drawn.row, id = b.dataset.go; id === 'watchlists' ? x.watchlists.pick() : x.go[id](); };
     if (had) document.getElementById(had)?.focus({ preventScroll: true });
   }
-  // The labels stay while they fit. Then Watchlists shows its icon alone, then every product but the one that's open.
+  // Everything stays while it fits. Then the words beside the mark go, then Watchlists shows its icon alone, then every product but the one that's open,
+  // and last that one too, as when a wider font stands in for the page's.
   function fitRow() {
     const box = part('.nrow'), inner = part('.nrowin'); if (box.hidden) return;
-    box.classList.remove('less', 'least');
-    for (const c of ['less', 'least']) if (inner.scrollWidth > inner.clientWidth) box.classList.add(c);
+    box.classList.remove('lean', 'less', 'least', 'bare');
+    for (const c of ['lean', 'less', 'least', 'bare']) if (inner.scrollWidth > inner.clientWidth) box.classList.add(c);
   }
   function versions() {
     const s = drawn; if (!s || !switches(s) || !phone.matches) return [];
@@ -443,7 +455,9 @@
   }
   /* The row of products: darker than the header, and the current one runs into it. */
   .nrow { background: #24221A; } .nrow[hidden] { display: none; } .band.dev { border-top: 4px solid var(--orange, #B85A22); }
-  .nrowin { max-width: 1100px; margin: 0 auto; padding: 0 12px; display: flex; align-items: stretch; height: 46px; } .nrow nav { display: flex; margin-left: -12px; } .rsp { flex: 1; } .rwatch, .rtools { display: flex; } .rtools { margin-right: -12px; }
+  .nrowin { max-width: 1100px; margin: 0 auto; padding: 0 12px; display: flex; align-items: stretch; height: 46px; } .nrow nav { display: flex; } .rmark { display: flex; flex: none; }
+  .brt { display: flex; align-items: center; gap: 11px; padding-right: 24px; text-decoration: none; } .brtm { display: block; flex: none; width: 44px; height: 28px; } .brtt { padding-left: 11px; border-left: 1px solid #5A5644; font: 600 13px/1.15 var(--cond); letter-spacing: .07em; text-transform: uppercase; color: #D8D3BC; white-space: nowrap; } .nrow.lean .brtt { display: none; }
+  .rsp { flex: 1; } .rwatch, .rtools { display: flex; } .rtools { margin-right: -12px; }
   .prod { display: inline-flex; align-items: center; gap: 8px; height: 46px; box-sizing: border-box; padding: 0 16px; border: 0; background: none; color: #BDB69A; font: 700 17px/1 var(--cond); letter-spacing: .03em; text-decoration: none; white-space: nowrap; cursor: pointer; }
   .prod .ico { flex: none; width: 20px; height: 20px; display: block; } .prod[aria-current] { background: var(--olive, #33301F); color: #fff; } .prod[aria-current] .ico { color: var(--mustard, #E9B824); }
   .nrow :focus-visible { outline-offset: -3px; }
@@ -451,9 +465,9 @@
   .rswin .live { background: #4A4632; color: #fff; } .rswin .dev { background: var(--orange, #B85A22); color: #fff; }
   .band .nrow .custbtn { width: 44px; height: 46px; border: 0; border-radius: 0; color: #BDB69A; } .band .nrow .custbtn > b { font: 700 17px/1 var(--body); } .band .nrow .custbtn[aria-expanded="true"] { color: #fff; }
   .rowed .bandin { padding-top: 14px; } .rowed .bandrow { align-items: flex-end; } .rowed .bandrow .nact { height: 38px; }
-  .nrow.less .rwatch .rl, .nrow.least .prod:not([aria-current]) .rl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .nrow.less .rwatch .rl, .nrow.least .prod:not([aria-current]) .rl, .nrow.bare .rl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @media (max-width: 600px) {
-    .nrowin { padding: 0 16px; } .nrow nav { margin-left: -16px; } .prod { padding: 0 11px; gap: 6px; font-size: 16px; min-width: 44px; justify-content: center; } .rsw { display: none; } .rtools { margin-right: -14px; }
+    .nrowin { padding: 0 16px; } .brt { padding-right: 10px; } .brtm { width: 35px; height: 22px; } .brtt { display: none; } .prod { padding: 0 11px; gap: 6px; font-size: 16px; min-width: 44px; justify-content: center; } .rsw { display: none; } .rtools { margin-right: -14px; }
     .rowed .bandin { padding-top: 12px; } .rowed .bandrow { align-items: center; } .rowed .bandrow .nact { height: 44px; margin-bottom: 0; }
   }
   /* Only where there's a mouse: a touch screen keeps :hover on what was tapped last, so a tab that was left still looked
@@ -469,5 +483,5 @@
     const s = document.createElement('style'); s.id = 'nav-styles'; s.textContent = STYLES; document.head.appendChild(s);
   }
 
-  window.Nav = { mount, header, address, owner, tight: () => !!narrow, menu, versions, sets, loadSets, setGroups, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, dragClose, injectStyles };
+  window.Nav = { mount, header, address, pageTitle, owner, tight: () => !!narrow, menu, versions, sets, loadSets, setGroups, openMenu, closeMenu, placeMenu, menuOpen: () => !!menuEl, dragClose, injectStyles };
 })();

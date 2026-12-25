@@ -108,8 +108,10 @@
   function header() {
     const edit = host.editing(), run = Runs.active(), any = !!shown();
     const list = (p, label) => ({ id: 'tab-' + p, label, selected: page === p, pick: () => { if (page !== p) go(p); } });
+    const title = page ? 'Breaks' : edit ? Breaks.label() : run ? run.name : any ? Breaks.label() : 'Break';
+    Nav.pageTitle(title, Channel.dev);
     Nav.header({
-      title: page ? 'Breaks' : edit ? Breaks.label() : run ? run.name : any ? Breaks.label() : 'Break', badge: Channel.dev && 'Dev',
+      title, badge: Channel.dev && 'Dev',
       menu: !edit && (any || page) ? { id: 'bmenu', says: 'Switch break', open: openBreaks } : null,
       tabs: page ? [list('active', 'Active'), list('finished', 'Finished')] : [{ id: 'tab-break', label: 'Break', selected: !GroupView.isOpen(), pick: host.back }], panel: 'bpanel',
       // The owner's browser is the one that a checklist's own link to here has marked.

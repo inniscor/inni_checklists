@@ -34,6 +34,8 @@ LOADS = wt.versions.entry(FOLDER)
 # Whether this version has the row of products (from v5).
 # Up to v4 a gear button opened Customize, with Import and Export.
 GEAR = "id: 'custbtn'" in (wt.ROOT / FOLDER / "index.html").read_text()
+BRAND = "Nav.pageTitle(" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()
+DEV_TITLE = " (dev)" if FOLDER == "break/dev" else ""
 ROW = "row: { on:" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()
 # A page's text, apart from which version of a part it loads and from how far up.
 loose = lambda html: re.sub(r"\?v=\w+", "", wt.versions.LOADS.sub(r"\1\3/", html))
@@ -218,7 +220,9 @@ def test_row(browser, base):
     check(f"row: Checklists, Breaks, and the tools, with no switch ({row()})", row() == ["row-checklists", "row-breaks", "lgbtn"] and pg.get_attribute("#row-breaks", "aria-current") == "true")
     check("row: with no breaks, New break is beside the title", pg.is_visible("#bnew") and not pg.is_visible(".navtabs"))
     new_break(pg, "One", ("Prizm Black Hobby", 6, 150)); check("row: a break has no row of tabs, and its boxes are the links", not pg.is_visible(".navtabs") and pg.locator(".bchip a").count() == 1)
+    if BRAND: check(f"title: the break that's open ({pg.title()})", pg.title() == "One · BRT" + DEV_TITLE)
     pg.click("#row-breaks"); check("row: Breaks shows the list", pg.is_visible("#blists") and pg.is_visible("#tab-active") and pg.evaluate("document.activeElement.id") == "tab-active")
+    if BRAND: check("title: the list of them", pg.title() == "Breaks · BRT" + DEV_TITLE)
     pg.go_back(); pg.wait_for_timeout(100); check("row: and Back returns to the break", pg.is_visible("#bedit") and not pg.is_visible("#blists"))
     pg.click("#bedit"); pg.click("#row-breaks"); check("row: an edit with nothing to lose is left for the list", pg.is_visible("#blists")); pg.go_back(); pg.wait_for_timeout(100)
     pg.click("#bedit"); pg.fill("#bnamein", "Changed"); pg.click("#row-breaks"); check("row: one with changes asks first", pg.is_visible("#ediscard") and not pg.is_visible("#blists") and pg.input_value("#bnamein") == "Changed")
@@ -682,7 +686,7 @@ def test_dev_and_live(browser, base):
     pub = open_page(browser, base, data, storage=old, at="break"); dev = open_page(browser, base, data, keep=pub.context, at="break/dev")
     check("live: a break saved before the split still opens", "Before" in pub.text_content("header") + pub.text_content("#bsummary") and pub.text_content("#btotal") == "$200")
     check("dev: it starts empty", dev.locator("#bnew").count() == 1 and "Before" not in dev.text_content("#sethead"))
-    check("dev: it says Dev in the header and the title, and live doesn't", dev.is_visible(".devtag") and "dev" in dev.title() and not pub.is_visible(".devtag") and pub.title() == "Break")
+    check("dev: it says Dev in the header and the title, and live doesn't", dev.is_visible(".devtag") and "dev" in dev.title() and not pub.is_visible(".devtag") and pub.title() in ("Break", "Before · BRT"))
     was = of(pub, False)
     make(dev, "Test", 5); dev.click("#bstart"); dev.wait_for_selector("#rfinish"); dev.locator("#list .ck").first.check(); dev.click("#rsell")
     check(f"dev: a break and a run there are saved under dev's own names ({sorted(of(dev, True))})", {"dev:bk:breaks", "dev:cl:runs"} <= set(of(dev, True)))

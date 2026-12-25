@@ -4,6 +4,9 @@ All changes to the shared navigation, newest first. **Unreleased** describes wha
 
 ## Unreleased
 
+- **BRT's mark comes first in the row of products** (#162) and opens the page listing every set. "Trading card tools" is beside it where there's room, and never on phones. Pages with the row get it without a release.
+- The browser tab of a page outside Grist has BRT's icon. `Nav.pageTitle()` names the tab after what's open.
+
 ## v3 — 2026-12-25
 
 - **A row of products at the top** (#155): Checklists and Breaks, then Watchlists and the ? button. A page asks for it with `row` in `Nav.header`; without it, the header is as it was. Checklists v20, Break v5 and the page listing every set ask for it.

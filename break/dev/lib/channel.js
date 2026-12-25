@@ -27,7 +27,6 @@
       e.stopImmediatePropagation();
       if (e.key && e.key.startsWith(PRE)) window.dispatchEvent(new StorageEvent('storage', { key: e.key.slice(PRE.length), oldValue: e.oldValue, newValue: e.newValue }));
     });
-    document.title += ' (dev)';
     document.documentElement.classList.add('isdev');
   }
   window.Channel = { dev, root: new URL(location.pathname.replace(/break\/.*$/, ''), location.origin).href };

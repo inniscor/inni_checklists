@@ -187,6 +187,7 @@ Break is released apart from the widgets, in the same way:
 **The row of products** is at the top of the header when a page asks for it, with `row` in `Nav.header`; the top of `nav.js` describes it. Checklists do from v20 on, Break from v5 on, and the page listing every set.
 - **The products are listed in one place,** `PRODUCTS` in `nav.js`, with their addresses and whether they're listed. Checklists is, and Breaks isn't.
 - **An unlisted product** is in the row only when the page says that the visitor is the owner, or when it's the page they're on. The owner also gets the Live / Dev switch. When a page doesn't know who the visitor is, they get the visitor's row. A checklist knows, from the role that Grist gives. Break and the page listing every set go by a mark in the browser (`Nav.owner()`), which an owner's links to them leave there.
+- **BRT's mark** is at its start (`nav/dev/`, #162). `brand/` has the other forms: the full mark, the tab icon and the picture for shared links. It isn't versioned, so a change there goes live when it's merged.
 - **This hides things and doesn't protect them.** The repository and the site are public, and an unlisted page opens by its address.
 
 **To change it,** edit `nav/dev/`, run `python3 tests/nav_test.py` and the tests of the pages that use it, and note the change under **Unreleased** in `nav/CHANGELOG.md`.
