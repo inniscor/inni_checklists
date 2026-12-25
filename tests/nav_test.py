@@ -143,18 +143,24 @@ def test_row(browser, base):
     pg.click("#bnew"); pg.click("#bmenu"); check("title menu: the action is first among the actions, and the switch isn't there", did(pg) == ["new"] and seen(pg, ".titlemenu .mi") == ["Friday night mix", "New break", "Duplicate"]); pg.keyboard.press("Escape")
     pg.set_viewport_size({"width": 390, "height": 800}); pg.wait_for_timeout(100)
     check("row, narrowed to a phone: the action and the switch leave for the title's menu", not pg.is_visible("#bnew") and not pg.is_visible(".rswin"))
+    # The letters change after the row is drawn, as when the page's font arrives late.
+    pg.evaluate("() => { document.querySelector('.nrow').style.dataset.test = 1; document.querySelector('.nrowin').style.width = '120px'; document.fonts.dispatchEvent(new Event('loadingdone')); }")
+    wide = pg.evaluate("() => document.querySelector('.nrow').className")
+    pg.evaluate("() => { document.querySelector('.nrowin').style.width = ''; document.fonts.dispatchEvent(new Event('loadingdone')); }")
+    check(f"row: it's measured again when a font arrives ({wide})", "less" in wide and "less" not in pg.evaluate("() => document.querySelector('.nrow').className"))
     # A page that has no row gets the header as it was, also after one that had.
     pg.set_viewport_size({"width": 1100, "height": 800}); pg.wait_for_timeout(50); draw(pg, "abreak({}, { row: undefined, menu: null })")
     check(f"without a row: the header as it was ({seen(pg, '#band button, #band a')})", not pg.is_visible(".nrow") and seen(pg, "#band button, #band a") == ["?", "BREAK", "CROWN ROYALE", "ALL CHECKLISTS", "New break"]); pg.context.close()
     pg = shown(); draw(pg, "lists({}, { row: undefined })"); check("without a row: nothing empty is left for screen readers", pg.evaluate("() => [...document.querySelectorAll('#band nav')].every((n) => !n.offsetParent)")); pg.context.close()
     # Phones.
-    for w in (390, 320):
+    for w in (600, 390, 320):
         pg = shown(w); draw(pg, "lists({ owner: true, dev: true })")
         fits = pg.evaluate("() => { const r = document.querySelector('.nrowin'); return document.documentElement.scrollWidth <= innerWidth && r.scrollWidth <= r.clientWidth; }")
         small = pg.evaluate("() => [...document.querySelectorAll('.nrow a, .nrow button')].filter((b) => b.offsetParent).map((b) => [b.id, b.getBoundingClientRect()]).filter(([, r]) => r.height < 44 || r.width < 44).map(([x]) => x)")
         check(f"row at {w}px: it fits, with 44px controls ({small})", fits and not small)
         label = pg.evaluate("() => { const l = document.querySelector('#row-watchlists .rl'); return [l.textContent, l.offsetWidth > 1]; }")
-        check(f"row at {w}px: Watchlists {'has its label' if w == 390 else 'is its icon, and still has its name'} ({label})", label == ["Watchlists", w == 390])
+        # At 390px it depends on the letters: Barlow Condensed fits, and a wider font in its place doesn't.
+        check(f"row at {w}px: Watchlists has its name, and shows it where it fits ({label})", label[0] == "Watchlists" and (w == 390 or label[1] == (w == 600)))
         pg.click("#setbtn"); check(f"title menu at {w}px: the switch is last", seen(pg, ".sheet .mi")[-2:] == ["Live", "Dev"] and pg.evaluate("() => [...document.querySelectorAll('.sheet a')].map((a) => [a.href, a.getAttribute('aria-current')])") == [["https://sets.test/live", None], ["https://sets.test/dev", "page"]])
         pg.keyboard.press("Escape"); draw(pg, "lists({})"); pg.click("#setbtn"); check(f"title menu at {w}px: a visitor has no switch", "Dev" not in seen(pg, ".sheet .mi")); pg.keyboard.press("Escape")
         draw(pg, "abreak({ owner: true }, { menu: null })"); pg.click("#navtitle"); check(f"title at {w}px: with no menu of its own it has the owner's switch, and the action stays", seen(pg, ".sheet .mi") == ["Live", "Dev"] and pg.is_visible("#bnew")); pg.keyboard.press("Escape")

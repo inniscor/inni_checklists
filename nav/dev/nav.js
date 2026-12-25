@@ -256,6 +256,8 @@
     // What's in the title's menu on phones is beside it on wider screens.
     phone.addEventListener('change', () => { if (drawn && drawn.row) Nav.header(drawn); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    // Letters that arrive late are narrower than the ones they replace.
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', fit);
   }
   function header(s) {
     if (!el) return;
