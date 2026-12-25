@@ -134,6 +134,9 @@ def test_row(browser, base):
         pg.set_viewport_size({"width": 1100, "height": 800}); pg.wait_for_timeout(100); check("mark: and its words come back", at()[2] is True)
         pg.evaluate("() => Nav.pageTitle('Friday night mix', true)"); check("title: what's open, then the name", pg.title() == "Friday night mix · BRT (dev)")
     pg.click("#row-watchlists"); check("row: Watchlists does what the page says", did(pg) == ["watchlists"])
+    if "watchlists.menu" in (ROOT / FOLDER / "nav.js").read_text():
+        pg.evaluate("() => { const s = lists({ owner: true }); s.row.watchlists = { menu: true, pick: (b) => { did.push(b.id); Nav.menu(b, { label: 'W', groups: [{ items: [{ label: 'One' }] }] }); } }; Nav.header(s); }"); pg.click("#row-watchlists")
+        check("row: Watchlists can be a menu under its button", did(pg) == ["row-watchlists"] and pg.get_attribute("#row-watchlists", "aria-haspopup") == "menu" and pg.get_attribute("#row-watchlists", "aria-expanded") == "true"); pg.keyboard.press("Escape")
     pg.focus("#row-breaks"); draw(pg, "lists({ owner: true, on: 'watchlists' })"); check("row: the focus stays when it's redrawn", focus(pg) == "row-breaks" and pg.get_attribute("#row-watchlists", "aria-current") == "true")
     for who, js in (("a visitor", "owner: false"), ("an unknown visitor", ""), ("a role that isn't true", "owner: 'editors'")):
         draw(pg, "lists({ " + js + " })"); check(f"row, {who}: no Breaks, and no switch", row(pg) == ["Checklists", "Watchlists", "?"])

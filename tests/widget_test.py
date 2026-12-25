@@ -56,6 +56,7 @@ SETS = json.loads((ROOT / "sets.json").read_text())
 VERSION = re.fullmatch(r"v(\d+)", WIDGET.parent.name)
 RANKINGS = "Breakdown" if VERSION and int(VERSION[1]) <= 17 else "Rankings"
 # Up to v19 a gear button opened Customize: the watchlists, their switches and Import. Since then they're on the Watchlists page.
+MENU = "Watch.openMenu(" in WIDGET.read_text()  # after v20: the row's button opens a menu of them
 GEAR = "id: 'custbtn'" in WIDGET.read_text()
 PLUGIN_TAG = '<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>'
 TMP = Path(tempfile.mkdtemp(prefix="widget-test-"))
@@ -488,18 +489,21 @@ def open_lists(pg, i=0):
     """The Watchlists page, on the list at that place."""
     if GEAR: pg.click("#custbtn"); pg.click(f".wg .gstripe >> nth={i}"); return
     pg.click("#row-watchlists")
+    if pg.query_selector("[data-wlgo]"): pg.click(f"[data-wlgo] >> nth={i}"); return
     here = [x for x in pg.query_selector_all("#gv [data-wlpick]") if x.is_visible()]
     if here and here[i].get_attribute("aria-pressed") != "true": here[i].click()
 
 
 def open_import(pg):
     if GEAR: pg.click("#custbtn"); return
-    pg.click("#row-watchlists"); visible(pg, "#gv [data-wlimport]").click()
+    open_lists(pg); visible(pg, "#gv [data-wlimport]").click()
 
 
 def new_list(pg):
     if GEAR: pg.click("#custbtn"); pg.click("#wlnew"); return
-    pg.click("#row-watchlists"); visible(pg, "#gv [data-wlnew]").click()
+    pg.click("#row-watchlists")
+    if pg.query_selector("[data-wladdnew]"): pg.click("[data-wladdnew]")
+    else: visible(pg, "#gv [data-wlnew]").click()
 
 
 def switch_list(pg, i=0):
@@ -1113,7 +1117,7 @@ def test_watchlists(browser):
         pg.click("#tab-checklist"); check("watchlists: the filters come last, with no button", pg.query_selector_all("#rail .rh")[-1].inner_text().upper() == "WATCHLISTS" and pg.query_selector("#rail .gopen") is None); pg.click("#custbtn"); pg.click(".wg .gstripe >> nth=0"); pg.click('.gvrail [data-wlpick="b"]')
         check("watchlists: Customize opens them from the Checklist too", pg.inner_text(".wtop h2") == "FORWARDS" and pg.inner_text("#gvback") == "Checklist")
     else:
-        pg.click("#row-watchlists")
+        open_lists(pg)
         check("watchlists: the row opens the one opened last, behind the tabs, focus on its back link", pg.query_selector('.tab[aria-selected="true"]') is None and pg.inner_text(".wtop h2") == "FAVORITES" and pg.evaluate("() => document.activeElement.id") == "gvback" and pg.inner_text("#gvback") == "1/1s")
         pg.click("label:has(#wlshow)"); check("watchlists: its switch is off, with the focus, and saved", stored_lists(pg)["lists"][0]["on"] is False and not pg.is_checked("#wlshow") and pg.evaluate("() => document.activeElement.id") == "wlshow")
         pg.click("#gvback"); check("watchlists: a list switched off loses its marks and filter", pg.get_attribute("#tab-ones", "aria-selected") == "true" and pg.query_selector('.wmark[title="Favorites"], [data-f="watch"][data-v="a"]') is None and pg.query_selector('.wmark[title="Forwards"]') is not None)
@@ -1185,6 +1189,7 @@ def test_watchlists(browser):
         check("watchlists: all of them off in Customize is each of them off here", pg.query_selector(".wmark") is None and stored_lists(pg)["on"] is True and [x["on"] for x in stored_lists(pg)["lists"]] == [False, False])
     pg.close()
 
+    if MENU: watch_menu(browser, two)
     # The lists' order: one order everywhere.
     pg = demo_page(browser, "checklist", w=1280, storage=two); names = lambda: [x["name"] for x in stored_lists(pg)["lists"]]
     pg.set_viewport_size({"width": 1280, "height": 500})
@@ -1555,6 +1560,27 @@ def test_set_switcher(browser):
     pg = demo_page(browser, sets=None)
     check("no sets.json: plain title, no menu", pg.query_selector("h1.setbtn") and not pg.query_selector("#setbtn"))
     pg.close()
+
+
+def watch_menu(browser, two):
+    """The row's Watchlists button: a menu of the lists, each with its switch (#182)."""
+    on = lambda pg: [x["on"] for x in stored_lists(pg)["lists"]]; focus = lambda pg: pg.evaluate("() => { const a = document.activeElement; return a.id || a.dataset.wlsw || a.dataset.wlgo; }")
+    for w in (1280, 390):
+        pg = demo_page(browser, "checklist", by="team", w=w, h=700, storage=two); pg.click("#row-watchlists"); seen = lambda q: pg.evaluate("(q) => [...document.querySelectorAll(q)].filter((x) => x.offsetParent).map((x) => x.textContent.trim())", q)
+        check(f"watchlists menu, {w}px: every list with its switch, over the page ({seen('.wllists [data-wlsw]')})", seen(".wllists [data-wlsw]") == ["Favorites", "Forwards"] and pg.query_selector("#gvback") is None and pg.is_visible("#q") and bool(pg.query_selector(".sheet.wllists")) == (w == 390) and pg.get_attribute("#row-watchlists", "aria-expanded") == "true" and focus(pg) == "a")
+        pg.click('[data-wlsw="a"]')
+        check(f"watchlists menu, {w}px: switching one off changes the page behind it, and the menu stays", on(pg) == [False, True] and pg.query_selector('.wcount[title="Favorites"]') is None and pg.query_selector('.wcount[title="Forwards"]') is not None and pg.get_attribute('[data-wlsw="a"]', "aria-checked") == "false" and focus(pg) == "a")
+        pg.click('[data-wlsw="b"]'); pg.click('[data-wlsw="a"]'); check(f"watchlists menu, {w}px: several can be switched", on(pg) == [True, False] and pg.query_selector('.wcount[title="Favorites"]') is not None and pg.query_selector('.wcount[title="Forwards"]') is None)
+        small = pg.evaluate("() => [...document.querySelectorAll('.wllists .mi')].filter((x) => x.getBoundingClientRect().height < 44 || x.getBoundingClientRect().width < 44).length"); check(f"watchlists menu, {w}px: it fits, and on a phone its controls are 44px ({small})", (w != 390 or small == 0) and pg.evaluate("() => { const r = document.querySelector('.wllists').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }"))
+        pg.keyboard.press("Escape"); check(f"watchlists menu, {w}px: Escape closes it, focus back on its button", pg.query_selector(".wllists") is None and focus(pg) == "row-watchlists" and pg.get_attribute("#row-watchlists", "aria-expanded") == "false")
+        pg.close()
+    pg = demo_page(browser, "checklist", by="team", w=1280, storage=two); pg.click('#rail [data-f="watch"][data-v="a"]'); pg.focus("#row-watchlists"); pg.keyboard.press("Enter"); pg.keyboard.press("Space")
+    check("watchlists menu: by keyboard, switching off the list that's filtered on clears that filter", on(pg) == [False, True] and pg.inner_text("#count") == "13 cards" and pg.is_visible(".wllists"))
+    pg.keyboard.press("ArrowDown"); pg.keyboard.press("Enter"); check("watchlists menu: a list's arrow opens its page, also when it's off", pg.query_selector(".wllists") is None and pg.inner_text(".wtop h2") == "FAVORITES" and not pg.is_checked("#wlshow") and focus(pg) == "gvback")
+    pg.click("#row-watchlists"); pg.click('[data-wlsw="a"]'); check("watchlists menu: on a list's page, its own switch follows", pg.is_checked("#wlshow") and pg.is_visible(".wllists"))
+    pg.click("[data-wladdnew]"); check("watchlists menu: New list opens its page on its name", focus(pg) == "wlname" and len(on(pg)) == 3 and pg.query_selector(".wllists") is None); pg.close()
+    pg = demo_page(browser, "checklist", w=390, storage=two); pg.click("#row-watchlists"); pg.click("[data-wldone]"); check("watchlists menu: Done closes the sheet", pg.query_selector(".wllists") is None); pg.close()
+    pg = demo_page(browser, "checklist"); check("watchlists menu: with no lists the button opens the page, and isn't said to be a menu", pg.get_attribute("#row-watchlists", "aria-haspopup") is None); pg.close()
 
 
 def test_set_menu(browser):

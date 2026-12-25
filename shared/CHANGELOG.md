@@ -4,6 +4,8 @@ All changes to the files the checklists and Break share, newest first. **Unrelea
 
 ## Unreleased
 
+- `Watch.openMenu(button)`: the watchlists in a menu, each with its switch (#182).
+
 ## v2 — 2026-12-25
 
 - **A page can do without the Customize button** (#157, #158). Its drawer is then only the box for a code to import or to copy, and the ? is one of the header's own tools.

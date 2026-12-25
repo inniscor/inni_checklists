@@ -31,7 +31,8 @@
 //                         the Live / Dev switch. Anything else is a visitor
 //       dev               true when this page is the dev one
 //       versions          { live, dev } the addresses that the switch goes to
-//       watchlists        { pick } shows Watchlists; pick(): opens them
+//       watchlists        { pick, menu } shows Watchlists; pick(button): opens them. menu: true when that's a menu under the
+//                         button, for screen readers
 //       go                { checklists, breaks } pick() for a product that this page can show without leaving
 //     With a row:
 //       - BRT's mark comes first, with "Trading card toolbox" beside it where there's room. It isn't a link
@@ -321,12 +322,12 @@
     const brand = `<span class="brt">${MARK}<span class="brtt">Trading card<br>toolbox</span></span>`;
     const one = (key, label) => key === (r.dev ? 'dev' : 'live') ? `<span class="${key}" aria-current="true">${label}</span>` : `<a href="${esc(r.versions[key])}" target="_top">${label}</a>`;
     const sw = switches(s) ? `<span class="rswin" role="group" aria-label="Version">${one('live', 'Live')}${one('dev', 'Dev')}</span>` : '';
-    const watch = r.watchlists ? `<button class="prod" id="row-watchlists" data-go="watchlists"${on('watchlists')}>${inside({ icon: 'mark', label: 'Watchlists' })}</button>` : '';
+    const watch = r.watchlists ? `<button class="prod" id="row-watchlists" data-go="watchlists"${r.watchlists.menu ? ' aria-haspopup="menu" aria-expanded="false"' : ''}${on('watchlists')}>${inside({ icon: 'mark', label: 'Watchlists' })}</button>` : '';
     const html = JSON.stringify([brand, nav, sw, watch]);
     if (html === rowed) return;
     const had = box.contains(document.activeElement) && document.activeElement.id;
     rowed = html; part('.rmark').innerHTML = brand; part('.nrow nav').innerHTML = nav; part('.rsw').innerHTML = sw; part('.rwatch').innerHTML = watch;
-    for (const b of box.querySelectorAll('[data-go]')) b.onclick = () => { const x = drawn.row, id = b.dataset.go; id === 'watchlists' ? x.watchlists.pick() : x.go[id](); };
+    for (const b of box.querySelectorAll('[data-go]')) b.onclick = () => { const x = drawn.row, id = b.dataset.go; id === 'watchlists' ? x.watchlists.pick(b) : x.go[id](); };
     if (had) document.getElementById(had)?.focus({ preventScroll: true });
   }
   // Everything stays while it fits. Then the words beside the mark go, then Watchlists shows its icon alone, then every product but the one that's open,

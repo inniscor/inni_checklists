@@ -4,6 +4,8 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+- **Watchlists opens a menu** (#182) over the page you're on: every list with its switch, an arrow to its own page, and New list. It stays open while lists are switched. With no lists it opens the page, as before.
+
 - The owner's All checklists link is the same as everyone's: it no longer marks the browser as theirs.
 
 ## v20 — 2026-12-25
