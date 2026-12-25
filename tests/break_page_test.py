@@ -184,8 +184,13 @@ def test_headings(browser, base):
         pg = open_page(browser, base, stand_ins(), w=w); pg.set_viewport_size({"width": w, "height": 420})
         pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); add_box(pg, "Crown Royale Hobby Box", 4, 110); pg.click("#esave"); pg.wait_for_timeout(150)
         pg.locator("#list [data-toggle]").first.click(); pg.locator("[data-gvopen]").first.click(); pg.wait_for_selector("#gv .group")
-        top = pg.evaluate("() => { scrollTo(0, document.querySelector('#gv .group').getBoundingClientRect().top + scrollY + 70); return document.querySelector('#gv .group [data-gkey]').getBoundingClientRect().top; }")
-        check(f"spot page, {w}px: its section's heading stays in view ({top})", 0 <= top < 40 and pg.evaluate("document.documentElement.scrollWidth <= innerWidth")); pg.context.close()
+        pg.evaluate("() => scrollTo(0, document.querySelector('#gv .group').getBoundingClientRect().top + scrollY + 70)")
+        # The page hears that the list's toolbar is gone a frame or two after it opens, and until then keeps room for it.
+        top = "document.querySelector('#gv .group [data-gkey]').getBoundingClientRect().top"
+        try: pg.wait_for_function(f"() => {top} >= 0 && {top} < 40", timeout=3000)
+        except Exception: pass
+        got = pg.evaluate(top)
+        check(f"spot page, {w}px: its section's heading stays in view ({got})", 0 <= got < 40 and pg.evaluate("document.documentElement.scrollWidth <= innerWidth")); pg.context.close()
 
 
 def test_moved_player(browser, base):
