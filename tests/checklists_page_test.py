@@ -24,6 +24,7 @@ SETS = {"years": [
         {"order": 30, "name": "Coming Soon..."}]},
     {"year": "2025", "sets": [{"order": 1, "name": "A set with a very long name that has to wrap on a narrow phone", "doc": "old", "url": "https://sets.test/old"}]}]}
 FOLDER = (sys.argv[1] if len(sys.argv) > 1 else "checklists/dev").strip("/"); DEV = FOLDER == "checklists/dev"
+BRAND = "Nav.pageTitle(" in (ROOT / FOLDER / "index.html").read_text()
 SANDBOX = re.search(r"SANDBOX = '([^']+)'", (ROOT / "widgets/dev/lib/setdoc.js").read_text())[1]
 results, errors = [], []
 
@@ -57,10 +58,17 @@ def main():
         if DEV: check("dev: the Sandbox is first, at the address the checklists use", pg.get_attribute(".sets a", "href") == (SANDBOX if DEV else "https://sets.test/1"))
         row = pg.evaluate("() => [...document.querySelectorAll('.nrow .prod, .nrow .rswin')].map((x) => [x.id, x.getAttribute('aria-current')])")
         check(f"row: a visitor's, with Checklists as the current product ({row})", row == [["row-checklists", "true"]])
-        check(f"{'dev: it says so' if DEV else 'live: nothing says dev'} in the header and the title", pg.is_visible(".devtag") == DEV and pg.title() == ("Checklists (dev)" if DEV else "Checklists") and pg.text_content("h1") == "Checklists"); pg.context.close()
+        check(f"{'dev: it says so' if DEV else 'live: nothing says dev'} in the header and the title", pg.is_visible(".devtag") == DEV and pg.title() == ("Checklists · BRT" if BRAND else "Checklists") + (" (dev)" if DEV else "") and pg.text_content("h1") == "Checklists"); pg.context.close()
         pg = page(at="#owner"); see = lambda: pg.evaluate("() => [[...document.querySelectorAll('.nrow .prod')].map((x) => x.id), ...[...document.querySelectorAll('.rswin a, #row-breaks')].map((x) => new URL(x.href).pathname + new URL(x.href).hash)]")
         want = [["row-checklists", "row-breaks"], *(["/break/dev/#owner", "/checklists/"] if DEV else ["/break/#owner", "/checklists/dev/"])]
         check(f"row, the owner: from a checklist's link, Breaks and the switch ({see()})", see() == want and "#" not in pg.url); pg.reload(); pg.wait_for_selector(".sets"); check("row, the owner: remembered", see() == want); pg.context.close()
+        if BRAND:
+            pg = page(); icons = pg.evaluate("() => [...document.querySelectorAll('link[rel$=icon]')].map((l) => l.href)")
+            check(f"tab icon: both files are on the site ({icons})", len(icons) == 2 and all(pg.request.get(i).ok for i in icons))
+            for f in ("checklists", "break"):
+                text = (ROOT / f / "dev/index.html").read_text(); picture = re.search(r'og:image" content="([^"]+)"', text)[1]
+                check(f"shared link, {f}: a title, a description and a picture that's on the site", all(f'og:{k}"' in text for k in ("title", "description", "image")) and (ROOT / "_site" / picture.split("/inni_checklists/")[1]).is_file())
+            pg.context.close()
         for w in (390, 320):
             pg = page(w); check(f"{w}px: it fits, and every set is at least 44px tall", pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.sets a')].every((a) => a.getBoundingClientRect().height >= 44)")); pg.context.close()
         state["sets"] = None; pg = page()

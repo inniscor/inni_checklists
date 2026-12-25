@@ -3,7 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Checklists</title>
+<title>Checklists · BRT</title>
+<!-- What a link to this page shows when it's shared. The picture needs its whole address. -->
+<meta name="description" content="Every card, parallel and 1/1 in women’s soccer trading card sets">
+<meta property="og:site_name" content="BRT">
+<meta property="og:title" content="Checklists · BRT">
+<meta property="og:description" content="Every card, parallel and 1/1 in women’s soccer trading card sets">
+<meta property="og:image" content="https://inniscor.github.io/inni_checklists/brand/share.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BRT: Trading card tools">
+<meta name="twitter:card" content="summary_large_image">
 <!-- The page listing every set (#156): the sets in sets.json by year, each opening its checklist in Grist. A set that's added
      there appears without a release. It's an ordinary web page, so it can't ask Grist who the visitor is: it goes by the
      owner's mark (Nav.owner). The "../../" below is moved up a level where a live copy is made. -->
@@ -31,7 +40,7 @@
   const { $, esc, icons } = Page, dev = /\/checklists\/dev\//.test(location.pathname);
   // The Sandbox, the document whose checklist is dev (also in the widget's lib/setdoc.js). It isn't a set, so it's only on dev.
   const SANDBOX = 'https://docs.getgrist.com/9Abbfx43q1qk/Checklist-Sandbox/p/10?style=singlePage', DEV = dev ? [{ title: 'Dev', sets: [{ name: 'Checklist Sandbox', url: SANDBOX }] }] : [];
-  if (dev) document.title += ' (dev)';
+  Nav.pageTitle('Checklists', dev);
   Nav.mount($('#band'));
   Nav.header({ title: 'Checklists', badge: dev ? 'Dev' : '', row: { on: 'checklists', owner: Nav.owner(), dev, versions: { live: Nav.address('checklists'), dev: Nav.address('checklists', true) } } });
   const row = (x) => `<li><a href="${esc(x.url)}"><span><b>${esc(x.name)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span><span class="chev">${icons.chev}</span></a></li>`;

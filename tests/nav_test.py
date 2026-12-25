@@ -123,6 +123,13 @@ def test_row(browser, base):
     check("row: the current product is marked, and only that one", pg.evaluate("() => [...document.querySelectorAll('.prod[aria-current]')].map((x) => x.id)") == ["row-checklists"])
     check("row: products are links on the site, in the whole window", pg.evaluate("() => [...document.querySelectorAll('.nrow nav a')].map((a) => [new URL(a.href).pathname, a.target])") == [["/checklists/", "_top"], ["/break/", "_top"]])
     check("row, owner: the switch leads to dev, and says which this is", pg.get_attribute(".rswin a", "href") == "https://sets.test/dev" and seen(pg, ".rswin [aria-current]") == ["Live"] and not pg.evaluate("() => document.querySelector('#band').classList.contains('dev')"))
+    if pg.query_selector("#row-brt"):
+        at = lambda: pg.evaluate("() => { const a = document.querySelector('#row-brt'); return [new URL(a.href).pathname + new URL(a.href).hash, a.target, getComputedStyle(a.querySelector('.brtt')).display !== 'none', a.getBoundingClientRect().height, a.getBoundingClientRect().width]; }")
+        check(f"mark: it opens the page listing every set, with its words ({at()})", at()[:3] == ["/checklists/", "_top", True] and pg.get_attribute("#row-brt svg", "aria-label") == "BRT")
+        pg.set_viewport_size({"width": 640, "height": 800}); pg.wait_for_timeout(100); check("mark: its words go before any product's name does", at()[2] is False and all(pg.is_visible(f"{q} .rl") and pg.query_selector(f"{q} .rl").bounding_box()["width"] > 10 for q in ("#row-breaks", "#row-watchlists")))
+        pg.set_viewport_size({"width": 320, "height": 800}); pg.wait_for_timeout(100); check(f"mark: on a phone it's alone, and easy to press ({at()})", at()[2] is False and at()[3] >= 44 and at()[4] >= 44 and pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
+        pg.set_viewport_size({"width": 1100, "height": 800}); pg.wait_for_timeout(100); check("mark: and its words come back", at()[2] is True)
+        pg.evaluate("() => Nav.pageTitle('Friday night mix', true)"); check("title: what's open, then the name", pg.title() == "Friday night mix · BRT (dev)")
     pg.click("#row-watchlists"); check("row: Watchlists does what the page says", did(pg) == ["watchlists"])
     pg.focus("#row-breaks"); draw(pg, "lists({ owner: true, on: 'watchlists' })"); check("row: the focus stays when it's redrawn", focus(pg) == "row-breaks" and pg.get_attribute("#row-watchlists", "aria-current") == "true")
     for who, js in (("a visitor", "owner: false"), ("an unknown visitor", ""), ("a role that isn't true", "owner: 'editors'")):
