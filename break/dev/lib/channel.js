@@ -12,13 +12,14 @@
 // reach a real break, whichever shared file saves it. Every numbered version uses the plain names, so they all open the
 // same breaks. The same file serves dev and the versions: a release copies break/dev/ and changes nothing.
 (function () {
-  const PRE = 'dev:', dev = /\/break\/dev\//.test(location.pathname);
+  // The owner's mark (Nav.owner) is one for the whole site.
+  const PRE = 'dev:', SHARED = ['cl:owner'], named = (k) => SHARED.includes(k) ? k : PRE + k, dev = /\/break\/dev\//.test(location.pathname);
   if (dev) {
     for (const name of ['localStorage', 'sessionStorage']) {
       // The browser's own, read at each use: where storage is blocked that throws, which every caller expects.
       const get = (Object.getOwnPropertyDescriptor(window, name) || Object.getOwnPropertyDescriptor(Window.prototype, name)).get, at = () => get.call(window);
       Object.defineProperty(window, name, { configurable: true, value: {
-        getItem: (k) => at().getItem(PRE + k), setItem: (k, v) => at().setItem(PRE + k, v), removeItem: (k) => at().removeItem(PRE + k),
+        getItem: (k) => at().getItem(named(k)), setItem: (k, v) => at().setItem(named(k), v), removeItem: (k) => at().removeItem(named(k)),
       } });
     }
     // Another tab saved something: dev hears only of dev's, by its plain name.

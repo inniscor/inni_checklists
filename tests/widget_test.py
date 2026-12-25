@@ -1636,7 +1636,7 @@ def test_row(browser):
     for who in ("editors", "viewers", None):
         pg = demo_page(browser, access=who, w=1100); check(f"row, {who or 'an unknown role'}: no Breaks and no switch ({row(pg)})", row(pg) == ["row-checklists", "row-watchlists", "lgbtn"]); pg.close()
     check_owner = lambda who: demo_page(browser, access=who, w=1100, raw={"cl:owner": "true"})
-    pg = check_owner("owners"); check("row: the owner is remembered, and their links say so", pg.evaluate("() => localStorage.getItem('cl:owner')") == "true" and pg.get_attribute("#row-breaks", "href").endswith("/break/#owner")); pg.close()
+    pg = check_owner("owners"); check("row: the owner is remembered, and no link on dev says so", pg.evaluate("() => localStorage.getItem('cl:owner')") == "true" and pg.get_attribute("#row-breaks", "href").split("#")[0].endswith("/break/") and (VERSION is not None or "#owner" not in pg.content().split("<body")[-1])); pg.close()
     pg = check_owner("viewers"); check("row: another role forgets it", pg.evaluate("() => localStorage.getItem('cl:owner')") is None and "row-breaks" not in row(pg)); pg.close()
     pg = check_owner(None); check("row: with no answer it's kept, but Breaks isn't shown", pg.evaluate("() => localStorage.getItem('cl:owner')") == "true" and "row-breaks" not in row(pg)); pg.close()
     pg = demo_page(browser, access="owners", w=390); pg.click("#setbtn")
@@ -1645,7 +1645,7 @@ def test_row(browser):
     prizm, first = "pCMKPajFwTiuzyVLySNiMT", Nav_featured(SETS)
     for last, want in ((prizm, next(x["url"] for y in SETS["years"] for x in y["sets"] if x.get("doc") == prizm)), (None, first)):
         pg = demo_page(browser, access="owners", w=1100, doc="9Abbfx43q1qkGw3t1Qm9BL", name="Checklist Sandbox", dev=True, raw={"cl:lastsets": json.dumps([last])} if last else None)
-        check(f"row, the Sandbox: it's dev, and Live opens {'the live set opened last' if last else 'a featured set'}", pg.is_visible(".devtag") and pg.text_content(".rswin [aria-current]") == "Dev" and pg.get_attribute(".rswin a", "href") == want and pg.get_attribute("#row-breaks", "href").endswith("/break/dev/#owner")); pg.close()
+        check(f"row, the Sandbox: it's dev, and Live opens {'the live set opened last' if last else 'a featured set'}", pg.is_visible(".devtag") and pg.text_content(".rswin [aria-current]") == "Dev" and pg.get_attribute(".rswin a", "href") == want and pg.get_attribute("#row-breaks", "href").split("#")[0].endswith("/break/dev/")); pg.close()
     pg = demo_page(browser, access="owners"); check("row: a live set is remembered", pg.evaluate("() => localStorage.getItem('cl:lastsets')") == json.dumps([prizm])); pg.close()
 
 

@@ -161,7 +161,7 @@ Break is released apart from the widgets, in the same way:
 | Not in the repo | [`/break/`](https://inniscor.github.io/inni_checklists/break/) | Live. Generated at publish time from the version named in `break/LATEST`. |
 | `break/v1/`, … | `/break/v1/`, … | Frozen once released. Never edit a released folder. |
 
-- **Dev and live don't share breaks.** They're on one web address, so dev puts `dev:` before every name it saves in the browser (`lib/channel.js`). To try a real break in dev, export it from live and import its code there. Dev says so in its header, and has an orange line along the top.
+- **Dev and live don't share breaks.** They're on one web address, so dev puts `dev:` before every name it saves in the browser (`lib/channel.js`), except the owner's mark, which is one for both. To try a real break in dev, export it from live and import its code there. Dev says so in its header, and has an orange line along the top.
 - **All numbered versions share live's saved data.** A new version has to open what the last one saved, and shouldn't save it in a way that the last one can't read, or rolling back would lose breaks.
 - **`sets.json` and Grist are shared.** A change there reaches dev and live alike.
 
@@ -186,7 +186,7 @@ Break is released apart from the widgets, in the same way:
 
 **The row of products** is at the top of the header when a page asks for it, with `row` in `Nav.header`; the top of `nav.js` describes it. Checklists do from v20 on, Break from v5 on, and the page listing every set.
 - **The products are listed in one place,** `PRODUCTS` in `nav.js`, with their addresses and whether they're listed. Checklists is, and Breaks isn't.
-- **An unlisted product** is in the row only when the page says that the visitor is the owner, or when it's the page they're on. The owner also gets the Live / Dev switch. When a page doesn't know who the visitor is, they get the visitor's row. A checklist knows, from the role that Grist gives. Break and the page listing every set go by a mark in the browser (`Nav.owner()`), which an owner's links to them leave there.
+- **An unlisted product** is in the row only when the page says that the visitor is the owner, or when it's the page they're on. The owner also gets the Live / Dev switch. When a page doesn't know who the visitor is, they get the visitor's row. A checklist knows, from the role that Grist gives. Break and the page listing every set go by a mark in the browser (`Nav.owner()`), left by opening either of them once with `#owner` at the end of the address. That's once for each browser, and again if its saved data is cleared.
 - **BRT's mark** is at its start (`nav/dev/`, #162). `brand/` has the other forms: the full mark, the tab icon and the picture for shared links. It isn't versioned, so a change there goes live when it's merged.
 - **This hides things and doesn't protect them.** The repository and the site are public, and an unlisted page opens by its address.
 

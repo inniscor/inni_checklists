@@ -232,8 +232,8 @@ def test_row(browser, base):
     pg.click("#row-breaks"); pg.click("#bimport"); check("import: on the list of breaks, in a box with the focus", pg.evaluate("document.activeElement.id") == "ctboxin" and pg.text_content("#ctdtitle") == "Import")
     pg.keyboard.press("Escape"); check("import: leaving it returns the focus", pg.evaluate("document.activeElement.id") == "bimport"); pg.click("#tab-finished"); check("import: with no breaks too", pg.is_visible("#bimport") and "0 breaks" in pg.text_content("#blists")); pg.context.close()
     # The owner's browser.
-    pg = open_page(browser, base, data, w=1100, tail="#owner"); there = lambda q: pg.get_attribute(q, "href")
-    check(f"row, the owner: the switch, and the address without the mark ({row()}, {pg.url})", "#" not in pg.url and pg.locator(".rswin [aria-current]").text_content() == ("Dev" if FOLDER == "break/dev" else "Live") and there(".rswin a").endswith("/break/#owner" if FOLDER == "break/dev" else "/break/dev/#owner") and there("#row-checklists").endswith("/checklists/dev/#owner" if FOLDER == "break/dev" else "/checklists/#owner"))
+    pg = open_page(browser, base, data, w=1100, tail="#owner"); there = lambda q: pg.get_attribute(q, "href") if FOLDER == "break/dev" else pg.get_attribute(q, "href").split("#")[0]
+    check(f"row, the owner: the switch, and the address without the mark ({row()}, {pg.url})", "#" not in pg.url and pg.locator(".rswin [aria-current]").text_content() == ("Dev" if FOLDER == "break/dev" else "Live") and there(".rswin a").endswith("/break/" if FOLDER == "break/dev" else "/break/dev/") and there("#row-checklists").endswith("/checklists/dev/" if FOLDER == "break/dev" else "/checklists/"))
     pg.reload(); pg.wait_for_selector("#bnew"); check("row, the owner: and next time, without it", pg.is_visible(".rswin"))
     pg.set_viewport_size({"width": 390, "height": 800}); new_break(pg, "One", ("Prizm Black Hobby", 6, 150)); pg.click("#bmenu")
     check("row, the owner on a phone: the switch is last in the menu", pg.evaluate("() => [...document.querySelectorAll('.breakmenu .mi')].map((x) => x.textContent).slice(-2)") == ["Live", "Dev"]); pg.context.close()
@@ -697,10 +697,13 @@ def test_dev_and_live(browser, base):
     # Two tabs of dev keep in step, as two of live do.
     a = open_page(browser, base, data, at="break/dev"); b = open_page(browser, base, data, keep=a.context, at="break/dev"); make(a, "Both", 1); b.wait_for_timeout(200)
     check("dev: another tab of dev picks up a change", "Both" in b.text_content("#sethead")); a.context.close()
-    # The owner's mark, from a checklist's link to one of them.
+    # The owner's mark, from #owner on one of them.
     if "Nav.owner()" in (site / "break/lib/breaknav.js").read_text():
         o = open_page(browser, base, data, at="break/dev", tail="#owner"); o.click(".rswin a"); o.wait_for_url("**/break/"); o.wait_for_selector("#bnew"); there = o.locator(".rswin [aria-current]")
-        check("owner: from dev the switch goes to live, which has it too", there.count() == 1 and there.text_content() == "Live"); o.click(".rswin a"); o.wait_for_url("**/break/dev/"); o.context.close()
+        check("owner: from dev the switch goes to live, which has it too", there.count() == 1 and there.text_content() == "Live"); o.click(".rswin a"); o.wait_for_url("**/break/dev/"); o.wait_for_selector("#bnew")
+        check("owner: one mark for both", "dev:cl:owner" not in raw(o) and raw(o).get("cl:owner") == "true")
+        o.evaluate("() => localStorage.removeItem('cl:owner')"); o.reload(); o.wait_for_selector("#bnew"); gone = o.locator(".rswin").count() == 0 or not o.is_visible(".rswin")
+        o.evaluate("() => { location.hash = '#owner'; }"); o.wait_for_selector(".rswin a"); check("owner: #owner typed onto an open page is taken too", gone and "#" not in o.url); o.context.close()
     # A code from live opens in dev.
     c = open_page(browser, base, data, storage=old, at="break"); d = open_page(browser, base, data, keep=c.context, at="break/dev")
     import_code(d, export_code(c))

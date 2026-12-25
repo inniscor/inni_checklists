@@ -4,6 +4,8 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+- The owner's All checklists link is the same as everyone's: it no longer marks the browser as theirs.
+
 ## v20 — 2026-12-25
 
 **No doc changes are needed.**
