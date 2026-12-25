@@ -32,7 +32,7 @@
       } catch (e) {}
       // The visitor's access. The lookup above is answered as if nobody were signed in, even with their token, so it gives
       // what the document lets anyone do. Pages hide editing from viewers. Whether they own it takes a question that Grist
-      // answers only for owners, and as them: whether formula timing is on. A refusal isn't counted in the API's limits.
+      // answers only for owners, and as them: whether formula timing is on. Grist's API limits count only calls made with an API key, so not this one.
       const [open, owner] = await Promise.all([ask(false).catch(() => null), owns()]);
       if (owner) access = 'owners'; else if (open && open.about && ['editors', 'viewers'].includes(open.about.access)) access = open.about.access;
       if (!id) try { id = await grist.docApi.getDocName(); } catch (e) {}
