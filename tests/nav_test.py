@@ -144,7 +144,7 @@ def test_row(browser, base):
     pg.set_viewport_size({"width": 390, "height": 800}); pg.wait_for_timeout(100)
     check("row, narrowed to a phone: the action and the switch leave for the title's menu", not pg.is_visible("#bnew") and not pg.is_visible(".rswin"))
     # The letters change after the row is drawn, as when the page's font arrives late.
-    pg.evaluate("() => { document.querySelector('.nrow').style.dataset.test = 1; document.querySelector('.nrowin').style.width = '120px'; document.fonts.dispatchEvent(new Event('loadingdone')); }")
+    pg.evaluate("() => { document.querySelector('.nrowin').style.width = '120px'; document.fonts.dispatchEvent(new Event('loadingdone')); }")
     wide = pg.evaluate("() => document.querySelector('.nrow').className")
     pg.evaluate("() => { document.querySelector('.nrowin').style.width = ''; document.fonts.dispatchEvent(new Event('loadingdone')); }")
     check(f"row: it's measured again when a font arrives ({wide})", "less" in wide and "less" not in pg.evaluate("() => document.querySelector('.nrow').className"))
