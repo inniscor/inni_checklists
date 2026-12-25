@@ -5,6 +5,7 @@ on:
     paths:
       - "widgets/**"
       - "break/**"
+      - "checklists/**"
       - "nav/**"
       - "shared/**"
       - "scripts/**"
@@ -17,6 +18,7 @@ on:
     paths:
       - "widgets/**"
       - "break/**"
+      - "checklists/**"
       - "nav/**"
       - "shared/**"
       - "scripts/**"
@@ -49,6 +51,8 @@ jobs:
         run: python tests/widget_test.py widgets/dev
       - name: Test break/dev
         run: python tests/break_page_test.py break/dev
+      - name: Test checklists/dev
+        run: python tests/checklists_page_test.py
       # A release, a rollback or another version of a component: test what's about to be live.
       - name: Test what's about to be live
         run: python scripts/test-live.py

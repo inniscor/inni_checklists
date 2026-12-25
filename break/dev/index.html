@@ -3,7 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Break</title>
+<title>Break · BRT</title>
+<!-- What a link to this page shows when it's shared. The picture needs its whole address. -->
+<meta name="description" content="What each spot in a trading card break should cost">
+<meta property="og:site_name" content="BRT">
+<meta property="og:title" content="Break · BRT">
+<meta property="og:description" content="What each spot in a trading card break should cost">
+<meta property="og:image" content="https://inniscor.github.io/inni_checklists/brand/share.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BRT: Trading card toolbox">
+<meta name="twitter:card" content="summary_large_image">
 <!-- The standalone Break page (owner, Dec 23): a prototype outside Grist, for breaks that mix sets. Its own files: lib/channel.js
      (dev or live, and the saved data of each), lib/sets.js (every set, joined), lib/breaks.js (saved breaks), lib/runs.js (breaks
      being sold) and lib/breaknav.js (the header, its menus, and the Active and Finished lists). What it shares with the checklists
@@ -201,7 +210,7 @@
 <script>
 (() => {
   if (!window.Channel || !window.Page || !window.Nav || !Nav.header || !window.SetData || !window.Search || !window.Ranks || !window.Steps) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
-  Nav.mount(document.querySelector('#band'), { tools: [{ id: 'custbtn', label: 'Customize', icon: 'gear', controls: 'ctdrawer' }],
+  Nav.mount(document.querySelector('#band'), { tools: [{ id: 'lgbtn', label: 'Icons', text: '?', controls: 'legend' }],
     // The break's checklists are in the header while they fit, and in the summary bar otherwise.
     fitted: () => { if (D.mounted && !BreakNav.page()) renderBreakbar(); } });
   Nav.header({ title: 'Break', badge: Channel.dev && 'Dev' });
@@ -263,7 +272,7 @@
   // Something has arrived from Grist, or failed.
   function arrived(what) {
     if (what === 'list') Nav.sets({ years: Sets.years() });
-    if (what !== 'set') { D.products = Sets.products(); Breaks.refresh(); refreshBreakbar(); addList(); }
+    if (what !== 'set') { D.products = Sets.products(); refreshBreakbar(); addList(); }
     if (BreakNav.page() || S.drawn !== viewSig()) render(); else { search.render(); BreakNav.render(); }
     // Try again is still where it was, for another try.
     if (S.retried && what !== 'retry' && document.activeElement === document.body) { const b = document.querySelector('[data-retry]'); if (b) { S.retried = false; b.focus({ preventScroll: true }); } }
@@ -283,8 +292,8 @@
     Breaks.mount({
       doc: () => DOC, title: () => 'Break', enabled: breakOn, toast,
       products: () => priced().map((p) => ({ id: p.id, key: p.Key, name: String(p.Product).trim(), docPrice: p.Box_Price })),
-      // While the visitor types in the price box, only the totals change (the inputs keep focus); a change from the
-      // Customize drawer or another page redraws the box.
+      // While the visitor types in the price box, only the totals change (the inputs keep focus); a change from
+      // another page redraws the box.
       changed: () => { redrawBreakbar(); render(); },
       imported: () => { BreakNav.setPage(null); Runs.pick(null); },
     });

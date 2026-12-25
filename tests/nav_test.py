@@ -103,6 +103,84 @@ def test_left_tab(browser, base):
     pg.hover("#tab-breakdown"); check("tabs: a mouse still lights one up", pg.evaluate("() => getComputedStyle(document.querySelector('#tab-breakdown')).color") == colors[0]); pg.context.close()
 
 
+# The row of products, as a checklist and as Break give it. o: what's different in the row; m: in the rest.
+ROWS = """() => { window.did = []; const say = (x) => () => did.push(x), versions = { live: 'https://sets.test/live', dev: 'https://sets.test/dev' }, watchlists = { pick: say('watchlists') };
+  Nav.mount(document.querySelector('#band'), { tools: [{ id: 'lgbtn', label: 'Icons', text: '?', controls: 'legend' }] });
+  window.lists = (o = {}, m = {}) => ({ title: 'Prizm Black', sub: '2026 Panini', panel: 'panel', menu: { id: 'setbtn', says: 'Switch checklist', parts: () => ({ label: 'Checklists', actions: [{ label: 'Export CSV', icon: '', pick: say('csv') }], all: [{ label: 'All checklists', more: true, pick: say('all') }], recent: [{ label: 'Prizm Black', current: true, pick: say('here') }, { label: 'Crown Royale', current: false, pick: say('royale') }] }) },
+    tabs: ['Checklist', '1/1s'].map((label, i) => ({ id: 'tab-' + i, label, selected: !i, pick: say(label) })), row: { on: 'checklists', versions, watchlists, ...o }, ...m });
+  window.abreak = (o = {}, m = {}) => ({ title: 'Friday night mix', panel: 'panel', menu: { id: 'bmenu', says: 'Switch break', parts: () => ({ label: 'Breaks', recent: [{ label: 'Friday night mix', current: true, pick: say('here') }], actions: [{ label: 'Duplicate', icon: '', pick: say('copy') }] }) },
+    tabs: [{ id: 'tab-break', label: 'Break', selected: true, pick: say('break') }], links: [{ label: 'Crown Royale', href: 'https://sets.test/2' }], lists: true, action: { id: 'bnew', label: 'New break', pick: say('new') }, row: { on: 'breaks', versions, ...o }, ...m }); }"""
+
+
+def test_row(browser, base):
+    """The row of products: what the owner, a visitor and an unknown visitor see, and what a page's header becomes under it."""
+    def shown(w=1100, **k):
+        pg = open_page(browser, base, w=w, setup=False, **k); pg.evaluate(ROWS); pg.evaluate("(s) => { Nav.sets(s); }", SETS); return pg
+    draw = lambda pg, js: (pg.evaluate("() => Nav.header(" + js + ")"), pg.wait_for_timeout(50))
+    row = lambda pg: seen(pg, ".nrow .prod, .rswin > *, .nrow .custbtn")
+    pg = shown(); draw(pg, "lists({ owner: true })")
+    check(f"row, owner: both products, the switch, Watchlists and ? ({row(pg)})", row(pg) == ["Checklists", "Breaks", "Live", "Dev", "Watchlists", "?"])
+    check("row: the current product is marked, and only that one", pg.evaluate("() => [...document.querySelectorAll('.prod[aria-current]')].map((x) => x.id)") == ["row-checklists"])
+    check("row: products are links on the site, in the whole window", pg.evaluate("() => [...document.querySelectorAll('.nrow nav a')].map((a) => [new URL(a.href).pathname, a.target])") == [["/checklists/", "_top"], ["/break/", "_top"]])
+    check("row, owner: the switch leads to dev, and says which this is", pg.get_attribute(".rswin a", "href") == "https://sets.test/dev" and seen(pg, ".rswin [aria-current]") == ["Live"] and not pg.evaluate("() => document.querySelector('#band').classList.contains('dev')"))
+    if pg.query_selector(".brt"):
+        at = lambda: pg.evaluate("() => { const a = document.querySelector('.brt'); return [a.closest('a, button') === null && !a.querySelector('a, button'), document.documentElement.scrollWidth <= innerWidth, getComputedStyle(a.querySelector('.brtt')).display !== 'none', a.getBoundingClientRect().height, a.getBoundingClientRect().width]; }")
+        check(f"mark: it's there with its words, and isn't a link ({at()})", at()[:3] == [True, True, True] and pg.get_attribute(".brt svg", "aria-label") == "BRT" and pg.text_content(".brtt") == "Trading cardtoolbox")
+        for w in range(1100, 600, -20):
+            pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(30)
+            if not at()[2]: break
+        check("mark: its words go before any product's name does", at()[2] is False and all(pg.is_visible(f"{q} .rl") and pg.query_selector(f"{q} .rl").bounding_box()["width"] > 10 for q in ("#row-breaks", "#row-watchlists")))
+        pg.add_style_tag(content=".prod { letter-spacing: 3px !important; }"); pg.set_viewport_size({"width": 320, "height": 800}); pg.wait_for_timeout(100); check(f"mark: on a phone it's alone, and the row fits ({at()})", at()[2] is False and pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
+        pg.set_viewport_size({"width": 1100, "height": 800}); pg.wait_for_timeout(100); check("mark: and its words come back", at()[2] is True)
+        pg.evaluate("() => Nav.pageTitle('Friday night mix', true)"); check("title: what's open, then the name", pg.title() == "Friday night mix · BRT (dev)")
+    pg.click("#row-watchlists"); check("row: Watchlists does what the page says", did(pg) == ["watchlists"])
+    if "watchlists.menu" in (ROOT / FOLDER / "nav.js").read_text():
+        pg.evaluate("() => { const s = lists({ owner: true }); s.row.watchlists = { menu: true, pick: (b) => { did.push(b.id); Nav.menu(b, { label: 'W', groups: [{ items: [{ label: 'One' }] }] }); } }; Nav.header(s); }"); pg.click("#row-watchlists")
+        check("row: Watchlists can be a menu under its button", did(pg) == ["row-watchlists"] and pg.get_attribute("#row-watchlists", "aria-haspopup") == "menu" and pg.get_attribute("#row-watchlists", "aria-expanded") == "true"); pg.keyboard.press("Escape")
+    pg.focus("#row-breaks"); draw(pg, "lists({ owner: true, on: 'watchlists' })"); check("row: the focus stays when it's redrawn", focus(pg) == "row-breaks" and pg.get_attribute("#row-watchlists", "aria-current") == "true")
+    for who, js in (("a visitor", "owner: false"), ("an unknown visitor", ""), ("a role that isn't true", "owner: 'editors'")):
+        draw(pg, "lists({ " + js + " })"); check(f"row, {who}: no Breaks, and no switch", row(pg) == ["Checklists", "Watchlists", "?"])
+    draw(pg, "abreak()"); check("row, a visitor on Break: it's there, with no switch, and Watchlists only when the page has it", row(pg) == ["Checklists", "Breaks", "?"])
+    draw(pg, "abreak({ go: { breaks: () => did.push('breaks') } })"); pg.click("#row-breaks"); check("row: a page can show a product without leaving", did(pg) == ["breaks"])
+    draw(pg, "lists({ owner: true, dev: true })")
+    check("row, dev: products and the switch are dev's", pg.evaluate("() => [...document.querySelectorAll('.nrow nav a')].map((a) => new URL(a.href).pathname)") == ["/checklists/dev/", "/break/dev/"] and seen(pg, ".rswin [aria-current]") == ["Dev"] and pg.get_attribute(".rswin a", "href") == "https://sets.test/live" and pg.evaluate("() => document.querySelector('#band').classList.contains('dev')"))
+    # Under the row.
+    draw(pg, "lists({ owner: true })"); pg.click("#setbtn")
+    check(f"title menu: recent, all, actions, whatever order they're given in ({seen(pg, '.titlemenu .mi')})", seen(pg, ".titlemenu .mi") == ["Prizm Black", "Crown Royale", "All checklists", "Export CSV"] and seen(pg, ".titlemenu .mhd") == ["Recent"])
+    pg.click(".titlemenu .mi:has-text('All')"); check("title menu: an item does what it says", did(pg) == ["all"])
+    check("row: two tabs are shown", seen(pg, ".navtabs .tab") == ["CHECKLIST", "1/1S"])
+    draw(pg, "abreak({ owner: true })")
+    check("row: one tab isn't, nor links or lists", not pg.is_visible(".navtabs") and pg.get_attribute("#panel", "role") is None and pg.evaluate("() => Nav.tight()"))
+    a, b = pg.query_selector("#bmenu").bounding_box(), pg.query_selector("#bnew").bounding_box()
+    check("row: the action is beside the title", b["x"] > a["x"] + a["width"] and abs((a["y"] + a["height"] / 2) - (b["y"] + b["height"] / 2)) < 12)
+    pg.click("#bnew"); pg.click("#bmenu"); check("title menu: the action is first among the actions, and the switch isn't there", did(pg) == ["new"] and seen(pg, ".titlemenu .mi") == ["Friday night mix", "New break", "Duplicate"]); pg.keyboard.press("Escape")
+    pg.set_viewport_size({"width": 390, "height": 800}); pg.wait_for_timeout(100)
+    check("row, narrowed to a phone: the action and the switch leave for the title's menu", not pg.is_visible("#bnew") and not pg.is_visible(".rswin"))
+    # The letters change after the row is drawn, as when the page's font arrives late.
+    pg.evaluate("() => { document.querySelector('.nrowin').style.width = '120px'; document.fonts.dispatchEvent(new Event('loadingdone')); }")
+    wide = pg.evaluate("() => document.querySelector('.nrow').className")
+    pg.evaluate("() => { document.querySelector('.nrowin').style.width = ''; document.fonts.dispatchEvent(new Event('loadingdone')); }")
+    check(f"row: it's measured again when a font arrives ({wide})", "less" in wide and "less" not in pg.evaluate("() => document.querySelector('.nrow').className"))
+    # A page that has no row gets the header as it was, also after one that had.
+    pg.set_viewport_size({"width": 1100, "height": 800}); pg.wait_for_timeout(50); draw(pg, "abreak({}, { row: undefined, menu: null })")
+    check(f"without a row: the header as it was ({seen(pg, '#band button, #band a')})", not pg.is_visible(".nrow") and seen(pg, "#band button, #band a") == ["?", "BREAK", "CROWN ROYALE", "ALL CHECKLISTS", "New break"]); pg.context.close()
+    pg = shown(); draw(pg, "lists({}, { row: undefined })"); check("without a row: nothing empty is left for screen readers", pg.evaluate("() => [...document.querySelectorAll('#band nav')].every((n) => !n.offsetParent)")); pg.context.close()
+    # Phones.
+    for w in (600, 390, 320):
+        pg = shown(w); draw(pg, "lists({ owner: true, dev: true })")
+        fits = pg.evaluate("() => { const r = document.querySelector('.nrowin'); return document.documentElement.scrollWidth <= innerWidth && r.scrollWidth <= r.clientWidth; }")
+        small = pg.evaluate("() => [...document.querySelectorAll('.nrow a, .nrow button')].filter((b) => b.offsetParent).map((b) => [b.id, b.getBoundingClientRect()]).filter(([, r]) => r.height < 44 || r.width < 44).map(([x]) => x)")
+        check(f"row at {w}px: it fits, with 44px controls ({small})", fits and not small)
+        label = pg.evaluate("() => { const l = document.querySelector('#row-watchlists .rl'); return [l.textContent, l.offsetWidth > 1]; }")
+        # At 390px it depends on the letters: Barlow Condensed fits, and a wider font in its place doesn't.
+        check(f"row at {w}px: Watchlists has its name, and shows it where it fits ({label})", label[0] == "Watchlists" and (w == 390 or label[1] == (w == 600)))
+        pg.click("#setbtn"); check(f"title menu at {w}px: the switch is last", seen(pg, ".sheet .mi")[-2:] == ["Live", "Dev"] and pg.evaluate("() => [...document.querySelectorAll('.sheet a')].map((a) => [a.href, a.getAttribute('aria-current')])") == [["https://sets.test/live", None], ["https://sets.test/dev", "page"]])
+        pg.keyboard.press("Escape"); draw(pg, "lists({})"); pg.click("#setbtn"); check(f"title menu at {w}px: a visitor has no switch", "Dev" not in seen(pg, ".sheet .mi")); pg.keyboard.press("Escape")
+        n = pg.evaluate("() => { Nav.header(lists({ owner: true })); const a = Nav.versions(); Nav.header(lists({})); return [a.length, a[0].items.length, Nav.versions().length]; }"); check(f"versions at {w}px: a page's own menu can have the owner's switch ({n})", n == [1, 2, 0])
+        draw(pg, "abreak({ owner: true }, { menu: null })"); pg.click("#navtitle"); check(f"title at {w}px: with no menu of its own it has the owner's switch, and the action stays", seen(pg, ".sheet .mi") == ["Live", "Dev"] and pg.is_visible("#bnew")); pg.keyboard.press("Escape")
+        draw(pg, "abreak({}, { menu: null })"); check(f"title at {w}px: for a visitor it's plain", pg.locator("#sethead button").count() == 0); pg.context.close()
+
+
 def test_api(browser, base):
     pg = open_page(browser, base, setup=False); has = pg.evaluate("() => Object.keys(Nav)")
     check(f"api: every name pages use is there ({[x for x in API if x not in has]} missing)", all(x in has for x in API))
@@ -172,9 +250,10 @@ def main():
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT))); threading.Thread(target=srv.serve_forever, daemon=True).start()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_api, test_checklist, test_break, test_fits, test_sheet_stays, test_left_tab):
-            # What v1 doesn't have.
+        for fn in (test_api, test_checklist, test_break, test_fits, test_sheet_stays, test_left_tab, test_row):
+            # What older versions don't have.
             if FOLDER == "nav/v1" and fn in (test_sheet_stays, test_left_tab): print(f"SKIP {fn.__name__}: new in v2"); continue
+            if FOLDER in ("nav/v1", "nav/v2") and fn is test_row: print("SKIP test_row: new in v3"); continue
             try: fn(browser, f"http://127.0.0.1:{srv.server_port}")
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()

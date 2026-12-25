@@ -138,7 +138,7 @@
   <div class="prodrow" id="prodrow" role="group" aria-label="Product" hidden></div>
   <div class="summary" id="summary">
     <span class="left"><span id="count" aria-live="polite"></span><button class="link" id="allgroups"></button></span>
-    <span class="right"><button class="btn ghost" id="download"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7.5m0 0L5 7m3 3 3-3M3 12.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>CSV</button>
+    <span class="right">
     <span id="viewbar"></span></span>
   </div>
   <div id="list"></div>
@@ -365,9 +365,18 @@
   const TABS = [['checklist', 'Checklist'], ['ones', '1/1s'], ['breakdown', 'Rankings']];
   function header(selected = null) {
     const doc = SetDoc.shown();
-    Nav.header({ title: doc.title, sub: doc.sub, menu: doc.others ? { id: 'setbtn', says: 'Switch checklist', open: (b) => Nav.menu(b, { label: 'Checklists', cls: 'setmenu', groups: Nav.setGroups({ featured: true, current: doc.id }) }) } : null,
+    Nav.header({ title: doc.title, sub: doc.sub, menu: doc.title && (SetDoc.count() || S.csv) ? { id: 'setbtn', says: 'Switch checklist', parts: setMenu } : null,
+      badge: SetDoc.dev && doc.title ? 'Dev' : '',
+      row: { on: (GroupView.at() || {}).kind === 'list' ? 'watchlists' : 'checklists', owner: SetDoc.owner(), dev: SetDoc.dev, versions: SetDoc.versions(), watchlists: { menu: Watch.any(), pick: (b) => { if (search) Watch.any() ? Watch.openMenu(b) : Watch.show(); } } },
       tabs: TABS.map(([tab, label]) => ({ id: 'tab-' + tab, label, selected: tab === selected, pick: () => pickTab(tab) })), panel: 'list' });
     S.selected = selected;
+  }
+  // The set's menu: the sets opened last, the page listing every one, and the CSV of what's shown.
+  function setMenu() {
+    const here = SetDoc.shown().id, n = SetDoc.count();
+    return { label: 'Checklists', cls: 'setmenu', recent: SetDoc.recent().slice(0, 3).map((x) => ({ label: x.name, note: x.sub, href: x.url, current: x.doc === here })),
+      all: n ? [{ key: 'all', label: 'All checklists', note: `${n} checklist${n === 1 ? '' : 's'}`, more: true, href: Nav.address('checklists', SetDoc.dev) }] : [],
+      actions: S.csv && !GroupView.at() ? [{ key: 'csv', label: 'Export CSV', pick: download }] : [] };
   }
   function pickTab(tab) {
     if (!search) return; // the cards are still loading
@@ -419,8 +428,8 @@
     // Phones: Group by, Sort by, Expand all and CSV in one View sheet (shared/view.js).
     updateViewBtn = View.sheetButton($('#viewsheet'), {
       offered, changed: () => { render(); },
-      actions: () => [...(!$('#allgroups').hidden && $('#allgroups').textContent ? [{ id: 'all', label: $('#allgroups').textContent }] : []), ...(!$('#download').hidden ? [{ id: 'csv', label: 'Download CSV' }] : [])],
-      onAction: (id) => (id === 'all' ? $('#allgroups') : $('#download')).click(),
+      actions: () => [...(!$('#allgroups').hidden && $('#allgroups').textContent ? [{ id: 'all', label: $('#allgroups').textContent }] : []), ...(S.csv ? [{ id: 'csv', label: 'Export CSV' }] : [])],
+      onAction: (id) => id === 'all' ? $('#allgroups').click() : download(),
     });
     View.onChange(() => render());
     const clearAll = () => { if (!onBreakdown()) clearFilters(); S.players.clear(); S.q = ''; $('#q').value = ''; render(); };
@@ -432,7 +441,6 @@
       for (const k of S.groupKeys || []) taps().set(k, open);
       render();
     };
-    $('#download').onclick = download;
     $('#list').addEventListener('click', onListClick);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.tab === 'checklist' && S.cardsOpen.size && !GroupView.isOpen() && !(window.MyTeams && MyTeams.isOpen()) && !Nav.menuOpen()) { const id = [...S.cardsOpen][0]; S.cardsOpen = new Set(); render(); document.querySelector(`[data-card="${id}"]`)?.focus({ preventScroll: true }); } });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && onBreakdown() && !GroupView.isOpen() && !MyTeams.isOpen() && !Nav.menuOpen()) Breakdown.close(); });
@@ -445,8 +453,8 @@
   // ---------- rendering ----------
   function render() {
     View.scope(S.tab);
-    // An open View sheet stays open while its picks redraw the list.
-    if (!document.querySelector('#viewsheet[aria-expanded="true"]')) closeMenu();
+    // An open View sheet, or the Watchlists menu, stays open while its picks redraw the list.
+    if (!document.querySelector(':is(#viewsheet, #row-watchlists)[aria-expanded="true"]')) closeMenu();
     for (const id of [...S.f.watch]) if (!Watch.live().some((l) => l.id === id)) S.f.watch.delete(id);
     const page = GroupView.render(); if (page) { S.panelOpen = false; S.cardsOpen = new Set(); }
     header(page ? null : S.tab);
@@ -484,7 +492,7 @@
   const statsModel = (whole) => SetData.model(D, whole ? null : S.f.product);
 
   function renderBreakdown() {
-    S.panelOpen = false; $('#filters').hidden = $('#fscrim').hidden = $('#download').hidden = $('#allgroups').hidden = true; S.groupKeys = [];
+    S.panelOpen = S.csv = false; $('#filters').hidden = $('#fscrim').hidden = $('#allgroups').hidden = true; S.groupKeys = [];
     $('#list').classList.remove('cfocus');
     const { n, text } = Breakdown.render($('#list')); $('#count').textContent = text;
     const some = S.players.size > 0 || !!S.q;
@@ -493,7 +501,7 @@
   }
   function renderChecklist() {
     const cards = D.cards.filter(cardMatches);
-    $('#download').hidden = !cards.length;
+    S.csv = !!cards.length;
     S.current = { kind: 'cards', items: cards };
     S.cardCount = `${cards.length} card${cards.length === 1 ? '' : 's'}`;
     $('#count').textContent = S.cardCount;
@@ -546,7 +554,7 @@
       groups = split;
     }
     setGroupControls(groups);
-    $('#download').hidden = !cards.length;
+    S.csv = !!cards.length;
     S.current = { kind: 'slots', items: cards.flatMap((c) => visibleOnes(c).map((p) => ({ c, p }))) };
     renderFilters();
     if (!cards.length) return empty(S.oneCount, true);
@@ -719,7 +727,7 @@
   // The shared files must match this page (a browser can keep earlier copies for a few minutes after a publish).
   if (!window.SetStats || !window.MyTeams || !window.Watch || !Watch.share || !window.GroupView || !window.Nav || !Nav.header || !Nav.setGroups || !window.SetDoc || !window.View || !MyTeams.addSection || !SetStats.rankGroups) empty('Reload the page to finish loading');
   else {
-    Nav.mount($('#band'), { tools: [{ id: 'custbtn', label: 'Customize', icon: 'gear', controls: 'ctdrawer' }] });
+    Nav.mount($('#band'), { tools: [{ id: 'lgbtn', label: 'Icons', text: '?', controls: 'legend' }] });
     header();
     if (inGrist || demo) open(); else empty('Opens inside a Grist document');
   }

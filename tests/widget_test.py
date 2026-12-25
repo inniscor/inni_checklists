@@ -55,6 +55,9 @@ SETS = json.loads((ROOT / "sets.json").read_text())
 # The label of the tab that ranks teams and players: Breakdown up to v17, which is still tested with each navigation release.
 VERSION = re.fullmatch(r"v(\d+)", WIDGET.parent.name)
 RANKINGS = "Breakdown" if VERSION and int(VERSION[1]) <= 17 else "Rankings"
+# Up to v19 a gear button opened Customize: the watchlists, their switches and Import. Since then they're on the Watchlists page.
+MENU = "Watch.openMenu(" in WIDGET.read_text()  # after v20: the row's button opens a menu of them
+GEAR = "id: 'custbtn'" in WIDGET.read_text()
 PLUGIN_TAG = '<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>'
 TMP = Path(tempfile.mkdtemp(prefix="widget-test-"))
 
@@ -71,13 +74,14 @@ PAGES = [{"id": 10, "name": "Checklist"}, {"id": 12, "name": "Breakdown"}]
 
 
 def demo_page(browser, tab="checklist", by="subset", w=760, h=900, demo=None, sets=SETS, sort="name",
-              doc="pCMKPajFwTiuzyVLySNiMT", name="2026 Panini Prizm Black NWSL", custom=None, pages=PAGES, url_id="", storage=None, access=None):
+              doc="pCMKPajFwTiuzyVLySNiMT", name="2026 Panini Prizm Black NWSL", custom=None, pages=PAGES, url_id="", storage=None, access=None, dev=False, raw=None):
     """The widget in demo mode: data, set list and doc identity come from window globals instead of Grist."""
     js = ("localStorage.clear();"
           f"localStorage.setItem('cl:tab',{json.dumps(json.dumps(tab))});"
           f"localStorage.setItem('cl:view',{json.dumps(json.dumps({'groupBy': by, 'sortBy': sort}))});"
           f"window.DEMO_DATA={json.dumps(demo or DEMO)};window.DEMO_SETS={json.dumps(sets)};"
-          f"window.DEMO_DOC_ID={json.dumps(doc)};window.DEMO_DOC_NAME={json.dumps(name)};window.DEMO_PAGES={json.dumps(pages)};window.DEMO_URL_ID={json.dumps(url_id)};window.DEMO_ACCESS={json.dumps(access)};")
+          f"window.DEMO_DOC_ID={json.dumps(doc)};window.DEMO_DOC_NAME={json.dumps(name)};window.DEMO_PAGES={json.dumps(pages)};window.DEMO_URL_ID={json.dumps(url_id)};window.DEMO_ACCESS={json.dumps(access)};window.DEMO_DEV={json.dumps(dev)};"
+          + "".join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)});" for k, v in (raw or {}).items()))
     if custom is not None:
         js += f"localStorage.setItem('cl:customTeams',{json.dumps(json.dumps(custom))});"
     for k, v in (storage or {}).items():
@@ -330,9 +334,10 @@ def test_accessibility(browser):
     check("a11y: Tab stays inside the Filters sheet", all(inside))
     pg.keyboard.press("Escape")
     check("a11y: Escape closes Filters and returns focus to the button", pg.is_hidden("#filters") and pg.evaluate("() => document.activeElement.id") == "fbtn")
-    pg.click("#custbtn")
+    open_import(pg)
     check("a11y: the Customize close button is named what it shows (Done on phones)", pg.evaluate("() => { const b = document.querySelector('#ctclose'); return !b.hasAttribute('aria-label') && b.innerText.trim() === 'Done'; }"))
     pg.keyboard.press("Escape")
+    if not GEAR: pg.click("#gvback")
     pg.click('.ghead:has-text("Base")'); pg.click('button[data-card="1"]')
     small = pg.evaluate("() => [...document.querySelectorAll('#list button.cpar')].filter((b) => b.getBoundingClientRect().height < 44).length")
     check(f"a11y: 1/1 lines in an opened card are 44px tall on phones ({small} short)", small == 0)
@@ -471,8 +476,40 @@ def export_code(pg, link):
 
 def import_code(pg, code):
     """Paste a code into the Customize drawer's Import box and import it."""
-    if pg.get_attribute("#ctimpbtn", "aria-expanded") != "true": pg.click("#ctimpbtn")
+    if not GEAR and not pg.is_visible("#ctboxin"): visible(pg, "#gv [data-wlimport]").click()
+    if GEAR and pg.get_attribute("#ctimpbtn", "aria-expanded") != "true": pg.click("#ctimpbtn")
     pg.fill("#ctboxin", code); pg.click("#ctboxgo")
+
+
+def visible(pg, q):
+    return next(x for x in pg.query_selector_all(q) if x.is_visible())
+
+
+def open_lists(pg, i=0):
+    """The Watchlists page, on the list at that place."""
+    if GEAR: pg.click("#custbtn"); pg.click(f".wg .gstripe >> nth={i}"); return
+    pg.click("#row-watchlists")
+    if pg.query_selector("[data-wlgo]"): pg.click(f"[data-wlgo] >> nth={i}"); return
+    here = [x for x in pg.query_selector_all("#gv [data-wlpick]") if x.is_visible()]
+    if here and here[i].get_attribute("aria-pressed") != "true": here[i].click()
+
+
+def open_import(pg):
+    if GEAR: pg.click("#custbtn"); return
+    open_lists(pg); visible(pg, "#gv [data-wlimport]").click()
+
+
+def new_list(pg):
+    if GEAR: pg.click("#custbtn"); pg.click("#wlnew"); return
+    pg.click("#row-watchlists")
+    if pg.query_selector("[data-wladdnew]"): pg.click("[data-wladdnew]")
+    else: visible(pg, "#gv [data-wlnew]").click()
+
+
+def switch_list(pg, i=0):
+    """Turn the list at that place on or off."""
+    if GEAR: pg.click("#custbtn"); pg.click(f".wg >> nth={i} >> label"); pg.keyboard.press("Escape"); return
+    open_lists(pg, i); pg.click("label:has(#wlshow)"); pg.click("#gvback")
 
 
 def boxes_demo():
@@ -846,7 +883,7 @@ def test_checklist_and_ones(browser, w):
         check("[desktop] Escape closes and returns focus to the status",
               not pg.query_selector(".menu") and pg.evaluate("() => document.activeElement.dataset.status") == "3:9")
         pg.click('[data-status="3:9"]')
-        pg.mouse.click(5, 5)
+        pg.mouse.click(5, 895)
         check("[desktop] clicking outside closes the menu", not pg.query_selector(".menu"))
     else:
         check("[phone] status opens as a bottom sheet", pg.query_selector(".sheet") and pg.query_selector(".scrim"))
@@ -1016,7 +1053,8 @@ def stored_lists(pg):
 
 def csv_rows(pg):
     with pg.expect_download() as dl:
-        pg.click("#download")
+        if pg.query_selector("#download"): pg.click("#download")
+        else: pg.click("#setbtn"); pg.click('[data-key="csv"]')
     with open(dl.value.path(), encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
 
@@ -1028,8 +1066,14 @@ def test_watchlists(browser):
     check("tints match the doc's Tint formula for all 16 club colors", got == DOC_TINTS)
     plain = {n: cards_in_group(pg, n) for n in group_names(pg)}
     check("watchlists: without a list there's no filter and no mark", pg.query_selector('[data-f="watch"], .wmark, .wcount') is None)
-    pg.click("#custbtn")
-    check("watchlists: Customize offers a new list and nothing to switch", pg.is_visible("#wlnew") and pg.query_selector("#wlall, .wg") is None)
+    if GEAR:
+        pg.click("#custbtn")
+        check("watchlists: Customize offers a new list and nothing to switch", pg.is_visible("#wlnew") and pg.query_selector("#wlall, .wg") is None)
+    else:
+        pg.click("#row-watchlists")
+        check("watchlists: with no lists the page offers a new one and Import", pg.is_visible("#gv [data-wlnew]") and pg.is_visible("#gv [data-wlimport]") and pg.inner_text("#gv .ebig") == "0 lists" and pg.get_attribute("#row-watchlists", "aria-current") == "true" and pg.get_attribute("#row-checklists", "aria-current") is None)
+        pg.click("#gv [data-wlimport]"); pg.keyboard.press("Escape"); check("watchlists: leaving Import returns the focus to its button", pg.is_hidden("#ctdrawer") and pg.evaluate("() => document.activeElement.matches('[data-wlimport]')"))
+        pg.click("#gvback"); check("watchlists: and its back link leaves it", pg.is_visible("#q") and pg.get_attribute("#row-checklists", "aria-current") == "true")
     pg.close()
 
     marks = lambda pg: pg.evaluate("() => Object.fromEntries([...document.querySelectorAll('#list [data-card]')].filter((r) => r.querySelector('.wmark')).map((r) => [r.dataset.card, [...r.querySelectorAll('.wmark')].map((m) => m.title)]))")
@@ -1054,23 +1098,32 @@ def test_watchlists(browser):
     pg.click("#tab-ones"); pg.click("#allgroups") if pg.get_attribute("#allgroups", "data-action") == "expand" else None
     check("watchlists: the 1/1s tab marks them too", pg.query_selector("#list .wmark") is not None)
 
-    # The glimpse in Customize.
-    pg.click("#custbtn")
-    g = [" ".join(x.inner_text().split()) for x in pg.query_selector_all(".wg")]
-    check(f"watchlists: Customize shows each list's players and counts, with nothing to press but its switch and its stripe ({g})", len(g) == 2 and "Trinity Rodman, temwa chawinga 6 cards" in g[0] and "1/1s live" in g[0] and pg.query_selector_all(".wg button") == pg.query_selector_all(".wg .gstripe") or len(pg.query_selector_all(".wg button")) == len(g) and "1 of 2 players in this set" in g[1])
-    check("watchlists: lists aren't edited there", pg.query_selector("#ctpanel [data-wlrm], #ctpanel #wlname, #ctpanel input[type=color]") is None)
-    pg.click('label:has(#wlon-a)')
-    check("watchlists: a list switched off loses its marks and filter, and stays saved", pg.query_selector('.wmark[title="Favorites"], [data-f="watch"][data-v="a"]') is None and stored_lists(pg)["lists"][0]["on"] is False)
-    check("watchlists: a stripe's chevron is light on blue", pg.evaluate("() => { const c = getComputedStyle(document.querySelector('.wg .gstripe')); return [c.color, c.backgroundColor]; }") == ["rgb(255, 255, 255)", "rgb(43, 92, 143)"])
-    pg.click('label:has(#wlon-a)'); pg.click('label:has(#wlall)')
-    check("watchlists: the main switch turns every mark off", pg.query_selector(".wmark") is None and pg.query_selector('[data-f="watch"]') is None)
-    pg.click('label:has(#wlall)'); pg.click('label:has(#wlon-a)'); pg.click('.wg [data-gvopen="list:b"]')
-    check("watchlists: a list's stripe opens it, behind the tabs, focus on its back link", pg.is_hidden("#ctdrawer") and pg.query_selector('.tab[aria-selected="true"]') is None and pg.inner_text(".wtop h2") == "FORWARDS" and pg.evaluate("() => document.activeElement.id") == "gvback")
-    check("watchlists: Watchlists isn't one of the tabs, which stay reachable by keyboard", [t.inner_text().strip().lower() for t in pg.query_selector_all('.navtabs [role="tab"]')] == ["checklist", "1/1s", RANKINGS.lower()] and pg.evaluate("() => document.querySelector('#tab-checklist').tabIndex") == 0)
-    check("watchlists: the back link names where it was opened from, and returns there", pg.inner_text("#gvback") == "1/1s")
-    pg.click("#gvback"); pg.click("#custbtn"); pg.click('label:has(#wlon-a)'); pg.keyboard.press("Escape"); check("watchlists: back on 1/1s", pg.get_attribute("#tab-ones", "aria-selected") == "true" and pg.query_selector("#gvback") is None and pg.is_visible("#q"))
-    pg.click("#tab-checklist"); check("watchlists: the filters come last, with no button", pg.query_selector_all("#rail .rh")[-1].inner_text().upper() == "WATCHLISTS" and pg.query_selector("#rail .gopen") is None); pg.click("#custbtn"); pg.click(".wg .gstripe >> nth=0"); pg.click('.gvrail [data-wlpick="b"]')
-    check("watchlists: Customize opens them from the Checklist too", pg.inner_text(".wtop h2") == "FORWARDS" and pg.inner_text("#gvback") == "Checklist")
+    if GEAR:
+        # The glimpse in Customize.
+        pg.click("#custbtn")
+        g = [" ".join(x.inner_text().split()) for x in pg.query_selector_all(".wg")]
+        check(f"watchlists: Customize shows each list's players and counts, with nothing to press but its switch and its stripe ({g})", len(g) == 2 and "Trinity Rodman, temwa chawinga 6 cards" in g[0] and "1/1s live" in g[0] and pg.query_selector_all(".wg button") == pg.query_selector_all(".wg .gstripe") or len(pg.query_selector_all(".wg button")) == len(g) and "1 of 2 players in this set" in g[1])
+        check("watchlists: lists aren't edited there", pg.query_selector("#ctpanel [data-wlrm], #ctpanel #wlname, #ctpanel input[type=color]") is None)
+        pg.click('label:has(#wlon-a)')
+        check("watchlists: a list switched off loses its marks and filter, and stays saved", pg.query_selector('.wmark[title="Favorites"], [data-f="watch"][data-v="a"]') is None and stored_lists(pg)["lists"][0]["on"] is False)
+        check("watchlists: a stripe's chevron is light on blue", pg.evaluate("() => { const c = getComputedStyle(document.querySelector('.wg .gstripe')); return [c.color, c.backgroundColor]; }") == ["rgb(255, 255, 255)", "rgb(43, 92, 143)"])
+        pg.click('label:has(#wlon-a)'); pg.click('label:has(#wlall)')
+        check("watchlists: the main switch turns every mark off", pg.query_selector(".wmark") is None and pg.query_selector('[data-f="watch"]') is None)
+        pg.click('label:has(#wlall)'); pg.click('label:has(#wlon-a)'); pg.click('.wg [data-gvopen="list:b"]')
+        check("watchlists: a list's stripe opens it, behind the tabs, focus on its back link", pg.is_hidden("#ctdrawer") and pg.query_selector('.tab[aria-selected="true"]') is None and pg.inner_text(".wtop h2") == "FORWARDS" and pg.evaluate("() => document.activeElement.id") == "gvback")
+        check("watchlists: Watchlists isn't one of the tabs, which stay reachable by keyboard", [t.inner_text().strip().lower() for t in pg.query_selector_all('.navtabs [role="tab"]')] == ["checklist", "1/1s", RANKINGS.lower()] and pg.evaluate("() => document.querySelector('#tab-checklist').tabIndex") == 0)
+        check("watchlists: the back link names where it was opened from, and returns there", pg.inner_text("#gvback") == "1/1s")
+        pg.click("#gvback"); pg.click("#custbtn"); pg.click('label:has(#wlon-a)'); pg.keyboard.press("Escape"); check("watchlists: back on 1/1s", pg.get_attribute("#tab-ones", "aria-selected") == "true" and pg.query_selector("#gvback") is None and pg.is_visible("#q"))
+        pg.click("#tab-checklist"); check("watchlists: the filters come last, with no button", pg.query_selector_all("#rail .rh")[-1].inner_text().upper() == "WATCHLISTS" and pg.query_selector("#rail .gopen") is None); pg.click("#custbtn"); pg.click(".wg .gstripe >> nth=0"); pg.click('.gvrail [data-wlpick="b"]')
+        check("watchlists: Customize opens them from the Checklist too", pg.inner_text(".wtop h2") == "FORWARDS" and pg.inner_text("#gvback") == "Checklist")
+    else:
+        open_lists(pg)
+        check("watchlists: the row opens the one opened last, behind the tabs, focus on its back link", pg.query_selector('.tab[aria-selected="true"]') is None and pg.inner_text(".wtop h2") == "FAVORITES" and pg.evaluate("() => document.activeElement.id") == "gvback" and pg.inner_text("#gvback") == "1/1s")
+        pg.click("label:has(#wlshow)"); check("watchlists: its switch is off, with the focus, and saved", stored_lists(pg)["lists"][0]["on"] is False and not pg.is_checked("#wlshow") and pg.evaluate("() => document.activeElement.id") == "wlshow")
+        pg.click("#gvback"); check("watchlists: a list switched off loses its marks and filter", pg.get_attribute("#tab-ones", "aria-selected") == "true" and pg.query_selector('.wmark[title="Favorites"], [data-f="watch"][data-v="a"]') is None and pg.query_selector('.wmark[title="Forwards"]') is not None)
+        switch_list(pg); pg.click("#tab-checklist"); check("watchlists: and has them again", pg.query_selector('[data-f="watch"][data-v="a"]') is not None)
+        check("watchlists: the filters come last, with no button", pg.query_selector_all("#rail .rh")[-1].inner_text().upper() == "WATCHLISTS" and pg.query_selector("#rail .gopen") is None)
+        open_lists(pg, 1); check("watchlists: choosing another one keeps the way back", pg.inner_text(".wtop h2") == "FORWARDS" and pg.inner_text("#gvback") == "Checklist")
     check("watchlists: its page has no search or filters", pg.is_hidden("#q") and pg.is_hidden("#rail"))
     pg.click('.gvrail [data-wlpick="a"]')
     top = " ".join(pg.inner_text(".whead").split())
@@ -1104,13 +1157,14 @@ def test_watchlists(browser):
     pg.click("#wldel"); pg.click("#wlkeep"); check("watchlists: Delete asks first", len(stored_lists(pg)["lists"]) == 2)
     pg.click("#wldel"); pg.click("#wldelyes"); check("watchlists: deleting a list shows one that's left", [x["name"] for x in stored_lists(pg)["lists"]] == ["Forwards"] and pg.inner_text(".wtop h2") == "FORWARDS")
     pg.click("#wledit"); pg.click("#wldel"); pg.click("#wldelyes")
-    check("watchlists: deleting the last one goes back to the checklist", pg.query_selector("#gvback") is None and pg.get_attribute("#tab-checklist", "aria-selected") == "true" and pg.is_visible("#q"))
-    pg.click("#custbtn"); import_code(pg, code)
+    if GEAR: check("watchlists: deleting the last one goes back to the checklist", pg.query_selector("#gvback") is None and pg.get_attribute("#tab-checklist", "aria-selected") == "true" and pg.is_visible("#q"))
+    else: check("watchlists: deleting the last one leaves the page empty, focus on New list", pg.inner_text("#gv .ebig") == "0 lists" and pg.evaluate("() => document.activeElement.matches('[data-wlnew]')"))
+    open_import(pg); import_code(pg, code)
     check("watchlists: an imported list comes back whole", [(x["name"], x["icon"], len(x["players"])) for x in stored_lists(pg)["lists"]] == [("Best", "crown", 3)])
     import_code(pg, "CT1:" + base64.b64encode(json.dumps({"teams": [{"n": "Old", "c": "#F08C00", "p": ["Trinity Rodman"]}]}).encode()).decode())
     check("watchlists: a custom team's code imports as a list", stored_lists(pg)["lists"][-1]["name"] == "Old" and stored_lists(pg)["lists"][-1]["icon"] == "star")
     import_code(pg, "WL1:abc"); check("watchlists: a broken code is refused", "Unrecognized code" in pg.inner_text("#toast"))
-    pg.click("#ctboxno"); pg.click("#wlnew")
+    pg.click("#ctboxno"); pg.click("#wlnew") if GEAR else visible(pg, "#gv [data-wlnew]").click()
     check("watchlists: New list opens its page on its name", pg.evaluate("() => document.activeElement.id") == "wlname" and pg.input_value("#wlname") == "Watchlist 3" and pg.is_hidden("#ctdrawer"))
     check("watchlists: an empty list says 0 players", "0 players" in pg.evaluate("() => { document.querySelector('#wldone').click(); return document.querySelector('.wtop').innerText.replace(/\\s+/g, ' '); }"))
     pg.close()
@@ -1118,39 +1172,46 @@ def test_watchlists(browser):
     # Custom teams from v13 are copied over; the old key isn't touched.
     old = {"on": True, "teams": [{"id": "t1", "name": "Trinity Squared", "color": "#F08C00", "players": ["Trinity Rodman"]}]}
     pg = demo_page(browser, "checklist", by="team", custom=old)
-    pg.click("#custbtn")
-    check("watchlists: a custom team from v13 becomes a list with a star", "Trinity Squared" in pg.inner_text(".wg") and "Washington Spirit" in group_names(pg) and pg.query_selector('.ghead .wcount[title="Trinity Squared"]') is not None)
-    pg.click('label:has(#wlall)')
-    check("watchlists: v13's own custom teams are left alone", pg.evaluate("() => JSON.parse(localStorage.getItem('cl:customTeams'))") == old)
-    pg.click('label:has(#wlall)')
-    fill = pg.evaluate("() => document.querySelector('.wg .wi').getAttribute('fill')")
-    check(f"watchlists: a pale color is darkened to show on white ({fill})", fill != "#F08C00")
-    pg.keyboard.press("Escape"); check("watchlists: Escape closes Customize, focus back on its button", pg.is_hidden("#ctdrawer") and pg.evaluate("() => document.activeElement.id") == "custbtn")
+    if GEAR:
+        pg.click("#custbtn")
+        check("watchlists: a custom team from v13 becomes a list with a star", "Trinity Squared" in pg.inner_text(".wg") and "Washington Spirit" in group_names(pg) and pg.query_selector('.ghead .wcount[title="Trinity Squared"]') is not None)
+        pg.click('label:has(#wlall)')
+        check("watchlists: v13's own custom teams are left alone", pg.evaluate("() => JSON.parse(localStorage.getItem('cl:customTeams'))") == old)
+        pg.click('label:has(#wlall)')
+        fill = pg.evaluate("() => document.querySelector('.wg .wi').getAttribute('fill')")
+        check(f"watchlists: a pale color is darkened to show on white ({fill})", fill != "#F08C00")
+        pg.keyboard.press("Escape"); check("watchlists: Escape closes Customize, focus back on its button", pg.is_hidden("#ctdrawer") and pg.evaluate("() => document.activeElement.id") == "custbtn")
+    else:
+        check("watchlists: a custom team from v13 becomes a list with a star", pg.query_selector('.ghead .wcount[title="Trinity Squared"]') is not None and "Washington Spirit" in group_names(pg))
+        fill = pg.evaluate("() => document.querySelector('.wcount .wi').getAttribute('fill')"); check(f"watchlists: a pale color is darkened to show on white ({fill})", fill != "#F08C00")
+        switch_list(pg); check("watchlists: v13's own custom teams are left alone", pg.evaluate("() => JSON.parse(localStorage.getItem('cl:customTeams'))") == old)
+        pg.close(); pg = demo_page(browser, "checklist", by="team", w=1280, storage={"cl:watchlists": {**two["cl:watchlists"], "on": False}})
+        check("watchlists: all of them off in Customize is each of them off here", pg.query_selector(".wmark") is None and stored_lists(pg)["on"] is True and [x["on"] for x in stored_lists(pg)["lists"]] == [False, False])
     pg.close()
 
+    if MENU: watch_menu(browser, two)
     # The lists' order: one order everywhere.
     pg = demo_page(browser, "checklist", w=1280, storage=two); names = lambda: [x["name"] for x in stored_lists(pg)["lists"]]
     pg.set_viewport_size({"width": 1280, "height": 500})
     check("filters: they scroll with the page, not by themselves", pg.evaluate("() => { const r = document.querySelector('#rail'); return r.scrollHeight === r.clientHeight && r.clientHeight > innerHeight && document.documentElement.scrollHeight >= r.getBoundingClientRect().bottom; }"))
     pg.evaluate("() => scrollTo(0, 300)"); check("filters: scrolling the page moves them", pg.evaluate("() => document.querySelector('#rail').getBoundingClientRect().top < 0"))
     pg.set_viewport_size({"width": 1280, "height": 900}); pg.evaluate("() => scrollTo(0, 0)")
-    pg.click("#custbtn"); pg.click(".wg .gstripe >> nth=0")
-    check("watchlists: + and Reorder sit beside the heading on their page", [x.get_attribute("title") for x in pg.query_selector_all(".gvrail h2 button")] == ["New list", "Reorder"] and "New list" not in pg.inner_text(".gvrail"))
+    open_lists(pg)
+    check("watchlists: + and Reorder sit beside the heading on their page", [x.get_attribute("title") for x in pg.query_selector_all(".gvrail h2 button")] == ["New list", *([] if GEAR else ["Import"]), "Reorder"] and "New list" not in pg.inner_text(".gvrail"))
     pg.click(".gvrail [data-wlsort]")
     check("watchlists: Reorder gives each list its arrows, the ends off", pg.query_selector(".gvrail [data-wlpick]") is None and pg.is_disabled('.gvrail [data-wlid="a"][data-wlmove="-1"]') and pg.is_disabled('.gvrail [data-wlid="b"][data-wlmove="1"]'))
     pg.click('.gvrail [data-wlid="a"][data-wlmove="1"]')
     check("watchlists: a list moves down, and focus stays with it", names() == ["Forwards", "Favorites"] and pg.evaluate("() => [document.activeElement.dataset.wlid, document.activeElement.dataset.wlmove]") == ["a", "-1"] and pg.inner_text(".wtop h2") == "FAVORITES")
     pg.click(".gvrail [data-wlsorted]"); check("watchlists: Done brings the lists back, in the new order", [x.get_attribute("data-wlpick") for x in pg.query_selector_all(".gvrail [data-wlpick]")] == ["b", "a"])
     pg.click("#gvback"); check("watchlists: the filters and the icons after a name follow it", [x.get_attribute("data-v") for x in pg.query_selector_all('#rail [data-f="watch"]')] == ["b", "a"] and marks(pg).get("4", ["Forwards", "Favorites"]) == ["Forwards", "Favorites"])
-    pg.click("#custbtn"); check("watchlists: every list has its stripe, in order", pg.evaluate("() => [...document.querySelectorAll('.wg .gstripe')].map((b) => b.dataset.gvopen)") == ["list:b", "list:a"]); pg.click(".wg .gstripe >> nth=0"); check("watchlists: and it opens that one", pg.inner_text(".wtop h2") == "FORWARDS")
+    if GEAR: pg.click("#custbtn"); check("watchlists: every list has its stripe, in order", pg.evaluate("() => [...document.querySelectorAll('.wg .gstripe')].map((b) => b.dataset.gvopen)") == ["list:b", "list:a"]); pg.click(".wg .gstripe >> nth=0"); check("watchlists: and it opens that one", pg.inner_text(".wtop h2") == "FORWARDS")
     pg.close()
 
     # The Breakdown: marks, unchanged numbers, the glimpse.
     pg = dash_page(browser, w=1280); before = dash_rows(pg); pg.close()
     pg = dash_page(browser, w=1280, demo=boxes_demo(), storage=two)
     check("watchlists: the Breakdown marks watched players", pg.query_selector(".tcard .wmark") is not None and "Watchlists" not in pg.inner_text(".navtabs"))
-    pg.click("#custbtn"); check("watchlists: Customize has the glimpse there too", len(pg.query_selector_all(".wg")) == 2)
-    pg.click(".wg .gstripe >> nth=0"); pg.click('.gvrail [data-wlpick="b"]')
+    open_lists(pg); pg.click('.gvrail [data-wlpick="b"]')
     check("watchlists: a list opens there too, without leaving the page", pg.inner_text(".wtop h2") == "FORWARDS" and pg.inner_text("#gvback") == RANKINGS and pg.is_hidden("#q") and stored_lists(pg)["current"] == "b")
     pg.click("#gvback"); check("watchlists: back on the Breakdown, on its tab", pg.get_attribute("#tab-breakdown", "aria-selected") == "true" and pg.is_visible(".tcard"))
     pg.close()
@@ -1158,12 +1219,12 @@ def test_watchlists(browser):
     check("watchlists: the Breakdown's numbers don't change", dash_rows(pg) == before)
     pg.close()
 
-    pg = demo_page(browser, "checklist", w=390, storage=two); pg.click("#custbtn"); pg.click(".wg .gstripe >> nth=0")
+    pg = demo_page(browser, "checklist", w=390, storage=two); open_lists(pg)
     check("watchlists: a list's page fits on a phone, its lists above", pg.evaluate("() => document.documentElement.scrollWidth") == 390 and pg.is_visible('.wtabs [data-wlpick="b"]') and pg.is_hidden("#rail"))
     pg.click('.wtabs [data-wlpick="b"]'); pg.click("#wledit")
     small = pg.evaluate("() => [...document.querySelectorAll('.wed button, .wtabs button')].filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.textContent || b.getAttribute('aria-label'))")
     check(f"watchlists: its controls are 44px tall there ({small})", not small)
-    check("watchlists: + and Reorder stay in view on a phone", all(x.bounding_box()["x"] + x.bounding_box()["width"] <= 390 for x in pg.query_selector_all(".wtabrow .wgo button")) and len(pg.query_selector_all(".wtabrow .wgo button")) == 2)
+    check("watchlists: + and Reorder stay in view on a phone", all(x.bounding_box()["x"] + x.bounding_box()["width"] <= 390 for x in pg.query_selector_all(".wtabrow .wgo button")) and len(pg.query_selector_all(".wtabrow .wgo button")) == (2 if GEAR else 3))
     pg.click(".wtabrow [data-wlsort]"); order = lambda: [x["name"] for x in stored_lists(pg)["lists"]]
     small = pg.evaluate("() => [...document.querySelectorAll('.wsort button')].filter((b) => b.getBoundingClientRect().height < 44).length")
     pg.click('.wsort [data-wlid="b"][data-wlmove="-1"]')
@@ -1261,7 +1322,7 @@ def test_player_pages(browser):
     for q in ("temwa", "rodman"): pg.fill("#q", q); pg.press("#q", "ArrowDown"); pg.press("#q", "Enter")
     pg.click('#list .prow2:has-text("Temwa")')
     check(f"players: from a filtered list, its players are on the left with no heading ({side()})", side()[0] == "" and sorted(side()[1]) == ["Temwa Chawinga", "Trinity Rodman"])
-    pg.click("#gvback"); pg.click("#clear"); pg.click("#custbtn"); pg.click(".wg .gstripe"); pg.click('#gv [data-gvopen="player:Trinity Rodman"]')
+    pg.click("#gvback"); pg.click("#clear"); open_lists(pg); pg.click('#gv [data-gvopen="player:Trinity Rodman"]')
     check(f"players: from a watchlist, that list's players ({side()})", side() == ["Favorites", ["Trinity Rodman"]] and pg.inner_text("#gvback") == "Favorites")
     pg.click("#wlpick"); pg.click('[data-wlpickto=""]')
     check("players: New list starts one with her on it", stored_lists(pg)["lists"][-1]["players"] == ["Trinity Rodman"] and pg.evaluate("() => document.activeElement.id") == "wlname")
@@ -1385,7 +1446,9 @@ def test_steps(browser):
     fwd()
     f = frame(); f.click("#tab-ones"); pg.reload(); check("back: a reload keeps the tab", at() == "1/1s")
     # A deleted list takes its step with it.
-    f = frame(); f.click("#tab-breakdown"); f.click("#custbtn"); f.click("#wlnew"); f.click("#wldel"); f.click("#wldelyes"); check("back: a deleted list leaves no empty step", at() == RANKINGS and back() == "1/1s")
+    f = frame(); f.click("#tab-breakdown"); new_list(f); f.click("#wldel"); f.click("#wldelyes")
+    if GEAR: check("back: a deleted list leaves no empty step", at() == RANKINGS and back() == "1/1s")
+    else: check("back: a deleted list leaves the empty page, one step from the tab", back() == RANKINGS and back() == "1/1s")
     f.click("#tab-breakdown"); f.click(".tmore >> nth=5"); y = f.evaluate("() => { scrollTo(0, 200); return scrollY; }"); f.evaluate("() => document.querySelector('.tpanel .gstripe').click()"); at()
     check(f"back: to where the page was scrolled ({y})", back() == RANKINGS and y > 0 and f.evaluate("() => scrollY") == y)
     pg.close()
@@ -1419,6 +1482,7 @@ def visible_sets(pg):
 
 
 def test_set_switcher(browser):
+    if not GEAR: return test_set_menu(browser)
     all_sets = [x for y in SETS["years"] for x in y["sets"]]
     featured = [x["name"] for x in sorted((x for x in all_sets if x.get("featured")), key=lambda x: -x.get("order", float("-inf")))][:3]
     pg = demo_page(browser, h=640)
@@ -1498,6 +1562,50 @@ def test_set_switcher(browser):
     pg.close()
 
 
+def watch_menu(browser, two):
+    """The row's Watchlists button: a menu of the lists, each with its switch (#182)."""
+    on = lambda pg: [x["on"] for x in stored_lists(pg)["lists"]]; focus = lambda pg: pg.evaluate("() => { const a = document.activeElement; return a.id || a.dataset.wlsw || a.dataset.wlgo; }")
+    for w in (1280, 390):
+        pg = demo_page(browser, "checklist", by="team", w=w, h=700, storage=two); pg.click("#row-watchlists"); seen = lambda q: pg.evaluate("(q) => [...document.querySelectorAll(q)].filter((x) => x.offsetParent).map((x) => x.textContent.trim())", q)
+        check(f"watchlists menu, {w}px: every list with its switch, over the page ({seen('.wllists [data-wlsw]')})", seen(".wllists [data-wlsw]") == [f"{x['name']} {len(x['players'])} player{'' if len(x['players']) == 1 else 's'}" for x in two["cl:watchlists"]["lists"]] and pg.query_selector("#gvback") is None and pg.is_visible("#q") and bool(pg.query_selector(".sheet.wllists")) == (w == 390) and pg.get_attribute("#row-watchlists", "aria-expanded") == "true" and focus(pg) == "a")
+        pg.click('[data-wlsw="a"]')
+        check(f"watchlists menu, {w}px: switching one off changes the page behind it, and the menu stays", on(pg) == [False, True] and pg.query_selector('.wcount[title="Favorites"]') is None and pg.query_selector('.wcount[title="Forwards"]') is not None and pg.get_attribute('[data-wlsw="a"]', "aria-checked") == "false" and focus(pg) == "a")
+        pg.click('[data-wlsw="b"]'); pg.click('[data-wlsw="a"]'); check(f"watchlists menu, {w}px: several can be switched", on(pg) == [True, False] and pg.query_selector('.wcount[title="Favorites"]') is not None and pg.query_selector('.wcount[title="Forwards"]') is None)
+        small = pg.evaluate("() => [...document.querySelectorAll('.wllists .mi')].filter((x) => x.getBoundingClientRect().height < 44 || x.getBoundingClientRect().width < 44).length"); check(f"watchlists menu, {w}px: it fits, and on a phone its controls are 44px ({small})", (w != 390 or small == 0) and pg.evaluate("() => { const r = document.querySelector('.wllists').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }"))
+        pg.keyboard.press("Escape"); check(f"watchlists menu, {w}px: Escape closes it, focus back on its button", pg.query_selector(".wllists") is None and focus(pg) == "row-watchlists" and pg.get_attribute("#row-watchlists", "aria-expanded") == "false")
+        pg.close()
+    pg = demo_page(browser, "checklist", by="team", w=1280, storage=two); pg.click('#rail [data-f="watch"][data-v="a"]'); pg.focus("#row-watchlists"); pg.keyboard.press("Enter"); pg.keyboard.press("Space")
+    check("watchlists menu: by keyboard, switching off the list that's filtered on clears that filter", on(pg) == [False, True] and pg.inner_text("#count") == "13 cards" and pg.is_visible(".wllists"))
+    pg.keyboard.press("ArrowDown"); pg.keyboard.press("Enter"); check("watchlists menu: a list's arrow opens its page, also when it's off", pg.query_selector(".wllists") is None and pg.inner_text(".wtop h2") == "FAVORITES" and not pg.is_checked("#wlshow") and focus(pg) == "gvback")
+    pg.click("#row-watchlists"); pg.click('[data-wlsw="a"]'); check("watchlists menu: on a list's page, its own switch follows", pg.is_checked("#wlshow") and pg.is_visible(".wllists"))
+    pg.click("[data-wladdnew]"); check("watchlists menu: New list opens its page on its name", focus(pg) == "wlname" and len(on(pg)) == 3 and pg.query_selector(".wllists") is None); pg.close()
+    pg = demo_page(browser, "checklist", w=390, storage=two); pg.click("#row-watchlists"); pg.click("[data-wldone]"); check("watchlists menu: Done closes the sheet", pg.query_selector(".wllists") is None); pg.close()
+    pg = demo_page(browser, "checklist"); check("watchlists menu: with no lists the button opens the page, and isn't said to be a menu", pg.get_attribute("#row-watchlists", "aria-haspopup") is None); pg.close()
+
+
+def test_set_menu(browser):
+    """The set's menu: the sets opened last, the page listing every one, and the CSV."""
+    sets = {x["name"]: x for y in SETS["years"] for x in y["sets"] if x.get("doc")}; docs = lambda *n: json.dumps([sets[x]["doc"] for x in n])
+    items = lambda pg: pg.evaluate("() => [...document.querySelectorAll('.setmenu .mi b, .setmenu .mi:not(:has(b))')].map((x) => x.textContent.trim().replace(/\\d+ checklists?$/, ''))")
+    pg = demo_page(browser, h=640, raw={"cl:lastsets": docs("Crown Royale", "Prizm Black", "Donruss Optic")})
+    check("listed doc: set name as the title, with subtitle", pg.text_content("#setbtn").strip() == "Prizm Black" and pg.text_content(".setsub") == "2026 Panini · NWSL")
+    pg.click("#setbtn"); got = items(pg)
+    check(f"set menu: this set, those opened before it, all of them, and the CSV ({got})", got == ["Prizm Black", "Crown Royale", "Donruss Optic", "All checklists", "Export CSV"])
+    check("set menu: this set is marked, and has the focus", pg.locator(".setmenu [aria-current]").text_content().startswith("Prizm Black") and pg.evaluate("() => document.activeElement.textContent").startswith("Prizm Black"))
+    links = pg.eval_on_selector_all(".setmenu a.mi", "els => els.map(a => [a.getAttribute('href'), a.target])")
+    check(f"set menu: every link opens in the whole window ({links[-1]})", len(links) == 4 and all(l[1] == "_top" for l in links) and links[1][0] == sets["Crown Royale"]["url"] and links[-1][0].endswith("/checklists/"))
+    check("set menu: it's remembered for next time, once", pg.evaluate("() => localStorage.getItem('cl:lastsets')").replace(" ", "") == docs("Prizm Black", "Crown Royale", "Donruss Optic").replace(" ", ""))
+    pg.keyboard.press("Escape"); check("Escape closes the set menu", not pg.query_selector(".menu"))
+    pg.click("#tab-breakdown"); pg.click("#setbtn"); check("set menu: no CSV on Rankings", "Export CSV" not in items(pg)); pg.close()
+    for bad in ("{", '"x"', "[1, null, \"gone\"]"):
+        pg = demo_page(browser, raw={"cl:lastsets": bad}); pg.click("#setbtn"); check(f"set menu: {bad} in the browser's storage is passed over", items(pg)[:2] == ["Prizm Black", "All checklists"]); pg.close()
+    pg = demo_page(browser, w=390, h=760); pg.click("#setbtn"); check("[phone] set menu opens as a bottom sheet", pg.query_selector(".sheet.setmenu") is not None and items(pg) == ["Prizm Black", "All checklists", "Export CSV"]); pg.close()
+    pg = demo_page(browser, doc="9Abbfx43q1qkGw3t1Qm9BL", name="Checklist Sandbox", dev=True, raw={"cl:lastsets": docs("Crown Royale")}); pg.click("#setbtn")
+    check("unlisted doc: its own name as the title, nothing marked, and it isn't remembered", pg.text_content("#setbtn").strip() == "Checklist Sandbox" and not pg.query_selector(".menu [aria-current]") and items(pg)[0] == "Crown Royale" and "9Abb" not in pg.evaluate("() => localStorage.getItem('cl:lastsets')"))
+    check("unlisted doc: from dev, all of them are dev's page", pg.get_attribute('.setmenu [data-key="all"]', "href").endswith("/checklists/dev/")); pg.close()
+    pg = demo_page(browser, sets=None); pg.wait_for_timeout(100); check("no sets.json: the title is still there", "Prizm Black" in pg.text_content("h1")); pg.close()
+
+
 def pg_loaded(browser):
     """Before the cards arrive the tabs are shown and do nothing; the header drawn again keeps the keyboard's focus."""
     pg = demo_page(browser)
@@ -1523,24 +1631,53 @@ def test_navigation(browser):
 
     pg = demo_page(browser, w=390, h=760)
     check("[phone] the tabs and the set name fit the screen",
-          pg.evaluate("() => [...document.querySelectorAll('.navtabs .tab:not([hidden]), #setbtn, #custbtn')].every((e) => e.getBoundingClientRect().right <= innerWidth)"))
+          pg.evaluate("() => [...document.querySelectorAll('.navtabs .tab:not([hidden]), #setbtn, .custbtn')].every((e) => e.getBoundingClientRect().right <= innerWidth)"))
     pg.close()
 
     if NAV:
         check("the header is the shared navigation's, and its folder is there", pg_loaded(browser))
 
-    pg = demo_page(browser, demo=boxes_demo()); pg.click("#custbtn")
+    pg = demo_page(browser, demo=boxes_demo()); open_import(pg)
     check("the Customize drawer has no Break section; that's on Break", pg.is_visible("#ctdrawer") and pg.query_selector("#bksec") is None); pg.close()
 
     # An old link to a Break page in sets.json isn't used.
     sets = json.loads(json.dumps(SETS))
     crown = next(x for y in sets["years"] for x in y["sets"] if x["name"] == "Crown Royale")
     crown["breakdown"] = crown["url"].replace("/p/10", "/p/12")
-    pg = demo_page(browser, sets=sets)
+    pg = demo_page(browser, sets=sets, raw={"cl:lastsets": json.dumps([crown["doc"]])})
     pg.click("#setbtn")
     hrefs = dict(pg.eval_on_selector_all(".menu.setmenu a.mi", "els => els.map(a => [a.querySelector('b').textContent, a.getAttribute('href')])"))
     check("from the Checklist, sets open on their Checklist", hrefs.get("Crown Royale") == crown["url"])
     pg.close()
+
+
+def test_row(browser):
+    """The row of products: the owner's, by the role that Grist gives, and everyone else's."""
+    if "row: { on:" not in WIDGET.read_text(): return
+    row = lambda pg: pg.evaluate("() => [...document.querySelectorAll('.nrow .prod, .rswin > *, .nrow .custbtn')].filter((x) => x.offsetParent).map((x) => x.id || x.textContent)")
+    pg = demo_page(browser, access="owners", w=1100)
+    check(f"row, owner: both products, the switch and the tools ({row(pg)})", row(pg) == ["row-checklists", "row-breaks", "Live", "Dev", "row-watchlists", "lgbtn"])
+    check("row, owner: Dev opens the Sandbox, in the whole window", "Checklist-Sandbox" in pg.get_attribute(".rswin a", "href") and pg.get_attribute(".rswin a", "target") == "_top" and not pg.is_visible(".devtag"))
+    check("row: the tabs are as they were", len(pg.query_selector_all(".navtabs [role=tab]")) == 3 and pg.is_visible(".navtabs")); pg.close()
+    for who in ("editors", "viewers", None):
+        pg = demo_page(browser, access=who, w=1100); check(f"row, {who or 'an unknown role'}: no Breaks and no switch ({row(pg)})", row(pg) == ["row-checklists", "row-watchlists", "lgbtn"]); pg.close()
+    check_owner = lambda who: demo_page(browser, access=who, w=1100, raw={"cl:owner": "true"})
+    pg = check_owner("owners"); check("row: the owner is remembered, and no link on dev says so", pg.evaluate("() => localStorage.getItem('cl:owner')") == "true" and pg.get_attribute("#row-breaks", "href").split("#")[0].endswith("/break/") and (VERSION is not None or "#owner" not in pg.content().split("<body")[-1])); pg.close()
+    pg = check_owner("viewers"); check("row: another role forgets it", pg.evaluate("() => localStorage.getItem('cl:owner')") is None and "row-breaks" not in row(pg)); pg.close()
+    pg = check_owner(None); check("row: with no answer it's kept, but Breaks isn't shown", pg.evaluate("() => localStorage.getItem('cl:owner')") == "true" and "row-breaks" not in row(pg)); pg.close()
+    pg = demo_page(browser, access="owners", w=390); pg.click("#setbtn")
+    check("row, owner on a phone: the switch is last in the set menu", pg.evaluate("() => [...document.querySelectorAll('.sheet .mi')].filter((x) => x.offsetParent).map((x) => x.textContent).slice(-2)") == ["Live", "Dev"] and "row-breaks" in row(pg)); pg.close()
+    # The Sandbox: dev, and Live leads to the live set opened last, or to a featured one.
+    prizm, first = "pCMKPajFwTiuzyVLySNiMT", Nav_featured(SETS)
+    for last, want in ((prizm, next(x["url"] for y in SETS["years"] for x in y["sets"] if x.get("doc") == prizm)), (None, first)):
+        pg = demo_page(browser, access="owners", w=1100, doc="9Abbfx43q1qkGw3t1Qm9BL", name="Checklist Sandbox", dev=True, raw={"cl:lastsets": json.dumps([last])} if last else None)
+        check(f"row, the Sandbox: it's dev, and Live opens {'the live set opened last' if last else 'a featured set'}", pg.is_visible(".devtag") and pg.text_content(".rswin [aria-current]") == "Dev" and pg.get_attribute(".rswin a", "href") == want and pg.get_attribute("#row-breaks", "href").split("#")[0].endswith("/break/dev/")); pg.close()
+    pg = demo_page(browser, access="owners"); check("row: a live set is remembered", pg.evaluate("() => localStorage.getItem('cl:lastsets')") == json.dumps([prizm])); pg.close()
+
+
+def Nav_featured(sets):
+    """The first featured set: the one with the highest number."""
+    return max((x for y in sets["years"] for x in y["sets"] if x.get("featured") and x.get("url")), key=lambda x: x.get("order", 0))["url"]
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -1561,7 +1698,7 @@ def test_in_grist_frame(browser):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     # Grist's address holds the doc's short id for some visitors: 12 characters of the full one that sets.json lists.
     for api_ok, doc, short, want in ((True, "9Abbfx43q1qkGw3t1Qm9BL", False, "Checklist Sandbox"),
-                                     (False, "9Abbfx43q1qkGw3t1Qm9BL", False, "Checklists"),
+                                     (False, "9Abbfx43q1qkGw3t1Qm9BL", False, "Checklist Sandbox" if 'SANDBOX' in (WIDGET.parent / 'lib/setdoc.js').read_text() else "Checklists"),
                                      (False, "pCMKPajFwTiuzyVLySNiMT", False, "Prizm Black"),
                                      (True, "pCMKPajFwTiuzyVLySNiMT", True, "Prizm Black"),
                                      (False, "pCMKPajFwTiuzyVLySNiMT", True, "Prizm Black"),
@@ -1573,7 +1710,7 @@ def test_in_grist_frame(browser):
             if (t === '_grist_Views') return {{ id: [10, 12, 3], name: ['Checklist', 'Breakdown', 'Cards'] }};
             if (t === '_grist_Pages') return {{ id: [1, 2, 3], viewRef: [10, 12, 3] }};
             if (!DATA[t]) throw new Error('no table ' + t); return DATA[t]; }},
-          getAccessToken: async () => ({{ token: 'tok', baseUrl: 'https://docs.example.com/api/docs/' + AT }}),
+          getAccessToken: async () => localStorage.getItem('test:wait') ? new Promise(() => {{}}) : ({{ token: 'tok', baseUrl: 'https://docs.example.com/api/docs/' + AT }}),
           getDocName: async () => DOC, applyUserActions: async () => {{}} }} }};
         const realFetch = window.fetch;
         window.fetch = (u, o) => String(u).startsWith('https://docs.example.com/api/docs/')
@@ -1597,6 +1734,21 @@ def test_in_grist_frame(browser):
             here = frame.eval_on_selector_all('.menu.setmenu a.mi[aria-current="page"] b', "els => [...new Set(els.map((e) => e.textContent))]")
             check(f"in Grist, short id: the set's subtitle shows, it's marked in the set menu, and its full id is used ({here})",
                   sub is not None and sub.text_content() == "2026 Panini · NWSL" and here == [want] and frame.evaluate("() => window.SetDoc ? SetDoc.shown().id : Nav.docId()") == doc)
+        if "async function owns" in (WIDGET.parent / "lib/setdoc.js").read_text():
+            # Grist answers the lookup of the document as if nobody were signed in, so it never says that they own it.
+            for own in (True, False):
+                got = frame.evaluate("""async ([own, ok, id]) => { const was = window.fetch;
+                    window.fetch = (u, o) => /\\/timing[?]auth=/.test(u) ? Promise.resolve(new Response(own ? '{"status":"disabled"}' : '{"error":"No owner access"}', { status: own ? 200 : 403 }))
+                      : /[?]auth=/.test(u) ? Promise.resolve(ok ? new Response(JSON.stringify({ id, name: 'X', access: 'editors' })) : new Response('denied', { status: 403 })) : was(u, o);
+                    await SetDoc.load({ sets: await Nav.loadSets(), inGrist: true }); window.fetch = was; return SetDoc.access(); }""", [own, api_ok, doc])
+                want_role = "owners" if own else "editors" if api_ok else None
+                check(f"in Grist (API {'ok' if api_ok else 'refused'}): {'the owner is known as one' if own else 'anyone else is not the owner'} ({got})", got == want_role)
+        if api_ok and not short and "SetDoc.owner()" in WIDGET.read_text():
+            for mark in ("true", None):
+                frame.evaluate("(m) => { localStorage.setItem('test:wait', 1); m ? localStorage.setItem('cl:owner', m) : localStorage.removeItem('cl:owner'); }", mark)
+                pg.reload(); pg.wait_for_timeout(500); frame = pg.frames[1]
+                check(f"in Grist, before it answers: {'the owner of last time has Breaks in the row' if mark else 'nobody else has'}", (frame.query_selector("#row-breaks") is not None) == bool(mark) and frame.query_selector("#row-checklists") is not None)
+            frame.evaluate("() => localStorage.removeItem('test:wait')"); pg.reload(); pg.wait_for_timeout(700); frame = pg.frames[1]
         if api_ok and not short:
             check("in Grist: the shared stats file loads from beside the widget", frame.evaluate("() => !!window.SetStats"))
             check("in Grist: no Break link", frame.query_selector("#tab-go-break") is None)
@@ -1723,8 +1875,10 @@ def test_sticky_headings(browser):
             if what == "a player's":
                 if not pg.is_visible('[data-gvopen="team:Gotham FC"]'): pg.click('.ghead:has-text("Gotham FC")')
                 pg.click('[data-gvopen="team:Gotham FC"]')
-            else: pg.click("#custbtn")
-            pg.locator(link).first.click(); held, bad = pg.evaluate(walk_gv)
+            elif GEAR: pg.click("#custbtn")
+            else: open_lists(pg)
+            if GEAR or what == "a player's": pg.locator(link).first.click()
+            held, bad = pg.evaluate(walk_gv)
             check(f"sticky heading: held at the top of {what} page at {w}px ({held}, {bad[:3]})", held > 0 and not bad)
             pg.close()
 
@@ -1759,6 +1913,7 @@ def main():
             ("value from boxes", test_value_from_boxes, ()),
             ("site text", test_text, ()),
             ("navigation", test_navigation, ()),
+            ("row", test_row, ()),
             ("set switcher", test_set_switcher, ())] + [
             (f"sticky toolbar and back to top at {w}px", test_sticky_and_back_to_top, (w,)) for w in (760, 390)] + [
             ("sticky section headings", test_sticky_headings, ()),

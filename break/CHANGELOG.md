@@ -4,6 +4,20 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+## v6 — 2026-12-25
+
+- **One mark for the owner covers dev, live and the page listing every set.** The Live / Dev switch no longer passes it on. A browser marked only on dev needs `#owner` once more.
+
+- The browser tab says which break is open, as in "Friday night mix · BRT". A shared link shows a title, a description and BRT's picture (#162).
+
+## v5 — 2026-12-25
+
+- **The row of products is at the top** (#158): Checklists, which opens the page listing every set, and Breaks, which opens the list of breaks. While a break is edited, Breaks leaves it as Cancel does, and asks first if something would be lost.
+- **A break has no row of tabs.** Its boxes' names in the summary link to their checklists at every width, as they did on phones. All checklists is gone, as Checklists replaces it.
+- **The gear button is gone.** Export is in the break's menu, for a break or a run, and Import is on the list of breaks.
+- **The owner gets the Live / Dev switch,** in the row, or in the break's menu on phones. Following Breaks from a checklist where Grist knows the owner marks the browser as theirs; it's asked nothing after that. The switch hands the mark on, as dev and live keep what they save apart.
+- New break is beside the title. On phones it's in the break's menu, or beside the title when there are no breaks.
+
 ## v4 — 2026-12-24
 
 - **The files shared with the checklists are a component of their own,** in `shared/` (#161), in place of the copies in widget v14. Every spot's cost is the same. Break gets what the checklists changed since v14:

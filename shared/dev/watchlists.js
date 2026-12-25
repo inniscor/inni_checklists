@@ -11,6 +11,10 @@
 // behind the main tabs, which shared/group.js draws; this file draws its editor and handles it.
 //   Watch.mount({ players, cards, share, toast, changed })   once, after the page's data has loaded
 //     share(name) → the player's share of the set's value, or null without values
+//   Watch.show()   opens the Watchlists page: the list opened last, or an empty page when there are none. A page whose header
+//     has no Customize uses it. The list's page then has its switch, and Import beside New list
+//   Watch.openMenu(button)   the lists in a menu under it: each one's switch, a way to its page, and New list. It stays open
+//     while lists are switched, so the page's render must leave it alone
 //   Watch.open(id) chooses a list (then Watch.current()) and opens its page
 //   Watch.marks(name, exceptId) → the icons after a player's name; Watch.counts(cards) → a closed group's counts
 //   Watch.editorHtml(list), and Watch.click / input / change / keydown for what's in it
@@ -93,6 +97,11 @@
       ${W.lists.map(card).join('')}</section>`;
   }
   function open(id) { W.current = id; W.edit = null; ui.sort = false; ui.ask = null; ui.del = false; save(); GroupView.open('list', id); }
+  function show() { const l = current(); if (l) open(l.id); else GroupView.open('list', ''); }
+  // The page with no lists.
+  const noneHtml = () => '<div class="empty wnolists"><p class="ebig">0 lists</p><span class="wlnone"><button class="btn dark" data-wlnew>New list</button><button class="btn" data-wlimport>Import</button></span></div>';
+  // A list's switch: whether it marks its players, and is among the filters.
+  const switchHtml = (l) => bare() ? `<label class="switch"><input type="checkbox" id="wlshow"${l.on ? ' checked' : ''} aria-label="Show ${esc(l.name)}"><span aria-hidden="true">Show</span></label>` : '';
   const choose = (id) => { if (W.lists.some((l) => l.id === id)) { W.current = id; W.edit = null; save(); } };
   function sectionClick(e) {
     const t = e.target;
@@ -139,6 +148,19 @@
       commit(); host.toast(`${name} ${was ? 'removed from' : 'added to'} ${l.name}`); openPick(name, l.id);
     };
   }
+  // The row's Watchlists button: every list with its switch, over the page it changes, and the way to each one's own page.
+  function openMenu(button) {
+    const items = W.lists.map((l) => `<div class="wlrow" role="none"><button class="mi" role="menuitemcheckbox" aria-checked="${l.on}" data-wlsw="${esc(l.id)}">${icon(l, 16)}<span>${esc(l.name)} <small>${plural(l.players.length, 'player')}</small></span><i class="wlsw" aria-hidden="true"></i></button><button class="mi wlgo" role="menuitem" data-wlgo="${esc(l.id)}" aria-label="Open ${esc(l.name)}" title="Open">${Page.icons.chev}</button></div>`).join('') + `<div class="wlsep"></div><button class="mi wlnew" role="menuitem" data-wladdnew>${PLUS}<span>New list</span></button>`;
+    const box = Nav.openMenu(button, { label: 'Watchlists', items, cls: 'wlmenu wllists', sheetHead: '<div class="sh wlsh"><b>Watchlists</b><button class="mi" role="menuitem" data-wldone>Done</button></div>' }); if (!box) return;
+    box.querySelector('[data-wlsw]').focus();
+    box.onclick = (e) => {
+      const is = (q) => e.target.closest(q), sw = is('[data-wlsw]'), go = is('[data-wlgo]');
+      if (is('[data-wldone]')) Nav.closeMenu(true);
+      else if (is('[data-wladdnew]')) { Nav.closeMenu(); create(); }
+      else if (go) { Nav.closeMenu(); open(go.dataset.wlgo); }
+      else if (sw) { const l = W.lists.find((x) => x.id === sw.dataset.wlsw); if (!l) return Nav.closeMenu(true); l.on = !l.on; sw.setAttribute('aria-checked', l.on); commit(); sw.focus({ preventScroll: true }); }
+    };
+  }
   // A typed name: a player in this set by her full name, or the only one whose name contains the text, is added at once.
   // Anything else asks first, under the box; adding again takes it as typed, for a player from another set.
   function add(l, input) {
@@ -156,8 +178,10 @@
   // The order is the same everywhere: here, in Customize, in the filters and in the icons after a name.
   const ARROW = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const UP = ARROW('M8 13V3.5M4 7.2 8 3.2l4 4'), DOWN = ARROW('M8 3v9.5M4 8.8l4 4 4-4');
-  // The lists' buttons on their page, beside the heading: a new list, and Reorder once there are two.
-  const tools = () => sorting() ? '' : `<span class="wgo">${newButton()}${W.lists.length > 1 ? `<button class="gopen" data-wlsort aria-label="Reorder lists" title="Reorder">${ARROW('M4.8 13V3.2M2.2 5.8l2.6-2.6 2.6 2.6M11.2 3v9.8M8.6 10.2l2.6 2.6 2.6-2.6')}</button>` : ''}</span>`;
+  // The lists' buttons on their page, beside the heading: a new list, Import, and Reorder once there are two.
+  const bare = () => !$('#custbtn');
+  const importButton = () => bare() ? `<button class="gopen" data-wlimport aria-label="Import a list" title="Import">${ARROW('M8 2.5v7.5M5 7l3 3 3-3M3 12.8h10')}</button>` : '';
+  const tools = () => sorting() ? '' : `<span class="wgo">${newButton()}${importButton()}${W.lists.length > 1 ? `<button class="gopen" data-wlsort aria-label="Reorder lists" title="Reorder">${ARROW('M4.8 13V3.2M2.2 5.8l2.6-2.6 2.6 2.6M11.2 3v9.8M8.6 10.2l2.6 2.6 2.6-2.6')}</button>` : ''}</span>`;
   const sorting = () => ui.sort && W.lists.length > 1;
   const sortHtml = () => W.lists.map((l, i) => `<div class="wsrow">${icon(l, 14)}<span>${esc(l.name)}</span>${[[-1, 'up', UP, i === 0], [1, 'down', DOWN, i === W.lists.length - 1]].map(([d, w, svg, end]) => `<button class="gopen" data-wlmove="${d}" data-wlid="${esc(l.id)}" aria-label="Move ${esc(l.name)} ${w}" title="Move ${w}"${end ? ' disabled' : ''}>${svg}</button>`).join('')}</div>`).join('') + '<button class="btn dark" data-wlsorted>Done</button>';
   const focusShown = (q) => [...document.querySelectorAll(q)].find((x) => x.offsetParent && !x.disabled)?.focus({ preventScroll: true });
@@ -185,6 +209,7 @@
     const t = e.target, is = (s) => t.closest(s), l = current();
     if (is('[data-wlpick]')) { W.current = is('[data-wlpick]').dataset.wlpick; W.edit = null; ui.ask = null; ui.del = false; const at = is('.gvrail') ? '.gvrail ' : ''; save(); host.changed(); $(`${at}[data-wlpick="${CSS.escape(W.current)}"]`)?.focus({ preventScroll: true }); return true; }
     if (is('[data-wlnew]')) { create(); return true; }
+    if (is('[data-wlimport]')) { MyTeams.openImport('#gv [data-wlimport]'); return true; }
     if (is('[data-wlsort]')) { ui.sort = true; W.edit = null; save(); host.changed(); focusShown('[data-wlmove]'); return true; }
     if (is('[data-wlmove]')) { const b = is('[data-wlmove]'); move(b.dataset.wlid, Number(b.dataset.wlmove)); return true; }
     if (is('[data-wlsorted]')) { ui.sort = false; host.changed(); focusShown('[data-wlsort]'); return true; }
@@ -195,10 +220,10 @@
     if (is('[data-wlrm]')) { const p = is('[data-wlrm]').dataset.wlrm; l.players = l.players.filter((x) => x !== p); commit('#wladd'); return true; }
     if (is('[data-wlicon]')) { l.icon = is('[data-wlicon]').dataset.wlicon; commit(`[data-wlicon="${l.icon}"]`); return true; }
     if (is('[data-wlcolor]')) { l.color = is('[data-wlcolor]').dataset.wlcolor; commit(`[data-wlcolor="${l.color}"]`); return true; }
-    if (is('#wlexport')) { MyTeams.exportCopy(exportCode(l)); return true; }
+    if (is('#wlexport')) { MyTeams.exportCopy(exportCode(l), '#wlexport'); return true; }
     if (is('#wldel')) { ui.del = true; host.changed(); $('#wlkeep')?.focus({ preventScroll: true }); return true; }
     if (is('#wlkeep')) { ui.del = false; host.changed(); $('#wldel')?.focus({ preventScroll: true }); return true; }
-    if (is('#wldelyes')) { W.lists = W.lists.filter((x) => x !== l); W.edit = null; W.current = null; ui.del = false; commit('#gvback, .tab[aria-selected="true"]'); host.toast(`Deleted ${l.name}`); return true; }
+    if (is('#wldelyes')) { W.lists = W.lists.filter((x) => x !== l); W.edit = null; W.current = null; ui.del = false; commit(bare() && !W.lists.length ? '#gv [data-wlnew]' : '#gvback, .tab[aria-selected="true"]'); host.toast(`Deleted ${l.name}`); return true; }
     return false;
   }
   // The name is saved as it's typed. A blank or repeated one goes back to the last good one on leaving the box.
@@ -209,6 +234,7 @@
   }
   function change(e) {
     const l = current(), t = e.target; if (!l) return;
+    if (t.id === 'wlshow') { l.on = t.checked; commit('#wlshow'); return; }
     if (t.id === 'wlname') { const n = tidy(t.value, 40); if (n !== l.name) { if (n) host.toast(`“${n}” is already a list`); } t.value = l.name; }
   }
   function keydown(e) {
@@ -239,6 +265,9 @@
   .wdd { flex: none; margin-left: auto; } .wddb { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; max-width: 220px; padding: 0 14px; border: 1px solid #D6D2C9; border-radius: 20px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; } .wddb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wddb:hover, .wddb[aria-expanded="true"] { border-color: var(--ink); } .wddb .ico { flex: none; width: 12px; height: 12px; color: var(--muted); }
   .menu.wlmenu { width: 250px; } .wlmenu .mi { min-height: 42px; } .wlmenu .mi span { overflow-wrap: anywhere; } .wlmenu .mi .ico { width: 14px; height: 14px; color: var(--accent); } .wlmenu .wlnew { margin-top: 4px; color: var(--accent); font-weight: 600; } .wlmenu .wlnew svg { width: 16px; height: 16px; } .wlmenu .wlsep { height: 1px; margin: 4px 6px 0; background: var(--line); }
   .wlmenu .wlsh { display: flex; align-items: center; justify-content: space-between; } .wlsh b { font: 800 22px var(--cond); letter-spacing: .04em; text-transform: uppercase; } .wlmenu .wlsh .mi { width: auto; display: inline-flex; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #EFEDE8; font-weight: 600; cursor: pointer; }
+  .menu.wllists { width: 290px; } .wllists .mi[aria-checked="true"]:not(:hover) { background: none; } .wlrow { display: flex; } .wlrow .mi:first-child { flex: 1; min-width: 0; } .wlrow .mi.wlgo { flex: none; width: 44px; padding: 0; display: grid; grid-template-columns: 1fr; place-items: center; }
+  .wlsw { position: relative; width: 34px; height: 20px; border-radius: 999px; background: #8A857A; } .wlsw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; } [aria-checked="true"] > .wlsw { background: var(--accent); } [aria-checked="true"] > .wlsw::after { left: 16px; }
+  .sheet.wllists .mi { min-height: 48px; }
   .wgo { display: inline-flex; gap: 8px; } .cthead:has(.wgo) { flex-wrap: nowrap; }
   .wsrow { display: flex; align-items: center; gap: 6px; min-height: 40px; padding-left: 10px; font-size: 15px; } .wsrow span { flex: 1; min-width: 0; margin-left: 3px; overflow-wrap: anywhere; } .wsrow .gopen:disabled { opacity: .3; pointer-events: none; }
   /* The page's editor. */
@@ -252,9 +281,11 @@
   function mount(h) {
     host = h;
     if (!document.getElementById('wl-styles')) { const s = document.createElement('style'); s.id = 'wl-styles'; s.textContent = STYLES; document.head.appendChild(s); }
+    // The switch for all lists was in Customize. Where that's gone, having it off is the same as each list being off.
+    if (bare() && !W.on) { for (const l of W.lists) l.on = false; W.on = true; save(); }
     MyTeams.addSection({ html: sectionHtml, click: sectionClick, change: sectionChange });
     // Another page or tab changed the lists.
     window.addEventListener('storage', (e) => { if (e.key === KEY) { W = load(); byName = null; MyTeams.redraw(); host.changed(); } });
   }
-  window.Watch = { mount, open, choose, pickHtml, openPick, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, sorting, sortHtml, tools, marks, counts, has, summary, who, share: (name) => host.share(name), icon, editorHtml, click, input, change, keydown, importCode };
+  window.Watch = { mount, open, show, noneHtml: () => bare() ? noneHtml() : '', switchHtml, choose, pickHtml, openPick, openMenu, ready: () => !!host, any: () => W.lists.length > 0, live, lists: () => W.lists, current, editing, sorting, sortHtml, tools, marks, counts, has, summary, who, share: (name) => host.share(name), icon, editorHtml, click, input, change, keydown, importCode };
 })();

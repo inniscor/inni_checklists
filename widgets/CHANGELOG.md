@@ -4,6 +4,28 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+## v21 — 2026-12-25
+
+**No doc changes are needed.**
+
+- **Watchlists opens a menu** (#182) over the page you're on: every list with its number of players and its switch, an arrow to its own page, and New list. It stays open while lists are switched. With no lists it opens the page, as before.
+
+- The owner's All checklists link is the same as everyone's: it no longer marks the browser as theirs.
+
+## v20 — 2026-12-25
+
+**No doc changes are needed.**
+
+### Changed
+- **The row of products is at the top** (#157): Checklists, which opens the page listing every set, then Watchlists and the ? button. The owner, by the role that Grist gives, also gets Breaks and a Live / Dev switch. Dev opens the Sandbox, and Live the live set opened last. On phones the switch is in the set menu.
+- The owner is recognized by a question that Grist answers only for owners. The document's own `access` is what it lets anyone do, so it never said "owners".
+- **The gear button is gone.** What was behind it has a place of its own:
+  - Watchlists open from the row, on the list opened last. New list and Import are beside the lists, and each list's page has its switch. The switch for all of them is gone; with it off, each list is now off.
+  - The CSV is in the set's menu, as Export CSV, in place of the button above the list. Phones have it there too.
+- **The set's menu** has the sets opened last in this browser, All checklists, and Export CSV. Featured and the years are on the page listing every set.
+- The browser remembers the owner, so that their row doesn't change a moment after a set opens. Another role clears it.
+- The Sandbox says Dev beside its name, and has Break's orange line.
+
 ## v19 — 2026-12-24
 
 **No doc changes are needed.**
