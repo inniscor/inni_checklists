@@ -150,7 +150,7 @@
   }
   // The row's Watchlists button: every list with its switch, over the page it changes, and the way to each one's own page.
   function openMenu(button) {
-    const items = W.lists.map((l) => `<div class="wlrow" role="none"><button class="mi" role="menuitemcheckbox" aria-checked="${l.on}" data-wlsw="${esc(l.id)}">${icon(l, 16)}<span>${esc(l.name)}</span><i class="wlsw" aria-hidden="true"></i></button><button class="mi wlgo" role="menuitem" data-wlgo="${esc(l.id)}" aria-label="Open ${esc(l.name)}" title="Open">${Page.icons.chev}</button></div>`).join('') + `<div class="wlsep"></div><button class="mi wlnew" role="menuitem" data-wladdnew>${PLUS}<span>New list</span></button>`;
+    const items = W.lists.map((l) => `<div class="wlrow" role="none"><button class="mi" role="menuitemcheckbox" aria-checked="${l.on}" data-wlsw="${esc(l.id)}">${icon(l, 16)}<span>${esc(l.name)} <small>${plural(l.players.length, 'player')}</small></span><i class="wlsw" aria-hidden="true"></i></button><button class="mi wlgo" role="menuitem" data-wlgo="${esc(l.id)}" aria-label="Open ${esc(l.name)}" title="Open">${Page.icons.chev}</button></div>`).join('') + `<div class="wlsep"></div><button class="mi wlnew" role="menuitem" data-wladdnew>${PLUS}<span>New list</span></button>`;
     const box = Nav.openMenu(button, { label: 'Watchlists', items, cls: 'wlmenu wllists', sheetHead: '<div class="sh wlsh"><b>Watchlists</b><button class="mi" role="menuitem" data-wldone>Done</button></div>' }); if (!box) return;
     box.querySelector('[data-wlsw]').focus();
     box.onclick = (e) => {
