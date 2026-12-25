@@ -1587,7 +1587,7 @@ def test_in_grist_frame(browser):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     # Grist's address holds the doc's short id for some visitors: 12 characters of the full one that sets.json lists.
     for api_ok, doc, short, want in ((True, "9Abbfx43q1qkGw3t1Qm9BL", False, "Checklist Sandbox"),
-                                     (False, "9Abbfx43q1qkGw3t1Qm9BL", False, "Checklists"),
+                                     (False, "9Abbfx43q1qkGw3t1Qm9BL", False, "Checklist Sandbox" if 'SANDBOX' in (WIDGET.parent / 'lib/setdoc.js').read_text() else "Checklists"),
                                      (False, "pCMKPajFwTiuzyVLySNiMT", False, "Prizm Black"),
                                      (True, "pCMKPajFwTiuzyVLySNiMT", True, "Prizm Black"),
                                      (False, "pCMKPajFwTiuzyVLySNiMT", True, "Prizm Black"),
@@ -1623,6 +1623,15 @@ def test_in_grist_frame(browser):
             here = frame.eval_on_selector_all('.menu.setmenu a.mi[aria-current="page"] b', "els => [...new Set(els.map((e) => e.textContent))]")
             check(f"in Grist, short id: the set's subtitle shows, it's marked in the set menu, and its full id is used ({here})",
                   sub is not None and sub.text_content() == "2026 Panini · NWSL" and here == [want] and frame.evaluate("() => window.SetDoc ? SetDoc.shown().id : Nav.docId()") == doc)
+        if "async function owns" in (WIDGET.parent / "lib/setdoc.js").read_text():
+            # Grist answers the lookup of the document as if nobody were signed in, so it never says that they own it.
+            for own in (True, False):
+                got = frame.evaluate("""async ([own, ok, id]) => { const was = window.fetch;
+                    window.fetch = (u, o) => /\\/timing[?]auth=/.test(u) ? Promise.resolve(new Response(own ? '{"status":"disabled"}' : '{"error":"No owner access"}', { status: own ? 200 : 403 }))
+                      : /[?]auth=/.test(u) ? Promise.resolve(ok ? new Response(JSON.stringify({ id, name: 'X', access: 'editors' })) : new Response('denied', { status: 403 })) : was(u, o);
+                    await SetDoc.load({ sets: await Nav.loadSets(), inGrist: true }); window.fetch = was; return SetDoc.access(); }""", [own, api_ok, doc])
+                want_role = "owners" if own else "editors" if api_ok else None
+                check(f"in Grist (API {'ok' if api_ok else 'refused'}): {'the owner is known as one' if own else 'anyone else is not the owner'} ({got})", got == want_role)
         if api_ok and not short:
             check("in Grist: the shared stats file loads from beside the widget", frame.evaluate("() => !!window.SetStats"))
             check("in Grist: no Break link", frame.query_selector("#tab-go-break") is None)

@@ -17,8 +17,11 @@
     const t = await grist.docApi.getAccessToken({ readOnly }), r = await fetch(`${t.baseUrl}?auth=${encodeURIComponent(t.token)}`);
     return { at: (/\/docs\/([^/?#]+)/.exec(t.baseUrl || '') || [])[1] || '', about: r.ok ? await r.json() : null };
   }
+  async function owns() {
+    try { const t = await grist.docApi.getAccessToken({ readOnly: false }); return (await fetch(`${t.baseUrl}/timing?auth=${encodeURIComponent(t.token)}`, { credentials: 'omit' })).ok; } catch (e) { return false; }
+  }
   async function load({ sets, demo, inGrist }) {
-    let id = '', name = '';
+    let id = '', name = ''; access = null;
     if (demo) { access = window.DEMO_ACCESS || null; id = window.DEMO_DOC_ID || ''; name = window.DEMO_DOC_NAME || ''; }
     else if (inGrist) {
       // getDocName() returns the document's id rather than its title, so the title comes from the REST API
@@ -27,11 +30,15 @@
         const { at, about } = await ask(true); id = at;
         if (about) { const n = String(about.name || '').trim(); if (n && n !== id) name = n; id = String(about.id || id); }
       } catch (e) {}
-      // The visitor's access, from the same lookup with a token that isn't limited to reading, so it shows their own.
-      // Pages hide editing from viewers.
-      try { const { about } = await ask(false); if (about && ['owners', 'editors', 'viewers'].includes(about.access)) access = about.access; } catch (e) {}
+      // The visitor's access. The lookup above is answered as if nobody were signed in, even with their token, so it gives
+      // what the document lets anyone do. Pages hide editing from viewers. Whether they own it takes a question that Grist
+      // answers only for owners, and as them: whether formula timing is on. Grist's API limits count only calls made with an API key, so not this one.
+      const [open, owner] = await Promise.all([ask(false).catch(() => null), owns()]);
+      if (owner) access = 'owners'; else if (open && open.about && ['editors', 'viewers'].includes(open.about.access)) access = open.about.access;
       if (!id) try { id = await grist.docApi.getDocName(); } catch (e) {}
     }
+    // The Sandbox isn't public, so its name can't be looked up.
+    if (!name && id.startsWith(SANDBOX.split('/')[3])) name = 'Checklist Sandbox';
     // Grist's address for a document may hold its short id, the start of the full one that sets.json lists. The full id
     // comes from the lookup above; if that failed, a set whose id starts with the short one is this document.
     const all = sets.all, set = all.find((x) => id && x.doc === id) || (id.length >= 12 && all.find((x) => String(x.doc || '').startsWith(id))) || null;
