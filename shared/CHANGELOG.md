@@ -4,6 +4,8 @@ All changes to the files the checklists and Break share, newest first. **Unrelea
 
 ## Unreleased
 
+## v3 — 2026-12-25
+
 - `Watch.openMenu(button)`: the watchlists in a menu, each with its switch (#182).
 
 ## v2 — 2026-12-25
