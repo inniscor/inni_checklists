@@ -3,6 +3,7 @@
 Usage:
     python3 tests/break_page_test.py             # break/dev
     python3 tests/break_page_test.py break/v2    # a numbered version
+    python3 tests/break_page_test.py break/v2 --as-dev   # one that matches break/dev, which has been tested: only what depends on its address
 
 Also builds the site (scripts/build-site.sh, from the files git knows) and checks that dev and live keep apart there.
 
@@ -24,6 +25,7 @@ import threading
 from playwright.sync_api import sync_playwright
 
 FOLDER = (sys.argv[1] if len(sys.argv) > 1 else "break/dev").strip("/")
+AS_DEV = "--as-dev" in sys.argv
 sys.argv = sys.argv[:1]
 import widget_test as wt  # noqa: E402  (its sample data and expected box shares)
 
@@ -738,6 +740,7 @@ def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
         for fn in (test_mixed, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+            if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)

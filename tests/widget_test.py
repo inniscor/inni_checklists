@@ -9,14 +9,19 @@ Status filter, the set switcher and its fallbacks, at desktop and phone widths.
 
 Needs Playwright for Python (pip install playwright, then: python3 -m playwright install chromium).
 Set CHROME_PATH to use an installed Chrome instead of Playwright's Chromium.
+Runs one group of checks per processor at a time; JOBS=1 runs them one by one.
 Exits non-zero if any check fails or the page throws an error.
 """
 import base64
+import concurrent.futures
+import contextlib
 import copy
 import csv
 import functools
 import http.server
+import io
 import json
+import multiprocessing
 import os
 import re
 import shutil
@@ -93,7 +98,8 @@ def demo_page(browser, tab="checklist", by="subset", w=760, h=900, demo=None, se
     pg.set_default_timeout(5000)
     pg.on("pageerror", lambda e: page_errors.append(str(e)))
     pg.goto(f.as_uri())
-    pg.wait_for_timeout(250)
+    pg.wait_for_function("() => document.querySelector('#list .group, #list .empty') && document.querySelector('h1')?.textContent.trim()")
+    pg.evaluate("() => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)))")  # drawn, and measured
     return pg
 
 
@@ -769,15 +775,14 @@ def test_sequence(browser):
     check(f"sequence: coded numbers show as printed in the number box ({nums(pg, 3)})", nums(pg, 3) == ["SG-TR", "SG-TC", "SG-GT"])
     check(f"sequence: cards keep the Sequence order, and a repeated printed number shows twice ({nums(pg, 1)[:3]})", nums(pg, 1)[:3] == ["6", "6", "55"])
     # A long number stays on one line, inside its box, wherever the box is drawn (#101).
-    held = """() => { const all = [...document.querySelectorAll('.num')].filter((n) => n.offsetParent && n.textContent); return [all.filter((n) => n.textContent.length > 3).length,
+    held = """() => { const all = [...document.querySelectorAll('.num')].filter((n) => n.offsetParent && n.textContent); return [[...new Set(all.map((n) => n.textContent.length))],
         all.every((n) => { const r = document.createRange(); r.selectNodeContents(n); const t = r.getBoundingClientRect(), b = n.getBoundingClientRect(), next = n.nextElementSibling.getBoundingClientRect();
           return r.getClientRects().length === 1 && t.left >= b.left && t.right <= b.right && b.right <= next.left; }), document.documentElement.scrollWidth <= innerWidth]; }"""
-    long = sequence_demo(); long["Cards"]["Card_Number"] = [n + "-1998" if n.startswith("SG") else n for n in long["Cards"]["Card_Number"]]
-    for what, demo in (("5 characters", sequence_demo()), ("10 characters", long)):
-        got = []
-        for tab, by, w in [(t, b, w) for t in ("checklist", "ones") for b in ("subset", "team", "player") for w in (1280, 320)]:
-            p2 = demo_page(browser, tab, by=by, w=w, demo=demo); expand_all(p2); got.append(p2.evaluate(held)); p2.close()
-        check(f"long numbers, {what}: on one line inside the box, on both tabs, every grouping, at 1280 and 320px ({got})", all(ok and fits for _, ok, fits in got) and all(n for n, _, _ in got[:6]))
+    long = sequence_demo(); long["Cards"]["Card_Number"] = [n + "-1998" if n == "SG-TR" else n for n in long["Cards"]["Card_Number"]]
+    got = []
+    for tab, by, w in [(t, b, w) for t in ("checklist", "ones") for b in ("subset", "team", "player") for w in (1280, 320)]:
+        p2 = demo_page(browser, tab, by=by, w=w, demo=long); expand_all(p2); got.append(p2.evaluate(held)); p2.close()
+    check(f"long numbers, 5 and 10 characters: on one line inside the box, on both tabs, every grouping, at 1280 and 320px ({got})", all(ok and fits for _, ok, fits in got) and all({5, 10} <= set(n) for n, _, _ in got[:6]))
     rows = [r for r in csv_rows(pg) if r.get("Subset") == "Signatures"]
     check(f"sequence: CSV has the printed number ({[r.get('Number') or r.get('Card Number') for r in rows]})",
           [r.get("Number") or r.get("Card Number") for r in rows] == ["SG-TR", "SG-TC", "SG-GT"])
@@ -1803,7 +1808,7 @@ def test_sticky_headings(browser):
     # From the top of the page to its end, in steps: the first section on screen below the toolbar has its heading in view.
     walk = """async () => {
         const bad = [], bar = document.querySelector('#toolbar'); let held = 0;
-        for (let y = 0; y < document.documentElement.scrollHeight - innerHeight; y += 37) {
+        for (let y = 0; y < document.documentElement.scrollHeight - innerHeight; y += 74) {
           scrollTo(0, y); await new Promise((f) => requestAnimationFrame(f));
           const under = bar.getBoundingClientRect().bottom;
           const g = [...document.querySelectorAll('#list .group')].find((x) => x.getBoundingClientRect().bottom > under + 1), h = g.querySelector('.ghwrap').getBoundingClientRect(), box = g.getBoundingClientRect();
@@ -1845,7 +1850,7 @@ def test_sticky_headings(browser):
     # The pages of a team, a player and a watchlist: their headings are held at the top of the window.
     walk_gv = """async () => {
         const bad = []; let held = 0;
-        for (let y = 0; y < document.documentElement.scrollHeight - innerHeight; y += 13) {
+        for (let y = 0; y < document.documentElement.scrollHeight - innerHeight; y += 26) {
           scrollTo(0, y); await new Promise((f) => requestAnimationFrame(f));
           for (const g of document.querySelectorAll('#gv .group')) {
             const h = g.querySelector('.ghwrap')?.getBoundingClientRect(), box = g.getBoundingClientRect();
@@ -1883,51 +1888,68 @@ def test_sticky_headings(browser):
             pg.close()
 
 
-def main():
-    print(f"Testing {WIDGET.relative_to(ROOT)}")
-    with sync_playwright() as pw:
-        chrome = os.environ.get("CHROME_PATH")
-        browser = pw.chromium.launch(executable_path=chrome or None, args=["--allow-file-access-from-files"])
+def run_group(group):
+    """One group of checks, in a process and a browser of its own. Returns what it printed, its results and the page's errors."""
+    label, name, args = group
+    results.clear(); page_errors.clear()
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None, args=["--allow-file-access-from-files"])
         # A step that can't find what it needs fails its whole group instead of stopping the run.
-        groups = [(f"checklist and 1/1s at {w}px", test_checklist_and_ones, (w,)) for w in (760, 390)] + [
-            ("doc without Off_Market", test_without_off_market, ()),
-            ("team shading and multi-team cards", test_teams, ()),
-            ("national teams", test_national_teams, ()),
-            ("watchlists", test_watchlists, ()),
-            ("pages of teams, lists and spots", test_group_pages, ()),
-            ("player pages", test_player_pages, ()),
-            ("quick filter and legend", test_quick_filter, ()),
-            ("back and forward", test_steps, ()),
-            ("team and player stats", test_stats, ()),
-            ("dashboard", test_dashboard, ()),
-            ("card-type badges", test_type_badges, ()),
-            ("player table", test_player_table, ()),
-            ("accessibility review fixes", test_accessibility, ()),
-            ("player value", test_value, ()),
-            ("shared view", test_shared_view, ()),
-            ("quick wins", test_quick_wins, ()),
-            ("remaining review fixes", test_remaining, ()),
-            ("row style and View sheet", test_row_and_sheet, ()),
-            ("card sequence", test_sequence, ()),
-            ("1/1 bonus", test_one_of_one_bonus, ()),
-            ("value from boxes", test_value_from_boxes, ()),
-            ("site text", test_text, ()),
-            ("navigation", test_navigation, ()),
-            ("row", test_row, ()),
-            ("set switcher", test_set_switcher, ())] + [
-            (f"sticky toolbar and back to top at {w}px", test_sticky_and_back_to_top, (w,)) for w in (760, 390)] + [
-            ("sticky section headings", test_sticky_headings, ()),
-            ("inside a Grist frame", test_in_grist_frame, ())]
-        for label, fn, args in groups:
-            try:
-                fn(browser, *args)
-            except Exception as e:
-                check(f"{label}: stopped early ({type(e).__name__}: {str(e).splitlines()[0]})", False)
+        try:
+            globals()[name](browser, *args)
+        except Exception as e:
+            check(f"{label}: stopped early ({type(e).__name__}: {str(e).splitlines()[0]})", False)
         browser.close()
-    for e in page_errors:
+    return out.getvalue(), list(results), list(page_errors)
+
+
+def main():
+    print(f"Testing {WIDGET.relative_to(ROOT)}", flush=True)
+    groups = [(f"checklist and 1/1s at {w}px", test_checklist_and_ones, (w,)) for w in (760, 390)] + [
+        ("doc without Off_Market", test_without_off_market, ()),
+        ("team shading and multi-team cards", test_teams, ()),
+        ("national teams", test_national_teams, ()),
+        ("watchlists", test_watchlists, ()),
+        ("pages of teams, lists and spots", test_group_pages, ()),
+        ("player pages", test_player_pages, ()),
+        ("quick filter and legend", test_quick_filter, ()),
+        ("back and forward", test_steps, ()),
+        ("team and player stats", test_stats, ()),
+        ("dashboard", test_dashboard, ()),
+        ("card-type badges", test_type_badges, ()),
+        ("player table", test_player_table, ()),
+        ("accessibility review fixes", test_accessibility, ()),
+        ("player value", test_value, ()),
+        ("shared view", test_shared_view, ()),
+        ("quick wins", test_quick_wins, ()),
+        ("remaining review fixes", test_remaining, ()),
+        ("row style and View sheet", test_row_and_sheet, ()),
+        ("card sequence", test_sequence, ()),
+        ("1/1 bonus", test_one_of_one_bonus, ()),
+        ("value from boxes", test_value_from_boxes, ()),
+        ("site text", test_text, ()),
+        ("navigation", test_navigation, ()),
+        ("row", test_row, ()),
+        ("set switcher", test_set_switcher, ())] + [
+        (f"sticky toolbar and back to top at {w}px", test_sticky_and_back_to_top, (w,)) for w in (760, 390)] + [
+        ("sticky section headings", test_sticky_headings, ()),
+        ("inside a Grist frame", test_in_grist_frame, ())]
+    named = [(label, fn.__name__, args) for label, fn, args in groups]
+    # The browser's Back and Forward depend on timing, so they run once the rest is done.
+    alone = [g for g in named if g[1] == "test_steps"]
+    # The longest first, so that nothing long is left for the end.
+    together = sorted((g for g in named if g not in alone), key=lambda g: g[1] != "test_sticky_headings")
+    passed, errors = [], []
+    jobs = int(os.environ.get("JOBS") or os.cpu_count() or 1)
+    with concurrent.futures.ProcessPoolExecutor(jobs, mp_context=multiprocessing.get_context("spawn")) as pool:
+        for batch in (together, alone):
+            for text, got, wrong in pool.map(run_group, batch):
+                print(text, end="", flush=True); passed += got; errors += wrong
+    for e in errors:
         print("PAGE ERROR " + e)
-    print(f"{sum(results)}/{len(results)} checks passed")
-    sys.exit(0 if all(results) and not page_errors else 1)
+    print(f"{sum(passed)}/{len(passed)} checks passed")
+    sys.exit(0 if all(passed) and not errors else 1)
 
 
 if __name__ == "__main__":

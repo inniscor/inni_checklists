@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import versions  # noqa: E402
 
-plan = importlib.import_module("test-live").plan
+test_live = importlib.import_module("test-live"); plan = test_live.plan
 results = []
 
 
@@ -104,6 +104,18 @@ def test_plan():
     check("tests: a new navigation is tested by itself, with its page, and with the one before", plan(live, new(live_widgets_nav="v3"), yes) == ["nav/v3", "widgets/v2", "widgets/v1"])
 
 
+def test_matches_dev():
+    root = copy(); (root / "versions.json").write_text(json.dumps(data())); same = lambda f: test_live.matches_dev(f, root)
+    write = lambda f, text: (root / f).write_text(text)
+    check("matches dev: not a version that differs", not same("widgets/v2") and not same("nav/v2"))
+    write("nav/v2/nav.js", "dev"); check("matches dev: a navigation with the same files", same("nav/v2"))
+    page = (root / "widgets/dev/index.html").read_text(); write("widgets/v2/index.html", page.replace("nav/dev/", "nav/latest/"))
+    check("matches dev: a release that only asks for its parts elsewhere", same("widgets/v2"))
+    write("nav/v2/nav.js", "2"); check("matches dev: not when a part it loads differs", not same("widgets/v2"))
+    write("nav/v2/nav.js", "dev"); write("widgets/v2/lib/own.js", "other"); check("matches dev: not when one of its own files differs", not same("widgets/v2"))
+    write("widgets/v2/lib/own.js", "own"); write("widgets/v2/lib/more.js", ""); check("matches dev: not with a file more", not same("widgets/v2"))
+
+
 def test_here():
     check(f"here: versions.json is right {versions.problems()}", not versions.problems())
     built = subprocess.run(["bash", "scripts/build-site.sh"], cwd=ROOT, capture_output=True, text=True)
@@ -117,6 +129,6 @@ def test_here():
 
 
 if __name__ == "__main__":
-    test_build(); test_mistakes(); test_plan(); test_here()
+    test_build(); test_mistakes(); test_plan(); test_matches_dev(); test_here()
     print(f"{sum(results)}/{len(results)} checks passed")
     sys.exit(0 if all(results) else 1)
