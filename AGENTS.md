@@ -17,7 +17,7 @@ Soccer card checklists: the data is in Grist, one document per set. The widgets 
 | `nav/dev/` | Changes to the shared navigation go here. A new version may only add to what pages use: see [Navigation](README.md#navigation) |
 | `nav/v1/`, … | Released and frozen. `nav/latest/` is generated, like the widgets' |
 | `shared/dev/` | Changes to what the checklists and Break share go here, such as the cards, the values and the watchlists. They reach both dev pages, so run both pages' tests. See [Shared files](README.md#shared-files) |
-| `shared/v1/`, … | Released and frozen, once there is one |
+| `shared/v1/`, … | Released and frozen |
 | `versions.json` | Which version of each component (the navigation, and the shared files) the live and dev pages load. It overrides the pages' script tags. The pages' own live versions are in `widgets/LATEST` and `break/LATEST`. See [Which components each page loads](README.md#which-components-each-page-loads) |
 | `sets.json` | Read by every live set and by Break as soon as it's merged |
 

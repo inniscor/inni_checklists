@@ -1,7 +1,7 @@
 {
   "live": {
-    "widgets": { "nav": "v2" },
-    "break": { "nav": "v2", "widgets": "v14" }
+    "widgets": { "nav": "v2", "shared": "v1" },
+    "break": { "nav": "v2", "shared": "v1" }
   },
   "dev": {
     "widgets": { "nav": "dev", "shared": "dev" },

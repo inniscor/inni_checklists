@@ -4,10 +4,15 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+## v19 — 2026-12-24
+
 **No doc changes are needed.**
 
 ### Changed
-- **The files shared with Break are a component of their own,** in `shared/` (#161). Nothing looks or works differently.
+- **The files shared with Break are a component of their own,** in `shared/` (#161). This release loads version 1.
+
+### Fixed
+- On phones, the ? panel stays open when the browser's address bar comes or goes, and swiping it doesn't scroll the page behind.
 
 ## v18 — 2026-12-24
 
