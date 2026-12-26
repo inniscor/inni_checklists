@@ -12,7 +12,7 @@
 //     shown; failed(names): says that some couldn't be read, with Try again
 //     reset(): clear the search and what's open; render(): redraw the page; back(): from a spot's page to the break
 //     start(how): enter edit mode, how being what starts it; money(n): a total in words
-//     forSale(): [[name, asking price]] of the spots for sale in the break shown
+//     forSale(): [[name, asking price, players' names]] of the spots for sale in the break shown
 //   BreakNav.settle()   makes sure something that exists is shown; true when it had to change (and redraw) the page
 //   BreakNav.render()   the header, and the list when one is open
 //   BreakNav.page() / setPage(p)   'active', 'finished', or null while a break is shown
@@ -96,12 +96,14 @@
   function begin(how) { page = null; if (GroupView.isOpen()) GroupView.show(null); host.start(how); }
 
   // ---------- the header (nav/) ----------
-  // Copy spots: a row for each, its name and asking price, for the custom spot sheet of Whatnot's Breaks. Its columns are Spot
+  // Copy spots: a row for each, its name, asking price and players, for the custom spot sheet of Whatnot's Breaks. Its columns are Spot
   // Name, Auction Starting Price/Buy it Now Price and Description. The sheet has the headings, so the list has none.
   const MOST = 75; // the custom spots Whatnot takes in one break (its help page, Dec 2026)
   function copySpots() {
     const spots = host.forSale(), n = spots.length;
-    MyTeams.exportCopy(spots.map(([name, price]) => `${name.replace(/\s+/g, ' ')}\t${price}`).join('\n'), '#bmenu', { said: `${plural(n, 'spot')} copied` + (n > MOST ? ` · Whatnot limit: ${MOST}` : ''), label: 'Spots' });
+    // A spot that's one player, by her own name, needs no description.
+    const about = (name, players) => players.length === 1 && players[0] === name ? '' : players.join(', ');
+    MyTeams.exportCopy(spots.map(([name, price, players]) => [name, price, about(name, players)].map((x) => String(x).replace(/\s+/g, ' ')).join('\t')).join('\n'), '#bmenu', { said: `${plural(n, 'spot')} copied` + (n > MOST ? ` · Whatnot limit: ${MOST}` : ''), label: 'Spots' });
   }
   function openBreaks(button) {
     const all = entries(), now = page ? null : shown(), source = now && all.find((e) => e.key === now), copy = source && Breaks.list().some((b) => b.id === source.breakId);

@@ -340,28 +340,34 @@ def test_take_out(browser, base):
 
 
 def copied_spots(pg):
-    """What Copy spots puts on the clipboard, as (name, price) rows, and the message it shows."""
+    """What Copy spots puts on the clipboard, as (name, price, players) rows, and the message it shows."""
     pg.evaluate("() => { navigator.clipboard.writeText = (t) => { window.copied = t; return Promise.resolve(); }; }")
     pg.click("#bmenu"); pg.click('.breakmenu [data-key="spots"]'); pg.wait_for_function("document.querySelector('#toast.show')")
     return [tuple(x.split("\t")) for x in pg.evaluate("window.copied").split("\n")], pg.text_content("#toast")
 
 
 def test_copy_spots(browser, base):
-    """The spots and asking prices, as rows for Whatnot's custom spot sheet."""
+    """The spots, asking prices and players, as rows for Whatnot's custom spot sheet."""
     offered = lambda pg: [pg.click("#bmenu"), pg.locator('.breakmenu [data-key="spots"]').count(), pg.keyboard.press("Escape")][1]
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "180"); pg.fill("#fee", "11.5")
     names = list(costs(pg)); pick = lambda n: pg.locator(f'#list [data-selspot="{n}"]').check()
     pick(names[0]); pg.click("#etake"); pick(names[1]); pick(names[2]); pg.click("#eadd"); pg.fill("#ename", "Pair - A"); pg.click("#ecreate"); pg.click("#esave")
     want = costs(pg); rows, said = copied_spots(pg)
-    check(f"copy spots: a name and a plain price for each, dearest first ({rows})", dict(rows) == {n: str(int(c * 1.2 + .5)) for n, c in want.items()} and [int(p) for _, p in rows] == sorted((int(p) for _, p in rows), reverse=True))
-    check(f"copy spots: custom spots by their own names, removed ones left out ({said})", "Pair - A" in dict(rows) and names[0] not in dict(rows) and said == f"{len(rows)} spots copied")
-    pg.click("#bstart"); pg.wait_for_selector("#rfinish"); check("copy spots: the same list once it's selling", copied_spots(pg)[0] == rows)
-    check("copy spots: with the prices on the cards", [int(re.sub(r"\D", "", x)) for x in pg.locator(".tfig b").all_text_contents()] == [int(p) for _, p in rows])
+    check(f"copy spots: a name and a plain price for each, dearest first ({rows})", {n: p for n, p, _ in rows} == {n: str(int(c * 1.2 + .5)) for n, c in want.items()} and [int(p) for _, p, _ in rows] == sorted((int(p) for _, p, _ in rows), reverse=True))
+    check(f"copy spots: custom spots by their own names, removed ones left out ({said})", "Pair - A" in [x[0] for x in rows] and names[0] not in [x[0] for x in rows] and said == f"{len(rows)} spots copied")
+    about = {n: d for n, _, d in rows}
+    check(f"copy spots: the players are the description, dearest first ({about})", about["Pair - A"] == "Trinity Rodman, Temwa Chawinga, Croix Bethune" and about["Houston Dash"] == "Kiki Van Zanten")
+    pg.click("#bstart"); pg.wait_for_selector("#rfinish"); kept = json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]["spots"]
+    check("copy spots: in the order of what each player adds", all([n for n, _ in sorted(x["players"], key=lambda p: -p[1])] == about[x["name"]].split(", ") for x in kept)); check("copy spots: the same list once it's selling", copied_spots(pg)[0] == rows)
+    check("copy spots: with the prices on the cards", [int(re.sub(r"\D", "", x)) for x in pg.locator(".tfig b").all_text_contents()] == [int(p) for _, p, _ in rows])
     sell(pg, 0, 400); check("copy spots: a sold spot is left out", copied_spots(pg)[0] == rows[1:])
     pg.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(); }"); pg.click("#bmenu"); pg.click('.breakmenu [data-key="spots"]'); pg.wait_for_selector("#ctboxin")
     check("copy spots: shown to copy by hand when the browser won't", pg.input_value("#ctboxin") == "\n".join("\t".join(r) for r in rows[1:]) and pg.get_attribute("#ctboxin", "aria-label") == "Spots"); pg.click("#ctclose")
     check("export: still a code, called one", export_code(pg).startswith("RN1:"))
     pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); check("copy spots: gone from a finished break", offered(pg) == 0); pg.context.close()
+
+    pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click('[data-btype="player"]'); pg.click("#esave"); rows, _ = copied_spots(pg)
+    check(f"copy spots: a player's own spot has no description ({rows[0]})", len(rows) > 5 and all(len(x) == 3 and not x[2] for x in rows)); pg.context.close()
 
     # A break with more spots than Whatnot takes, and one whose set can't be read.
     data = stand_ins(); pg = open_page(browser, base, data)

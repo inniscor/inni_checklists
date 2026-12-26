@@ -303,7 +303,7 @@
     Runs.mount({ doc: () => DOC, toast, removed: Breaks.removed, changed: () => { renderBreakbar(); render(); } });
     BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
       docs: () => running() ? runDocs() : Breaks.docs(), failed: failedHtml,
-      forSale: () => Runs.active() ? Runs.forSale() : S.costs && total().price != null ? spotsToSell().map((s) => [s.name, Runs.ask(s.base)]) : [] });
+      forSale: () => Runs.active() ? Runs.forSale() : S.costs && total().price != null ? spotsToSell().map((s) => [s.name, Runs.ask(s.base), s.players.map(([n]) => n)]) : [] });
     bind();
     renderBreakbar(); render();
     Steps.mount({ page: 'break', sig: 'break', view: () => ({ tab: BreakNav.page() || 'break', list: GroupView.at() }), show: (v) => { BreakNav.setPage(v.tab); GroupView.show(v.list); } });

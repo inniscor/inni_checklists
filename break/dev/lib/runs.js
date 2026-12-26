@@ -28,7 +28,7 @@
 //   Runs.render({ q, byName, open })         the controls bar (#rmoney, #rsel, #rnote) and the list
 //   Runs.click(e) / input(e) / keydown(e)    from the page's handlers; true when handled
 //   Runs.spot(i)                             a spot for sale, for its page (shared/group.js), or null
-//   Runs.forSale() → [[name, asking price]] of the spots still for sale;  Runs.ask(target) → its asking price
+//   Runs.forSale() → [[name, asking price, players' names]] of the spots still for sale;  Runs.ask(target) → its asking price
 //   Runs.importCode(code)
 (function () {
   const KEY = 'cl:runs', MARKUP = 20;
@@ -395,7 +395,7 @@
     window.addEventListener('storage', (e) => { if (e.key === KEY) { R = load(); clearSel(); host.changed(); } });
   }
   // Those of the run shown. A finished one has none.
-  function forSale() { const r = active(); if (!r || r.finished) return []; const c = costsOf(r); return openOf(r).map((i) => [r.spots[i].name, ask(c[i])]); }
+  function forSale() { const r = active(); if (!r || r.finished) return []; const c = costsOf(r); return openOf(r).map((i) => [r.spots[i].name, ask(c[i]), r.spots[i].players.map(([n]) => n)]); }
 
   window.Runs = { mount, ready: () => !!host, forSale, ask, active, spot, pick, start, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
 })();

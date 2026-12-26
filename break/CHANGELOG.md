@@ -4,7 +4,7 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
-- **Copy spots,** in the menu under a break's name, copies the name and asking price of each spot, to paste into the custom spot sheet of Whatnot's Breaks (#197). While a break sells, it has the spots still for sale. Over 75 spots, the message has Whatnot's limit.
+- **Copy spots,** in the menu under a break's name, copies the name, asking price and players of each spot, to paste into the custom spot sheet of Whatnot's Breaks (#197). While a break sells, it has the spots still for sale. Over 75 spots, the message has Whatnot's limit.
 - **Requires** shared files with a message of its own for a copied list (`shared/dev/`).
 
 ## v7 — 2026-12-26
