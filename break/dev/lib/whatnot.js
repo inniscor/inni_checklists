@@ -1,8 +1,8 @@
 // Whatnot: brings the sales of a Whatnot show into the break being sold. The BRT extension (extension/) asks Whatnot, and
-// this page asks the extension, every 10 seconds. Without the extension, nothing of this shows.
+// this page asks the extension, every 30 seconds. Without the extension, nothing of this shows.
 //
 // An order's title ends with its spot, as in "NWSL Mixer - Gotham FC". What's before it is the listing. An order for a spot
-// that's still for sale, in this break's listing, sells that spot at the order's price. Every other order is in Unmatched,
+// that's still for sale, in this break's listing, sells that spot at the order's price. Every other order is listed under Orders,
 // to be given its spot, or several that share its price, or dismissed.
 //
 // What came in is kept with the run, as run.sync (lib/runs.js reads and saves it):
@@ -15,7 +15,7 @@
 //   Whatnot.mount({ toast, changed })   once Runs is mounted;  Whatnot.render()   draws #rsync, beside the sold list
 //   Whatnot.match(run, title) → { spot, listing } or null
 (function () {
-  const { $, esc } = Page, EVERY = 10000;
+  const { $, esc } = Page, EVERY = 30000;
   const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().toLowerCase();
   const clock = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -81,7 +81,7 @@
     settle(r); Runs.commit();
   }
 
-  // ---------- asking every 10 seconds, from one tab ----------
+  // ---------- asking every 30 seconds, from one tab ----------
   const syncing = () => { const r = Runs.active(); return r && !r.finished && r.sync && r.sync.on ? r : null; };
   async function poll() {
     const r = syncing(); if (!r || st.busy || !st.here || !st.token) return;
@@ -130,7 +130,7 @@
     if (!list.some((x) => x.id === st.row)) { st.row = null; st.pick = null; }
     if (!list.length) { put('#wnlist', ''); return; }
     const free = r.spots.map((s, i) => [s.name, i, s.state]).filter(([, , k]) => k === 'open' || k === 'kept').sort((a, b) => a[0].localeCompare(b[0]));
-    put('#wnlist', `<h2>Unmatched <small>${list.length}</small></h2><ul>${list.map((x, k) => {
+    put('#wnlist', `<h2>Orders <small>${list.length}</small></h2><ul>${list.map((x, k) => {
       const open = st.row === x.id, m = open && match(r, x.title), chosen = open ? ticked(m, free) : [];
       return `<li${open ? ' class="on"' : ''}><button class="rrow" id="wrow${k}" data-wrow="${esc(x.id)}" aria-expanded="${open}"><span><b>${esc(x.title || 'Untitled')}</b><small>${esc(when(x.at))}</small></span><b class="rv">${usd(x.price)}</b></button>${open ? `<div class="redit wedit"><span class="wl" id="wspotl">Spots</span><div class="wspots" id="wspots" role="group" aria-labelledby="wspotl">${free.map(([n, i]) => `<label><input type="checkbox" class="ck" id="wspot${i}" data-wspot="${i}"${chosen.includes(i) ? ' checked' : ''}>${esc(n)}</label>`).join('')}</div>
         <div><button class="bbtn" id="woff">Dismiss</button><button class="bbtn dark" id="wsold"${chosen.length ? '' : ' disabled'}>Sold</button></div></div>` : ''}</li>`;

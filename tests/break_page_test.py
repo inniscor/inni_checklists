@@ -406,7 +406,7 @@ def test_whatnot(browser, base):
     order(1, "NWSL Mixer PYT - Gotham FC", 56); order(2, "Rodman auto /25", 80); order(3, "NWSL Mixer PYT – west -  others", 30); pg.select_option("#wshow", "S1"); pg.wait_for_selector("#wstop"); pg.wait_for_timeout(150)
     got = state(); check(f"whatnot: orders sell the spots they name, a custom one with a dash included ({got})", got["Gotham FC"] == 56 and got["West - Others"] == 30 and got["Washington Spirit"] == "open")
     check("whatnot: at the order's time, with fees", [s["at"] for s in run()["spots"] if s["name"] == "Gotham FC"] == [1.7e12 + 60000] and "No fees" not in pg.text_content("#rsold") and "$86" in pg.text_content(".rbig"))
-    check(f"whatnot: an order that names no spot is unmatched ({odd()})", odd() == ["Rodman auto /25"] and "1" in pg.text_content("#wnlist h2 small"))
+    check(f"whatnot: an order that names no spot is unmatched ({odd()})", odd() == ["Rodman auto /25"] and pg.text_content("#wnlist h2") == "Orders 1")
     check("whatnot: the show and when it synced", re.search(r"Friday mixer\s*Synced \d+:\d\d [AP]M", pg.text_content("#wnhead")) is not None)
     poll(); check("whatnot: asked again, it says what it has and nothing is counted twice", pg.evaluate("wn.asked.at(-1)") == ["sales", {"show": "S1", "since": 5, "to": "o3", "known": ["o1", "o2", "o3"]}] and state() == got and len(run()["sync"]["items"]) == 3)
 
@@ -437,7 +437,7 @@ def test_whatnot(browser, base):
     pg.evaluate("wn.error = 'scope'; wn.detail = 'read:orders'"); poll(); check("whatnot: names a permission that's missing", "Missing permission: read:orders" in pg.text_content("#wnhead"))
     pg.evaluate("wn.error = 'token'; wn.token = false"); poll(); check("whatnot: asks for a token when it's refused", "Token refused" in pg.text_content("#wnhead")); pg.click("#wtoken"); pg.wait_for_timeout(60); check("whatnot: which the extension takes", pg.evaluate("wn.asked.at(-1)[0]") == "token")
     pg.evaluate("wn.error = null; wn.token = true; window.dispatchEvent(new Event('focus'))"); pg.wait_for_selector("#wstop"); pg.wait_for_timeout(100); check("whatnot: and goes on once there's one", "Synced" in pg.text_content("#wnhead"))
-    pg.click("#wstop"); pg.wait_for_selector("#wshow"); n = pg.evaluate("wn.asked.filter((x) => x[0] === 'sales').length"); poll(); check("whatnot: Stop sync stops it, and Unmatched goes", pg.evaluate("wn.asked.filter((x) => x[0] === 'sales').length") == n and odd() == [])
+    pg.click("#wstop"); pg.wait_for_selector("#wshow"); n = pg.evaluate("wn.asked.filter((x) => x[0] === 'sales').length"); poll(); check("whatnot: Stop sync stops it, and the orders go", pg.evaluate("wn.asked.filter((x) => x[0] === 'sales').length") == n and odd() == [])
     pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); check("whatnot: not on a finished break", not pg.is_visible("#rsync")); pg.close()
 
     # Two breaks in one show, and a phone.
