@@ -2,7 +2,7 @@
 // this page asks the extension, every 10 seconds. Without the extension, nothing of this shows.
 //
 // An order's title ends with its spot, as in "NWSL Mixer - Gotham FC". What's before it is the listing. An order for a spot
-// that's still for sale, in this break's listing, sells that spot at the order's price. Every other order is in Unmatched,
+// that's still for sale, in this break's listing, sells that spot at the order's price. Every other order is listed under Orders,
 // to be given its spot, or several that share its price, or dismissed.
 //
 // What came in is kept with the run, as run.sync (lib/runs.js reads and saves it):
@@ -130,7 +130,7 @@
     if (!list.some((x) => x.id === st.row)) { st.row = null; st.pick = null; }
     if (!list.length) { put('#wnlist', ''); return; }
     const free = r.spots.map((s, i) => [s.name, i, s.state]).filter(([, , k]) => k === 'open' || k === 'kept').sort((a, b) => a[0].localeCompare(b[0]));
-    put('#wnlist', `<h2>Unmatched <small>${list.length}</small></h2><ul>${list.map((x, k) => {
+    put('#wnlist', `<h2>Orders <small>${list.length}</small></h2><ul>${list.map((x, k) => {
       const open = st.row === x.id, m = open && match(r, x.title), chosen = open ? ticked(m, free) : [];
       return `<li${open ? ' class="on"' : ''}><button class="rrow" id="wrow${k}" data-wrow="${esc(x.id)}" aria-expanded="${open}"><span><b>${esc(x.title || 'Untitled')}</b><small>${esc(when(x.at))}</small></span><b class="rv">${usd(x.price)}</b></button>${open ? `<div class="redit wedit"><span class="wl" id="wspotl">Spots</span><div class="wspots" id="wspots" role="group" aria-labelledby="wspotl">${free.map(([n, i]) => `<label><input type="checkbox" class="ck" id="wspot${i}" data-wspot="${i}"${chosen.includes(i) ? ' checked' : ''}>${esc(n)}</label>`).join('')}</div>
         <div><button class="bbtn" id="woff">Dismiss</button><button class="bbtn dark" id="wsold"${chosen.length ? '' : ' disabled'}>Sold</button></div></div>` : ''}</li>`;
