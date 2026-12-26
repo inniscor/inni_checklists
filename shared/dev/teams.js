@@ -108,7 +108,7 @@
   // browser won't let the page copy it.
   function boxHtml() {
     const b = ui.box; if (!b) return '';
-    if (b.mode === 'export') return `<div class="ctbox" id="ctbox"><textarea id="ctboxin" readonly aria-label="Export code">${esc(b.code)}</textarea>
+    if (b.mode === 'export') return `<div class="ctbox" id="ctbox"><textarea id="ctboxin" readonly aria-label="${esc(b.label)}">${esc(b.code)}</textarea>
       <span class="ctboxact"><button class="ctbtn dark" id="ctboxno">Done</button></span></div>`;
     return `<div class="ctbox" id="ctbox"><textarea id="ctboxin" aria-label="Code">${esc(b.code || '')}</textarea>
       <span class="ctboxact"><button class="ctlink" id="ctboxno">Cancel</button><button class="ctbtn dark" id="ctboxgo">Import</button></span></div>`;
@@ -131,9 +131,10 @@
     if (Watch.importCode(v)) imported();
   }
   // Export copies the code; where the browser refuses, the code shows in the top box, selected, to copy by hand.
-  function exportCopy(code, from) {
-    const done = () => host.toast('Export code copied to clipboard');
-    const show = () => { ui.box = { mode: 'export', code }; if (!ui.open) openDrawer(from); render(); const t = $('#ctboxin'); if (t) { t.focus(); t.select(); } };
+  // For something other than a code: said, the message once it's copied, and label, the box's name.
+  function exportCopy(code, from, { said = 'Export code copied to clipboard', label = 'Export code' } = {}) {
+    const done = () => host.toast(said);
+    const show = () => { ui.box = { mode: 'export', code, label }; if (!ui.open) openDrawer(from); render(); const t = $('#ctboxin'); if (t) { t.focus(); t.select(); } };
     try { (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(code) : Promise.reject()).then(done, show); } catch (e) { show(); }
   }
   function openImport(from) { ui.box = { mode: 'import' }; openDrawer(from); $('#ctboxin').focus(); }
@@ -236,7 +237,7 @@
 
   window.__tintOf = tintOf; // for the tests
   const addSection = (x) => { sections.push(x); ui.dirty = true; render(); };
-  const exportCopyPublic = (code, from) => exportCopy(code, from);
+  const exportCopyPublic = (code, from, how) => exportCopy(code, from, how);
   const redraw = () => { ui.dirty = true; render(); };
   window.MyTeams = { mount, assign, render, redraw, addSection, openImport, close: closeDrawer, isOpen: () => ui.open, tintOf, norm, exportCopy: exportCopyPublic };
 })();

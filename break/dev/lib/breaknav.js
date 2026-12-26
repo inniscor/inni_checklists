@@ -7,11 +7,12 @@
 // A break that has a run is shown as that run, not as its setup too. One that was run more than once, before this, has an
 // entry for each run. An entry's key is "b:<break id>" or "r:<run id>".
 //
-//   BreakNav.mount({ doc, editing, docs, failed, reset, render, back, start, money })   once Breaks and Runs are mounted
+//   BreakNav.mount({ doc, editing, docs, failed, reset, render, back, start, money, forSale })   once Breaks and Runs are mounted
 //     doc: where the runs are kept; editing(): in edit mode; docs(): the documents of the sets of the break
 //     shown; failed(names): says that some couldn't be read, with Try again
 //     reset(): clear the search and what's open; render(): redraw the page; back(): from a spot's page to the break
 //     start(how): enter edit mode, how being what starts it; money(n): a total in words
+//     forSale(): [[name, asking price, players' names]] of the spots for sale in the break shown
 //   BreakNav.settle()   makes sure something that exists is shown; true when it had to change (and redraw) the page
 //   BreakNav.render()   the header, and the list when one is open
 //   BreakNav.page() / setPage(p)   'active', 'finished', or null while a break is shown
@@ -95,13 +96,22 @@
   function begin(how) { page = null; if (GroupView.isOpen()) GroupView.show(null); host.start(how); }
 
   // ---------- the header (nav/) ----------
+  // Copy spots: a row for each, its name, asking price and players, for the custom spot sheet of Whatnot's Breaks. Its columns are Spot
+  // Name, Auction Starting Price/Buy it Now Price and Description. The sheet has the headings, so the list has none.
+  const MOST = 75; // the custom spots Whatnot takes in one break (its help page, Dec 2026)
+  function copySpots() {
+    const spots = host.forSale(), n = spots.length;
+    // A spot that's one player, by her own name, needs no description.
+    const about = (name, players) => players.length === 1 && players[0] === name ? '' : players.join(', ');
+    MyTeams.exportCopy(spots.map(([name, price, players]) => [name, price, about(name, players)].map((x) => String(x).replace(/\s+/g, ' ')).join('\t')).join('\n'), '#bmenu', { said: `${plural(n, 'spot')} copied` + (n > MOST ? ` · Whatnot limit: ${MOST}` : ''), label: 'Spots' });
+  }
   function openBreaks(button) {
     const all = entries(), now = page ? null : shown(), source = now && all.find((e) => e.key === now), copy = source && Breaks.list().some((b) => b.id === source.breakId);
     const link = (p, label) => ({ key: p, label, note: plural(all.filter((e) => e.done === (p === 'finished')).length, 'break'), more: true, pick: () => go(p) });
     Nav.menu(button, { label: 'Breaks', cls: 'breakmenu', groups: [
       { heading: 'Recent', items: recent(all).slice(0, SHOWN).map((e) => ({ key: e.key, label: e.name, note: e.note, current: e.key === now, pick: () => open(e.key) })) },
       { line: true, items: [link('active', 'Active'), link('finished', 'Finished')] },
-      { line: true, items: [{ key: 'new', label: 'New break', icon: 'plus', pick: () => begin(Breaks.create) }, ...(copy ? [{ key: 'copy', label: 'Duplicate', icon: '', pick: () => begin(() => Breaks.duplicate(source.breakId)) }] : []), ...(source ? [{ key: 'export', label: 'Export', icon: '', pick: () => MyTeams.exportCopy(Runs.active() ? Runs.exportCode() : Breaks.exportCode(), '#bmenu') }] : [])] },
+      { line: true, items: [{ key: 'new', label: 'New break', icon: 'plus', pick: () => begin(Breaks.create) }, ...(copy ? [{ key: 'copy', label: 'Duplicate', icon: '', pick: () => begin(() => Breaks.duplicate(source.breakId)) }] : []), ...(source && host.forSale().length ? [{ key: 'spots', label: 'Copy spots', icon: '', pick: copySpots }] : []), ...(source ? [{ key: 'export', label: 'Export', icon: '', pick: () => MyTeams.exportCopy(Runs.active() ? Runs.exportCode() : Breaks.exportCode(), '#bmenu') }] : [])] },
       ...Nav.versions(),
     ] });
   }

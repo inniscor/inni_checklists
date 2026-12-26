@@ -4,6 +4,8 @@ All changes to the files the checklists and Break share, newest first. **Unrelea
 
 ## Unreleased
 
+- `MyTeams.exportCopy(text, from, { said, label })`: a page can copy something other than an export code, with its own message, and its own name for the box that shows when the browser won't copy it (#197).
+
 ## v3 — 2026-12-25
 
 - `Watch.openMenu(button)`: the watchlists in a menu, each with its switch (#182).
