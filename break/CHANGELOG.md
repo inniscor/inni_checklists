@@ -8,10 +8,10 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 - **Fees are a percentage of what the spots sell for,** in place of a percentage added to the costs. The same number gives a slightly higher total.
 - **While a break sells, a bar fills with what's collected,** with one line at break even and one at the target. It replaces Left to collect and Unsold, at asking.
 - **The Sold list says how far each spot sold over or under its target,** and its heading adds them up. Kept and removed spots are on a line under it, which opens to list them.
-- **A sale can be marked Fee-free,** when it's entered or later from the Sold list. It's measured against the target without the fees, and none are taken from it in the record.
+- **A sale has a Fees box,** ticked unless you clear it, when it's entered or later from the Sold list. A sale with no fees is measured against the target without them, and none are taken from it in the record.
 - A spot's Cost is called its Target. While a break sells, a card has the spot's target and break-even prices in place of its players, who are listed when it's opened.
-- **The finished record is a balance sheet:** what was collected, the fees, the boxes, Other costs, the cash, kept spots at what they cost, and the profit beside the target profit. Each spot has its target, its price and the difference.
-- Breaks saved before this open with their Other costs as the target profit. A break already selling, or finished, keeps its prices and its record; its bar has the target line only.
+- **The finished record is a balance sheet:** sales, less costs (the boxes, Other costs and the fees), and the profit, beside the target profit. Kept spots count at what they cost. Each spot has its cost, the price it sold for, its fees and its profit, and the columns add up to the totals.
+- Breaks saved before this open with their Other costs as the target profit. A break already selling, or finished, keeps its prices. Its bar has the target line only, and its record has the break price as its cost.
 
 ## v6 — 2026-12-25
 
