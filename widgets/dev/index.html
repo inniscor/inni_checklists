@@ -168,7 +168,8 @@
   function applyDemo(actions) {
     const P = demo.Pulls;
     for (const a of actions) {
-      if (a[0] === 'AddRecord') { P.id.push(demoNextId++); P.Card_Key.push(a[3].Card_Key); P.Parallel_Key.push(a[3].Parallel_Key); (P.Off_Market ||= []).push(!!a[3].Off_Market); (P.Reported_At ||= []).push(Date.now() / 1000); }
+      if (a[1] === 'Pull_History') { const H = demo.Pull_History, at = H.id.length; H.id.push(at + 1); for (const k in a[3]) (H[k] ||= [])[at] = a[3][k]; continue; }
+      if (a[0] === 'AddRecord') { P.id.push(demoNextId++); P.Card_Key.push(a[3].Card_Key); P.Parallel_Key.push(a[3].Parallel_Key); (P.Off_Market ||= []).push(!!a[3].Off_Market); (P.Reported_At ||= []).push('Reported_At' in a[3] ? a[3].Reported_At : Date.now() / 1000); }
       if (a[0] === 'RemoveRecord') { const i = P.id.indexOf(a[2]); if (i >= 0) for (const k in P) P[k].splice(i, 1); }
       if (a[0] === 'UpdateRecord') { const i = P.id.indexOf(a[2]); if (i >= 0) for (const k in a[3]) (P[k] ||= [])[i] = a[3][k]; }
     }
@@ -652,27 +653,49 @@
     if (box) box.onclick = (e) => { const b = e.target.closest('[data-set]'); if (b) { closeMenu(true); setStatus(key, b.dataset.set); } };
   }
 
+  // Pull_History keeps every status change. Editors can add to it but not read it, so being refused means it's there;
+  // a document without the table answers with a KeyError. Any other failure is thrown, and the status isn't changed.
+  let history = null;
+  async function hasHistory() {
+    if (history === null) {
+      try { history = !!await fetchTable('Pull_History'); }
+      catch (err) {
+        const m = String(err && err.message || err);
+        if (/blocked by|access rules/i.test(m)) history = true;
+        else if (/KeyError|not found/i.test(m)) history = false;
+        else throw err;
+      }
+    }
+    return history;
+  }
+
   // Live removes the logged pull; Pulled and Off market log one (or flip Off_Market on the one already logged).
-  async function setStatus(key, next, undoing) {
+  // `undo` is the change being undone: { reported }, the date of the pull it removed, if it removed one.
+  async function setStatus(key, next, undo) {
     const [cardId, parId] = key.split(':').map(Number);
     const existing = D.pulls.get(key);
     const cur = !existing ? 'live' : existing.Off_Market ? 'off' : 'pulled';
     if (next === cur) return;
     if (existing && existing.id < 0) { toast('Saving…'); return; }
+    const removed = existing && next === 'live' ? { reported: existing.Reported_At ?? null } : {};
+    const reported = existing ? existing.Reported_At : undo?.reported;
     let action;
     if (next === 'live') { D.pulls.delete(key); action = ['RemoveRecord', 'Pulls', existing.id]; }
     else if (existing) { existing.Off_Market = next === 'off'; action = ['UpdateRecord', 'Pulls', existing.id, { Off_Market: next === 'off' }]; }
     else {
       const rec = { Card_Key: cardId, Parallel_Key: parId }; if (next === 'off') rec.Off_Market = true;
+      if (D.hasReported && undo && 'reported' in undo) rec.Reported_At = undo.reported;
       D.pulls.set(key, { id: -1, ...rec, Off_Market: next === 'off' }); action = ['AddRecord', 'Pulls', null, rec];
     }
     const refocus = () => { if (!document.activeElement || document.activeElement === document.body) document.querySelector(`[data-status="${key}"]`)?.focus({ preventScroll: true }); };
     render(); refocus();
     const c = D.cards.find((x) => x.id === cardId), p = D.parById.get(parId);
     try {
-      await act([action]);
+      // One call, so that the status and its history are saved together or not at all.
+      const log = ['AddRecord', 'Pull_History', null, { Card_Key: cardId, Parallel_Key: parId, From_Status: STATES[cur][0], To_Status: STATES[next][0], Reported_At: reported ?? null }];
+      await act(await hasHistory() ? [action, log] : [action]);
       const what = `${c ? c.name : ''} · ${p ? p.Parallel : ''} 1/1 marked ${STATES[next][0].toLowerCase()}`;
-      undoing ? toast(what) : toast(what, () => setStatus(key, cur, true));
+      undo ? toast(what) : toast(what, () => setStatus(key, cur, removed));
     }
     catch (err) { toast(writeError(err)); if (/access|permission|denied|blocked/i.test(String(err && err.message || err))) D.readOnly = true; }
     await reloadPulls(); refocus();
