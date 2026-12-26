@@ -4,7 +4,8 @@
 //
 // A break is one configuration: a name, its boxes (a count and a box price per product), Other costs and Target profit (flat
 // amounts), Fees (a percentage of what the spots sell for), its type (team or player), and its custom spots, which are lists
-// of players. A box price that's never typed over follows the set's Products.Box_Price, when that's public.
+// of players, and the spots taken out of it, whose share the others take on. A box price that's never typed over follows the
+// set's Products.Box_Price, when that's public.
 //
 // The boxes and Other costs are what the break costs. Its total is what the spots have to sell for to pay that, the target
 // profit and the fees on those sales: (cost + profit) / (1 - fees). Break even is the same without the profit.
@@ -33,6 +34,7 @@
 //   Edit mode: Breaks.editing(), edit(), create(), save(), cancel(), dirty(), isNew()
 //     setName, setType, setQty(id, n), setPrice(id, n|null), setOther(n|null), setGoal(n|null), setFee(pct|null), remove(id)
 //     replaceLost(key, id), removeLost(key)
+//     takeOut(names), putIn(name)   spots out of the break and back in;  Breaks.out() → their names
 //     addSpot(name, players), addSpots([{ name, players }], ids of spots to drop first), renameSpot(id, name), deleteSpot(id), removePlayers(names)
 //   The list: Breaks.list() → [{ id, label, type, boxes, price, at, sets }], currentId(), pick(id), duplicate(id), destroy(id)
 //     price: its total (null while a box is lost or waiting); sets: the names of the sets its boxes come from;
@@ -50,7 +52,7 @@
 
   // ---------- storage ----------
   // { sets: { <doc id>: { name: set name, current: break id, draft: break | null, list: [break] } } }, a break being
-  // { id, name, type, boxes: { <set and product, normalized>: { qty, price, name } }, other, goal, fee, at, spots: [{ id, name, color, players }] }
+  // { id, name, type, boxes: { <set and product, normalized>: { qty, price, name } }, other, goal, fee, at, spots: [{ id, name, color, players }], out: [spot name] }
   // goal: the target profit, 0 for none. A break saved before v7 has no goal: its profit was in Other costs, so that moves here.
   // at: when it was last saved. Breaks from before Dec 23 don't have it; their id says when they were made (madeAt).
   function clean(b) {
@@ -67,7 +69,8 @@
       const players = (Array.isArray(s && s.players) ? s.players : []).map((p) => String(p).trim()).filter((p) => { const k = norm(p); if (!k || taken.has(k)) return false; taken.add(k); return true; });
       if (name && players.length) spots.push({ id: String(s.id || newId('sp')), name, color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : COLORS[spots.length % COLORS.length], players });
     }
-    return { id: String(b && b.id || newId('bk')), name: String(b && b.name || '').trim().slice(0, 60), type: b && b.type === 'player' ? 'player' : 'team', boxes, ...(other ? { other } : {}), goal, ...(fee ? { fee } : {}), ...(num(b && b.at) ? { at: num(b.at) } : {}), spots };
+    const out = [...new Set((Array.isArray(b && b.out) ? b.out : []).map((x) => String(x).trim().slice(0, 80)).filter(Boolean))];
+    return { id: String(b && b.id || newId('bk')), name: String(b && b.name || '').trim().slice(0, 60), type: b && b.type === 'player' ? 'player' : 'team', boxes, ...(other ? { other } : {}), goal, ...(fee ? { fee } : {}), ...(num(b && b.at) ? { at: num(b.at) } : {}), spots, ...(out.length ? { out } : {}) };
   }
   const cleanSet = (s) => {
     const list = (Array.isArray(s && s.list) ? s.list : []).map(clean);
@@ -158,6 +161,10 @@
     }
     d.spots = d.spots.filter((s) => s.players.length);
   }
+  // A spot out of the break is known by its name, so it follows a custom spot's.
+  const outs = (d, f) => { const l = f(d.out || []); if (l.length) d.out = l; else delete d.out; };
+  const takeOut = (names) => edit((d) => outs(d, (l) => [...new Set([...l, ...names])]));
+  const putIn = (name) => edit((d) => outs(d, (l) => l.filter((x) => x !== name)));
   // Several spots made at once are one change.
   function addSpots(list, drop = []) {
     edit((d) => {
@@ -165,13 +172,14 @@
       release(d, list.flatMap((x) => x.players));
       for (const { name, players } of list) {
         const color = COLORS.find((c) => !d.spots.some((s) => s.color === c)) || COLORS[d.spots.length % COLORS.length];
+        outs(d, (l) => l.filter((x) => x !== name));
         d.spots.push({ id: newId('sp'), name: String(name).trim().slice(0, 40), color, players: [...players] });
       }
     });
   }
   const addSpot = (name, players) => addSpots([{ name, players }]);
-  const renameSpot = (id, name) => edit((d) => { const s = d.spots.find((x) => x.id === id); if (s) s.name = String(name).trim().slice(0, 40); });
-  const deleteSpot = (id) => edit((d) => { d.spots = d.spots.filter((x) => x.id !== id); });
+  const renameSpot = (id, name) => edit((d) => { const s = d.spots.find((x) => x.id === id); if (!s) return; const to = String(name).trim().slice(0, 40); outs(d, (l) => l.map((x) => x === s.name ? to : x)); s.name = to; });
+  const deleteSpot = (id) => edit((d) => { const s = d.spots.find((x) => x.id === id); if (s) outs(d, (l) => l.filter((x) => x !== s.name)); d.spots = d.spots.filter((x) => x.id !== id); });
   const removePlayers = (names) => edit((d) => release(d, names));
 
   // ---------- edit mode and the list ----------
@@ -213,10 +221,10 @@
 
   // ---------- share codes ----------
   // "BK3:" + base64 JSON: [{ d: 'mix', n, b: [{ n: break name, t: type, b: [[set and product, count, typed price or null, name]],
-  // o: other, g: target profit, f: fee %, s: [[spot name, [players], color]] }] }]. One break at a time.
+  // o: other, g: target profit, f: fee %, r: spots out of the break, s: [[spot name, [players], color]] }] }]. One break at a time.
   function exportCode() {
     const b = current(); if (!b) return '';
-    const x = { n: b.name, t: b.type, b: Object.entries(b.boxes).map(([k, v]) => [k, v.qty, v.price ?? null, ...(v.name ? [v.name] : [])]), ...(b.other ? { o: b.other } : {}), g: b.goal || 0, ...(b.fee ? { f: b.fee } : {}), s: b.spots.map((s) => [s.name, s.players, s.color]) };
+    const x = { n: b.name, t: b.type, b: Object.entries(b.boxes).map(([k, v]) => [k, v.qty, v.price ?? null, ...(v.name ? [v.name] : [])]), ...(b.other ? { o: b.other } : {}), g: b.goal || 0, ...(b.fee ? { f: b.fee } : {}), ...(b.out ? { r: b.out } : {}), s: b.spots.map((s) => [s.name, s.players, s.color]) };
     return 'BK3:' + btoa(unescape(encodeURIComponent(JSON.stringify([{ d: docKey(), n: set().name, b: [x] }]))));
   }
   function parseCode(code) {
@@ -229,7 +237,7 @@
     for (const x of data) {
       if (!x || !x.d) continue;
       for (const y of old ? [{ b: x.b, o: x.o }] : Array.isArray(x.b) ? x.b : []) {
-        const b = clean({ name: y.n, type: y.t, boxes: boxesOf(y.b), other: y.o, goal: y.g, fee: y.f, spots: (Array.isArray(y.s) ? y.s : []).filter(Array.isArray).map((s) => ({ name: s[0], players: s[1], color: s[2] })) });
+        const b = clean({ name: y.n, type: y.t, boxes: boxesOf(y.b), other: y.o, goal: y.g, fee: y.f, out: y.r, spots: (Array.isArray(y.s) ? y.s : []).filter(Array.isArray).map((s) => ({ name: s[0], players: s[1], color: s[2] })) });
         if (Object.keys(b.boxes).length || b.other || b.goal || b.spots.length) out.push([String(x.d), String(x.n || ''), b]);
       }
     }
@@ -264,7 +272,7 @@
 
   window.Breaks = { mount, type: () => work().type, name: () => work().name, label: () => labelOf(work()), boxLabel: () => boxLabel(work()), spots: () => work().spots, id: () => work().id,
     line, setQty, setPrice, setOther, setGoal, setFee, setName, setType, other: () => work().other || null, goal: () => work().goal || null, fee: () => work().fee || null, total: () => totalOf(work()), remove, lost: () => lostOf(work()), waiting: () => waitingOf(work()), docs: () => docsOf(work()), removeLost, replaceLost,
-    addSpot, addSpots, renameSpot, deleteSpot, removePlayers,
+    takeOut, putIn, out: () => work().out || [], addSpot, addSpots, renameSpot, deleteSpot, removePlayers,
     editing, edit: beginEdit, create, save: saveDraft, cancel, dirty, isNew, list, currentId: () => set().current, pick, duplicate, destroy,
     exportCode, importCode, ready: () => !!host };
 })();

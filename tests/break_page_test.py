@@ -298,6 +298,41 @@ def test_target(browser, base):
             check(f"target at {w}px, ${goal}: the fields, the controls, the bar, its labels and the record fit", wide and bar and inside); pg.context.close()
 
 
+def test_take_out(browser, base):
+    """A spot removed in edit mode is out of the break, and the others split the whole target."""
+    pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "180"); pg.fill("#fee", "11.5"); before = costs(pg)
+    pick = lambda n: pg.locator(f'#list [data-selspot="{n}"]').check()
+    gone, second, *_ = names = list(before); left = 1220 - before[gone]
+    pick(gone); check("remove: offered for a spot", pg.text_content("#etake") == "Remove"); pg.click("#etake"); after = costs(pg)
+    check(f"remove: the others take on its cost, each in proportion ({after})", gone not in after and sum(after.values()) == 1220 and all(abs(after[n] - before[n] * 1220 / left) <= 1.5 for n in after))
+    check("remove: break even and the target stay", pg.text_content("#beven") == "$1,017" and pg.text_content("#btotal2") == "$1,220" and f"{len(names) - 1} spots" in pg.text_content("#esel"))
+    check("remove: it's listed under the others", pg.text_content("#bouth") == "1 removed" and gone in pg.text_content(".bout"))
+    pg.click("#ecancel"); pg.click("#ediscard") if pg.is_visible("#ediscard") else None; pg.context.close()
+
+    pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "180"); pg.fill("#fee", "11.5"); pick(gone); pg.click("#etake"); pg.click("[data-putin]")
+    check("remove: Put back returns it at its own cost", costs(pg) == before and pg.locator(".bout").count() == 0)
+    pick(gone); pg.click("#etake"); pg.click("#esave")
+    check("remove: saved, the summary names it and the list leaves it out", f"Removed · {gone}" in pg.text_content("#bsummary") and costs(pg) == after and pg.locator(".bout").count() == 0)
+    again = open_page(browser, base, stand_ins(), keep=pg.context); check("remove: it's still out after a reload", costs(again) == after and f"Removed · {gone}" in again.text_content("#bsummary")); again.close()
+    copied = open_page(browser, base, stand_ins()); import_code(copied, export_code(pg)); check("remove: a code carries it", costs(copied) == after); copied.context.close()
+    pg.click("#bstart"); pg.wait_for_selector("#rfinish"); spots = json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]["spots"]
+    check("remove: the sale starts without it", {s["name"]: s["base"] for s in spots} == after and sum(s["base"] for s in spots) == 1220); pg.context.close()
+
+    # A custom spot is followed when it's renamed, and one spot always stays.
+    pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150)
+    pick(gone); pick(second); pg.click("#eadd"); pg.fill("#ename", "Pair"); pg.click("#ecreate"); pick("Pair"); pg.click("#etake")
+    check("remove: a custom spot too, with both its teams", "Pair" in pg.text_content(".bout") and len(costs(pg)) == len(names) - 2 and sum(costs(pg).values()) == 900)
+    for n in list(costs(pg))[:-1]: pick(n)
+    many = len(costs(pg)) - 1; pg.click("#enames"); check("select: three or more are counted, with a list of them", many > 2 and pg.text_content("#enames").strip() == f"{many} spots" and pg.locator("#enamelist li").count() == many)
+    pg.click("#etake"); last = costs(pg); pick(list(last)[0])
+    check(f"remove: the last spot stays, with the whole cost ({last})", len(last) == 1 and sum(last.values()) == 900 and pg.locator("#etake").count() == 0); pg.context.close()
+
+    # In a player break, and on a phone.
+    pg = open_page(browser, base, stand_ins(), w=320); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click('[data-btype="player"]'); n = pg.locator("#list tbody tr.group").count()
+    pg.locator("#list tbody .ck").first.check(); pg.click("#etake"); got = [int(re.sub(r"\D", "", x.split("%")[0].rsplit(" ", 1)[0])) for x in pg.locator("#list td.c-val").all_text_contents()]
+    check(f"remove: a player's spot, on a phone ({sum(got)})", pg.locator("#list tbody tr.group").count() == n - 1 and sum(got) == 900 and pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and pg.locator("[data-putin]").evaluate("(x) => x.offsetHeight") >= 44); pg.context.close()
+
+
 def test_costs(browser, base):
     """Every cost is the same in every version: a change to the shared files must not move one unnoticed."""
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); add_box(pg, "Crown Royale Hobby Box", 4, 110); pg.click("#esave"); pg.wait_for_timeout(150)
@@ -842,7 +877,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -853,7 +888,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_target, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_target, test_take_out, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
