@@ -193,10 +193,8 @@ def dollars(text):
 
 
 def sell(pg, i, price):
-    """Sells a spot by its place in the run, and returns its name and target."""
-    pg.locator(f'[data-rpick="{i}"]').check(); said = pg.text_content("#rsel .ewhat")
-    pg.fill("#rprice", str(price)); pg.click("#rsell")
-    return said
+    """Sells a spot by its place in the run."""
+    pg.locator(f'[data-rpick="{i}"]').check(); pg.fill("#rprice", str(price)); pg.click("#rsell")
 
 
 def test_target(browser, base):
@@ -218,8 +216,10 @@ def test_target(browser, base):
     lines = where(".rline.even"), where(".rline.goal")
     check(f"run: the bar has a line at break even and one at the target ({lines})", pg.locator(".rline").count() == 2 and abs(lines[0] / lines[1] - even / total) < 0.01 and [x.strip() for x in pg.locator(".rlab").all_text_contents()] == ["Break even $1,017", "Target $1,220"])
     check("run: nothing sold, nothing over or under", pg.text_content("#rsold h2").strip() == f"Sold 0 of {len(t)}")
-    pg.locator('[data-rpick="0"]').check(); cut = pg.evaluate("() => { const x = document.querySelector('#rsel .ewhat small'), b = document.querySelector('#toolbar').getBoundingClientRect(), r = x.getBoundingClientRect(); return x.scrollWidth <= x.clientWidth && r.bottom <= b.bottom; }")
-    said = sell(pg, 0, t[0] + 4); check(f"run: a selected spot shows its target and break even ({said})", dollars(said)[0] == t[0] and dollars(said)[1] == math.ceil(t[0] * even / total) and cut)
+    card = pg.locator('#list [data-rspot="0"]'); said = card.locator(".ttop").text_content()
+    check(f"run: a card has its target and break even where its players were ({said})", [x.is_visible() for x in card.locator(".ttop .tp").all()] == [True, True] and dollars(said) == [t[0], math.ceil(t[0] * even / total)] and "asking" in card.locator(".tfig").text_content() and "Target" not in card.locator(".tfig").text_content())
+    card.locator(".tmore").click(); check("run: its players are listed when it's opened", pg.locator("#list .tpanel .pname").count() > 0); pg.locator('#list [data-rspot="0"] .tmore').click()
+    sell(pg, 0, t[0] + 4)
     sell(pg, 1, t[1] - 43); sell(pg, 2, t[2])
     rows = pg.locator("#rsold .rv").all_text_contents()
     check(f"run: each sold spot is over, under or on its target ({rows})", sorted(rows) == ["$4 over", "$43 under", "On target"])
@@ -238,15 +238,31 @@ def test_target(browser, base):
     name = run()["spots"][1]["name"]; pg.locator("#rsold .rrow", has_text=name).click(); pg.click("#rback")
     check("undo: a sale that fell through leaves the numbers", "$4 over" in pg.text_content("#rsold h2") and pg.locator('[data-rpick="1"]').count() == 1)
     sell(pg, 1, t[1] - 43)
-    for i in range(4, len(t)): sell(pg, i, t[i])
+    for i in range(5, len(t)): sell(pg, i, t[i])
+
+    # A fee-free sale is measured without the fees: against the target less its fees, and none are taken from it.
+    bare = math.floor(t[4] * 0.885 + 0.5); pg.locator('[data-rpick="4"]').check(); pg.fill("#rprice", str(bare + 5)); pg.locator("#rfree").check()
+    check("fee-free: the price typed stays, and the target is without the fees", pg.input_value("#rprice") == str(bare + 5) and pg.text_content("#rsel .ewhat small") == f"Target ${bare}")
+    fill = lambda: pg.evaluate("document.querySelector('.rfill .got').getBoundingClientRect().width / document.querySelector('.rfill').getBoundingClientRect().width")
+    was = fill(); pg.click("#rsell"); row = pg.locator("#rsold .rrow", has_text="Fee-free")
+    check("fee-free: the sold spot says so, and is $5 over", row.count() == 1 and row.locator(".rv").text_content() == "$5 over" and "$34 under" in pg.text_content("#rsold h2"))
+    check("fee-free: it goes further on the bar", abs((fill() - was) / lines[1] - (bare + 5) / 0.885 / total) < 0.01)
+    row.click(); pg.locator("#rsoldfree").uncheck(); check("fee-free: it can be changed after the sale", pg.locator("#rsold li.on .rv").text_content() == f"${t[4] - bare - 5} under" and "Fee-free" not in pg.text_content("#rsold li.on .rrow") and "free" not in run()["spots"][4])
+    pg.locator("#rsoldfree").check(); pg.click("#rdone")
     pg.click("#rfinish"); pg.wait_for_selector(".rdoc")
     rec = dict(pg.evaluate("[...document.querySelector('.rdoc table').rows].map((r) => [r.cells[0].textContent, r.cells[1].textContent])"))
     amount = lambda k: dollars(rec[k])[0] * (-1 if "−" in rec[k] else 1)
-    sales = sum(t) - t[3] - 39; fees = round(sales * 0.115, 2); kept = next(v for k, v in rec.items() if "kept at cost" in k)
-    check(f"record: sales, fees and boxes come to the cash ({rec})", amount("Collected") == sales and amount("Fees, 11.5%") == -fees and amount("Boxes") == -900 and abs(amount("Cash") - (sales - fees - 900)) < 0.011)
+    taxed = sum(t) - t[3] - t[4] - 39; sales = taxed + bare + 5; fees = round(taxed * 0.115, 2); feeline = next(k for k in rec if k.startswith("Fees")); kept = next(v for k, v in rec.items() if "kept at cost" in k)
+    check(f"record: sales, fees and boxes come to the cash ({rec})", amount("Collected") == sales and feeline == f"Fees, 11.5% of ${taxed:,}" and abs(amount(feeline) + fees) < 0.011 and amount("Boxes") == -900 and abs(amount("Cash") - (sales - fees - 900)) < 0.011)
     check("record: then the profit with the kept spot, beside the target", abs(amount("Profit with kept spots") - amount("Cash") - dollars(kept)[0]) < 0.011 and abs(dollars(kept)[0] - t[3] * 900 / 1220.34) < 0.011 and amount("Target profit") == 180)
-    last = pg.locator(".rspots tr").last.text_content(); check(f"record: the spots' targets, prices and difference are added up ({last})", dollars(last) == [sales + 39, sales, 39] and "under" in last)
+    last = pg.locator(".rspots tr").last.text_content(); check(f"record: the spots' targets, prices and difference are added up ({last})", dollars(last) == [sales + 34, sales, 34] and "under" in last)
     pg.context.close()
+
+    # A player break is a table: its prices are columns, and on a phone break even is with the spot that's selected.
+    for w in (1100, 320):
+        pg = open_page(browser, base, stand_ins(), w=w); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "180"); pg.fill("#fee", "11.5"); pg.click('[data-btype="player"]'); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
+        head = pg.locator("#list thead .c-even"); pg.locator('[data-rpick="0"]').check()
+        check(f"player break at {w}px: break even is there", head.count() == 1 and head.is_visible() == (w > 600) and pg.is_visible(".rphone") == (w <= 600) and pg.evaluate("document.documentElement.scrollWidth <= innerWidth")); pg.context.close()
 
     # From before v7: the profit was typed as Other costs, and a run kept no plan.
     before = {"id": "a", "name": "Before", "type": "team", "boxes": {f"{ONE.lower()}:prizm black hobby": {"qty": 6, "price": 150}}, "other": 180, "fee": 10, "spots": []}
@@ -266,9 +282,10 @@ def test_target(browser, base):
     for w in (320, 390, 900, 1280):
         for goal in ("180", "2500"):
             pg = open_page(browser, base, stand_ins(), w=w); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", goal); pg.fill("#fee", "11.5")
-            wide = pg.evaluate("document.documentElement.scrollWidth <= innerWidth"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); sell(pg, 0, 5)
+            wide = pg.evaluate("document.documentElement.scrollWidth <= innerWidth"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
+            pg.locator('[data-rpick="0"]').check(); bar = pg.evaluate("() => { const b = document.querySelector('#toolbar').getBoundingClientRect(); return [...document.querySelectorAll('#rsel > *')].every((x) => { const r = x.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom && x.scrollWidth <= x.clientWidth + 1; }) && [...document.querySelectorAll('#list .tcard .ttop .tp')].every((x) => x.offsetHeight > 0); }"); sell(pg, 0, 5)
             inside = pg.evaluate("() => { const m = document.querySelector('#rmoney').getBoundingClientRect(); return [...document.querySelectorAll('.rlab')].every((x) => { const r = x.getBoundingClientRect(); return r.left >= m.left && r.right <= m.right; }) && document.documentElement.scrollWidth <= innerWidth; }")
-            check(f"target at {w}px, ${goal}: the fields, the bar and its labels fit", wide and inside); pg.context.close()
+            check(f"target at {w}px, ${goal}: the fields, the controls, the bar and its labels fit", wide and bar and inside); pg.context.close()
 
 
 def test_costs(browser, base):
