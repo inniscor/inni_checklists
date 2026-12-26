@@ -4,6 +4,8 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+## v7 — 2026-12-26
+
 - **Target profit has a field of its own,** beside Other costs. The setup shows two totals: Break even, which covers the boxes, Other costs and the fees, and Target, which adds the profit. The spots split the Target.
 - **Fees are a percentage of what the spots sell for,** in place of a percentage added to the costs. The same number gives a slightly higher total.
 - **While a break sells, a bar fills with what's collected,** with one line at break even and one at the target. It replaces Left to collect and Unsold, at asking.
