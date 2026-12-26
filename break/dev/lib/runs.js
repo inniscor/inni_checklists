@@ -12,6 +12,8 @@
 // Those spreads are kept as a list of moves replayed from the starting targets, so they can be undone and the targets still
 // add up to the break's. A sold spot's price never moves.
 //
+// out: the names of the spots removed from the break in edit mode, before it started. The record lists them.
+//
 // While it sells, a run shows the sales against two lines, break even and the target, and each sold spot against its own
 // target. The fees are only in those prices: they're listed, with the costs and the profit, in the finished record.
 //
@@ -20,7 +22,7 @@
 //
 // breakdown.html draws a run on the Break tab in place of the break:
 //   Runs.mount({ doc, toast, changed })      doc(): this doc's id; changed(): redraw everything
-//   Runs.active() → the run shown, or null;  Runs.pick(id|null);  Runs.start({ name, breakId, type, set, boxes, products, spots, plan })
+//   Runs.active() → the run shown, or null;  Runs.pick(id|null);  Runs.start({ name, breakId, type, set, boxes, products, spots, plan, out })
 //   Runs.list() → [{ id, breakId, name, label, small, current }]
 //   Runs.summaryHtml(menuButton)             the bar above (Export, Finish break; Print and Reopen once finished)
 //   Runs.render({ q, byName, open })         the controls bar (#rmoney, #rsel, #rnote) and the list
@@ -58,7 +60,7 @@
     const p = r && r.plan, plan = p && amount(p.boxes) + amount(p.other) > 0 ? { boxes: amount(p.boxes), other: amount(p.other), goal: amount(p.goal), fee: Math.min(90, amount(p.fee)) } : null;
     return { id: text(r && r.id, 40) || newId(), breakId: text(r && r.breakId, 40), name: text(r && r.name, 60) || 'Break', set: text(r && r.set, 120), boxes: text(r && r.boxes, 300),
       products: Array.isArray(r && r.products) ? r.products.map(Number).filter(Number.isInteger) : null,
-      type: r && r.type === 'player' ? 'player' : 'team', started: Number(r && r.started) || Date.now(), finished: Number(r && r.finished) || null, ...(plan ? { plan } : {}), spots, moves };
+      type: r && r.type === 'player' ? 'player' : 'team', started: Number(r && r.started) || Date.now(), finished: Number(r && r.finished) || null, ...(plan ? { plan } : {}), ...(Array.isArray(r && r.out) ? { out: r.out.map((x) => text(x, 80)).filter(Boolean) } : {}), spots, moves };
   }
   function load() {
     let raw; try { raw = JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { raw = {}; }
@@ -232,18 +234,21 @@
   }
 
   // ---------- the record of a finished break: a balance sheet, printable ----------
-  // Sales, less what the sold spots cost, the fees on them and what the unsold spots cost, is the profit. Then every spot, the
-  // unsold ones last, in columns that add up to those.
+  // Sales, less what the sold spots cost, the fees on them and what the unsold spots cost, is the profit. Then every spot,
+  // the unsold ones under a heading, in columns that add up to those. The spots removed from the break are a list of their own:
+  // the others took on what they'd have cost.
   function recordHtml(r) {
     const t = totals(r), paid = paidOf(r), p = r.plan, fees = !!(p && p.fee), all = r.spots.map((s, i) => ({ s, i })), isSold = (x) => x.s.state === 'sold';
     const cents = (x) => { const n = Math.round(Math.abs(x) * 100) / 100; return !n ? '$—' : (x < 0 ? '−$' : '$') + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-    const profit = t.collected - t.spent - t.fees - t.unsold, left = all.filter((x) => x.s.state === 'open' || x.s.state === 'kept');
+    const profit = t.collected - t.spent - t.fees - t.unsold, sold = all.filter(isSold), left = all.filter((x) => x.s.state === 'open' || x.s.state === 'kept');
+    // Spots whose cost was spread during a sale, before v7, are out of the break too.
+    const out = [...(r.out || (host.removed && host.removed(r.breakId)) || []), ...r.spots.filter((s) => s.state === 'spread').map((s) => s.name)];
     const line = (a, b, cls = '') => `<tr class="${cls}"><th scope="row">${a}</th><td>${cents(b)}</td></tr>`, count = (l) => ` <small>${plural(l.length, 'spot')}</small>`;
     const spotRow = ({ s, i }) => { const got = s.state === 'sold' ? s.price : 0, fee = got ? feeOf(r, s) : 0; return `<tr><th scope="row">${esc(s.name)}${s.note ? `<small>${esc(s.note)}</small>` : ''}</th>${[paid[i], got, ...(fees ? [fee] : []), got - fee - paid[i]].map((x) => `<td>${cents(x)}</td>`).join('')}</tr>`; };
     return `<article class="rdoc"><h2 class="rh">${esc(r.name)}</h2><p>${esc([r.set, r.boxes, r.type === 'player' ? 'Player break' : 'Team break', day(r.started)].filter(Boolean).join(' · '))}</p>
-      <table class="rsheet"><tbody>${line(`Sales${count(all.filter(isSold))}`, t.collected)}${line('Costs', -t.spent)}${fees ? line(`Fees <small>${p.fee}%</small>`, -t.fees) : ''}${left.length ? line(`Unsold${count(left)}`, -t.unsold) : ''}${line('Profit', profit, 'rtotal')}${p && p.goal ? line('Target profit', p.goal, 'rgoal') : ''}</tbody></table>
-      <table class="rspots"><thead><tr>${['Spot', 'Cost', 'Sold for', ...(fees ? ['Fees'] : []), 'Profit'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${[...all.filter(isSold), ...all.filter((x) => !isSold(x))].map(spotRow).join('')}</tbody>
-      <tfoot><tr class="rsum"><th scope="row">Total</th>${[t.spent + t.unsold, t.collected, ...(fees ? [t.fees] : []), profit].map((x) => `<td>${cents(x)}</td>`).join('')}</tr></tfoot></table></article>`;
+      <table class="rsheet"><tbody>${line(`Sales${count(sold)}`, t.collected)}${line('Costs', -t.spent)}${fees ? line(`Fees <small>${p.fee}%</small>`, -t.fees) : ''}${left.length ? line(`Unsold${count(left)}`, -t.unsold) : ''}${line('Profit', profit, 'rtotal')}${p && p.goal ? line('Target profit', p.goal, 'rgoal') : ''}</tbody></table>
+      <table class="rspots"><thead><tr>${['Spot', 'Cost', 'Sold for', ...(fees ? ['Fees'] : []), 'Profit'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead>${sold.length ? `<tbody>${sold.map(spotRow).join('')}</tbody>` : ''}${left.length ? `<tbody class="rleft"><tr><th scope="colgroup" colspan="${fees ? 5 : 4}">Unsold</th></tr>${left.map(spotRow).join('')}</tbody>` : ''}
+      <tfoot><tr class="rsum"><th scope="row">Total</th>${[t.spent + t.unsold, t.collected, ...(fees ? [t.fees] : []), profit].map((x) => `<td>${cents(x)}</td>`).join('')}</tr></tfoot></table>${out.length ? `<section class="rout"><h3>Removed <small>${plural(out.length, 'spot')}</small></h3><ul>${out.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}</article>`;
   }
 
   // open: which spots show their players; q: the search; byName: sorted A–Z instead of by cost.
@@ -378,6 +383,7 @@
   .rdoc .rsheet { margin-top: 24px; font-size: 17px; } .rsheet th small { display: inline; margin-left: 6px; } .rsheet .rgoal > * { border: 0; padding-top: 9px; color: var(--muted); font-size: 14px; }
   .rsheet .rtotal > * { border-top: 1px solid var(--ink); border-bottom: 4px double var(--ink); font: 800 28px var(--cond); font-variant-numeric: tabular-nums; }
   .rdoc .rspots { margin-top: 36px; } .rdoc .rspots thead th { border-bottom: 2px solid var(--ink); } .rdoc .rsum > * { border-top: 1px solid var(--ink); border-bottom: 0; font-weight: 700; }
+  .rspots .rleft tr:first-child th { padding-top: 18px; font-weight: 700; color: var(--muted); } .rout { margin-top: 32px; break-inside: avoid; } .rdoc .rout h3 { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); } .rout h3 small { font: 500 14px Barlow, system-ui, sans-serif; text-transform: none; letter-spacing: 0; color: var(--muted); } .rout ul { margin: 0; padding: 0; list-style: none; } .rout li { padding: 7px 0; border-bottom: 1px solid #EFEDE8; }
   @media (max-width: 600px) { .rdoc .rspots { font-size: 12px; } .rdoc { padding: 24px 14px; } .rdoc .rspots :is(td, th) { padding-left: 5px; } .rdoc .rspots tr > :first-child { padding-left: 0; overflow-wrap: anywhere; } }
   @media (max-width: 360px) { .rdoc .rspots { font-size: 10.5px; } .rdoc .rspots thead th { font-size: 10px; } .rdoc .rspots :is(td, th) { padding-left: 3px; } .rsheet { font-size: 14px; } .rdoc { padding: 24px 14px; } .rsheet th { overflow-wrap: anywhere; } }
   @media (max-width: 600px) { .toolbar.running .esel { flex-wrap: wrap; } .toolbar.running .esel > * { order: 2; } .toolbar.running .esel > .ewhat { order: 0; } .toolbar.running .esel > .ex { order: 1; } .toolbar.running .ewhat { flex: 1 0 calc(100% - 60px); } .racts { margin-left: 0; width: 100%; } .racts .bbtn, .racts .link { min-height: 44px; } .rdoc { padding: 24px 18px; } }

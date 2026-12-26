@@ -12,7 +12,7 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 - A spot's Cost is called its Target. While a break sells, a card has the spot's target and break-even prices in place of its players, who are listed when it's opened.
 - **A spot can be removed from a break in edit mode.** The spots that stay split the whole target, so their prices go up. Removed spots are listed under the others, with Put back.
 - **While a break sells, Remove takes a spot off the sale as unsold,** in one press. Put back returns it. Its cost stays its own: spreading it over the other spots, and keeping it at cost, are gone.
-- **The finished record is a balance sheet:** sales, less the sold spots' costs, the fees and what the unsold spots cost, and the profit, beside the target profit. Each spot has its cost, the price it sold for, its fees and its profit, and the columns add up to the totals.
+- **The finished record is a balance sheet:** sales, less the sold spots' costs, the fees and what the unsold spots cost, and the profit, beside the target profit. Each spot has its cost, the price it sold for, its fees and its profit, and the columns add up to the totals. Unsold spots have a heading of their own, and spots removed in edit mode are listed under Removed.
 - Selecting three or more spots in edit mode shows how many, with a list of them, and the buttons for them.
 - Breaks saved before this open with their Other costs as the target profit. A break already selling, or finished, keeps its prices. Its bar has the target line only, and its record has the break price as its cost. Costs already spread stay spread, and a spot that was kept is unsold.
 
