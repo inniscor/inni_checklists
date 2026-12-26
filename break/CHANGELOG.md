@@ -4,10 +4,12 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+## v8 — 2026-12-26
+
 - **Copy spots,** in the menu under a break's name, copies the name, asking price and players of each spot, to paste into the custom spot sheet of Whatnot's Breaks (#197). While a break sells, it has the spots still for sale. Over 75 spots, the message has Whatnot's limit.
 - **Sales come in from a Whatnot show** (#198), with the BRT extension (`extension/`) and a break being sold. Choose the show, and its orders are read every 30 seconds. One whose title ends with the name of a spot still for sale sells it, at the order's price. The others are listed under Orders, to give a spot or dismiss. One can go to several spots, as a bundle (#204). When two breaks share a show, Listing says which orders are this one's. Without the extension, nothing of it shows.
 - **Bundles** (#207). Spots sold together for one price are one entry in the Sold list, with one figure for how far over or under they are. Opened, it has each spot's part of the price, and one price, Fees box, note and Undo sale for all of them. **Bundle,** beside Sold when several spots are selected, sells them that way. A Whatnot order for several spots is one too.
-- **Requires** shared files with a message of its own for a copied list (`shared/dev/`).
+- **Requires** shared files v4.
 
 ## v7 — 2026-12-26
 
