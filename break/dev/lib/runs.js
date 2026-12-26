@@ -20,6 +20,8 @@
 // plan: what the break costs, its target profit and its fees, as they were at the start. A run from before v7 has none: it
 // shows the target line only, and its record has the break price as its cost.
 //
+// sync: the Whatnot show whose sales come into this run, and its orders (lib/whatnot.js).
+//
 // breakdown.html draws a run on the Break tab in place of the break:
 //   Runs.mount({ doc, toast, changed })      doc(): this doc's id; changed(): redraw everything
 //   Runs.active() → the run shown, or null;  Runs.pick(id|null);  Runs.start({ name, breakId, type, set, boxes, products, spots, plan, out })
@@ -29,6 +31,7 @@
 //   Runs.click(e) / input(e) / keydown(e)    from the page's handlers; true when handled
 //   Runs.spot(i)                             a spot for sale, for its page (shared/group.js), or null
 //   Runs.forSale() → [[name, asking price, players' names]] of the spots still for sale;  Runs.ask(target) → its asking price
+//   Runs.sellAt(run, i, price, at), putBack(run, [i]), commit()   for lib/whatnot.js: changes to a run, then save and redraw
 //   Runs.importCode(code)
 (function () {
   const KEY = 'cl:runs', MARKUP = 20;
@@ -58,10 +61,12 @@
       .filter((m, i, all) => ok(m.from) && m.to.length && spots[m.from].state === 'spread' && all.findIndex((x) => x.from === m.from) === i);
     // A removed spot with nowhere recorded for its cost would lose it: it counts as unsold.
     spots.forEach((s, i) => { if (s.state === 'spread' && !moves.some((m) => m.from === i)) s.state = 'kept'; });
+    const y = r && r.sync, sync = y && y.show && y.show.id ? { on: !!y.on, show: { id: text(y.show.id, 80), title: text(y.show.title, 200), created: Number(y.show.created) || 0 }, listing: typeof y.listing === 'string' ? text(y.listing, 300) : null, top: y.top ? text(y.top, 80) : null,
+      items: (Array.isArray(y.items) ? y.items : []).filter((x) => x && x.id).map((x) => ({ id: text(x.id, 80), order: text(x.order, 80), title: text(x.title, 300), price: amount(x.price), at: Number(x.at) || 0, spot: ok(x.spot) && spots[x.spot].state === 'sold' ? x.spot : null, ...(x.hand ? { hand: true } : {}), ...(x.off ? { off: true } : {}), ...(x.wait ? { wait: true } : {}) })) } : null;
     const p = r && r.plan, plan = p && amount(p.boxes) + amount(p.other) > 0 ? { boxes: amount(p.boxes), other: amount(p.other), goal: amount(p.goal), fee: Math.min(90, amount(p.fee)) } : null;
     return { id: text(r && r.id, 40) || newId(), breakId: text(r && r.breakId, 40), name: text(r && r.name, 60) || 'Break', set: text(r && r.set, 120), boxes: text(r && r.boxes, 300),
       products: Array.isArray(r && r.products) ? r.products.map(Number).filter(Number.isInteger) : null,
-      type: r && r.type === 'player' ? 'player' : 'team', started: Number(r && r.started) || Date.now(), finished: Number(r && r.finished) || null, ...(plan ? { plan } : {}), ...(Array.isArray(r && r.out) ? { out: r.out.map((x) => text(x, 80)).filter(Boolean) } : {}), spots, moves };
+      type: r && r.type === 'player' ? 'player' : 'team', started: Number(r && r.started) || Date.now(), finished: Number(r && r.finished) || null, ...(plan ? { plan } : {}), ...(sync ? { sync } : {}), ...(Array.isArray(r && r.out) ? { out: r.out.map((x) => text(x, 80)).filter(Boolean) } : {}), spots, moves };
   }
   function load() {
     let raw; try { raw = JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { raw = {}; }
@@ -120,9 +125,11 @@
   }
   const pick = (id) => { if (own().current === id) return; own().current = id; clearSel(); commit(); };
   function sell(r, idx, total, free) { const c = costsOf(r), p = split(total, idx.map((i) => ask(c[i]))); const at = Date.now(); idx.forEach((i, k) => { Object.assign(r.spots[i], { state: 'sold', price: p[k], at }); if (free) r.spots[i].free = true; }); }
+  const sellAt = (r, i, price, at) => Object.assign(r.spots[i], { state: 'sold', price: amount(price), at });
   // Take spots off the sale, as unsold.
   function removeSpots(r, idx) { for (const i of idx) r.spots[i].state = 'kept'; }
-  function putBack(r, idx) { for (const i of idx) { r.spots[i].state = 'open'; r.spots[i].price = 0; delete r.spots[i].free; } r.moves = r.moves.filter((m) => !idx.includes(m.from)); }
+  // A Whatnot order whose sale is undone is unmatched again.
+  function putBack(r, idx) { if (r.sync) for (const x of r.sync.items) if (idx.includes(x.spot)) { x.spot = null; delete x.hand; } for (const i of idx) { r.spots[i].state = 'open'; r.spots[i].price = 0; delete r.spots[i].free; } r.moves = r.moves.filter((m) => !idx.includes(m.from)); }
 
   // ---------- what's selected and asked ----------
   // row: the sold or unsold spot opened in the side list.
@@ -264,6 +271,7 @@
     if (done) { $('#list').innerHTML = recordHtml(r); return; }
     const c = costsOf(r);
     renderBar(r); renderList(r, c, view); renderSide(r, c, view);
+    if (window.Whatnot) Whatnot.render();
   }
 
   // ---------- events ----------
@@ -397,5 +405,5 @@
   // Those of the run shown. A finished one has none.
   function forSale() { const r = active(); if (!r || r.finished) return []; const c = costsOf(r); return openOf(r).map((i) => [r.spots[i].name, ask(c[i]), r.spots[i].players.map(([n]) => n)]); }
 
-  window.Runs = { mount, ready: () => !!host, forSale, ask, active, spot, pick, start, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
+  window.Runs = { mount, ready: () => !!host, forSale, ask, sellAt, putBack, commit, active, spot, pick, start, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
 })();

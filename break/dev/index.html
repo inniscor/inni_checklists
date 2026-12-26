@@ -39,6 +39,7 @@
 <script src="lib/breaks.js"></script>
 <script src="lib/runs.js"></script>
 <script src="lib/breaknav.js"></script>
+<script src="lib/whatnot.js"></script>
 <style>
   /* Dev says so in the header and with a line along the top of the window, which stays while the page scrolls. */
   .isdev body::before { content: ""; position: fixed; z-index: 60; top: 0; left: 0; right: 0; height: 5px; background: var(--orange, #B85A22); pointer-events: none; }
@@ -202,7 +203,7 @@
     <span class="right"><span id="viewbar"></span></span>
   </div>
   <div id="list"><div class="empty">Loading…</div></div>
-  </div><aside class="rside" id="rside" aria-label="Break so far" hidden><div class="rmoney" id="rmoney" role="group" aria-label="Money"></div><div class="rsold" id="rsold"></div></aside></div>
+  </div><aside class="rside" id="rside" aria-label="Break so far" hidden><div class="rmoney" id="rmoney" role="group" aria-label="Money"></div><div class="rsync" id="rsync" role="group" aria-label="Whatnot" hidden><div id="wnhead"></div><div id="wnlist"></div></div><div class="rsold" id="rsold"></div></aside></div>
   <div id="blists" hidden></div>
   </div>
   <footer class="foot" id="foot" hidden><button class="btn ghost totop"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to top</button></footer>
@@ -304,7 +305,7 @@
     BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
       docs: () => running() ? runDocs() : Breaks.docs(), failed: failedHtml,
       forSale: () => Runs.active() ? Runs.forSale() : S.costs && total().price != null ? spotsToSell().map((s) => [s.name, Runs.ask(s.base), s.players.map(([n]) => n)]) : [] });
-    bind();
+    bind(); Whatnot.mount({ toast });
     renderBreakbar(); render();
     Steps.mount({ page: 'break', sig: 'break', view: () => ({ tab: BreakNav.page() || 'break', list: GroupView.at() }), show: (v) => { BreakNav.setPage(v.tab); GroupView.show(v.list); } });
     // Coming back by the browser's Back, the place on the page is found once there's a page of that length.

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BRT Whatnot sync</title>
+<style>
+  body { width: 320px; margin: 0 auto; background: #F4F2EE; color: #14212E; font: 400 15px/1.4 Barlow, system-ui, sans-serif; }
+  header { padding: 14px 18px; background: #33301F; color: #fff; font-weight: 800; font-size: 17px; }
+  form { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 20px; }
+  label, #state { font-weight: 600; } small { color: #5E5A50; font-size: 13px; }
+  input { height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #8A857A; border-radius: 6px; background: #fff; color: inherit; font: inherit; font-size: 16px; }
+  .row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+  a { color: #2B5C8F; } button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 6px; background: #2B5C8F; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  button.plain { border: 1px solid #33301F; background: #fff; color: #33301F; } button:disabled { opacity: .5; }
+  :focus-visible { outline: 3px solid #E9B824; outline-offset: 2px; } #said { min-height: 20px; margin: 0; color: #C62828; font-weight: 600; } #said:empty { display: none; } [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>BRT Whatnot sync</header>
+<form id="form">
+  <div id="enter" hidden>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <label for="token">Whatnot token</label>
+      <input id="token" type="password" autocomplete="off" spellcheck="false">
+      <small>Permissions: read:orders, read:shows</small>
+      <div class="row"><a href="https://www.whatnot.com/dashboard/developer?tab=tokens" target="_blank" rel="noreferrer">Whatnot tokens</a><button id="save">Save</button></div>
+    </div>
+  </div>
+  <div id="have" class="row" hidden><span id="state">Connected</span><button type="button" class="plain" id="remove">Remove token</button></div>
+  <p id="said" role="status"></p>
+</form>
+<script src="token.js"></script>
+</body>
+</html>

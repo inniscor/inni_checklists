@@ -1,0 +1,185 @@
+// Whatnot: brings the sales of a Whatnot show into the break being sold. The BRT extension (extension/) asks Whatnot, and
+// this page asks the extension, every 10 seconds. Without the extension, nothing of this shows.
+//
+// An order's title ends with its spot, as in "NWSL Mixer - Gotham FC". What's before it is the listing. An order for a spot
+// that's still for sale, in this break's listing, sells that spot at the order's price. Every other order is in Unmatched,
+// to be given a spot or dismissed.
+//
+// What came in is kept with the run, as run.sync (lib/runs.js reads and saves it):
+//   { on, show: { id, title, created }, listing, top, items: [{ id, order, title, price, at, spot, hand, off, wait }] }
+//     listing: this break's, or null until it's known or chosen;  top: the newest order there was, for the next question
+//     spot: the number of the spot it sold, or null while it's unmatched;  hand: given by hand;  off: dismissed
+//     wait: it names a spot of this break, but in another listing, so choosing that listing sells it
+//   Each order is matched once, as it arrives. One whose sale is undone stays unmatched.
+//
+//   Whatnot.mount({ toast, changed })   once Runs is mounted;  Whatnot.render()   draws #rsync, beside the sold list
+//   Whatnot.match(run, title) → { spot, listing } or null
+(function () {
+  const { $, esc } = Page, EVERY = 10000;
+  const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().toLowerCase();
+  const clock = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const usd = (n) => '$' + n.toLocaleString('en-US', Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let host = null;
+  // here: the extension answered;  token: it has one;  shows: null until they've loaded
+  // busy: a question is out;  at: when the last one was answered;  bad: what went wrong with the last one
+  // run: whose they are;  loading: the shows are asked for
+  // row: the unmatched order that's open, by id;  pick: the spot chosen in it
+  const st = { here: false, token: false, shows: null, busy: false, at: 0, bad: null, row: null, pick: '', run: null, loading: false };
+
+  // ---------- the extension ----------
+  let seq = 0; const waiting = new Map();
+  function ask(what, args, most = 280000) {
+    return new Promise((done, fail) => {
+      const id = 'q' + (++seq), t = setTimeout(() => { waiting.delete(id); fail({ error: 'gone' }); }, most);
+      waiting.set(id, (m) => { clearTimeout(t); waiting.delete(id); if (m.ok) done(m.value); else fail(m); });
+      window.postMessage({ brt: 'ask', id, what, args }, location.origin);
+    });
+  }
+  window.addEventListener('message', (e) => { if (e.source === window && e.origin === location.origin && e.data && e.data.brt === 'answer') waiting.get(e.data.id)?.(e.data); });
+  async function hello() {
+    let got = null; try { got = await ask('hello', null, 3000); } catch (e) {}
+    if (got) { st.here = true; if (got.token && !st.token) st.bad = null; st.token = !!got.token; } else if (st.here) st.bad = { error: 'gone' };
+    render(); return !!got && st.token;
+  }
+  async function loadShows() { if (st.loading) return; st.loading = true; try { st.shows = await ask('shows'); st.bad = null; } catch (e) { st.bad = e; if (e.error === 'token') st.token = false; } st.loading = false; render(); }
+
+  // ---------- matching ----------
+  // The spot is what follows a dash, with the longest name first: "Mixer - Washington Spirit - Others" is that team's Others.
+  function match(r, title) {
+    const names = new Map(r.spots.map((s, i) => [norm(s.name), i])), t = String(title);
+    if (names.has(norm(t))) return { spot: names.get(norm(t)), listing: '' };
+    for (const m of t.matchAll(/\s[-–—]\s/g)) { const i = names.get(norm(t.slice(m.index + m[0].length))); if (i != null) return { spot: i, listing: t.slice(0, m.index).trim() }; }
+    return null;
+  }
+  // The listings that have orders for this break's spots, with how many each has.
+  function listings(r) { const n = new Map(); for (const x of r.sync.items) { const m = match(r, x.title); if (m) n.set(m.listing, (n.get(m.listing) || 0) + 1); } return n; }
+  // Sells what's waiting in this break's listing. Returns the names of the spots sold.
+  function settle(r) {
+    const s = r.sync, names = listings(r), sold = [];
+    if (s.listing == null && names.size === 1) s.listing = [...names.keys()][0];
+    if (s.listing == null) return sold;
+    for (const x of s.items.filter((y) => y.wait).sort((a, b) => a.at - b.at)) {
+      const m = match(r, x.title); if (!m) { delete x.wait; continue; } if (m.listing !== s.listing) continue;
+      delete x.wait; if (r.spots[m.spot].state !== 'open') continue;
+      Runs.sellAt(r, m.spot, x.price, x.at); x.spot = m.spot; sold.push([r.spots[m.spot].name, x.price]);
+    }
+    return sold;
+  }
+  function take(r, got) {
+    const s = r.sync, had = new Set(s.items.map((x) => x.id)); let fresh = 0;
+    for (const o of got.orders || []) for (const x of o.items || []) if (!had.has(x.id)) { had.add(x.id); fresh++; s.items.push({ id: x.id, order: o.id, title: x.title, price: x.price, at: o.at, spot: null, wait: true }); }
+    if (got.top) s.top = got.top;
+    if (!fresh) return;
+    const sold = settle(r); Runs.commit();
+    if (sold.length) host.toast(sold.length === 1 ? `${sold[0][0]} · ${usd(sold[0][1])}` : `${sold.length} spots sold`);
+  }
+  // Another listing is this break's: the sales that came from the last one are undone, and wait like the rest.
+  function choose(r, name) {
+    const s = r.sync; s.listing = name;
+    for (const x of s.items) { const m = x.spot != null && !x.hand && match(r, x.title); if (m && m.listing !== name) { Runs.putBack(r, [x.spot]); x.wait = true; } }
+    settle(r); Runs.commit();
+  }
+
+  // ---------- asking every 10 seconds, from one tab ----------
+  const syncing = () => { const r = Runs.active(); return r && !r.finished && r.sync && r.sync.on ? r : null; };
+  async function poll() {
+    const r = syncing(); if (!r || st.busy || !st.here || !st.token) return;
+    st.busy = true; renderHead();
+    const one = async (lock) => {
+      if (!lock) return;
+      const s = r.sync, from = [r.id, s.show.id];
+      try {
+        const got = await ask('sales', { show: s.show.id, since: s.show.created, to: s.top, known: [...new Set(s.items.map((x) => x.order))] });
+        st.bad = null; st.at = Date.now();
+        // The run may have been finished, stopped or read again meanwhile.
+        const now = syncing(); if (now && now.id === from[0] && now.sync.show.id === from[1]) take(now, got);
+      } catch (e) { st.bad = e && e.error ? e : { error: 'net' }; if (st.bad.error === 'token') st.token = false; }
+    };
+    try { if (navigator.locks) await navigator.locks.request('brt:whatnot' + (Channel.dev ? ':dev' : ''), { ifAvailable: true }, one); else await one(true); } finally { st.busy = false; render(); }
+  }
+
+  // ---------- on the page ----------
+  const SAID = { token: () => 'Token refused', scope: (e) => `Missing permission: ${e.detail || 'read:orders, read:shows'}`, busy: () => 'Whatnot is busy', net: () => 'Whatnot unreachable', gone: () => 'Extension updated' };
+  const drawn = {};
+  // A part is redrawn only when it changes, so a menu that's open stays open.
+  function put(id, h) { const el = $(id); if (drawn[id] === h && el.innerHTML) return; const f = document.activeElement, back = f && el.contains(f) && f.id; drawn[id] = h; el.innerHTML = h; if (back) $('#' + back)?.focus({ preventScroll: true }); }
+  function renderHead() {
+    const el = $('#rsync'), r = Runs.active(); if (!el) return;
+    el.hidden = !st.here || !r || !!r.finished; if (el.hidden) return;
+    if (st.run !== r.id) { st.run = r.id; st.at = 0; }
+    const s = r.sync, on = !!(s && s.on), bad = st.bad && `<span class="wbad" role="status">${esc(SAID[st.bad.error] ? SAID[st.bad.error](st.bad) : SAID.net())}</span>`;
+    const act = st.bad && st.bad.error === 'gone' ? '<button class="bbtn" id="wreload">Reload page</button>' : !st.token ? '<button class="bbtn" id="wtoken">Add token</button>' : '';
+    let h = '';
+    if (!on) {
+      const groups = [['Live', ['live']], ['Scheduled', ['scheduled']], ['Ended', ['stopped', 'ended']]].map(([l, k]) => [l, (st.shows || []).filter((x) => k.includes(x.status))]).filter(([, l]) => l.length);
+      h = act ? `<div class="wrow"><span class="wname"><b>Whatnot</b>${bad || ''}</span>${act}</div>`
+        : `<label class="wl" for="wshow">Whatnot show</label><select id="wshow"${st.shows ? '' : ' disabled'}><option value="">${st.shows ? 'Choose' : st.bad ? '—' : 'Loading…'}</option>${groups.map(([l, list]) => `<optgroup label="${l}">${list.map((x) => `<option value="${esc(x.id)}">${esc(x.title || 'Untitled')} · ${esc(when(x.at))}</option>`).join('')}</optgroup>`).join('')}</select>${bad || ''}`;
+    } else {
+      const names = listings(r);
+      h = `<div class="wrow"><span class="wname"><b>${esc(s.show.title || 'Whatnot')}</b>${bad || `<small>${st.at ? `Synced ${clock(st.at)}` : 'Syncing…'}</small>`}</span>${act || '<button class="link" id="wstop">Stop sync</button>'}</div>`
+        + (names.size > 1 ? `<label class="wl" for="wlisting">Listing</label><select id="wlisting">${s.listing == null ? '<option value="">Choose</option>' : ''}${[...names].map(([n, k], i) => `<option value="${i}"${n === s.listing ? ' selected' : ''}>${esc(n || 'Untitled')} · ${k}</option>`).join('')}</select>` : '');
+    }
+    put('#wnhead', h);
+  }
+  function renderList() {
+    const el = $('#wnlist'), r = Runs.active(); if (!el) return;
+    const list = r && !r.finished && st.here && r.sync && r.sync.on ? r.sync.items.filter((x) => x.spot == null && !x.off).sort((a, b) => b.at - a.at) : [];
+    if (!list.some((x) => x.id === st.row)) { st.row = null; st.pick = ''; }
+    if (!list.length) { put('#wnlist', ''); return; }
+    const free = r.spots.map((s, i) => [s.name, i, s.state]).filter(([, , k]) => k === 'open' || k === 'kept').sort((a, b) => a[0].localeCompare(b[0]));
+    put('#wnlist', `<h2>Unmatched <small>${list.length}</small></h2><ul>${list.map((x, k) => {
+      const open = st.row === x.id, m = open && match(r, x.title), chosen = st.pick !== '' ? st.pick : m && free.some(([, i]) => i === m.spot) ? String(m.spot) : '';
+      return `<li${open ? ' class="on"' : ''}><button class="rrow" id="wrow${k}" data-wrow="${esc(x.id)}" aria-expanded="${open}"><span><b>${esc(x.title || 'Untitled')}</b><small>${esc(when(x.at))}</small></span><b class="rv">${usd(x.price)}</b></button>${open ? `<div class="redit wedit"><label for="wspot">Spot</label><select id="wspot"><option value="">Choose</option>${free.map(([n, i]) => `<option value="${i}"${String(i) === chosen ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+        <div><button class="bbtn" id="woff">Dismiss</button><button class="bbtn dark" id="wsold"${chosen === '' ? ' disabled' : ''}>Sold</button></div></div>` : ''}</li>`;
+    }).join('')}</ul>`);
+  }
+  function render() { if (!host) return; renderHead(); renderList(); }
+
+  function click(e) {
+    const r = Runs.active(), is = (s) => e.target.closest(s); if (!r) return;
+    if (is('#wtoken')) ask('token').catch(() => {});
+    else if (is('#wreload')) location.reload();
+    else if (is('#wstop')) { r.sync.on = false; st.at = 0; st.bad = null; Runs.commit(); $('#wshow')?.focus({ preventScroll: true }); loadShows(); }
+    else if (is('[data-wrow]')) { const id = is('[data-wrow]').dataset.wrow; st.row = st.row === id ? null : id; st.pick = ''; renderList(); if (st.row) $('#wspot').focus({ preventScroll: true }); }
+    else if (is('#woff') || is('#wsold')) {
+      const x = r.sync.items.find((y) => y.id === st.row), i = $('#wspot').value; if (!x) return;
+      if (is('#woff')) { const had = x.wait; x.off = true; delete x.wait; Runs.commit(); host.toast('Dismissed', () => { const now = Runs.active(), y = now && now.sync && now.sync.items.find((z) => z.id === x.id); if (y) { delete y.off; if (had) y.wait = true; Runs.commit(); } }); }
+      else { if (i === '') return; delete x.wait; x.hand = true; x.spot = Number(i); Runs.sellAt(r, x.spot, x.price, x.at); Runs.commit(); }
+      ($('[data-wrow]') || $('#q'))?.focus({ preventScroll: true });
+    }
+  }
+  function change(e) {
+    const r = Runs.active(), v = e.target.value; if (!r) return;
+    if (e.target.id === 'wspot') { st.pick = v; $('#wsold').disabled = v === ''; }
+    else if (e.target.id === 'wlisting' && v !== '') choose(r, [...listings(r).keys()][Number(v)]);
+    else if (e.target.id === 'wshow') {
+      const x = (st.shows || []).find((y) => y.id === v); if (!x) return;
+      const old = r.sync, same = old && old.show.id === x.id;
+      // The orders of another show go, apart from those that sold a spot.
+      r.sync = same ? { ...old, on: true } : { on: true, show: { id: x.id, title: x.title, created: x.created }, listing: null, top: null, items: old ? old.items.filter((y) => y.spot != null) : [] };
+      st.at = 0; Runs.commit(); $('#wstop')?.focus({ preventScroll: true }); poll();
+    }
+  }
+  // Nothing typed here is for the sold list's own keys.
+  function keydown(e) { e.stopPropagation(); if (e.key === 'Escape' && st.row && e.target.closest('.wedit')) { const id = st.row; st.row = null; renderList(); $(`[data-wrow="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); } }
+
+  const STYLES = `
+  .rsync { background: var(--surface); } #wnhead { padding: 10px 16px 12px; border-top: 1px solid #EFEDE8; }
+  .wrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; } .wname { min-width: 0; line-height: 1.3; font-size: 14px; } .wname b { display: block; font-weight: 600; overflow-wrap: anywhere; } .wname small { color: var(--muted); font-size: 13px; }
+  .wrow > button { flex: none; } .wbad { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: #C62828; } .wl { display: block; margin: 2px 0 4px; font-size: 13px; color: var(--muted); }
+  .rsync select { width: 100%; box-sizing: border-box; min-height: 40px; padding: 0 8px; border: 1px solid #8A857A; border-radius: 6px; background: #fff; color: var(--ink); font: 400 15px var(--body); text-overflow: ellipsis; }
+  #wnlist h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 9px 16px; background: var(--olive); color: #fff; font: 800 22px var(--cond); text-transform: uppercase; letter-spacing: .04em; } #wnlist h2 small { font: 500 14px var(--body); letter-spacing: 0; }
+  #wnlist ul { margin: 0; padding: 0; list-style: none; } #wnlist li + li { border-top: 1px solid #EFEDE8; } #wnlist li.on { background: #FAF9F6; } .wedit { padding-left: 16px !important; } #wsold:disabled { opacity: .45; cursor: default; }
+  @media (max-width: 899px) { #rcols.running .rsync { order: 2; margin: -10px 0 10px; border-radius: 0 0 8px 8px; overflow: hidden; } #rcols.running .rmoney:has(+ .rsync:not([hidden])) { border-radius: 8px 8px 0 0; } .rsync select, .rsync button { min-height: 44px; } .rsync select { font-size: 16px; } }`;
+  function mount(h) {
+    host = h;
+    const s = document.createElement('style'); s.textContent = STYLES; document.head.appendChild(s);
+    const el = $('#rsync'); el.addEventListener('click', click); el.addEventListener('change', change); el.addEventListener('keydown', keydown);
+    const wake = async () => { if (await hello()) { if (!syncing()) loadShows(); else poll(); } };
+    wake(); setInterval(() => { if (syncing()) poll(); else if (st.here && st.token && !st.shows && Runs.active()) loadShows(); }, EVERY);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+    window.addEventListener('focus', () => { if (st.here && !st.token) wake(); });
+  }
+  window.Whatnot = { mount, render, match, poll };
+})();

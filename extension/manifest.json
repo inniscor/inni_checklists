@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "BRT Whatnot sync",
+  "description": "Brings the sales of a Whatnot show into a break on the Break page.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage"],
+  "host_permissions": ["https://api.whatnot.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{ "matches": ["https://inniscor.github.io/inni_checklists/break/*"], "js": ["bridge.js"], "run_at": "document_start" }],
+  "action": { "default_title": "BRT Whatnot sync", "default_popup": "token.html" },
+  "options_ui": { "page": "token.html", "open_in_tab": true },
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+}

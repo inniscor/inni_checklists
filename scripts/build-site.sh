@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the GitHub Pages site into _site/.
-# Copies every tracked file except .github/, scripts/ and tests/, then makes the live pages from the versions named in
+# Copies every tracked file except .github/, scripts/, tests/ and extension/, then makes the live pages from the versions named in
 # widgets/LATEST, break/LATEST and checklists/LATEST, and gives the live and dev pages the components in versions.json (scripts/versions.py).
 set -euo pipefail
 
@@ -21,7 +21,7 @@ fi
 
 rm -rf _site
 mkdir _site
-git ls-files -z | grep -zv -e '^\.github/' -e '^scripts/' -e '^tests/' | xargs -0 cp --parents -t _site
+git ls-files -z | grep -zv -e '^\.github/' -e '^scripts/' -e '^tests/' -e '^extension/' | xargs -0 cp --parents -t _site
 python3 scripts/versions.py _site
 touch _site/.nojekyll
 
