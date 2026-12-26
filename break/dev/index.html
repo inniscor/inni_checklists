@@ -300,7 +300,7 @@
       changed: () => { redrawBreakbar(); render(); },
       imported: () => { BreakNav.setPage(null); Runs.pick(null); },
     });
-    Runs.mount({ doc: () => DOC, toast, changed: () => { renderBreakbar(); render(); } });
+    Runs.mount({ doc: () => DOC, toast, removed: Breaks.removed, changed: () => { renderBreakbar(); render(); } });
     BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
       docs: () => running() ? runDocs() : Breaks.docs(), failed: failedHtml });
     bind();
@@ -512,7 +512,7 @@
       name: spotLabel(r.name), color: colorOf(r.name), custom: D.customNames.has(r.name), base: cost('team', r.name),
       players: (by.get(r.name) || []).map((p) => [p.name, cost('player', p.name)]) }; }).sort((a, b) => b.base - a.base);
     const x = { name: Breaks.label(), breakId: Breaks.id(), type: Breaks.type(), set: [...new Set(counted().map((p) => Sets.setOf(p.id).name))].join(' + '), boxes: counted().map((p) => `${Breaks.line(p.id).qty} × ${pname(p)}`).join(', '), products: counted().map((p) => p.id), spots,
-      plan: { boxes: total().boxCost, other: Breaks.other(), goal: Breaks.goal(), fee: Breaks.fee() } };
+      plan: { boxes: total().boxCost, other: Breaks.other(), goal: Breaks.goal(), fee: Breaks.fee() }, out: [...S.out].map(spotLabel) };
     resetView(); Runs.start(x); $('#q').focus({ preventScroll: true });
   }
   function startEdit(how) {

@@ -258,9 +258,10 @@ def test_target(browser, base):
     check(f"record: sales, costs, fees, unsold and profit are a line each ({list(rec)})", list(rec) == [f"Sales {len(t) - 2} spots", "Costs", "Fees 11.5%", "Unsold 2 spots", "Profit", "Target profit"])
     of = lambda k: next(v for x, v in rec.items() if x.startswith(k)); fees = -of("Fees")
     check(f"record: the lines come to the profit ({rec})", of("Sales") == sales and near(of("Costs") + of("Unsold"), -900) and abs(fees - taxed * 0.115) < 0.06 and near(rec["Profit"], sales - 900 - fees) and rec["Target profit"] == 180)
-    head, *rows, foot = table(".rspots"); own = rows[-2:]
+    every = table(".rspots"); head, *rows, foot = [r for r in every if len(r) > 1]; own = rows[-2:]
     check(f"record: a spot has its cost, price, fees and profit ({rows[0]})", [x.lower() for x in head] == ["spot", "cost", "sold for", "fees", "profit"] and all(near(num(r[4]), num(r[2]) - num(r[3]) - num(r[1])) for r in rows))
     check(f"record: the unsold spots are last, with $— for a price and fees ({own})", all(r[2:4] == ["$—", "$—"] for r in own) and near(sum(num(r[1]) for r in own), -of("Unsold")))
+    check("record: under a heading of their own", every.index(["Unsold"]) == len(rows) - 1 and pg.locator(".rout").count() == 0)
     check("record: so has the sale with no fees", [r[3] for r in rows[:-2]].count("$—") == 1 and "No fees" not in pg.text_content(".rdoc") and "Yours" not in pg.text_content(".rdoc"))
     check(f"record: the columns add up to the totals ({foot})", near(sum(num(r[1]) for r in rows), 900) and num(foot[1]) == 900 and num(foot[2]) == sales and near(sum(num(r[3]) for r in rows), fees) and near(num(foot[3]), fees) and near(sum(num(r[4]) for r in rows), rec["Profit"]) and near(num(foot[4]), rec["Profit"]))
     text = pg.text_content(".rdoc"); check("record: the spots' targets are left out", "under" not in text and "over" not in text)
@@ -282,7 +283,7 @@ def test_target(browser, base):
     pg.click("#row-breaks"); pg.locator("#blists", has_text="Older").get_by_text("Older").first.click(); pg.wait_for_selector("#rfinish")
     check("before v7: a run has the target line only", pg.locator(".rline").count() == 1 and pg.text_content(".rlab") == "Target $600")
     sell(pg, 0, 90); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); check("before v7: a cost that was spread stays spread", pg.text_content("#rmore").strip() == "1 unsold · 1 removed" and "$200" in pg.text_content("#list")); pg.click("#rfinish"); pg.click("#rfinishyes")
-    text = pg.text_content(".rdoc"); check(f"before v7: and its record has the break price as its cost ({text})", "Costs−$200.00" in text and "Unsold 2 spots−$400.00" in text and "Profit−$510.00" in text and "Fees" not in text); pg.context.close()
+    text = pg.text_content(".rdoc"); check(f"before v7: and its record has the break price as its cost ({text})", "Costs−$200.00" in text and "Unsold 2 spots−$400.00" in text and "Profit−$510.00" in text and "Fees" not in text and pg.locator(".rout li").all_text_contents() == ["Dd"] and "Dd" not in pg.text_content(".rspots")); pg.context.close()
 
     # Without a target profit the spots only have to break even: one line. The labels fit at every width.
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
@@ -316,7 +317,12 @@ def test_take_out(browser, base):
     again = open_page(browser, base, stand_ins(), keep=pg.context); check("remove: it's still out after a reload", costs(again) == after and f"Removed · {gone}" in again.text_content("#bsummary")); again.close()
     copied = open_page(browser, base, stand_ins()); import_code(copied, export_code(pg)); check("remove: a code carries it", costs(copied) == after); copied.context.close()
     pg.click("#bstart"); pg.wait_for_selector("#rfinish"); spots = json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]["spots"]
-    check("remove: the sale starts without it", {s["name"]: s["base"] for s in spots} == after and sum(s["base"] for s in spots) == 1220); pg.context.close()
+    check("remove: the sale starts without it", {s["name"]: s["base"] for s in spots} == after and sum(s["base"] for s in spots) == 1220)
+    sell(pg, 0, 400); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc")
+    listed = lambda: [pg.locator(".rout h3").inner_text().lower(), pg.locator(".rout li").all_text_contents()]
+    check(f"remove: the record lists it apart from the spots that were for sale ({listed()})", listed() == ["removed 1 spot", [gone]] and gone not in pg.text_content(".rspots") and pg.locator(".rleft tr").count() == len(after))
+    pg.evaluate("() => { const x = JSON.parse(localStorage.getItem('cl:runs')); delete x.sets.mix.list[0].out; localStorage.setItem('cl:runs', JSON.stringify(x)); }"); pg.reload(); pg.wait_for_selector(".rdoc")
+    check("remove: so does one that started before it kept them", listed()[1] == [gone]); pg.context.close()
 
     # A custom spot is followed when it's renamed, and one spot always stays.
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150)
