@@ -428,9 +428,10 @@ def test_whatnot(browser, base):
     pg.click("#wnlist .rrow:has-text('combo')"); pg.check('#wspots label:has-text("Houston Dash") input'); poll(); pg.check('#wspots label:has-text("West") input')
     check("whatnot: spots ticked for an order stay ticked while it syncs", pg.locator("#wspots :checked").count() == 2); pg.click("#wsold"); a, b = one("Houston Dash"), one("West - Others")
     check(f"whatnot: one order sells both, sharing its price by what they're asking ({asks}, {a['price']}, {b['price']})", a["state"] == b["state"] == "sold" and a["price"] + b["price"] == 100 and abs(a["price"] - 100 * asks["Houston Dash"] / sum(asks.values())) <= 1 and a["at"] == 1.7e12 + 11 * 60000)
-    check("whatnot: each says it's a part of the order", f"${a['price']} of $100" in pg.text_content("#rsold") and f"${b['price']} of $100" in pg.text_content("#rsold") and "combo" not in str(odd()))
-    pg.reload(); pg.wait_for_selector("#wstop"); poll(); check("whatnot: still so after a reload", "of $100" in pg.text_content("#rsold") and "combo" not in str(odd()))
-    pg.click("#rsold .rrow:has-text('Houston Dash')"); pg.click("#rback"); check("whatnot: undoing one undoes both, and the order is unmatched once", one("Houston Dash")["state"] == one("West - Others")["state"] == "open" and str(odd()).count("combo") == 1 and pg.text_content("#toast") == "2 sales undone")
+    entry = pg.locator("#rsold .rrow.many"); check(f"whatnot: they're one entry ({entry.all_inner_texts()})", entry.count() == 1 and entry.locator("b:not(.rv)").all_text_contents() == ["West - Others", "Houston Dash"] and "$100 · 2 spots" in entry.text_content() and "combo" not in str(odd()))
+    pg.evaluate("() => { const x = JSON.parse(localStorage.getItem('cl:runs')); for (const s of Object.values(x.sets)) for (const r of s.list) for (const p of r.spots) delete p.bundle; localStorage.setItem('cl:runs', JSON.stringify(x)); }")
+    pg.reload(); pg.wait_for_selector("#wstop"); poll(); check("whatnot: also when it was saved before there were bundles", pg.locator("#rsold .rrow.many").count() == 1 and "combo" not in str(odd()))
+    pg.click("#rsold .rrow.many"); pg.click("#rback"); check("whatnot: undone, both are for sale and the order is unmatched once", one("Houston Dash")["state"] == one("West - Others")["state"] == "open" and str(odd()).count("combo") == 1)
 
     # Something going wrong.
     pg.evaluate("wn.error = 'net'"); poll(); check("whatnot: says when it can't be reached", "Whatnot unreachable" in pg.text_content("#wnhead") and pg.is_visible("#wstop"))
@@ -449,6 +450,28 @@ def test_whatnot(browser, base):
     pg.click("#wnlist .rrow"); check("whatnot: fits a phone", pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and all(h >= 44 for h in pg.locator("#rsync :is(select, button)").evaluate_all("(x) => x.map((y) => Math.round(y.getBoundingClientRect().height))")))
     pg.context.close()
     pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); check("whatnot: without the extension, nothing of it shows", not pg.is_visible("#rsync")); pg.context.close()
+
+
+def test_bundle(browser, base):
+    """Spots sold together by hand, as one entry in the sold list."""
+    pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "100"); pg.fill("#fee", "10"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
+    spots = lambda: json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]["spots"]
+    entries = lambda: [" | ".join(x.split("\n")) for x in pg.locator("#rsold .rrow").all_inner_texts()]
+    pick = lambda *idx: [pg.locator(f'[data-rpick="{i}"]').check() for i in idx]
+    asks = [int(re.sub(r"\D", "", x)) for x in pg.locator(".tfig b").all_text_contents()]; base_ = [s["base"] for s in spots()]
+    pick(0); check("bundle: not offered for one spot", pg.locator("#rbundle").count() == 0); pick(2); check("bundle: offered for two", pg.text_content("#rbundle") == "Bundle")
+    pg.fill("#rprice", "300"); pg.click("#rbundle"); s = spots(); under = base_[0] + base_[2] - 300
+    check(f"bundle: one entry, with one price and one figure ({entries()})", len(entries()) == 1 and s[0]["name"] in entries()[0] and s[2]["name"] in entries()[0] and "$300 · 2 spots" in entries()[0] and f"${abs(under)} {'under' if under > 0 else 'over'}" in entries()[0])
+    check("bundle: the price is shared by what they were asking", s[0]["price"] + s[2]["price"] == 300 and abs(s[0]["price"] - 300 * asks[0] / (asks[0] + asks[2])) <= 1 and pg.text_content("#rsold h2 small") == f"2 of {len(s)}")
+    pick(1, 3); pg.fill("#rprice", "90"); pg.click("#rsell"); check(f"bundle: Sold keeps the spots apart ({entries()})", len(entries()) == 3 and pg.locator(".rrow.many").count() == 1)
+    pg.click(".rrow.many"); check("bundle: opened, each spot's part, and one Undo sale", pg.locator(".rparts tr").count() == 2 and f"${s[0]['price']}" in pg.text_content(".rparts") and pg.locator("#rback").count() == 1)
+    pg.fill("#rsoldfor", "400.50"); pg.fill("#rnotein", "Sam"); pg.locator("#rsoldfee").uncheck(); s = spots()
+    check("bundle: a new price is shared again, and Fees is for them all", round(s[0]["price"] + s[2]["price"], 2) == 400.5 and s[0].get("free") and s[2].get("free") and pg.input_value("#rsoldfor") == "$400.50"); pg.click("#rdone")
+    check(f"bundle: its note shows once ({entries()})", sum(e.count("Sam") for e in entries()) == 1 and "No fees" in pg.locator(".rrow.many").inner_text()); pg.reload(); pg.wait_for_selector("#rfinish"); check("bundle: still one after a reload", pg.locator(".rrow.many").count() == 1)
+    pg.fill("#q", s[2]["name"]); pg.wait_for_timeout(100); check("bundle: found by either name", pg.locator(".rrow.many").count() == 1); pg.fill("#q", ""); pg.wait_for_timeout(100)
+    pg.set_viewport_size({"width": 320, "height": 800}); pg.click(".rrow.many"); check("bundle: fits a phone", pg.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+    pg.click("#rback"); s = spots(); check("bundle: Undo sale undoes them all, and only them", s[0]["state"] == s[2]["state"] == "open" and "bundle" not in s[0] and s[1]["state"] == s[3]["state"] == "sold" and len(entries()) == 2)
+    pick(0, 2); check("bundle: the bar fits a phone too", pg.is_visible("#rbundle") and pg.evaluate("document.documentElement.scrollWidth <= innerWidth")); pg.context.close()
 
 
 def test_costs(browser, base):
@@ -995,7 +1018,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -1006,7 +1029,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_target, test_take_out, test_copy_spots, test_whatnot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_target, test_take_out, test_copy_spots, test_whatnot, test_bundle, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

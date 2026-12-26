@@ -3,7 +3,7 @@
 //
 // An order's title ends with its spot, as in "NWSL Mixer - Gotham FC". What's before it is the listing. An order for a spot
 // that's still for sale, in this break's listing, sells that spot at the order's price. Every other order is listed under Orders,
-// to be given its spot, or several that share its price, or dismissed.
+// to be given its spot, or several, which it sells as a bundle, or dismissed.
 //
 // What came in is kept with the run, as run.sync (lib/runs.js reads and saves it):
 //   { on, show: { id, title, created }, listing, top, items: [{ id, order, title, price, at, spots, hand, off, wait }] }
