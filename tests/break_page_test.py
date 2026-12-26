@@ -228,17 +228,18 @@ def test_target(browser, base):
     check("run: the bar fills with the sales, and its lines stay put", abs(fill / lines[1] - (sum(t[:3]) - 39) / total) < 0.01 and (where(".rline.even"), where(".rline.goal")) == lines)
     text = pg.text_content("#rside"); check("run: the fees and the profit wait for the record", "ee" not in text.replace("Break even", "") and "rofit" not in text)
 
-    # A kept spot counts at what it cost, and is under the sold ones until it's asked for.
-    pg.locator('[data-rpick="3"]').check(); pg.click("#rrem"); pg.click('[data-how="kept"]'); pg.click("#rremyes")
-    check("kept: a line under the sold spots, which are the only ones listed", pg.locator("#rsold .rrow").count() == 3 and pg.text_content("#rmore").strip() == "1 yours" and "$39 under" in pg.text_content("#rsold h2"))
+    # Remove takes a spot off the sale, as unsold. It's under the sold ones until it's asked for, and no price moves.
+    was = pg.locator("#list .ttop").all_text_contents(); pg.locator('[data-rpick="3"]').check(); pg.click("#rrem")
+    check("unsold: Remove takes the spot off the sale at once", pg.locator('[data-rpick="3"]').count() == 0 and pg.text_content("#rmore").strip() == "1 unsold" and run()["moves"] == [])
+    check("unsold: the sold spots are the only ones listed, and the numbers stay", pg.locator("#rsold .rrow").count() == 3 and "$39 under" in pg.text_content("#rsold h2") and pg.locator("#list .ttop").all_text_contents() == was[1:] and pg.locator(".rfill > *").count() == 1)
     pg.click("#rmore"); own = t[3] * 900 / 1220
-    check("kept: it opens to the spot, at its cost", pg.locator("#rsold .rrow").count() == 4 and abs(dollars(pg.locator("#rsold .rv").last.text_content())[0] - own) <= 1)
-    pg.locator("#rsold .rrow").last.click(); pg.click("#rback"); check("kept: and it can be put back", pg.locator("#rmore").count() == 0 and pg.locator('[data-rpick="3"]').count() == 1)
-    pg.locator('[data-rpick="3"]').check(); pg.click("#rrem"); pg.click('[data-how="kept"]'); pg.click("#rremyes")
+    check("unsold: it opens to the spot, at its cost", pg.locator("#rsold .rrow").count() == 4 and abs(dollars(pg.locator("#rsold .rv").last.text_content())[0] - own) <= 1)
+    pg.locator("#rsold .rrow").last.click(); pg.click("#rback"); check("unsold: and it can be put back", pg.locator("#rmore").count() == 0 and pg.locator('[data-rpick="3"]').count() == 1)
+    pg.locator('[data-rpick="3"]').check(); pg.click("#rrem")
     name = run()["spots"][1]["name"]; pg.locator("#rsold .rrow", has_text=name).click(); pg.click("#rback")
     check("undo: a sale that fell through leaves the numbers", "$4 over" in pg.text_content("#rsold h2") and pg.locator('[data-rpick="1"]').count() == 1)
     sell(pg, 1, t[1] - 43)
-    for i in range(5, len(t)): sell(pg, i, t[i])
+    for i in range(5, len(t) - 1): sell(pg, i, t[i])  # the last stays for sale
 
     # A sale with no fees is measured without the fees: against the target less its fees, and none are taken from it.
     bare = math.floor(t[4] * 0.885 + 0.5); pg.locator('[data-rpick="4"]').check(); pg.fill("#rprice", str(bare + 5)); check("fees: on unless they're cleared", pg.is_checked("#rfee")); pg.locator("#rfee").uncheck()
@@ -249,19 +250,19 @@ def test_target(browser, base):
     check("no fees: it goes further on the bar", abs((fill() - was) / lines[1] - (bare + 5) / 0.885 / total) < 0.01)
     row.click(); pg.locator("#rsoldfee").check(); check("no fees: it can be changed after the sale", pg.locator("#rsold li.on .rv").text_content() == f"${t[4] - bare - 5} under" and "No fees" not in pg.text_content("#rsold li.on .rrow") and "free" not in run()["spots"][4])
     pg.locator("#rsoldfee").uncheck(); pg.click("#rdone")
-    pg.click("#rfinish"); pg.wait_for_selector(".rdoc")
+    pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc")
     table = lambda k: pg.evaluate("(k) => [...document.querySelector(k).rows].map((r) => [...r.cells].map((c) => c.innerText.trim()))", k)
-    num = lambda x: dollars(x)[0] * (-1 if "−" in x else 1)
-    rec = {r[0]: num(r[1]) for r in table(".rsheet") if len(r) == 2}
-    taxed = sum(t) - t[3] - t[4] - 39; sales = taxed + bare + 5; near = lambda a, b: abs(a - b) < 0.011
-    check(f"record: sales with fees and without ({rec})", rec[f"{len(t) - 2} spots"] == taxed and rec["1 spot, no fees"] == bare + 5 and rec["Total sales"] == sales)
-    fees = rec["Fees, 11.5%"]; check("record: the costs are the boxes and the fees", rec["6 × Prizm Black Hobby"] == 900 and abs(fees - taxed * 0.115) < 0.06 and near(rec["Total costs"], 900 + fees))
-    kept = next(v for k, v in rec.items() if "kept at cost" in k)
-    check("record: sales less costs is the cash, and with the kept spot the profit", near(rec["Cash"], sales - 900 - fees) and near(rec["Profit"], rec["Cash"] + kept) and rec["Target profit"] == 180)
-    head, *rows, foot = table(".rspots"); own = [r for r in rows if r[2] == "Yours"]
-    check(f"record: a spot has its cost, price, fees and profit ({rows[0]})", [x.lower() for x in head] == ["spot", "cost", "sold for", "fees", "profit"] and all(near(num(r[4]), num(r[2]) - (0 if r[3] == "No fees" else num(r[3])) - num(r[1])) for r in rows if r not in own))
-    check("record: the sale with no fees says so, and the kept spot is at its cost", [r[3] for r in rows].count("No fees") == 1 and len(own) == 1 and num(own[0][1]) == kept and own[0][4] == "")
-    check(f"record: the columns add up to the totals ({foot})", near(sum(num(r[1]) for r in rows), 900) and num(foot[1]) == 900 and num(foot[2]) == sales and near(sum(num(r[3]) for r in rows if "$" in r[3]), fees) and near(num(foot[3]), fees) and near(sum(num(r[4]) for r in rows if r[4]), rec["Profit"]) and near(num(foot[4]), rec["Profit"]))
+    num = lambda x: 0 if x == "$—" else dollars(x)[0] * (-1 if "−" in x else 1)
+    rec = {r[0]: num(r[1]) for r in table(".rsheet")}; near = lambda a, b: abs(a - b) < 0.011
+    taxed = sum(t[:-1]) - t[3] - t[4] - 39; sales = taxed + bare + 5
+    check(f"record: sales, costs, fees, unsold and profit are a line each ({list(rec)})", list(rec) == [f"Sales {len(t) - 2} spots", "Costs", "Fees 11.5%", "Unsold 2 spots", "Profit", "Target profit"])
+    of = lambda k: next(v for x, v in rec.items() if x.startswith(k)); fees = -of("Fees")
+    check(f"record: the lines come to the profit ({rec})", of("Sales") == sales and near(of("Costs") + of("Unsold"), -900) and abs(fees - taxed * 0.115) < 0.06 and near(rec["Profit"], sales - 900 - fees) and rec["Target profit"] == 180)
+    head, *rows, foot = table(".rspots"); own = rows[-2:]
+    check(f"record: a spot has its cost, price, fees and profit ({rows[0]})", [x.lower() for x in head] == ["spot", "cost", "sold for", "fees", "profit"] and all(near(num(r[4]), num(r[2]) - num(r[3]) - num(r[1])) for r in rows))
+    check(f"record: the unsold spots are last, with $— for a price and fees ({own})", all(r[2:4] == ["$—", "$—"] for r in own) and near(sum(num(r[1]) for r in own), -of("Unsold")))
+    check("record: so has the sale with no fees", [r[3] for r in rows[:-2]].count("$—") == 1 and "No fees" not in pg.text_content(".rdoc") and "Yours" not in pg.text_content(".rdoc"))
+    check(f"record: the columns add up to the totals ({foot})", near(sum(num(r[1]) for r in rows), 900) and num(foot[1]) == 900 and num(foot[2]) == sales and near(sum(num(r[3]) for r in rows), fees) and near(num(foot[3]), fees) and near(sum(num(r[4]) for r in rows), rec["Profit"]) and near(num(foot[4]), rec["Profit"]))
     text = pg.text_content(".rdoc"); check("record: the spots' targets are left out", "under" not in text and "over" not in text)
     pg.context.close()
 
@@ -273,15 +274,15 @@ def test_target(browser, base):
 
     # From before v7: the profit was typed as Other costs, and a run kept no plan.
     before = {"id": "a", "name": "Before", "type": "team", "boxes": {f"{ONE.lower()}:prizm black hobby": {"qty": 6, "price": 150}}, "other": 180, "fee": 10, "spots": []}
-    was = {"id": "r1", "breakId": "zz", "name": "Older", "type": "team", "set": "Prizm Black", "boxes": "2 × Prizm Black Hobby", "started": 1766000000000, "finished": None, "moves": [], "spots": [{"name": n, "color": "#336699", "base": 100, "players": [], "state": "open"} for n in ("Aa", "Bb", "Cc")]}
+    was = {"id": "r1", "breakId": "zz", "name": "Older", "type": "team", "set": "Prizm Black", "boxes": "2 × Prizm Black Hobby", "started": 1766000000000, "finished": None, "moves": [{"from": 3, "to": [0, 1, 2]}], "spots": [{"name": n, "color": "#336699", "base": 150, "players": [], "state": "spread" if n == "Dd" else "open"} for n in ("Aa", "Bb", "Cc", "Dd")]}
     pg = open_page(browser, base, stand_ins(), storage={"bk:breaks": {"sets": {"mix": {"name": "", "current": "a", "draft": None, "list": [before]}}}, "cl:runs": {"sets": {"mix": {"current": None, "list": [was]}}}})
     pg.click("#bedit"); check("before v7: Other costs open as the target profit", [pg.input_value(x) for x in ("#price", "#goal", "#fee")] == ["", "180", "10"] and pg.text_content("#btotal2") == "$1,200" and pg.text_content("#beven") == "$1,000")
     pg.fill("#price", "20"); pg.click("#esave"); pg.reload(); pg.wait_for_selector("#bedit"); pg.wait_for_function("() => !document.querySelector('main').textContent.includes('Loading…')"); pg.click("#bedit")
     check("before v7: once saved, Other costs stay Other costs", [pg.input_value(x) for x in ("#price", "#goal")] == ["20", "180"]); pg.click("#ecancel")
     pg.click("#row-breaks"); pg.locator("#blists", has_text="Older").get_by_text("Older").first.click(); pg.wait_for_selector("#rfinish")
-    check("before v7: a run has the target line only", pg.locator(".rline").count() == 1 and pg.text_content(".rlab") == "Target $300")
-    sell(pg, 0, 90); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); pg.click('[data-how="kept"]'); pg.click("#rremyes"); pg.click("#rfinish"); pg.click("#rfinishyes")
-    text = pg.text_content(".rdoc"); check(f"before v7: and its record has the break price as its cost ({text})", "Break price$300.00" in text and "Cash−$210.00" in text and "Profit−$110.00" in text and "Fees" not in text); pg.context.close()
+    check("before v7: a run has the target line only", pg.locator(".rline").count() == 1 and pg.text_content(".rlab") == "Target $600")
+    sell(pg, 0, 90); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); check("before v7: a cost that was spread stays spread", pg.text_content("#rmore").strip() == "1 unsold · 1 removed" and "$200" in pg.text_content("#list")); pg.click("#rfinish"); pg.click("#rfinishyes")
+    text = pg.text_content(".rdoc"); check(f"before v7: and its record has the break price as its cost ({text})", "Costs−$200.00" in text and "Unsold 2 spots−$400.00" in text and "Profit−$510.00" in text and "Fees" not in text); pg.context.close()
 
     # Without a target profit the spots only have to break even: one line. The labels fit at every width.
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")

@@ -7,11 +7,12 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 - **Target profit has a field of its own,** beside Other costs. The setup shows two totals: Break even, which covers the boxes, Other costs and the fees, and Target, which adds the profit. The spots split the Target.
 - **Fees are a percentage of what the spots sell for,** in place of a percentage added to the costs. The same number gives a slightly higher total.
 - **While a break sells, a bar fills with what's collected,** with one line at break even and one at the target. It replaces Left to collect and Unsold, at asking.
-- **The Sold list says how far each spot sold over or under its target,** and its heading adds them up. Kept and removed spots are on a line under it, which opens to list them.
+- **The Sold list says how far each spot sold over or under its target,** and its heading adds them up. Unsold spots taken off the sale are on a line under it, which opens to list them.
 - **A sale has a Fees box,** ticked unless you clear it, when it's entered or later from the Sold list. A sale with no fees is measured against the target without them, and none are taken from it in the record.
 - A spot's Cost is called its Target. While a break sells, a card has the spot's target and break-even prices in place of its players, who are listed when it's opened.
-- **The finished record is a balance sheet:** sales, less costs (the boxes, Other costs and the fees), and the profit, beside the target profit. Kept spots count at what they cost. Each spot has its cost, the price it sold for, its fees and its profit, and the columns add up to the totals.
-- Breaks saved before this open with their Other costs as the target profit. A break already selling, or finished, keeps its prices. Its bar has the target line only, and its record has the break price as its cost.
+- **Remove takes a spot off the sale as unsold,** in one press. Put back returns it. Its cost stays its own: spreading it over the other spots, and keeping it at cost, are gone.
+- **The finished record is a balance sheet:** sales, less the sold spots' costs, the fees and what the unsold spots cost, and the profit, beside the target profit. Each spot has its cost, the price it sold for, its fees and its profit, and the columns add up to the totals.
+- Breaks saved before this open with their Other costs as the target profit. A break already selling, or finished, keeps its prices. Its bar has the target line only, and its record has the break price as its cost. Costs already spread stay spread, and a spot that was kept is unsold.
 
 ## v6 — 2026-12-25
 
