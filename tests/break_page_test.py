@@ -415,12 +415,20 @@ def test_whatnot(browser, base):
     check(f"whatnot: a spot sold by hand keeps its price, and its order is unmatched ({odd()})", state()["Washington Spirit"] == 200 and odd() == ["NWSL Mixer PYT - Washington Spirit", "Rodman auto /25"])
     pg.click("#rsold .rrow:has-text('Gotham FC')"); pg.click("#rback"); poll()
     check("whatnot: a sale that's undone stays undone, with its order unmatched", state()["Gotham FC"] == "open" and "NWSL Mixer PYT - Gotham FC" in odd())
-    pg.click("#wnlist .rrow:has-text('Gotham FC')"); check("whatnot: opened, it has the spot it names, and only those not sold", pg.locator("#wspot option:checked").text_content() == "Gotham FC" and "Washington Spirit" not in pg.text_content("#wspot"))
+    pg.click("#wnlist .rrow:has-text('Gotham FC')"); check("whatnot: opened, it has the spot it names, and the sold ones apart", pg.locator("#wspot option:checked").text_content() == "Gotham FC" and "Washington Spirit · $200" in pg.locator("#wspot optgroup[label=Sold] option").all_text_contents() and "Washington Spirit" not in pg.text_content("#wspot optgroup[label=Unsold]"))
     pg.click("#wsold"); check("whatnot: given its spot by hand", state()["Gotham FC"] == 56 and "Gotham FC" not in str(odd()))
     pg.click("#wnlist .rrow:has-text('Rodman')"); check("whatnot: a spot has to be chosen for one that names none", pg.is_disabled("#wsold")); pg.click("#woff")
     check("whatnot: dismissed, it's gone", odd() == ["NWSL Mixer PYT - Washington Spirit"]); pg.click(".tundo"); check("whatnot: and Undo brings it back", "Rodman auto /25" in odd())
     pg.click("#wnlist .rrow:has-text('Rodman')"); pg.click("#woff"); poll(); pg.reload(); pg.wait_for_selector("#wstop"); pg.evaluate("wn.orders = []"); poll()
     check("whatnot: all of it is still so after a reload", odd() == ["NWSL Mixer PYT - Washington Spirit"] and state()["Gotham FC"] == 56 and pg.evaluate("wn.asked.findLast((x) => x[0] === 'sales')[1].known.length") == 4)
+
+    # Several orders for one spot.
+    pg.evaluate("wn.orders = []"); order(11, "Orlando Pride", 40.5, 11); order(12, "Racing", 16, 12); poll(); spot = lambda: next(s for s in run()["spots"] if s["name"] == "Houston Dash")
+    pg.click("#wnlist .rrow:has-text('Orlando')"); pg.select_option("#wspot", label="Houston Dash"); check("whatnot: an unsold spot is sold", pg.text_content("#wsold") == "Sold"); pg.click("#wsold")
+    pg.click("#wnlist .rrow:has-text('Racing')"); pg.select_option("#wspot", label="Houston Dash · $40.50"); check("whatnot: a sold one is added to", pg.text_content("#wsold") == "Add to sale"); pg.click("#wsold")
+    check(f"whatnot: with both prices, at the later time ({spot()['price']})", spot()["price"] == 56.5 and spot()["at"] == 1.7e12 + 12 * 60000 and len(odd()) == 1); poll(); check("whatnot: once", spot()["price"] == 56.5)
+    pg.click("#rsold .rrow:has-text('Houston Dash')"); pg.click("#rsoldfee"); pg.click("#rdone"); pg.click("#wnlist .rrow"); check("whatnot: a sale with no fees isn't added to", "Houston Dash" not in pg.text_content("#wspot")); pg.keyboard.press("Escape")
+    pg.click("#rsold .rrow:has-text('Houston Dash')"); pg.click("#rback"); check(f"whatnot: undone, both orders are unmatched again ({odd()})", spot()["state"] == "open" and {"Orlando Pride", "Racing"} <= set(odd()))
 
     # Something going wrong.
     pg.evaluate("wn.error = 'net'"); poll(); check("whatnot: says when it can't be reached", "Whatnot unreachable" in pg.text_content("#wnhead") and pg.is_visible("#wstop"))
