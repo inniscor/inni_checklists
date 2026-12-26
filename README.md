@@ -252,6 +252,15 @@ A schema change (a table, column, formula, page or access rule) moves through th
 
 `python3 scripts/grist_schema.py dump <file>.grist` prints the schema of any `.grist` file. Use it to compare a live doc's download against the template.
 
+### Restoring a 1/1
+`Pull_History` has a row for each change to a 1/1's status: the card, the parallel, the status before and after, the date the pull was reported, and when it changed. Only the owner can read it. It covers changes made in the widget; a row added to or deleted from `Pulls` by hand isn't in it.
+
+To put back a pull that was set to Live:
+
+1. In `Pull_History`, find the row where `To_Status` is Live, and note its card, parallel, `From_Status` and `Reported_At`.
+2. In `Pulls`, add a row with that card and parallel. Check `Off_Market` if `From_Status` is Off market.
+3. Set its `Reported_At` to the one from the history.
+
 ## Tests
 
 `tests/widget_test.py` loads a widget folder in a headless browser with sample data (`tests/fixtures/demo.json`) and checks layout, team shading and multi-team cards, the 1/1 status menu and the Pulls changes it makes, the Status filter, watchlists and the set switcher, at desktop and phone widths. It also runs the widget inside a frame with a stand-in Grist API. It runs one group of checks per processor at a time; set `JOBS` to another number, such as `JOBS=1` to run them one by one.

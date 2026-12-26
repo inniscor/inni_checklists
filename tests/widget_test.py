@@ -919,6 +919,44 @@ def test_checklist_and_ones(browser, w):
     pg.close()
 
 
+def test_pull_history(browser):
+    """Every status change is kept in Pull_History, and Undo brings back the date a pull was reported (#189)."""
+    if "Pull_History" not in WIDGET.read_text(): return  # up to v21
+    old = 1700000000
+    for off, start in ((False, "Pulled"), (True, "Off market")):
+        for has in (True, False):
+            for date in (old, None):
+                d = copy.deepcopy(DEMO)
+                P = d["Pulls"]
+                P["id"], P["Card_Key"], P["Parallel_Key"], P["Off_Market"], P["Reported_At"] = [1], [3], [9], [off], [date]
+                if has: d["Pull_History"] = {"id": []}
+                pg = demo_page(browser, "ones", demo=d)
+                pg.click('.ghead:has-text("Base")')
+                pg.click('[data-status="3:9"]'); pg.click('.mi[data-set="live"]')
+                pg.wait_for_selector(".tundo")
+                gone = not pull_rows(pg, 3, 9)[0]
+                pg.click(".tundo"); pg.wait_for_timeout(120)
+                rows, P = pull_rows(pg, 3, 9)
+                name = f"history: {start}, date {date}, {'with' if has else 'without'} the table"
+                check(f"{name}: Live, then Undo, restores the status and its date",
+                      gone and len(rows) == 1 and P["Off_Market"][rows[0]] is off and P["Reported_At"][rows[0]] == date)
+                H = pg.evaluate("() => window.DEMO_DATA.Pull_History || null")
+                if has:
+                    check(f"{name}: both changes are kept", list(zip(H["Card_Key"], H["Parallel_Key"], H["From_Status"], H["To_Status"], H["Reported_At"]))
+                          == [(3, 9, start, "Live", date), (3, 9, "Live", start, date)])
+                else:
+                    check(f"{name}: nothing else is written", H is None)
+                pg.close()
+    # A failure that doesn't say whether the table is there: the status stays as it was.
+    pg = demo_page(browser, "ones")
+    pg.evaluate("() => Object.defineProperty(window.DEMO_DATA, 'Pull_History', { get() { throw new Error('Connection lost'); } })")
+    pg.click('.ghead:has-text("Base")')
+    pg.click('[data-status="3:9"]'); pg.click('.mi[data-set="pulled"]'); pg.wait_for_timeout(120)
+    check("history: when it can't be checked, nothing is written and the status goes back",
+          not pull_rows(pg, 3, 9)[0] and pg.inner_text('[data-status="3:9"]').strip() == "Live" and pg.query_selector(".tundo") is None)
+    pg.close()
+
+
 def test_without_off_market(browser):
     d = copy.deepcopy(DEMO)
     del d["Pulls"]["Off_Market"]
@@ -1714,9 +1752,10 @@ def test_in_grist_frame(browser):
           fetchTable: async (t) => {{
             if (t === '_grist_Views') return {{ id: [10, 12, 3], name: ['Checklist', 'Breakdown', 'Cards'] }};
             if (t === '_grist_Pages') return {{ id: [1, 2, 3], viewRef: [10, 12, 3] }};
+            if (t === 'Pull_History') throw new Error(localStorage.getItem('test:history'));
             if (!DATA[t]) throw new Error('no table ' + t); return DATA[t]; }},
           getAccessToken: async () => localStorage.getItem('test:wait') ? new Promise(() => {{}}) : ({{ token: 'tok', baseUrl: 'https://docs.example.com/api/docs/' + AT }}),
-          getDocName: async () => DOC, applyUserActions: async () => {{}} }} }};
+          getDocName: async () => DOC, applyUserActions: async (a) => {{ (window.sent ||= []).push(a); }} }} }};
         const realFetch = window.fetch;
         window.fetch = (u, o) => String(u).startsWith('https://docs.example.com/api/docs/')
           ? Promise.resolve(API_OK ? new Response(JSON.stringify({{ id: DOC, name: 'Checklist Sandbox', urlId: DOC.slice(0, 12) }})) : new Response('denied', {{ status: 403 }}))
@@ -1754,6 +1793,16 @@ def test_in_grist_frame(browser):
                 pg.reload(); pg.wait_for_timeout(500); frame = pg.frames[1]
                 check(f"in Grist, before it answers: {'the owner of last time has Breaks in the row' if mark else 'nobody else has'}", (frame.query_selector("#row-breaks") is not None) == bool(mark) and frame.query_selector("#row-checklists") is not None)
             frame.evaluate("() => localStorage.removeItem('test:wait')"); pg.reload(); pg.wait_for_timeout(700); frame = pg.frames[1]
+        if api_ok and not short and "Pull_History" in WIDGET.read_text():
+            # Grist's answers for an editor who may not read the table, and for a document without it.
+            for reply, tables in (("Blocked by table read access rules", ["Pulls", "Pull_History"]), ("[Sandbox] KeyError 'Pull_History'", ["Pulls"])):
+                frame.evaluate("(r) => { localStorage.setItem('test:history', r); localStorage.setItem('cl:view', '{\"groupBy\":\"subset\"}'); }", reply)
+                pg.reload(); pg.wait_for_timeout(700); frame = pg.frames[1]
+                frame.click("#tab-ones")
+                if not frame.is_visible('[data-status="3:9"]'): frame.click('.ghead:has-text("Base")')
+                frame.click('[data-status="3:9"]'); frame.click('.mi[data-set="pulled"]'); pg.wait_for_timeout(120)
+                sent = frame.evaluate("() => (window.sent || []).map((c) => c.map((a) => a[1]))")
+                check(f"in Grist, {reply!r}: one call writes {tables} ({sent})", sent == [tables])
         if api_ok and not short:
             check("in Grist: the shared stats file loads from beside the widget", frame.evaluate("() => !!window.SetStats"))
             check("in Grist: no Break link", frame.query_selector("#tab-go-break") is None)
@@ -1908,6 +1957,7 @@ def main():
     print(f"Testing {WIDGET.relative_to(ROOT)}", flush=True)
     groups = [(f"checklist and 1/1s at {w}px", test_checklist_and_ones, (w,)) for w in (760, 390)] + [
         ("doc without Off_Market", test_without_off_market, ()),
+        ("history of 1/1s", test_pull_history, ()),
         ("team shading and multi-team cards", test_teams, ()),
         ("national teams", test_national_teams, ()),
         ("watchlists", test_watchlists, ()),

@@ -4,6 +4,27 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+### Requires
+A set without this table works as before, and keeps no history.
+
+- **A table `Pull_History`:**
+
+  | Column | Type |
+  |---|---|
+  | `Card_Key` | Reference to Cards |
+  | `Parallel_Key` | Reference to Parallels |
+  | `From_Status`, `To_Status` | Choice: Live, Pulled, Off market |
+  | `Reported_At` | DateTime, America/Los_Angeles |
+  | `Changed_At` | DateTime, America/Los_Angeles. Trigger formula `NOW()`, applied to new records |
+
+- **An access rule on `Pull_History`,** all columns: when `user.Access != OWNER`, allow Create and deny Read, Update and Delete. Add it right after the table: until it's there, only the owner can change a 1/1's status.
+
+### Changed
+- **Every change to a 1/1's status is kept** (#189) in `Pull_History`, including a pull set back to Live, with the date it was reported. The status and its history are saved together. [Restoring a 1/1](../README.md#restoring-a-11) covers putting one back.
+
+### Fixed
+- **Undo keeps the date a pull was reported** (#189).
+
 ## v21 — 2026-12-25
 
 **No doc changes are needed.**
