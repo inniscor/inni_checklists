@@ -18,6 +18,7 @@ Soccer card checklists: the data is in Grist, one document per set. The widgets 
 | `nav/v1/`, … | Released and frozen. `nav/latest/` is generated, like the widgets' |
 | `checklists/dev/` | The page listing every set, at `/checklists/dev/` |
 | `checklists/v1/`, … | Released and frozen. The live page, `/checklists/`, is made from the one named in `checklists/LATEST` |
+| `extension/` | The Chrome extension that reads sales from Whatnot, for Break. Raise `version` in its `manifest.json` with each change. See [Whatnot extension](README.md#whatnot-extension) |
 | `shared/dev/` | Changes to what the checklists and Break share go here, such as the cards, the values and the watchlists. They reach every dev page, so run the tests of all three. See [Shared files](README.md#shared-files) |
 | `shared/v1/`, … | Released and frozen |
 | `versions.json` | Which version of each component (the navigation, and the shared files) the live and dev pages load. The build writes them into the pages' script tags. The live version of each page is in `widgets/LATEST`, `break/LATEST` and `checklists/LATEST`. See [Which components each page loads](README.md#which-components-each-page-loads) |
@@ -28,6 +29,7 @@ Soccer card checklists: the data is in Grist, one document per set. The widgets 
 pip install playwright && python3 -m playwright install chromium
 python3 tests/widget_test.py        # widgets/dev, about 1 minute
 python3 tests/break_page_test.py    # break/dev
+python3 tests/extension_test.py     # extension, with break/dev
 python3 tests/nav_test.py           # nav/dev
 python3 tests/checklists_page_test.py  # checklists/dev
 python3 tests/versions_test.py      # versions.json and the site's build

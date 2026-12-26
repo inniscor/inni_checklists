@@ -165,6 +165,20 @@ Break is released apart from the widgets, in the same way:
 
 **To roll back,** change `break/LATEST` to the previous version. Going back to v3 or earlier takes another step: see [Older versions](#older-versions).
 
+### Whatnot extension
+`extension/` is a Chrome extension that brings the sales of a Whatnot show into a break being sold on the Break page. It runs on every page under `/break/`, dev and live.
+
+| File | What it does |
+|---|---|
+| `background.js` | Holds the seller's token and asks Whatnot's Seller API for shows and orders. It only reads. The messages it answers are listed at its top |
+| `bridge.js` | Carries messages between the Break page and `background.js` |
+| `token.html`, `token.js` | Where the token is entered or removed |
+| `break/dev/lib/whatnot.js` | Break's side: the show, the matching and Unmatched. What came in is saved with the run, as `sync` |
+
+**To install it,** open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick the `extension` folder. Then reload Break. **To enter the token,** press the extension's button in Chrome's toolbar. The token is a personal access token from Whatnot's developer dashboard, with read access to orders and shows.
+
+**To change it,** edit `extension/`, raise `version` in `manifest.json`, and run `python3 tests/extension_test.py`. Whoever has it installed replaces the folder and presses its reload button in `chrome://extensions`. Never pass the token or a buyer's details to the page: scripts on the page can read what it gets.
+
 ### Navigation
 `nav/` is the header, its row of tabs, and the menus and sheets that open over a page. It has its own versions.
 

@@ -379,6 +379,68 @@ def test_copy_spots(browser, base):
     check("copy spots: waits for a price", offered(down) == 0); pg.context.close()
 
 
+STAND_IN = """
+  // Answers as the extension does (extension/bridge.js), from window.wn, which the test changes.
+  window.wn = { token: true, error: null, asked: [], shows: [{ id: 'S2', title: 'Next week', status: 'scheduled', at: 1.7e12, created: 1 }, { id: 'S1', title: 'Friday mixer', status: 'live', at: 1.7e12, created: 5 }], orders: [], hold: false };
+  window.addEventListener('message', (e) => { const m = e.data; if (!m || m.brt !== 'ask') return; wn.asked.push([m.what, m.args]);
+    const say = (x) => window.postMessage({ brt: 'answer', id: m.id, ...x }, '*'), known = new Set((m.args || {}).known || []);
+    if (wn.error && m.what !== 'hello') return say({ ok: false, error: wn.error, detail: wn.detail });
+    say({ ok: true, value: { hello: { version: '1', token: wn.token }, shows: wn.shows, sales: { top: wn.orders.length ? wn.orders.at(-1).id : null, orders: wn.orders.filter((o) => !known.has(o.id)) }, token: null }[m.what] }); });
+"""
+
+
+def test_whatnot(browser, base):
+    """The sales of a Whatnot show, through a stand-in for the extension."""
+    data = stand_ins(); ctx = browser.new_context(viewport={"width": 1100, "height": 900}); ctx.add_init_script(STAND_IN)
+    pg = open_page(browser, base, data, keep=ctx)
+    order = lambda n, title, price, at=0: pg.evaluate("([n, t, p, a]) => { wn.orders.push({ id: 'o' + n, at: 1.7e12 + (a || n) * 60000, items: [{ id: 'i' + n, title: t, price: p }] }); }", [n, title, price, at])
+    poll = lambda: [pg.evaluate("Whatnot.poll()"), pg.wait_for_timeout(60)]
+    run = lambda: next(r for r in json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"] if not r.get("finished"))
+    state = lambda: {s["name"]: (s["price"] if s["state"] == "sold" else s["state"]) for s in run()["spots"]}
+    odd = lambda: pg.locator("#wnlist .rrow b:first-child").all_text_contents()
+    pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#fee", "11.5"); names = list(costs(pg))
+    for n in ("Angel City FC", "Portland Thorns FC"): pg.locator(f'#list [data-selspot="{n}"]').check()
+    pg.click("#eadd"); pg.fill("#ename", "West - Others"); pg.click("#ecreate"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#wshow:not([disabled])")
+    check("whatnot: the shows are offered, live ones first", pg.locator("#wshow optgroup").evaluate_all("(x) => x.map((g) => g.label)") == ["Live", "Scheduled"] and "Friday mixer" in pg.text_content("#wshow"))
+
+    order(1, "NWSL Mixer PYT - Gotham FC", 56); order(2, "Rodman auto /25", 80); order(3, "NWSL Mixer PYT – west -  others", 30); pg.select_option("#wshow", "S1"); pg.wait_for_selector("#wstop"); pg.wait_for_timeout(150)
+    got = state(); check(f"whatnot: orders sell the spots they name, a custom one with a dash included ({got})", got["Gotham FC"] == 56 and got["West - Others"] == 30 and got["Washington Spirit"] == "open")
+    check("whatnot: at the order's time, with fees", [s["at"] for s in run()["spots"] if s["name"] == "Gotham FC"] == [1.7e12 + 60000] and "No fees" not in pg.text_content("#rsold") and "$86" in pg.text_content(".rbig"))
+    check(f"whatnot: an order that names no spot is unmatched ({odd()})", odd() == ["Rodman auto /25"] and "1" in pg.text_content("#wnlist h2 small"))
+    check("whatnot: the show and when it synced", re.search(r"Friday mixer\s*Synced \d+:\d\d [AP]M", pg.text_content("#wnhead")) is not None)
+    poll(); check("whatnot: asked again, it says what it has and nothing is counted twice", pg.evaluate("wn.asked.at(-1)") == ["sales", {"show": "S1", "since": 5, "to": "o3", "known": ["o1", "o2", "o3"]}] and state() == got and len(run()["sync"]["items"]) == 3)
+
+    # By hand, undone and dismissed.
+    i = next(k for k, s in enumerate(run()["spots"]) if s["name"] == "Washington Spirit"); sell(pg, i, 200); order(4, "NWSL Mixer PYT - Washington Spirit", 210); poll()
+    check(f"whatnot: a spot sold by hand keeps its price, and its order is unmatched ({odd()})", state()["Washington Spirit"] == 200 and odd() == ["NWSL Mixer PYT - Washington Spirit", "Rodman auto /25"])
+    pg.click("#rsold .rrow:has-text('Gotham FC')"); pg.click("#rback"); poll()
+    check("whatnot: a sale that's undone stays undone, with its order unmatched", state()["Gotham FC"] == "open" and "NWSL Mixer PYT - Gotham FC" in odd())
+    pg.click("#wnlist .rrow:has-text('Gotham FC')"); check("whatnot: opened, it has the spot it names, and only those not sold", pg.locator("#wspot option:checked").text_content() == "Gotham FC" and "Washington Spirit" not in pg.text_content("#wspot"))
+    pg.click("#wsold"); check("whatnot: given its spot by hand", state()["Gotham FC"] == 56 and "Gotham FC" not in str(odd()))
+    pg.click("#wnlist .rrow:has-text('Rodman')"); check("whatnot: a spot has to be chosen for one that names none", pg.is_disabled("#wsold")); pg.click("#woff")
+    check("whatnot: dismissed, it's gone", odd() == ["NWSL Mixer PYT - Washington Spirit"]); pg.click(".tundo"); check("whatnot: and Undo brings it back", "Rodman auto /25" in odd())
+    pg.click("#wnlist .rrow:has-text('Rodman')"); pg.click("#woff"); poll(); pg.reload(); pg.wait_for_selector("#wstop"); pg.evaluate("wn.orders = []"); poll()
+    check("whatnot: all of it is still so after a reload", odd() == ["NWSL Mixer PYT - Washington Spirit"] and state()["Gotham FC"] == 56 and pg.evaluate("wn.asked.findLast((x) => x[0] === 'sales')[1].known.length") == 4)
+
+    # Something going wrong.
+    pg.evaluate("wn.error = 'net'"); poll(); check("whatnot: says when it can't be reached", "Whatnot unreachable" in pg.text_content("#wnhead") and pg.is_visible("#wstop"))
+    pg.evaluate("wn.error = 'scope'; wn.detail = 'read:orders'"); poll(); check("whatnot: names a permission that's missing", "Missing permission: read:orders" in pg.text_content("#wnhead"))
+    pg.evaluate("wn.error = 'token'; wn.token = false"); poll(); check("whatnot: asks for a token when it's refused", "Token refused" in pg.text_content("#wnhead")); pg.click("#wtoken"); pg.wait_for_timeout(60); check("whatnot: which the extension takes", pg.evaluate("wn.asked.at(-1)[0]") == "token")
+    pg.evaluate("wn.error = null; wn.token = true; window.dispatchEvent(new Event('focus'))"); pg.wait_for_selector("#wstop"); pg.wait_for_timeout(100); check("whatnot: and goes on once there's one", "Synced" in pg.text_content("#wnhead"))
+    pg.click("#wstop"); pg.wait_for_selector("#wshow"); n = pg.evaluate("wn.asked.filter((x) => x[0] === 'sales').length"); poll(); check("whatnot: Stop sync stops it, and Unmatched goes", pg.evaluate("wn.asked.filter((x) => x[0] === 'sales').length") == n and odd() == [])
+    pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); check("whatnot: not on a finished break", not pg.is_visible("#rsync")); pg.close()
+
+    # Two breaks in one show, and a phone.
+    pg = open_page(browser, base, data, keep=ctx); pg.set_viewport_size({"width": 320, "height": 800}); pg.click("#bmenu"); pg.click('.breakmenu [data-key="copy"]'); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#wshow:not([disabled])")
+    order(1, "Break 1 - Gotham FC", 50); order(2, "Break 2 - Gotham FC", 70); order(3, "Break 2 - Washington Spirit", 90, 1); pg.select_option("#wshow", "S1"); pg.wait_for_selector("#wlisting")
+    check(f"whatnot: two listings, so nothing sells until one is chosen ({odd()})", set(state().values()) == {"open"} and len(odd()) == 3 and pg.locator("#wlisting option").all_text_contents() == ["Choose", "Break 1 · 1", "Break 2 · 2"])
+    pg.select_option("#wlisting", label="Break 1 · 1"); check("whatnot: the chosen listing's orders sell", state()["Gotham FC"] == 50 and state()["Washington Spirit"] == "open" and len(odd()) == 2)
+    pg.select_option("#wlisting", label="Break 2 · 2"); check(f"whatnot: another choice replaces them ({state()})", state()["Gotham FC"] == 70 and state()["Washington Spirit"] == 90 and odd() == ["Break 1 - Gotham FC"])
+    pg.click("#wnlist .rrow"); check("whatnot: fits a phone", pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and all(h >= 44 for h in pg.locator("#rsync :is(select, button)").evaluate_all("(x) => x.map((y) => Math.round(y.getBoundingClientRect().height))")))
+    pg.context.close()
+    pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); check("whatnot: without the extension, nothing of it shows", not pg.is_visible("#rsync")); pg.context.close()
+
+
 def test_costs(browser, base):
     """Every cost is the same in every version: a change to the shared files must not move one unnoticed."""
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); add_box(pg, "Crown Royale Hobby Box", 4, 110); pg.click("#esave"); pg.wait_for_timeout(150)
@@ -923,7 +985,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -934,7 +996,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_target, test_take_out, test_copy_spots, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_target, test_take_out, test_copy_spots, test_whatnot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
