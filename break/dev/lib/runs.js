@@ -7,6 +7,7 @@
 // asking price (20% over, fixed) and a note, and is one of:
 //   open    for sale
 //   sold    for a price, the asking price unless changed; free: a sale with no fees, such as one made by hand
+//           bundle: an id that the spots sold together for one price share. They're one entry in the sold list, and undone together
 //   kept    taken off the sale: unsold, as one still open when the break finishes is
 //   spread  only in runs from before v7: removed, its target spread over the spots that were open at the time
 // Those spreads are kept as a list of moves replayed from the starting targets, so they can be undone and the targets still
@@ -63,6 +64,9 @@
     spots.forEach((s, i) => { if (s.state === 'spread' && !moves.some((m) => m.from === i)) s.state = 'kept'; });
     const y = r && r.sync, sync = y && y.show && y.show.id ? { on: !!y.on, show: { id: text(y.show.id, 80), title: text(y.show.title, 200), created: Number(y.show.created) || 0 }, listing: typeof y.listing === 'string' ? text(y.listing, 300) : null, top: y.top ? text(y.top, 80) : null,
       items: (Array.isArray(y.items) ? y.items : []).filter((x) => x && x.id).map((x) => ({ id: text(x.id, 80), order: text(x.order, 80), title: text(x.title, 300), price: amount(x.price), at: Number(x.at) || 0, spots: (Array.isArray(x.spots) ? x.spots : [x.spot]).filter((i, k, all) => ok(i) && spots[i].state === 'sold' && all.indexOf(i) === k), ...(x.hand ? { hand: true } : {}), ...(x.off ? { off: true } : {}), ...(x.wait ? { wait: true } : {}) })) } : null;
+    // The spots sold together. An order that sold several before bundles were kept makes them one.
+    const mark = (i) => { const b = r.spots[i] && r.spots[i].bundle, x = sync && sync.items.find((y) => y.spots.length > 1 && y.spots.includes(i)); return b ? text(b, 90) : x ? 'o' + x.id : ''; }, marks = spots.map((s, i) => s.state === 'sold' ? mark(i) : '');
+    spots.forEach((s, i) => { if (marks[i] && marks.filter((m) => m === marks[i]).length > 1) s.bundle = marks[i]; });
     const p = r && r.plan, plan = p && amount(p.boxes) + amount(p.other) > 0 ? { boxes: amount(p.boxes), other: amount(p.other), goal: amount(p.goal), fee: Math.min(90, amount(p.fee)) } : null;
     return { id: text(r && r.id, 40) || newId(), breakId: text(r && r.breakId, 40), name: text(r && r.name, 60) || 'Break', set: text(r && r.set, 120), boxes: text(r && r.boxes, 300),
       products: Array.isArray(r && r.products) ? r.products.map(Number).filter(Number.isInteger) : null,
@@ -124,18 +128,21 @@
     own().list.push(r); own().current = r.id; clearSel(); commit();
   }
   const pick = (id) => { if (own().current === id) return; own().current = id; clearSel(); commit(); };
-  function sell(r, idx, total, free) { const c = costsOf(r), p = split(total, idx.map((i) => ask(c[i]))); const at = Date.now(); idx.forEach((i, k) => { Object.assign(r.spots[i], { state: 'sold', price: p[k], at }); if (free) r.spots[i].free = true; }); }
-  // One price for some spots, shared between them as sell does.
-  function sellAt(r, idx, price, at) { sell(r, idx, amount(price)); for (const i of idx) r.spots[i].at = at; }
-  // The Whatnot order that sold a spot along with others.
-  const shared = (r, i) => r.sync && r.sync.items.find((x) => x.spots.length > 1 && x.spots.includes(i));
+  // One price for some spots, shared between them by their asking prices.
+  const shareOut = (r, idx, total) => { const c = costsOf(r); return split(total, idx.map((i) => ask(c[i]))); };
+  // The spots sold together with this one, itself included.
+  const bundleOf = (r, i) => r.spots[i].bundle ? r.spots.map((_, k) => k).filter((k) => r.spots[k].bundle === r.spots[i].bundle) : [i];
+  // A bundle's note is kept on its first spot.
+  function bundle(r, idx) { const id = newId(), [first, ...rest] = [...idx].sort((a, b) => a - b), notes = [first, ...rest].map((i) => r.spots[i].note).filter(Boolean); for (const i of idx) r.spots[i].bundle = id; for (const i of rest) r.spots[i].note = ''; r.spots[first].note = notes.join(' · ').slice(0, 500); }
+  function sell(r, idx, total, free) { const p = shareOut(r, idx, total); const at = Date.now(); idx.forEach((i, k) => { Object.assign(r.spots[i], { state: 'sold', price: p[k], at }); if (free) r.spots[i].free = true; }); }
+  // For one Whatnot order: several spots are a bundle.
+  function sellAt(r, idx, price, at) { sell(r, idx, amount(price)); for (const i of idx) r.spots[i].at = at; if (idx.length > 1) bundle(r, idx); }
   // Take spots off the sale, as unsold.
   function removeSpots(r, idx) { for (const i of idx) r.spots[i].state = 'kept'; }
-  // A Whatnot order whose sale is undone is unmatched again, so every spot it sold goes back. Returns how many went.
+  // A Whatnot order whose sale is undone is unmatched again, and a bundle goes back whole.
   function putBack(r, some) {
-    const idx = [...some]; if (r.sync) for (const x of r.sync.items) if (x.spots.some((i) => idx.includes(i))) { for (const i of x.spots) if (!idx.includes(i)) idx.push(i); x.spots = []; delete x.hand; }
-    for (const i of idx) { r.spots[i].state = 'open'; r.spots[i].price = 0; delete r.spots[i].free; } r.moves = r.moves.filter((m) => !idx.includes(m.from));
-    return idx.length;
+    const idx = [...new Set(some.flatMap((i) => bundleOf(r, i)))]; if (r.sync) for (const x of r.sync.items) if (x.spots.some((i) => idx.includes(i))) { for (const i of x.spots) if (!idx.includes(i)) idx.push(i); x.spots = []; delete x.hand; }
+    for (const i of idx) { r.spots[i].state = 'open'; r.spots[i].price = 0; delete r.spots[i].free; delete r.spots[i].bundle; } r.moves = r.moves.filter((m) => !idx.includes(m.from));
   }
 
   // ---------- what's selected and asked ----------
@@ -170,7 +177,7 @@
     const clear = `<button class="ex" id="rclear" aria-label="Clear selection" title="Clear selection">${X}</button>`;
     let h = '';
     if (n) h = what(name, `Target ${usd(ui.free ? idx.reduce((a, i) => a + goalOf(r, { free: true }, c[i]), 0) : cost)}`, r.plan && r.plan.goal && r.type === 'player' ? `<span class="rphone"> · Break even ${usd(Math.ceil(part(r, cost, ui.free ? spentOf : evenOf)))}</span>` : '')
-      + `<span class="rfor"><label class="rpl" for="rprice">Sold for</label><input id="rprice" class="rprice" inputmode="decimal" autocomplete="off" value="${esc(usd(asking))}"></span>${feeBox('rfee', r, ui.free)}<button class="ego" id="rsell">Sold</button><button id="rrem">Remove</button>` + clear;
+      + `<span class="rfor"><label class="rpl" for="rprice">Sold for</label><input id="rprice" class="rprice" inputmode="decimal" autocomplete="off" value="${esc(usd(asking))}"></span>${feeBox('rfee', r, ui.free)}<button class="ego" id="rsell">Sold</button>${n > 1 ? '<button id="rbundle">Bundle</button>' : ''}<button id="rrem">Remove</button>` + clear;
     // Redrawn only when it changes, so a price being typed keeps its text and focus.
     if (h !== ui.bar || !$('#rsel').innerHTML) {
       const typed = $('#rprice') && ui.of === idx.join() ? $('#rprice').value : null;
@@ -193,13 +200,13 @@
     $('#rmoney').innerHTML = moneyHtml(r, t);
     const match = matcher(view.q), inState = (st) => r.spots.map((_, i) => i).filter((i) => r.spots[i].state === st && match(r.spots[i]));
     const row = (i) => {
-      const s = r.spots[i], open = ui.row === i, sold = s.state === 'sold';
-      const from = sold && shared(r, i), small = [sold ? usd(s.price) + (from ? ` of ${usd(from.price)}` : '') : '', s.free ? 'No fees' : '', s.note ? esc(s.note) : ''].filter(Boolean).join(' · '), v = sold ? gap(s.price - goalOf(r, s, c[i])) : usd(s.state === 'kept' ? paid[i] : c[i]);
-      return `<li${open ? ' class="on"' : ''}><button class="rrow" data-rrow="${i}" aria-expanded="${open}"><i style="background:${esc(s.color)}" aria-hidden="true"></i><span><b>${esc(s.name)}</b>${small ? `<small${s.note ? ' class="rnotet"' : ''}>${small}</small>` : ''}</span><b class="rv">${v}</b></button>${open ? `<div class="redit">
-        ${sold ? `<label for="rsoldfor">Sold for</label><input id="rsoldfor" inputmode="decimal" autocomplete="off" value="${esc(usd(s.price))}">${feeBox('rsoldfee', r, s.free)}` : ''}<label for="rnotein">Note</label><textarea id="rnotein" rows="2" maxlength="500">${esc(s.note)}</textarea>
+      const s = r.spots[i], open = ui.row === i, sold = s.state === 'sold', all = sold ? bundleOf(r, i) : [i], many = all.length > 1, sum = (f) => all.reduce((a, k) => a + f(k), 0), over = (k) => r.spots[k].price - goalOf(r, r.spots[k], c[k]), price = sum((k) => r.spots[k].price);
+      const small = [sold ? usd(price) : '', many ? plural(all.length, 'spot') : '', s.free ? 'No fees' : '', s.note ? esc(s.note) : ''].filter(Boolean).join(' · '), v = sold ? gap(sum(over)) : usd(s.state === 'kept' ? paid[i] : c[i]);
+      return `<li${open ? ' class="on"' : ''}><button class="rrow${many ? ' many' : ''}" data-rrow="${i}" aria-expanded="${open}"><i style="background:${many ? `linear-gradient(${all.map((k, n) => `${esc(r.spots[k].color)} ${100 * n / all.length}% ${100 * (n + 1) / all.length}%`).join(', ')})` : esc(s.color)}" aria-hidden="true"></i><span>${all.map((k) => `<b>${esc(r.spots[k].name)}</b>`).join('')}${small ? `<small${s.note ? ' class="rnotet"' : ''}>${small}</small>` : ''}</span><b class="rv">${v}</b></button>${open ? `<div class="redit">${many ? `<table class="rparts"><tbody>${all.map((k) => `<tr><th scope="row">${esc(r.spots[k].name)}</th><td>${usd(r.spots[k].price)}</td><td>${gap(over(k))}</td></tr>`).join('')}</tbody></table>` : ''}
+        ${sold ? `<label for="rsoldfor">Sold for</label><input id="rsoldfor" inputmode="decimal" autocomplete="off" value="${esc(usd(price))}">${feeBox('rsoldfee', r, s.free)}` : ''}<label for="rnotein">Note</label><textarea id="rnotein" rows="2" maxlength="500">${esc(s.note)}</textarea>
         <div><button class="bbtn" id="rback">${sold ? 'Undo sale' : 'Put back'}</button><button class="bbtn dark" id="rdone">Done</button></div></div>` : ''}</li>`;
     };
-    const sold = inState('sold').sort((a, b) => r.spots[b].at - r.spots[a].at || a - b), group = (l, idx) => idx.length ? `${l ? `<h3>${l}</h3>` : ''}<ul>${idx.map(row).join('')}</ul>` : '';
+    const sold = [...new Set(inState('sold').map((i) => bundleOf(r, i)[0]))].sort((a, b) => r.spots[b].at - r.spots[a].at || a - b), group = (l, idx) => idx.length ? `${l ? `<h3>${l}</h3>` : ''}<ul>${idx.map(row).join('')}</ul>` : '';
     // The field being typed in keeps its text, focus and cursor when the list is redrawn.
     const el = document.activeElement, at = el && el.closest('.redit') && el.id && /^(INPUT|TEXTAREA)$/.test(el.tagName) && el.type !== 'checkbox' ? [el.id, el.value, el.selectionStart, el.selectionEnd] : null;
     // The unsold spots are a line under the sold ones, which opens to list them.
@@ -285,10 +292,10 @@
   const focus = (s) => { const el = $(s); if (el) { el.focus({ preventScroll: true }); if (el.select && el.type !== 'checkbox') el.select(); } };
   // After a sale or removal the search box is ready for the next team.
   function finishChange() { clearSel(); commit(); focus('#q'); }
-  function trySell() {
+  function trySell(together) {
     const r = active(), v = parse($('#rprice').value);
     if (v == null) { host.toast('Enter a price, like $120'); focus('#rprice'); return; }
-    sell(r, [...ui.sel], v, ui.free); finishChange();
+    const idx = [...ui.sel]; sell(r, idx, v, ui.free); if (together) bundle(r, idx); finishChange();
   }
   function click(e) {
     const r = active(); if (!r) return false;
@@ -302,11 +309,12 @@
     if (is('#rdelyes')) { const s = own(); s.list = s.list.filter((x) => x !== r); s.current = null; clearSel(); commit(); focus('#bmenu'); return true; }
     if (is('[data-rno]')) { const was = ui.asking; ui.asking = null; redraw(); focus(was === 'delete' ? '#rdel' : '#rfinish'); return true; }
     if (is('#rfee')) { ui.free = !ui.free; redraw(); focus('#rfee'); return true; }
-    if (is('#rsoldfee')) { const x = r.spots[ui.row]; if (x.free) delete x.free; else x.free = true; commit(); focus('#rsoldfee'); return true; }
+    if (is('#rsoldfee')) { const free = !r.spots[ui.row].free; for (const i of bundleOf(r, ui.row)) if (free) r.spots[i].free = true; else delete r.spots[i].free; commit(); focus('#rsoldfee'); return true; }
     if (is('#rsell')) { trySell(); return true; }
+    if (is('#rbundle')) { trySell(true); return true; }
     if (is('#rrem')) { removeSpots(r, [...ui.sel]); finishChange(); return true; }
     if (is('[data-rrow]')) { const i = Number(is('[data-rrow]').dataset.rrow); ui.row = ui.row === i ? null : i; redraw(); if (ui.row == null) focus(`[data-rrow="${i}"]`); else { const n = $('#rnotein'); n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); } return true; }
-    if (is('#rback')) { const n = putBack(r, [ui.row]); ui.row = null; commit(); if (n > 1) host.toast(`${n} sales undone`); focus('#q'); return true; }
+    if (is('#rback')) { putBack(r, [ui.row]); ui.row = null; commit(); focus('#q'); return true; }
     if (is('#rdone')) { closeRow(); return true; }
     if (is('#rmore')) { ui.more = !ui.more; if (!ui.more && r.spots[ui.row] && r.spots[ui.row].state !== 'sold') ui.row = null; redraw(); focus('#rmore'); return true; }
     if (is('#rclear')) { clearSel(); redraw(); focus('#q'); return true; }
@@ -328,7 +336,7 @@
   function input(e) {
     const r = active(), s = r && r.spots[ui.row]; if (!s) return;
     if (e.target.id === 'rnotein') s.note = e.target.value.slice(0, 500);
-    else if (e.target.id === 'rsoldfor') { const v = parse(e.target.value); if (v == null) return; s.price = v; } else return;
+    else if (e.target.id === 'rsoldfor') { const v = parse(e.target.value); if (v == null) return; const all = bundleOf(r, ui.row), p = shareOut(r, all, v); all.forEach((i, k) => { r.spots[i].price = p[k]; }); } else return;
     commit();
   }
   function keydown(e) {
@@ -376,6 +384,9 @@
   .rsold h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 9px 16px; background: var(--sold); color: #fff; font: 800 22px var(--cond); text-transform: uppercase; letter-spacing: .04em; } .rsold h2 small { font: 500 14px var(--body); text-transform: none; letter-spacing: 0; } .rsold h2 b { margin-left: auto; font: inherit; letter-spacing: 0; }
   .rsold h3 { margin: 0; padding: 14px 16px 4px; font-size: 13px; font-weight: 700; color: var(--muted); } .rsold ul { margin: 0; padding: 0; list-style: none; } .rsold li + li { border-top: 1px solid #EFEDE8; }
   .rrow { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 16px; border: 0; background: none; text-align: left; font-size: 15px; color: var(--ink); cursor: pointer; } .rrow:hover { background: #FAF9F6; } .rrow > i { flex: none; width: 6px; height: 26px; border-radius: 3px; } .rrow > span { flex: 1; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; } .rrow span b { font-weight: 600; } .rrow small { display: block; font-size: 13px; color: var(--muted); } .rrow small.rnotet { color: var(--ink); } .rv { font-variant-numeric: tabular-nums; }
+  /* Spots sold together: their colors run down the side, and their parts of the price are listed when it's open. */
+  .rrow.many > i { align-self: stretch; height: auto; margin: 3px 0; } .rrow.many span b { display: block; } .rrow.many .rv { flex: none; }
+  .rparts { width: 100%; margin: 0 0 8px; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; } .rparts :is(th, td) { padding: 5px 0 5px 8px; border-bottom: 1px solid #E3DFD7; font-weight: 400; text-align: right; white-space: nowrap; } .rparts th { padding-left: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; } .rparts td:last-child { font-weight: 600; }
   .rsold li.on { background: #FAF9F6; } .redit { padding: 2px 16px 14px 32px; } .redit label { display: block; margin: 6px 0 3px; font-size: 13px; color: var(--muted); } .redit :is(input, textarea) { width: 100%; box-sizing: border-box; min-height: 40px; padding: 8px 10px; border: 1px solid #8A857A; border-radius: 6px; background: #fff; color: var(--ink); font: 400 16px/1.35 var(--body); resize: vertical; } .redit > div { display: flex; justify-content: space-between; margin-top: 10px; }
   @media (min-width: 900px) {
     #rcols.running { display: grid; grid-template-columns: minmax(0, 1fr) clamp(270px, 29%, 316px); gap: 16px; align-items: start; }
