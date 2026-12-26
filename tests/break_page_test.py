@@ -15,6 +15,7 @@ import copy
 import functools
 import http.server
 import json
+import math
 import os
 import pathlib
 import re
@@ -184,6 +185,90 @@ def test_mixed(browser, base):
     pg.locator("#list .ck").first.check(); pg.click("#rsell")
     check("run: a spot can be sold", "1 of" in pg.text_content("#rsold h2"))
     pg.context.close()
+
+
+def dollars(text):
+    """Every amount in a text, without its sign: "−$1,016.95" → 1016.95."""
+    return [float(x.replace(",", "")) for x in re.findall(r"\$([\d,]+(?:\.\d+)?)", text)]
+
+
+def sell(pg, i, price):
+    """Sells a spot by its place in the run, and returns its name and target."""
+    pg.locator(f'[data-rpick="{i}"]').check(); said = pg.text_content("#rsel .ewhat")
+    pg.fill("#rprice", str(price)); pg.click("#rsell")
+    return said
+
+
+def test_target(browser, base):
+    """The target covers the costs, the profit and the fees on the sales; a run shows the sales against it."""
+    pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150)
+    pg.fill("#goal", "180"); pg.fill("#fee", "11.5"); total, even = 1080 / 0.885, 900 / 0.885
+    said = [pg.text_content(x) for x in ("#beven", "#btotal2", "#feesum", "#goalsum")]
+    check(f"target: break even, the target and the fees ({said})", said == ["$1,017", "$1,220", "$140", "$180"])
+    pg.fill("#price", "50"); check("target: Other costs move break even too", pg.text_content("#beven") == "$1,073" and pg.text_content("#btotal2") == "$1,277"); pg.fill("#price", "")
+    pg.click("#esave"); check("target: the summary names the profit and the fees", "Target profit · $180" in pg.text_content("#bsummary") and "Fees 11.5% · $140" in pg.text_content("#bsummary"))
+    copied = open_page(browser, base, stand_ins()); import_code(copied, export_code(pg)); copied.click("#bedit")
+    check("target: a code carries the profit apart from Other costs", [copied.input_value(x) for x in ("#price", "#goal", "#fee")] == ["", "180", "11.5"]); copied.context.close()
+
+    pg.click("#bstart"); pg.wait_for_selector("#rfinish")
+    run = lambda: json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]
+    t = [s["base"] for s in run()["spots"]]
+    check("run: the spots' targets add up to the break's", sum(t) == 1220)
+    where = lambda k: pg.evaluate("(k) => { const b = document.querySelector('.rfill').getBoundingClientRect(), l = document.querySelector(k).getBoundingClientRect(); return (l.left + l.width / 2 - b.left) / b.width; }", k)
+    lines = where(".rline.even"), where(".rline.goal")
+    check(f"run: the bar has a line at break even and one at the target ({lines})", pg.locator(".rline").count() == 2 and abs(lines[0] / lines[1] - even / total) < 0.01 and [x.strip() for x in pg.locator(".rlab").all_text_contents()] == ["Break even $1,017", "Target $1,220"])
+    check("run: nothing sold, nothing over or under", pg.text_content("#rsold h2").strip() == f"Sold 0 of {len(t)}")
+    pg.locator('[data-rpick="0"]').check(); cut = pg.evaluate("() => { const x = document.querySelector('#rsel .ewhat small'), b = document.querySelector('#toolbar').getBoundingClientRect(), r = x.getBoundingClientRect(); return x.scrollWidth <= x.clientWidth && r.bottom <= b.bottom; }")
+    said = sell(pg, 0, t[0] + 4); check(f"run: a selected spot shows its target and break even ({said})", dollars(said)[0] == t[0] and dollars(said)[1] == math.ceil(t[0] * even / total) and cut)
+    sell(pg, 1, t[1] - 43); sell(pg, 2, t[2])
+    rows = pg.locator("#rsold .rv").all_text_contents()
+    check(f"run: each sold spot is over, under or on its target ({rows})", sorted(rows) == ["$4 over", "$43 under", "On target"])
+    check("run: and the heading adds them up", "$39 under" in pg.text_content("#rsold h2") and dollars(pg.text_content(".rbig")) == [sum(t[:3]) - 39])
+    fill = pg.evaluate("document.querySelector('.rfill .got').getBoundingClientRect().width / document.querySelector('.rfill').getBoundingClientRect().width")
+    check("run: the bar fills with the sales, and its lines stay put", abs(fill / lines[1] - (sum(t[:3]) - 39) / total) < 0.01 and (where(".rline.even"), where(".rline.goal")) == lines)
+    text = pg.text_content("#rside"); check("run: the fees and the profit wait for the record", "ee" not in text.replace("Break even", "") and "rofit" not in text)
+
+    # A kept spot counts at what it cost, and is under the sold ones until it's asked for.
+    pg.locator('[data-rpick="3"]').check(); pg.click("#rrem"); pg.click('[data-how="kept"]'); pg.click("#rremyes")
+    check("kept: a line under the sold spots, which are the only ones listed", pg.locator("#rsold .rrow").count() == 3 and pg.text_content("#rmore").strip() == "1 yours" and "$39 under" in pg.text_content("#rsold h2"))
+    pg.click("#rmore"); own = round(t[3] * 900 / 1220.34)
+    check("kept: it opens to the spot, at its cost", pg.locator("#rsold .rrow").count() == 4 and pg.locator("#rsold .rv").last.text_content() == f"${own}")
+    pg.locator("#rsold .rrow").last.click(); pg.click("#rback"); check("kept: and it can be put back", pg.locator("#rmore").count() == 0 and pg.locator('[data-rpick="3"]').count() == 1)
+    pg.locator('[data-rpick="3"]').check(); pg.click("#rrem"); pg.click('[data-how="kept"]'); pg.click("#rremyes")
+    name = run()["spots"][1]["name"]; pg.locator("#rsold .rrow", has_text=name).click(); pg.click("#rback")
+    check("undo: a sale that fell through leaves the numbers", "$4 over" in pg.text_content("#rsold h2") and pg.locator('[data-rpick="1"]').count() == 1)
+    sell(pg, 1, t[1] - 43)
+    for i in range(4, len(t)): sell(pg, i, t[i])
+    pg.click("#rfinish"); pg.wait_for_selector(".rdoc")
+    rec = dict(pg.evaluate("[...document.querySelector('.rdoc table').rows].map((r) => [r.cells[0].textContent, r.cells[1].textContent])"))
+    amount = lambda k: dollars(rec[k])[0] * (-1 if "−" in rec[k] else 1)
+    sales = sum(t) - t[3] - 39; fees = round(sales * 0.115, 2); kept = next(v for k, v in rec.items() if "kept at cost" in k)
+    check(f"record: sales, fees and boxes come to the cash ({rec})", amount("Collected") == sales and amount("Fees, 11.5%") == -fees and amount("Boxes") == -900 and abs(amount("Cash") - (sales - fees - 900)) < 0.011)
+    check("record: then the profit with the kept spot, beside the target", abs(amount("Profit with kept spots") - amount("Cash") - dollars(kept)[0]) < 0.011 and abs(dollars(kept)[0] - t[3] * 900 / 1220.34) < 0.011 and amount("Target profit") == 180)
+    last = pg.locator(".rspots tr").last.text_content(); check(f"record: the spots' targets, prices and difference are added up ({last})", dollars(last) == [sales + 39, sales, 39] and "under" in last)
+    pg.context.close()
+
+    # From before v7: the profit was typed as Other costs, and a run kept no plan.
+    before = {"id": "a", "name": "Before", "type": "team", "boxes": {f"{ONE.lower()}:prizm black hobby": {"qty": 6, "price": 150}}, "other": 180, "fee": 10, "spots": []}
+    was = {"id": "r1", "breakId": "zz", "name": "Older", "type": "team", "set": "Prizm Black", "boxes": "2 × Prizm Black Hobby", "started": 1766000000000, "finished": None, "moves": [], "spots": [{"name": n, "color": "#336699", "base": 100, "players": [], "state": "open"} for n in ("Aa", "Bb", "Cc")]}
+    pg = open_page(browser, base, stand_ins(), storage={"bk:breaks": {"sets": {"mix": {"name": "", "current": "a", "draft": None, "list": [before]}}}, "cl:runs": {"sets": {"mix": {"current": None, "list": [was]}}}})
+    pg.click("#bedit"); check("before v7: Other costs open as the target profit", [pg.input_value(x) for x in ("#price", "#goal", "#fee")] == ["", "180", "10"] and pg.text_content("#btotal2") == "$1,200" and pg.text_content("#beven") == "$1,000")
+    pg.fill("#price", "20"); pg.click("#esave"); pg.reload(); pg.wait_for_selector("#bedit"); pg.wait_for_function("() => !document.querySelector('main').textContent.includes('Loading…')"); pg.click("#bedit")
+    check("before v7: once saved, Other costs stay Other costs", [pg.input_value(x) for x in ("#price", "#goal")] == ["20", "180"]); pg.click("#ecancel")
+    pg.click("#row-breaks"); pg.locator("#blists", has_text="Older").get_by_text("Older").first.click(); pg.wait_for_selector("#rfinish")
+    check("before v7: a run has the target line only", pg.locator(".rline").count() == 1 and pg.text_content(".rlab") == "Target $300")
+    sell(pg, 0, 90); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); pg.click('[data-how="kept"]'); pg.click("#rremyes"); pg.click("#rfinish"); pg.click("#rfinishyes")
+    text = pg.text_content(".rdoc"); check("before v7: and its record is the one it had", "Break price−$300" in text and "Cash−$210" in text and "With kept spots−$110" in text and "Fees" not in text); pg.context.close()
+
+    # Without a target profit the spots only have to break even: one line. The labels fit at every width.
+    pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
+    check("run: without a target profit the one line is break even", pg.locator(".rline").count() == 1 and pg.text_content(".rlab") == "Break even $900"); pg.context.close()
+    for w in (320, 390, 900, 1280):
+        for goal in ("180", "2500"):
+            pg = open_page(browser, base, stand_ins(), w=w); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", goal); pg.fill("#fee", "11.5")
+            wide = pg.evaluate("document.documentElement.scrollWidth <= innerWidth"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); sell(pg, 0, 5)
+            inside = pg.evaluate("() => { const m = document.querySelector('#rmoney').getBoundingClientRect(); return [...document.querySelectorAll('.rlab')].every((x) => { const r = x.getBoundingClientRect(); return r.left >= m.left && r.right <= m.right; }) && document.documentElement.scrollWidth <= innerWidth; }")
+            check(f"target at {w}px, ${goal}: the fields, the bar and its labels fit", wide and inside); pg.context.close()
 
 
 def test_costs(browser, base):
@@ -728,7 +813,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -739,7 +824,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_target, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

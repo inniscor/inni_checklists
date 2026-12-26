@@ -108,9 +108,10 @@
   .breakbar:has(> .bsummary) { container-type: inline-size; }
   @container (max-width: 760px) { .bsummary { flex-wrap: wrap; } .bsummary .bchips { order: 3; flex: 1 0 100%; } .bsummary .bchips:empty { display: none; } }
   .bsub { font-weight: 600; font-variant-numeric: tabular-nums; }
-  /* Other costs, Fees and the Total: their fields and amounts line up under the boxes' Price and totals. */
+  /* Other costs, Target profit, Fees and the totals: their fields and amounts line up under the boxes' Price and totals. */
   .bcosts { margin-top: 16px; border-top: 1px solid #EFEDE8; } .bcost label { cursor: pointer; } .bcost .bsum { grid-column: 4; } .bcost .money { padding-right: 10px; }
   .btot { display: flex; justify-content: space-between; align-items: baseline; padding-top: 12px; } .btot h2 { margin: 0; font: 800 20px var(--cond); text-transform: uppercase; letter-spacing: .06em; } .btot b { font: 800 30px var(--cond); font-variant-numeric: tabular-nums; }
+  .btot.beven { color: var(--muted); } .btot.beven b { font-size: 20px; font-weight: 700; } .btot.beven + .btot { padding-top: 2px; }
   .baddw { position: relative; width: 260px; max-width: 100%; }
   #badd { width: 100%; height: 36px; padding: 0 10px; border: 1px solid #D6D2C9; border-radius: 6px; font-size: 14px; background: var(--surface); }
   .baddlist { position: absolute; left: 0; right: 0; top: 40px; z-index: 6; margin: 0; padding: 4px 0; list-style: none; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 1px #D6D2C9, 0 10px 24px rgba(0,0,0,.12); }
@@ -222,9 +223,9 @@
   const INFO_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/></svg>';
   // There's no Group by: a break is by team or by player (lib/breaks.js).
   const GROUPS = () => [running() ? Runs.active().type : Breaks.type()];
-  // Spots sort by Cost or A–Z, so their ranks always follow their costs; a saved Autos or Cards sort from the
-  // Breakdown shows here as Cost.
-  const SORTS = ['name', 'value'], sortBy = () => View.sort(SORTS), offered = () => ({ groups: GROUPS(), sorts: SORTS, labels: { value: 'Cost' } });
+  // Spots sort by Target or A–Z, so their ranks always follow their costs; a saved Autos or Cards sort from the
+  // Breakdown shows here as Target.
+  const SORTS = ['name', 'value'], sortBy = () => View.sort(SORTS), offered = () => ({ groups: GROUPS(), sorts: SORTS, labels: { value: 'Target' } });
 
   // ---------- data ----------
   const D = {};
@@ -463,9 +464,11 @@
   //   Boxes        the counted lines only: a price, a Quantity field (type a number; ↑/↓ for one more or fewer), the
   //                line's total and × to remove it (asks first). "Add a box" takes the other products by typing. A box
   //                with no price counts as $0.
-  //   Other costs  a flat amount, always there (owner, Dec 21)
-  //   Fees         a percentage of the boxes and Other costs together, always there
-  //   Total        what the spots split
+  //   Other costs    a flat amount, always there (owner, Dec 21)
+  //   Target profit  a flat amount, always there
+  //   Fees           a percentage of what the spots sell for, always there
+  //   Break even     what the spots have to sell for to pay for the boxes, Other costs and the fees
+  //   Target         the same with the target profit; what the spots split
   const priced = () => D.products.filter((p) => String(p.Product ?? '').trim());
   const LOST = 'Renamed or removed';
   // The break's total, once all of its sets are here.
@@ -489,7 +492,7 @@
       return ids.length !== lines.length ? html : html.replace(`<span class="bchip">${esc(r.boxes)}</span>`, () => lines.map((x, i) => { const [, n, name] = /^(\d+ × )(.*)$/.exec(x) || [0, '', x]; return `<span class="bchip">${n}${boxName(ids[i], name)}</span>`; }).join(''));
     }
     const t = total(), o = Breaks.other();
-    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${boxName(p.id, pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + Breaks.lost().map((x) => `<span class="bchip lost">${x.qty} × ${esc(x.name)} · ${LOST}</span>`).join('') + Breaks.waiting().map((x) => `<span class="bchip">${x.qty} × ${esc(x.name)}</span>`).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}%${t.off ? '' : ` · ${money(t.fees)}`}</span>` : '');
+    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${boxName(p.id, pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + Breaks.lost().map((x) => `<span class="bchip lost">${x.qty} × ${esc(x.name)} · ${LOST}</span>`).join('') + Breaks.waiting().map((x) => `<span class="bchip">${x.qty} × ${esc(x.name)}</span>`).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.goal() != null ? `<span class="bchip">Target profit · ${money(Breaks.goal())}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}%${t.off ? '' : ` · ${money(t.fees)}`}</span>` : '');
     return `<div class="bsum1"><b id="btotal">${total0(t)}</b><small>${typeName(Breaks.type())} · ${boxesOf(t.boxes)}</small></div>
       <div class="bchips">${chips}</div><div class="racts"><button class="bbtn" id="bedit">Edit break</button>${t.price != null ? '<button class="bbtn dark" id="bstart">Start break</button>' : ''}</div>`;
   }
@@ -501,7 +504,8 @@
     const spots = ordered('team').map((r) => { return {
       name: spotLabel(r.name), color: colorOf(r.name), custom: D.customNames.has(r.name), base: cost('team', r.name),
       players: (by.get(r.name) || []).map((p) => [p.name, cost('player', p.name)]) }; }).sort((a, b) => b.base - a.base);
-    const x = { name: Breaks.label(), breakId: Breaks.id(), type: Breaks.type(), set: [...new Set(counted().map((p) => Sets.setOf(p.id).name))].join(' + '), boxes: counted().map((p) => `${Breaks.line(p.id).qty} × ${pname(p)}`).join(', '), products: counted().map((p) => p.id), spots };
+    const x = { name: Breaks.label(), breakId: Breaks.id(), type: Breaks.type(), set: [...new Set(counted().map((p) => Sets.setOf(p.id).name))].join(' + '), boxes: counted().map((p) => `${Breaks.line(p.id).qty} × ${pname(p)}`).join(', '), products: counted().map((p) => p.id), spots,
+      plan: { boxes: total().boxCost, other: Breaks.other(), goal: Breaks.goal(), fee: Breaks.fee() } };
     resetView(); Runs.start(x); $('#q').focus({ preventScroll: true });
   }
   function startEdit(how) {
@@ -524,7 +528,7 @@
       <span class="step"><button type="button" tabindex="-1" data-step="-1" aria-label="One fewer ${name} box">−</button><input class="bqty" inputmode="numeric" autocomplete="off" aria-label="${name} quantity" value="${b.qty}"><button type="button" tabindex="-1" data-step="1" aria-label="One more ${name} box">+</button></span>
       <span class="bsum"></span><button class="brm" data-rm aria-label="Remove ${name}">${XI}</button></div>`;
   }
-  // Other costs and Fees: always shown, so there's nothing to add or remove.
+  // Other costs, Target profit and Fees: always shown, so there's nothing to add or remove.
   const costHtml = (id, name, label, value, pre, post) => `<div class="bline bcost"><label class="bname" for="${id}"><strong>${name}</strong></label>
       <span class="money">${pre ? `<span aria-hidden="true">${pre}</span>` : ''}<input type="text" id="${id}" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="${label}" value="${esc(value)}">${post ? `<span aria-hidden="true">${post}</span>` : ''}</span>
       <span class="bsum" id="${id}sum"></span></div>`;
@@ -578,8 +582,8 @@
       ${lines ? `<div class="bcols" aria-hidden="true"><span></span><span>Price</span><span>Quantity</span><span></span><span></span></div>${lines}` : ''}
       ${more ? `<div class="baddw"><input id="badd" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="baddlist" autocomplete="off" placeholder="+ Add a box" aria-label="Add a box"><ul class="baddlist" id="baddlist" role="listbox" aria-label="Boxes to add" hidden></ul></div>` : ''}
       ${Sets.productsState() === 'bad' ? failedHtml(Sets.failed()) : ''}
-      <div class="bcosts">${costHtml('price', 'Other costs', 'Other costs', fmtPrice(Breaks.other()), '$', '')}${costHtml('fee', 'Fees', 'Fees, percent', fmtPct(), '', '%')}
-        <div class="btot"><h2>Total</h2><b id="btotal2"></b></div></div>
+      <div class="bcosts">${costHtml('price', 'Other costs', 'Other costs', fmtPrice(Breaks.other()), '$', '')}${costHtml('goal', 'Target profit', 'Target profit', fmtPrice(Breaks.goal()), '$', '')}${costHtml('fee', 'Fees', 'Fees, percent of sales', fmtPct(), '', '%')}
+        <div class="btot beven"><span>Break even</span><b id="beven"></b></div><div class="btot"><h2>Target</h2><b id="btotal2"></b></div></div>
       ${Breaks.isNew() ? '' : `<div class="bfoot"><span class="bact">${S.ask === 'delete' ? '<span class="bq">Delete break?</span><button class="link" data-keep>Keep</button><button class="bbtn dark" data-delyes>Delete</button>' : '<button class="link" id="bdelete">Delete break</button>'}</span></div>`}</div>`;
   }
   // Recount the lines and the totals (inputs being typed in aren't redrawn, so they keep focus).
@@ -594,8 +598,8 @@
     const t = total();
     S.price = running() ? null : t.price; S.boxCount = t.boxes;
     const sum = $('#bsummary'); if (sum && !sum.contains(document.activeElement)) sum.innerHTML = summaryHtml();
-    const t2 = $('#btotal2'); if (t2) t2.textContent = total0(t);
-    if ($('#pricesum')) { $('#bboxsum').textContent = t.off ? '$—' : money0(t.boxCost); $('#pricesum').textContent = money0(Breaks.other()); $('#feesum').textContent = t.off && Breaks.fee() != null ? '$—' : money0(t.fees); }
+    const t2 = $('#btotal2'); if (t2) { t2.textContent = total0(t); $('#beven').textContent = t.off ? '$—' : money0(t.even); }
+    if ($('#pricesum')) { $('#bboxsum').textContent = t.off ? '$—' : money0(t.boxCost); $('#pricesum').textContent = money0(Breaks.other()); $('#goalsum').textContent = money0(Breaks.goal()); $('#feesum').textContent = t.off && Breaks.fee() != null ? '$—' : money0(t.fees); }
     const nm = $('#bnamein'); if (nm) nm.placeholder = Breaks.boxLabel();
   }
 
@@ -924,6 +928,7 @@
       if (e.target.id === 'bnamein') { Breaks.setName(e.target.value); return; }
       if (e.target.id !== 'badd') S.order = null;
       if (e.target.id === 'price') Breaks.setOther(parsePrice(e.target.value));
+      else if (e.target.id === 'goal') Breaks.setGoal(parsePrice(e.target.value));
       else if (e.target.id === 'fee') Breaks.setFee(parsePct(e.target.value));
       else if (e.target.id === 'badd') { S.addOpen = true; S.addIdx = 0; addList(); }
       else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) Breaks.setPrice(id, parsePrice(e.target.value)); }
@@ -977,6 +982,7 @@
     });
     bar.addEventListener('focusout', (e) => {
       if (e.target.id === 'price') e.target.value = fmtPrice(Breaks.other());
+      if (e.target.id === 'goal') e.target.value = fmtPrice(Breaks.goal());
       if (e.target.id === 'fee') e.target.value = fmtPct();
       else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) e.target.value = fmtPrice(Breaks.line(id).price); }
       else if (e.target.classList.contains('bqty')) { const id = prodOf(e.target); if (id != null) e.target.value = Breaks.line(id).qty; }

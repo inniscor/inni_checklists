@@ -3,20 +3,24 @@
 // number of times. Runs are kept in this browser (localStorage "cl:runs"), never in the doc; an export code (RN1:)
 // moves one to another browser.
 //
-// Every spot has a cost (its share of the break price), an asking price (20% over, fixed) and a note, and is one of:
+// Every spot has a target price (its share of the break's total, which covers the costs, the target profit and the fees), an
+// asking price (20% over, fixed) and a note, and is one of:
 //   open    for sale
 //   sold    for a price, the asking price unless changed
-//   kept    removed, but counted as the owner's at its cost, as if purchased
-//   spread  removed, its cost spread over the spots that were open at the time
-// Spreads are kept as a list of moves replayed from the starting costs, so any of them can be undone and the costs
-// still add up to the break price. A sold spot's price never moves.
+//   kept    removed, but counted as the owner's at what it cost
+//   spread  removed, its target spread over the spots that were open at the time
+// Spreads are kept as a list of moves replayed from the starting targets, so any of them can be undone and the targets
+// still add up to the break's. A sold spot's price never moves.
 //
-// The money is only what's been collected and what hasn't: fees are part of the break price and aren't tracked here
-// (owner, Dec 21). Left to collect = break price - collected - kept spots' costs.
+// While it sells, a run shows the sales against two lines, break even and the target, and each sold spot against its own
+// target. The fees are only in those prices: they're listed, with the costs and the profit, in the finished record.
+//
+// plan: what the break costs, its target profit and its fees, as they were at the start. A run from before v7 has none: it
+// shows the target line only, its kept spots count at their targets, and its record is the one it had.
 //
 // breakdown.html draws a run on the Break tab in place of the break:
 //   Runs.mount({ doc, toast, changed })      doc(): this doc's id; changed(): redraw everything
-//   Runs.active() → the run shown, or null;  Runs.pick(id|null);  Runs.start({ name, breakId, type, set, boxes, products, spots })
+//   Runs.active() → the run shown, or null;  Runs.pick(id|null);  Runs.start({ name, breakId, type, set, boxes, products, spots, plan })
 //   Runs.list() → [{ id, breakId, name, label, small, current }]
 //   Runs.summaryHtml(menuButton)             the bar above (Export, Finish break; Print and Reopen once finished)
 //   Runs.render({ q, byName, open })         the controls bar (#rmoney, #rsel, #rnote) and the list
@@ -51,9 +55,10 @@
       .filter((m, i, all) => ok(m.from) && m.to.length && spots[m.from].state === 'spread' && all.findIndex((x) => x.from === m.from) === i);
     // A removed spot with nowhere recorded for its cost would lose it: it counts as kept.
     spots.forEach((s, i) => { if (s.state === 'spread' && !moves.some((m) => m.from === i)) s.state = 'kept'; });
+    const p = r && r.plan, plan = p && amount(p.boxes) + amount(p.other) > 0 ? { boxes: amount(p.boxes), other: amount(p.other), goal: amount(p.goal), fee: Math.min(90, amount(p.fee)) } : null;
     return { id: text(r && r.id, 40) || newId(), breakId: text(r && r.breakId, 40), name: text(r && r.name, 60) || 'Break', set: text(r && r.set, 120), boxes: text(r && r.boxes, 300),
       products: Array.isArray(r && r.products) ? r.products.map(Number).filter(Number.isInteger) : null,
-      type: r && r.type === 'player' ? 'player' : 'team', started: Number(r && r.started) || Date.now(), finished: Number(r && r.finished) || null, spots, moves };
+      type: r && r.type === 'player' ? 'player' : 'team', started: Number(r && r.started) || Date.now(), finished: Number(r && r.finished) || null, ...(plan ? { plan } : {}), spots, moves };
   }
   function load() {
     let raw; try { raw = JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { raw = {}; }
@@ -77,18 +82,27 @@
     for (const i of raw.map((_, i) => i).sort((a, b) => (raw[b] - out[b]) - (raw[a] - out[a]) || raw[b] - raw[a])) { if (left-- <= 0) break; out[i]++; }
     return out.map((x) => x / unit);
   }
-  // Each spot's cost now. A spread spot keeps showing the cost it had when it was removed.
+  // Each spot's target now. A spread spot keeps showing the target it had when it was removed.
   function costsOf(r, moves = r.moves) {
     const c = r.spots.map((s) => s.base);
     for (const m of moves) { const add = split(c[m.from], m.to.map((i) => c[i])); m.to.forEach((i, k) => { c[i] += add[k]; }); }
     return c;
   }
   const openOf = (r) => r.spots.map((_, i) => i).filter((i) => r.spots[i].state === 'open');
+  // Break even: what the spots have to sell for to pay the costs and the fees.
+  const spentOf = (p) => p.boxes + p.other, evenOf = (p) => spentOf(p) / (1 - p.fee / 100);
+  // What a part of the target cost, and what it breaks even at.
+  const part = (r, target, f) => r.plan ? target * f(r.plan) / (evenOf(r.plan) + r.plan.goal / (1 - r.plan.fee / 100)) : target;
+  const costOf = (r, target) => Math.round(100 * part(r, target, spentOf)) / 100;
+  // over: how far the sold spots' prices are from their targets. kept: at what they cost; own: the same, as a part of the bar.
   function totals(r) {
     const c = costsOf(r), sum = (st, f) => r.spots.reduce((a, s, i) => a + (s.state === st ? f(s, i) : 0), 0);
-    const price = r.spots.reduce((a, s) => a + s.base, 0), collected = sum('sold', (s) => s.price), kept = sum('kept', (s, i) => c[i]);
-    return { price, collected, kept, left: price - collected - kept, asking: sum('open', (s, i) => ask(c[i])), sold: r.spots.filter((s) => s.state === 'sold').length, open: openOf(r).length, of: r.spots.filter((s) => s.state !== 'spread' && s.state !== 'kept').length };
+    const price = r.spots.reduce((a, s) => a + s.base, 0), collected = sum('sold', (s) => s.price);
+    return { price, even: r.plan && r.plan.goal ? evenOf(r.plan) : null, collected, over: collected - sum('sold', (s, i) => c[i]), kept: sum('kept', (s, i) => costOf(r, c[i])), own: sum('kept', (s, i) => part(r, c[i], evenOf)),
+      sold: r.spots.filter((s) => s.state === 'sold').length, open: openOf(r).length, of: r.spots.filter((s) => s.state !== 'spread' && s.state !== 'kept').length };
   }
+  // "$43 under", "$4 over" or "On target".
+  const gap = (x) => Math.abs(x) < 0.005 ? 'On target' : `${usd(Math.abs(x))} ${x < 0 ? 'under' : 'over'}`;
 
   // ---------- changes ----------
   function start(x) {
@@ -106,9 +120,9 @@
 
   // ---------- what's selected and asked ----------
   // mode: 'remove' while a removal is chosen; how: spread or kept. row: the sold or removed spot opened in the side list.
-  // asking: 'finish' or 'delete', a question in the bar above.
-  const ui = { sel: new Set(), mode: null, how: 'spread', asking: null, bar: '', row: null };
-  function clearSel() { ui.sel = new Set(); ui.mode = null; ui.asking = null; ui.row = null; }
+  // asking: 'finish' or 'delete', a question in the bar above. more: the kept and removed spots are listed.
+  const ui = { sel: new Set(), mode: null, how: 'spread', asking: null, bar: '', row: null, more: false };
+  function clearSel() { ui.sel = new Set(); ui.mode = null; ui.asking = null; ui.row = null; ui.more = false; }
 
   const X = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   const CHEV = Page.icons.chev;
@@ -135,10 +149,10 @@
     let h = '';
     if (n && ui.mode === 'remove') {
       const rest = view.preview ? view.preview.to : [], before = rest.reduce((a, i) => a + c[i], 0);
-      h = what(`Remove ${name}?`, `Cost ${usd(cost)}`)
+      h = what(`Remove ${name}?`, `Target ${usd(cost)}`)
         + (rest.length ? `<button class="ropt" data-how="spread" aria-pressed="${ui.how === 'spread'}">Spread it<small>${plural(rest.length, 'spot')} ${rest.length === 1 ? 'goes' : 'go'} up ${before ? `about ${Math.round(100 * cost / before)}%` : ''}</small></button>` : '')
-        + `<button class="ropt" data-how="kept" aria-pressed="${ui.how === 'kept'}">Keep it<small>${usd(cost)} counts as yours</small></button><button class="ego" id="rremyes">Remove</button>` + clear;
-    } else if (n) h = what(name, `Cost ${usd(cost)} · asking ${usd(asking)}`) + `<span class="rfor"><label class="rpl" for="rprice">Sold for</label><input id="rprice" class="rprice" inputmode="decimal" autocomplete="off" value="${esc(usd(asking))}"></span><button class="ego" id="rsell">Sold</button><button id="rrem">Remove</button>` + clear;
+        + `<button class="ropt" data-how="kept" aria-pressed="${ui.how === 'kept'}">Keep it<small>${usd(Math.round(costOf(r, cost)))} counts as yours</small></button><button class="ego" id="rremyes">Remove</button>` + clear;
+    } else if (n) h = what(name, `Target ${usd(cost)}${r.plan && r.plan.goal ? ` · Break\u00a0even\u00a0${usd(Math.ceil(part(r, cost, evenOf)))}` : ''}`) + `<span class="rfor"><label class="rpl" for="rprice">Sold for</label><input id="rprice" class="rprice" inputmode="decimal" autocomplete="off" value="${esc(usd(asking))}"></span><button class="ego" id="rsell">Sold</button><button id="rrem">Remove</button>` + clear;
     $('#toolbar').classList.toggle('removing', ui.mode === 'remove');
     // Redrawn only when it changes, so a price being typed keeps its text and focus.
     if (h !== ui.bar || !$('#rsel').innerHTML) { ui.bar = h; $('#rsel').innerHTML = h; }
@@ -146,22 +160,30 @@
 
   // ---------- the side: the money, and the spots that are sold, kept or removed ----------
   const matcher = (q) => { const x = norm(q); return (s) => !x || norm(s.name).includes(x) || s.players.some(([n]) => norm(n).includes(x)); };
+  // The bar runs from $0 to a little past the target. Its lines don't move, unless the sales go past its end.
+  function moneyHtml(r, t) {
+    const full = Math.max(t.price / 0.94, t.collected + t.own) || 1, at = (x) => (100 * x / full).toFixed(2) + '%';
+    const mark = (k, l, x) => `<i class="rline ${k}" style="left:${at(x)}"></i><span class="rlab ${k}${x < full / 2 ? ' start' : ''}" style="left:${at(x)}">${l} ${usd(Math.round(x))}</span>`;
+    return `<div class="rbig"><small>Collected</small><b>${usd(t.collected)}</b></div>
+      <div class="rprog"><div class="rfill"><i class="got" style="width:${at(t.collected)}"></i><i class="own" style="width:${at(t.own)}"></i></div>${t.even != null ? mark('even', 'Break even', t.even) : ''}${mark('goal', r.plan && !r.plan.goal ? 'Break even' : 'Target', t.price)}</div>`;
+  }
   function renderSide(r, c, view) {
-    const t = totals(r), top = Math.max(t.price, t.collected + t.kept) || 1, line = (l, v, k) => `<div><dt>${k ? `<i class="${k}" aria-hidden="true"></i>` : ''}${l}</dt><dd>${v}</dd></div>`;
-    $('#rmoney').innerHTML = `<div class="rbig"><small>${t.left >= 0 ? 'Left to collect' : 'Over break price'}</small><b>${usd(Math.abs(t.left))}</b></div>
-      <div class="rprog" aria-hidden="true"><i class="got" style="width:${100 * t.collected / top}%"></i><i class="own" style="width:${100 * t.kept / top}%"></i></div>
-      <dl>${line('Collected', usd(t.collected), 'got')}${t.kept ? line('Yours', usd(t.kept), 'own') : ''}${line('Unsold, at asking', usd(t.asking))}</dl>`;
+    const t = totals(r);
+    $('#rmoney').innerHTML = moneyHtml(r, t);
     const match = matcher(view.q), inState = (st) => r.spots.map((_, i) => i).filter((i) => r.spots[i].state === st && match(r.spots[i]));
     const row = (i) => {
       const s = r.spots[i], open = ui.row === i, sold = s.state === 'sold';
-      return `<li${open ? ' class="on"' : ''}><button class="rrow" data-rrow="${i}" aria-expanded="${open}"><i style="background:${esc(s.color)}" aria-hidden="true"></i><span><b>${esc(s.name)}</b><small${s.note ? ' class="rnotet"' : ''}>${s.note ? esc(s.note) : 'Add note'}</small></span><b class="rv">${usd(sold ? s.price : c[i])}</b></button>${open ? `<div class="redit">
+      const small = [sold ? usd(s.price) : '', s.note ? esc(s.note) : ''].filter(Boolean).join(' · '), v = sold ? gap(s.price - c[i]) : usd(s.state === 'kept' ? Math.round(costOf(r, c[i])) : c[i]);
+      return `<li${open ? ' class="on"' : ''}><button class="rrow" data-rrow="${i}" aria-expanded="${open}"><i style="background:${esc(s.color)}" aria-hidden="true"></i><span><b>${esc(s.name)}</b>${small ? `<small${s.note ? ' class="rnotet"' : ''}>${small}</small>` : ''}</span><b class="rv">${v}</b></button>${open ? `<div class="redit">
         ${sold ? `<label for="rsoldfor">Sold for</label><input id="rsoldfor" inputmode="decimal" autocomplete="off" value="${esc(usd(s.price))}">` : ''}<label for="rnotein">Note</label><textarea id="rnotein" rows="2" maxlength="500">${esc(s.note)}</textarea>
         <div><button class="bbtn" id="rback">${sold ? 'Undo sale' : 'Put back'}</button><button class="bbtn dark" id="rdone">Done</button></div></div>` : ''}</li>`;
     };
     const sold = inState('sold').sort((a, b) => r.spots[b].at - r.spots[a].at || a - b), group = (l, idx) => idx.length ? `<h3>${l}</h3><ul>${idx.map(row).join('')}</ul>` : '';
     // The field being typed in keeps its text, focus and cursor when the list is redrawn.
     const el = document.activeElement, at = el && el.closest('.redit') && el.id && /^(INPUT|TEXTAREA)$/.test(el.tagName) ? [el.id, el.value, el.selectionStart, el.selectionEnd] : null;
-    $('#rsold').innerHTML = `<h2>Sold <small>${t.sold} of ${t.of}</small><b>${usd(t.collected)}</b></h2>${sold.length ? `<ul>${sold.map(row).join('')}</ul>` : ''}${group('Yours', inState('kept'))}${group('Removed', inState('spread'))}`;
+    // The kept and removed spots are a line under the sold ones, which opens to list them.
+    const kept = inState('kept'), gone = inState('spread'), more = ui.more || (view.q && kept.length + gone.length > 0), said = [kept.length ? `${kept.length} yours` : '', gone.length ? `${gone.length} removed` : ''].filter(Boolean).join(' · ');
+    $('#rsold').innerHTML = `<h2>Sold <small>${t.sold} of ${t.of}</small>${t.sold ? `<b>${gap(t.over)}</b>` : ''}</h2>${sold.length ? `<ul>${sold.map(row).join('')}</ul>` : ''}${said ? `<button class="rmore" id="rmore" aria-expanded="${!!more}"><span>${said}</span><span class="chev">${CHEV}</span></button>${more ? group('Yours', kept) + group('Removed', gone) : ''}` : ''}`;
     const back = at && ui.row != null && $('#' + at[0]);
     if (back) { back.value = at[1]; back.focus({ preventScroll: true }); back.setSelectionRange(at[2], at[3]); }
   }
@@ -169,7 +191,7 @@
   // ---------- the list ----------
   const STATE = { sold: 'Sold', kept: 'Yours', spread: 'Removed' };
   const box = (s, i) => `<input type="checkbox" class="ck" data-rpick="${i}" aria-label="Select ${esc(s.name)}"${ui.sel.has(i) ? ' checked' : ''}>`;
-  // A spot's players at their share of its cost now (it changes when another spot's cost is spread).
+  // A spot's players at their share of its target now (it changes when another spot's is spread).
   const share = (s, cost, p) => usd(Math.round(s.base ? p * cost / s.base : 0));
   function panel(s, cost, i) {
     return Ranks.panel({ name: s.name, link: GroupView.openButton(`spot:${i}`, s.name), players: s.players.map(([n, p]) => ({ name: n, figure: share(s, cost, p) })) });
@@ -181,7 +203,7 @@
     if (!all.length) { $('#list').innerHTML = ''; return; }
     if (!order.length) { $('#list').innerHTML = '<div class="empty"><p class="ebig">0</p><button class="btn ghost" data-clear-all>Clear filters</button></div>'; return; }
     if (r.type === 'player') {
-      $('#list').innerHTML = `<table class="ptable rtable"><thead><tr><td class="c-ck"></td><th scope="col">Spot</th><th scope="col" class="c-team">Players</th><th scope="col" class="c-num">Cost</th><th scope="col" class="c-num">Price</th></tr></thead><tbody>${order.map((i) => {
+      $('#list').innerHTML = `<table class="ptable rtable"><thead><tr><td class="c-ck"></td><th scope="col">Spot</th><th scope="col" class="c-team">Players</th><th scope="col" class="c-num">Target</th><th scope="col" class="c-num">Asking</th></tr></thead><tbody>${order.map((i) => {
         const s = r.spots[i], many = s.players.length !== 1, open = many && view.open.has('r' + i);
         const who = many ? `<button class="pmore" data-toggle="r${i}" aria-expanded="${open}" aria-label="${esc(s.name)}: ${plural(s.players.length, 'player')}">${plural(s.players.length, 'player')}<span class="chev">${CHEV}</span></button>` : esc(s.players[0][0]);
         const price = `<b>${usd(ask(c[i]))}</b> <small${up.has(i) ? ' class="rup"' : ''}>asking</small>`;
@@ -191,8 +213,8 @@
     }
     $('#list').innerHTML = `<div class="tgrid">${order.map((i) => {
       const s = r.spots[i], open = view.open.has('r' + i), rest = / - Others$/.test(s.name);
-      return Ranks.card({ attrs: `data-rspot="${i}"`, said: `${s.name}: asking ${usd(ask(c[i]))}, cost ${usd(c[i])}`, color: s.color, name: rest ? { name: s.name.slice(0, -9), rest: '- Others' } : { name: s.name }, check: box(s, i),
-        figure: `<b>${usd(ask(c[i]))}</b><small class="rask${up.has(i) ? ' rup' : ''}">asking</small><span>Cost ${usd(c[i])}</span>`, top: s.players.map(([n, p]) => [esc(n), share(s, c[i], p)]),
+      return Ranks.card({ attrs: `data-rspot="${i}"`, said: `${s.name}: asking ${usd(ask(c[i]))}, target ${usd(c[i])}`, color: s.color, name: rest ? { name: s.name.slice(0, -9), rest: '- Others' } : { name: s.name }, check: box(s, i),
+        figure: `<b>${usd(ask(c[i]))}</b><small class="rask${up.has(i) ? ' rup' : ''}">asking</small><span>Target ${usd(c[i])}</span>`, top: s.players.map(([n, p]) => [esc(n), share(s, c[i], p)]),
         note: s.note ? `<div class="rnotet">${esc(s.note)}</div>` : '', key: 'r' + i, players: s.players.length, open, on: ui.sel.has(i) }) + (open ? panel(s, c[i], i) : '');
     }).join('')}</div>`;
   }
@@ -201,19 +223,20 @@
   function spot(i) {
     const r = active(), s = r && !r.finished && r.spots[i]; if (!s || s.state !== 'open') return null;
     const c = costsOf(r), dot = (x) => GroupView.dot(x.color);
-    return { label: 'For sale', items: openOf(r).map((k) => ({ id: String(k), name: r.spots[k].name, mark: dot(r.spots[k]), figure: usd(ask(c[k])) })), id: String(i), name: s.name, mark: dot(s), nums: [[usd(ask(c[i])), 'asking'], [usd(c[i]), 'cost']],
+    return { label: 'For sale', items: openOf(r).map((k) => ({ id: String(k), name: r.spots[k].name, mark: dot(r.spots[k]), figure: usd(ask(c[k])) })), id: String(i), name: s.name, mark: dot(s), nums: [[usd(ask(c[i])), 'asking'], [usd(c[i]), 'target']],
       players: s.players.map(([n, p]) => ({ name: n, figure: share(s, c[i], p) })), team: s.name.replace(/ - Others$/, ''), custom: s.custom, products: r.products };
   }
 
   // ---------- the record of a finished break: printable ----------
-  // Two results (owner, Dec 21): the cash, and with kept spots counted at their cost.
+  // Two results (owner, Dec 21): the cash, and with kept spots counted at their cost. The fees are the plan's percentage of
+  // the sales.
   function recordHtml(r) {
-    const t = totals(r), c = costsOf(r), kept = r.spots.filter((s) => s.state === 'kept'), cash = t.collected - t.price;
+    const t = totals(r), c = costsOf(r), kept = r.spots.filter((s) => s.state === 'kept'), p = r.plan, fees = p ? Math.round(t.collected * p.fee) / 100 : 0, cash = t.collected - (p ? fees + spentOf(p) : t.price);
     const row = (a, b, cls) => `<tr${cls ? ` class="${cls}"` : ''}><th scope="row">${a}</th><td>${b}</td></tr>`;
     const got = (s) => s.state === 'sold' ? usd(s.price) : s.state === 'open' ? 'Unsold' : STATE[s.state];
     return `<article class="rdoc"><h2 class="rh">${esc(r.name)}</h2><p>${esc([r.set, r.boxes, r.type === 'player' ? 'Player break' : 'Team break', day(r.started)].filter(Boolean).join(' · '))}</p>
-      <h3>Result</h3><table>${row('Collected', usd(t.collected))}${row('Break price', usd(-t.price))}${row('Cash', usd(cash), 'rt')}${kept.length ? row(`${esc(kept.length <= 3 ? kept.map((s) => s.name).join(', ') : plural(kept.length, 'spot'))}, kept at cost`, usd(t.kept)) + row('With kept spots', usd(cash + t.kept), 'rt') : ''}</table>
-      <h3>Spots</h3><table class="rspots"><thead><tr><th scope="col">Spot</th><th scope="col">Cost</th><th scope="col">Asking</th><th scope="col">Sold for</th></tr></thead><tbody>${r.spots.map((s, i) => `<tr><th scope="row">${esc(s.name)}${s.note ? `<small>${esc(s.note)}</small>` : ''}</th><td>${usd(c[i])}</td><td>${usd(ask(c[i]))}</td><td>${got(s)}</td></tr>`).join('')}</tbody></table></article>`;
+      <h3>Result</h3><table>${row('Collected', usd(t.collected))}${p ? `${fees ? row(`Fees, ${p.fee}%`, usd(-fees)) : ''}${p.boxes ? row('Boxes', usd(-p.boxes)) : ''}${p.other ? row('Other costs', usd(-p.other)) : ''}` : row('Break price', usd(-t.price))}${row(p && !kept.length ? 'Profit' : 'Cash', usd(cash), 'rt')}${kept.length ? row(`${esc(kept.length <= 3 ? kept.map((s) => s.name).join(', ') : plural(kept.length, 'spot'))}, kept at cost`, usd(t.kept)) + row(p ? 'Profit with kept spots' : 'With kept spots', usd(cash + t.kept), 'rt') : ''}${p && p.goal ? row('Target profit', usd(p.goal)) : ''}</table>
+      <h3>Spots</h3><table class="rspots"><thead><tr><th scope="col">Spot</th><th scope="col">Target</th><th scope="col">Sold for</th><th scope="col">Over / under</th></tr></thead><tbody>${r.spots.map((s, i) => `<tr><th scope="row">${esc(s.name)}${s.note ? `<small>${esc(s.note)}</small>` : ''}</th><td>${usd(c[i])}</td><td>${got(s)}</td><td>${s.state === 'sold' ? gap(s.price - c[i]) : ''}</td></tr>`).join('')}${t.sold ? `<tr class="rt"><th scope="row">${t.sold} sold</th><td>${usd(t.collected - t.over)}</td><td>${usd(t.collected)}</td><td>${gap(t.over)}</td></tr>` : ''}</tbody></table></article>`;
   }
 
   // open: which spots show their players; q: the search; byName: sorted A–Z instead of by cost.
@@ -265,6 +288,7 @@
     if (is('[data-rrow]')) { const i = Number(is('[data-rrow]').dataset.rrow); ui.row = ui.row === i ? null : i; redraw(); if (ui.row == null) focus(`[data-rrow="${i}"]`); else { const n = $('#rnotein'); n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); } return true; }
     if (is('#rback')) { putBack(r, [ui.row]); ui.row = null; commit(); focus('#q'); return true; }
     if (is('#rdone')) { closeRow(); return true; }
+    if (is('#rmore')) { ui.more = !ui.more; if (!ui.more && r.spots[ui.row] && r.spots[ui.row].state !== 'sold') ui.row = null; redraw(); focus('#rmore'); return true; }
     if (is('#rclear')) { clearSel(); redraw(); focus('#q'); return true; }
     const g = is('#list .group');
     if (g && !is('.tmore, .pmore')) {
@@ -311,7 +335,7 @@
   const STYLES = `
   .toolbar[hidden], .summary[hidden] { display: none !important; }
   .rprice { width: 88px; height: 44px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; }
-  .racts { flex: none; } .bchip { white-space: nowrap; } .toolbar.running .ewhat { flex: 1 1 auto; } .toolbar.running .ewhat small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .racts { flex: none; } .bchip { white-space: nowrap; } .toolbar.running .ewhat { flex: 1 1 auto; } .toolbar.running .ewhat small { line-height: 1.25; }
   .rfor { display: inline-flex; align-items: center; gap: 8px; flex: none; }
   .rpl { font-size: 13px; color: #D8D3BC; white-space: nowrap; }
   .esel .ropt { height: auto; min-height: 44px; padding: 3px 14px; display: flex; flex-direction: column; line-height: 1.25; text-align: left; } .ropt small { font-weight: 400; font-size: 13px; color: #D8D3BC; } .esel .ropt[aria-pressed="true"] { background: #fff; border-color: #fff; color: var(--ink); } .ropt[aria-pressed="true"] small { color: var(--muted); }
@@ -320,8 +344,11 @@
   /* The money and the sold list. Beside the spots on a wide screen; on a narrow one the money comes first and the list last. */
   .rmoney, .rsold { background: var(--surface); } .rmoney { padding: 16px 16px 12px; border-radius: 8px 8px 0 0; } .rsold { border-radius: 0 0 8px 8px; overflow: hidden; }
   .rbig small { display: block; font-size: 13px; color: var(--muted); } .rbig b { font: 800 46px/1 var(--cond); font-variant-numeric: tabular-nums; }
-  .rprog { display: flex; gap: 2px; height: 14px; margin-top: 12px; border-radius: 7px; overflow: hidden; background: var(--line); } .got { background: var(--sold); } .own { background: var(--olive); }
-  .rmoney dl { margin: 10px 0 0; } .rmoney dl div { display: flex; justify-content: space-between; padding: 4px 0; } .rmoney dt { color: var(--muted); } .rmoney dt i { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 2px; } .rmoney dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .rprog { position: relative; height: 58px; margin-top: 10px; } .rfill { position: absolute; left: 0; right: 0; top: 22px; display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: var(--line); } .got { background: var(--sold); } .own { background: var(--olive); }
+  /* Two lines on the bar. Break even is labeled above it and the target below, so the labels never meet. */
+  .rline { position: absolute; top: 18px; width: 3px; height: 22px; margin-left: -1.5px; background: var(--ink); } .rline.goal { background: var(--accent); }
+  .rlab { position: absolute; top: 0; transform: translateX(-100%); padding-left: 0; font-size: 13px; line-height: 17px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; } .rlab.start { transform: none; } .rlab.goal { top: 41px; color: var(--accent); }
+  .rmore { width: 100%; display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 16px; border: 0; border-top: 1px solid #EFEDE8; background: none; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; } .rmore .chev { transform: rotate(90deg); } .rmore[aria-expanded="true"] .chev { transform: rotate(-90deg); }
   .rsold h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 9px 16px; background: var(--sold); color: #fff; font: 800 22px var(--cond); text-transform: uppercase; letter-spacing: .04em; } .rsold h2 small { font: 500 14px var(--body); text-transform: none; letter-spacing: 0; } .rsold h2 b { margin-left: auto; font: inherit; letter-spacing: 0; }
   .rsold h3 { margin: 0; padding: 14px 16px 4px; font-size: 13px; font-weight: 700; color: var(--muted); } .rsold ul { margin: 0; padding: 0; list-style: none; } .rsold li + li { border-top: 1px solid #EFEDE8; }
   .rrow { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 16px; border: 0; background: none; text-align: left; font-size: 15px; color: var(--ink); cursor: pointer; } .rrow:hover { background: #FAF9F6; } .rrow > i { flex: none; width: 6px; height: 26px; border-radius: 3px; } .rrow > span { flex: 1; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; } .rrow span b { font-weight: 600; } .rrow small { display: block; font-size: 13px; color: var(--muted); } .rrow small.rnotet { color: var(--ink); } .rv { font-variant-numeric: tabular-nums; }
@@ -336,14 +363,14 @@
   @media (max-width: 899px) {
     #rcols.running { display: flex; flex-direction: column; } #rcols.running .rmain, #rcols.running .rside { display: contents; }
     #rcols.running #breakbar { order: 1; } #rcols.running .rmoney { order: 2; margin-bottom: 10px; border-radius: 8px; } #rcols.running #toolbar { order: 3; } #rcols.running #summary { order: 4; } #rcols.running #list { order: 5; min-width: 0; } #rcols.running .rsold { order: 6; margin-top: 18px; border-radius: 8px; }
-    .redit .bbtn { min-height: 44px; }
+    .redit .bbtn, .rmore { min-height: 44px; }
   }
   div.rnotet { padding: 9px 14px; border-top: 1px solid #EFEDE8; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; } span.rnotet { display: block; font-weight: 400; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
   .rtable .rp { white-space: nowrap; } .rtable .rp small { color: var(--muted); } .rtable .c-num { font-variant-numeric: tabular-nums; }
   .rdoc { max-width: 816px; margin: 0 auto; padding: 44px 52px; box-sizing: border-box; background: var(--surface); border-radius: 10px; } .rdoc .rh { margin: 0 0 4px; font: 800 38px/1.1 var(--cond); text-transform: uppercase; } .rdoc p { margin: 0; color: var(--muted); }
   .rdoc h3 { margin: 28px 0 6px; font: 800 20px var(--cond); text-transform: uppercase; letter-spacing: .06em; } .rdoc table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
   .rdoc :is(td, th) { padding: 7px 0 7px 12px; border-bottom: 1px solid #EFEDE8; text-align: right; font-weight: 400; vertical-align: top; } .rdoc tr > :first-child { padding-left: 0; text-align: left; } .rdoc thead th { font-size: 12px; font-weight: 600; color: var(--muted); } .rdoc .rt > * { font-weight: 700; } .rdoc th small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-  .rdoc tr { break-inside: avoid; }
+  .rdoc tr { break-inside: avoid; } .rspots td { white-space: nowrap; }
   @media (max-width: 600px) { .toolbar.running .esel { flex-wrap: wrap; } .toolbar.running .esel > * { order: 2; } .toolbar.running .esel > .ewhat { order: 0; } .toolbar.running .esel > .ex { order: 1; } .toolbar.running .ewhat { flex: 1 0 calc(100% - 60px); } .racts { margin-left: 0; width: 100%; } .racts .bbtn, .racts .link { min-height: 44px; } .rdoc { padding: 24px 18px; } }
   @media print { .band, .breakbar, .toolbar, .summary, .prodrow, .rside, .foot, .fab, .toast { display: none !important; } body { background: #fff; } .wrap { max-width: none; padding: 0; margin: 0; } .rdoc { max-width: none; padding: 0; } }`;
   function mount(h) {
