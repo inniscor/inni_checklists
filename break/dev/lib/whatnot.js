@@ -1,5 +1,5 @@
 // Whatnot: brings the sales of a Whatnot show into the break being sold. The BRT extension (extension/) asks Whatnot, and
-// this page asks the extension, every 10 seconds. Without the extension, nothing of this shows.
+// this page asks the extension, every 30 seconds. Without the extension, nothing of this shows.
 //
 // An order's title ends with its spot, as in "NWSL Mixer - Gotham FC". What's before it is the listing. An order for a spot
 // that's still for sale, in this break's listing, sells that spot at the order's price. Every other order is listed under Orders,
@@ -15,7 +15,7 @@
 //   Whatnot.mount({ toast, changed })   once Runs is mounted;  Whatnot.render()   draws #rsync, beside the sold list
 //   Whatnot.match(run, title) → { spot, listing } or null
 (function () {
-  const { $, esc } = Page, EVERY = 10000;
+  const { $, esc } = Page, EVERY = 30000;
   const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().toLowerCase();
   const clock = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -81,7 +81,7 @@
     settle(r); Runs.commit();
   }
 
-  // ---------- asking every 10 seconds, from one tab ----------
+  // ---------- asking every 30 seconds, from one tab ----------
   const syncing = () => { const r = Runs.active(); return r && !r.finished && r.sync && r.sync.on ? r : null; };
   async function poll() {
     const r = syncing(); if (!r || st.busy || !st.here || !st.token) return;

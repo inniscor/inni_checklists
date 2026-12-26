@@ -87,7 +87,7 @@ def main():
         times = [a[0] for a in asked]; check("sync: under 10 requests a second", all(times[i + 9] - times[i] > 0.9 for i in range(len(times) - 9)))
         n = len(asked); orders.insert(0, order(4, "S1", "Slab", 40, 4000)); pg.evaluate("Whatnot.poll()"); pg.wait_for_selector("#wnlist .rrow")
         check("sync: after that, one page of orders and the new one's items", [a[1] for a in asked[n:]] == ["/orders", "/orders/o4/items"] and "Slab" in pg.text_content("#wnlist"))
-        n = len(asked); pg.wait_for_timeout(10500); check("sync: again every 10 seconds, by itself", 1 <= len([a for a in asked[n:] if a[1] == "/orders"]) <= 2)
+        n = len(asked); pg.wait_for_timeout(30500); check("sync: again every 30 seconds, by itself", len([a for a in asked[n:] if a[1] == "/orders"]) == 1)
 
         seen = pg.evaluate("""async () => { const all = []; window.addEventListener('message', (e) => all.push(JSON.stringify(e.data)));
             const say = (what, args) => new Promise((r) => { const id = 'x' + Math.random(); const f = (e) => { if (e.data.brt === 'answer' && e.data.id === id) { removeEventListener('message', f); r(e.data); } }; addEventListener('message', f); window.postMessage({ brt: 'ask', id, what, args }, location.origin); setTimeout(() => r('none'), 6000); });
