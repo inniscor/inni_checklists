@@ -302,7 +302,8 @@
     });
     Runs.mount({ doc: () => DOC, toast, removed: Breaks.removed, changed: () => { renderBreakbar(); render(); } });
     BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
-      docs: () => running() ? runDocs() : Breaks.docs(), failed: failedHtml });
+      docs: () => running() ? runDocs() : Breaks.docs(), failed: failedHtml,
+      forSale: () => Runs.active() ? Runs.forSale() : S.costs && total().price != null ? spotsToSell().map((s) => [s.name, Runs.ask(s.base)]) : [] });
     bind();
     renderBreakbar(); render();
     Steps.mount({ page: 'break', sig: 'break', view: () => ({ tab: BreakNav.page() || 'break', list: GroupView.at() }), show: (v) => { BreakNav.setPage(v.tab); GroupView.show(v.list); } });
@@ -505,12 +506,16 @@
   }
   function resetView() { S.open = new Set(); S.pins.clear(); S.q = ''; $('#q').value = ''; }
   // Start a run of the current break: its spots as they are now, biggest first, with their costs, players and card counts.
-  function startRun() {
-    if (!S.costs) return;
+  // The saved break's spots as a sale takes them, highest target first.
+  function spotsToSell() {
     const by = membersBySpot(), cost = (k, n) => S.costs[k].get(n) || 0;
-    const spots = ordered('team').map((r) => { return {
+    return ordered('team').map((r) => { return {
       name: spotLabel(r.name), color: colorOf(r.name), custom: D.customNames.has(r.name), base: cost('team', r.name),
       players: (by.get(r.name) || []).map((p) => [p.name, cost('player', p.name)]) }; }).sort((a, b) => b.base - a.base);
+  }
+  function startRun() {
+    if (!S.costs) return;
+    const spots = spotsToSell();
     const x = { name: Breaks.label(), breakId: Breaks.id(), type: Breaks.type(), set: [...new Set(counted().map((p) => Sets.setOf(p.id).name))].join(' + '), boxes: counted().map((p) => `${Breaks.line(p.id).qty} × ${pname(p)}`).join(', '), products: counted().map((p) => p.id), spots,
       plan: { boxes: total().boxCost, other: Breaks.other(), goal: Breaks.goal(), fee: Breaks.fee() }, out: [...S.out].map(spotLabel) };
     resetView(); Runs.start(x); $('#q').focus({ preventScroll: true });

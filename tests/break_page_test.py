@@ -339,6 +339,40 @@ def test_take_out(browser, base):
     check(f"remove: a player's spot, on a phone ({sum(got)})", pg.locator("#list tbody tr.group").count() == n - 1 and sum(got) == 900 and pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and pg.locator("[data-putin]").evaluate("(x) => x.offsetHeight") >= 44); pg.context.close()
 
 
+def copied_spots(pg):
+    """What Copy spots puts on the clipboard, as (name, price) rows, and the message it shows."""
+    pg.evaluate("() => { navigator.clipboard.writeText = (t) => { window.copied = t; return Promise.resolve(); }; }")
+    pg.click("#bmenu"); pg.click('.breakmenu [data-key="spots"]'); pg.wait_for_function("document.querySelector('#toast.show')")
+    return [tuple(x.split("\t")) for x in pg.evaluate("window.copied").split("\n")], pg.text_content("#toast")
+
+
+def test_copy_spots(browser, base):
+    """The spots and asking prices, as rows for Whatnot's custom spot sheet."""
+    offered = lambda pg: [pg.click("#bmenu"), pg.locator('.breakmenu [data-key="spots"]').count(), pg.keyboard.press("Escape")][1]
+    pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "180"); pg.fill("#fee", "11.5")
+    names = list(costs(pg)); pick = lambda n: pg.locator(f'#list [data-selspot="{n}"]').check()
+    pick(names[0]); pg.click("#etake"); pick(names[1]); pick(names[2]); pg.click("#eadd"); pg.fill("#ename", "Pair - A"); pg.click("#ecreate"); pg.click("#esave")
+    want = costs(pg); rows, said = copied_spots(pg)
+    check(f"copy spots: a name and a plain price for each, dearest first ({rows})", dict(rows) == {n: str(int(c * 1.2 + .5)) for n, c in want.items()} and [int(p) for _, p in rows] == sorted((int(p) for _, p in rows), reverse=True))
+    check(f"copy spots: custom spots by their own names, removed ones left out ({said})", "Pair - A" in dict(rows) and names[0] not in dict(rows) and said == f"{len(rows)} spots copied")
+    pg.click("#bstart"); pg.wait_for_selector("#rfinish"); check("copy spots: the same list once it's selling", copied_spots(pg)[0] == rows)
+    check("copy spots: with the prices on the cards", [int(re.sub(r"\D", "", x)) for x in pg.locator(".tfig b").all_text_contents()] == [int(p) for _, p in rows])
+    sell(pg, 0, 400); check("copy spots: a sold spot is left out", copied_spots(pg)[0] == rows[1:])
+    pg.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(); }"); pg.click("#bmenu"); pg.click('.breakmenu [data-key="spots"]'); pg.wait_for_selector("#ctboxin")
+    check("copy spots: shown to copy by hand when the browser won't", pg.input_value("#ctboxin") == "\n".join("\t".join(r) for r in rows[1:]) and pg.get_attribute("#ctboxin", "aria-label") == "Spots"); pg.click("#ctclose")
+    check("export: still a code, called one", export_code(pg).startswith("RN1:"))
+    pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); check("copy spots: gone from a finished break", offered(pg) == 0); pg.context.close()
+
+    # A break with more spots than Whatnot takes, and one whose set can't be read.
+    data = stand_ins(); pg = open_page(browser, base, data)
+    run = {"id": "r1", "breakId": "", "name": "Big", "set": "Crown Royale", "boxes": "3 × Hobby", "products": [1], "type": "player", "started": 1, "spots": [{"name": f"Player {i}", "base": 10, "players": [], "state": "open"} for i in range(76)]}
+    import_code(pg, code("RN1:", {"d": TWO, "r": run})); rows, said = copied_spots(pg)
+    check(f"copy spots: over 75, the message has Whatnot's limit ({said})", len(rows) == 76 and said == "76 spots copied · Whatnot limit: 75"); pg.context.close()
+    pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click("#esave")
+    down = open_page(browser, base, data, keep=pg.context, broken={ONE}, wait=False); down.wait_for_selector("#bmenu"); down.wait_for_timeout(500)
+    check("copy spots: waits for a price", offered(down) == 0); pg.context.close()
+
+
 def test_costs(browser, base):
     """Every cost is the same in every version: a change to the shared files must not move one unnoticed."""
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); add_box(pg, "Crown Royale Hobby Box", 4, 110); pg.click("#esave"); pg.wait_for_timeout(150)
@@ -382,7 +416,7 @@ def test_row(browser, base):
     pg.click("#bedit"); pg.click("#row-breaks"); check("row: an edit with nothing to lose is left for the list", pg.is_visible("#blists")); pg.go_back(); pg.wait_for_timeout(100)
     pg.click("#bedit"); pg.fill("#bnamein", "Changed"); pg.click("#row-breaks"); check("row: one with changes asks first", pg.is_visible("#ediscard") and not pg.is_visible("#blists") and pg.input_value("#bnamein") == "Changed")
     pg.click("#ediscard"); pg.click("#lgbtn"); check("row: ? opens the icons", pg.is_visible("#legend")); pg.keyboard.press("Escape")
-    pg.click("#bmenu"); check(f"menu: Export is in it, and no switch ({[x for x in MENU_KEYS(pg)]})", MENU_KEYS(pg)[-3:] == ["new", "copy", "export"]); pg.keyboard.press("Escape")
+    pg.click("#bmenu"); check(f"menu: Export is in it, and no switch ({[x for x in MENU_KEYS(pg)]})", [x for x in MENU_KEYS(pg) if x != "spots"][-3:] == ["new", "copy", "export"]); pg.keyboard.press("Escape")
     out = export_code(pg); check("export: closing the code returns the focus to the title", out.startswith("BK3:") and pg.evaluate("document.activeElement.id") == "bmenu")
     pg.click("#row-breaks"); pg.click("#bimport"); check("import: on the list of breaks, in a box with the focus", pg.evaluate("document.activeElement.id") == "ctboxin" and pg.text_content("#ctdtitle") == "Import")
     pg.keyboard.press("Escape"); check("import: leaving it returns the focus", pg.evaluate("document.activeElement.id") == "bimport"); pg.click("#tab-finished"); check("import: with no breaks too", pg.is_visible("#bimport") and "0 breaks" in pg.text_content("#blists")); pg.context.close()
@@ -883,7 +917,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -894,7 +928,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_target, test_take_out, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_target, test_take_out, test_copy_spots, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
