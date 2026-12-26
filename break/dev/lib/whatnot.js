@@ -3,7 +3,7 @@
 //
 // An order's title ends with its spot, as in "NWSL Mixer - Gotham FC". What's before it is the listing. An order for a spot
 // that's still for sale, in this break's listing, sells that spot at the order's price. Every other order is in Unmatched,
-// to be given a spot or dismissed. Several can be given to one spot, whose sale is then the sum of them.
+// to be given a spot or dismissed.
 //
 // What came in is kept with the run, as run.sync (lib/runs.js reads and saves it):
 //   { on, show: { id, title, created }, listing, top, items: [{ id, order, title, price, at, spot, hand, off, wait }] }
@@ -122,19 +122,16 @@
     }
     put('#wnhead', h);
   }
-  // Adding to a sale with no fees would leave this order's out, so those aren't offered.
-  const canAdd = (s) => s.state === 'sold' && !s.free, GIVE = (r, i) => i !== '' && canAdd(r.spots[i]) ? 'Add to sale' : 'Sold';
   function renderList() {
     const el = $('#wnlist'), r = Runs.active(); if (!el) return;
     const list = r && !r.finished && st.here && r.sync && r.sync.on ? r.sync.items.filter((x) => x.spot == null && !x.off).sort((a, b) => b.at - a.at) : [];
     if (!list.some((x) => x.id === st.row)) { st.row = null; st.pick = ''; }
     if (!list.length) { put('#wnlist', ''); return; }
     const free = r.spots.map((s, i) => [s.name, i, s.state]).filter(([, , k]) => k === 'open' || k === 'kept').sort((a, b) => a[0].localeCompare(b[0]));
-    const had = r.spots.map((s, i) => [s, i]).filter(([s]) => canAdd(s)).sort((a, b) => a[0].name.localeCompare(b[0].name));
     put('#wnlist', `<h2>Unmatched <small>${list.length}</small></h2><ul>${list.map((x, k) => {
-      const open = st.row === x.id, m = open && match(r, x.title), chosen = st.pick !== '' ? st.pick : m && free.some(([, i]) => i === m.spot) ? String(m.spot) : '', option = (i, label) => `<option value="${i}"${String(i) === chosen ? ' selected' : ''}>${esc(label)}</option>`;
-      return `<li${open ? ' class="on"' : ''}><button class="rrow" id="wrow${k}" data-wrow="${esc(x.id)}" aria-expanded="${open}"><span><b>${esc(x.title || 'Untitled')}</b><small>${esc(when(x.at))}</small></span><b class="rv">${usd(x.price)}</b></button>${open ? `<div class="redit wedit"><label for="wspot">Spot</label><select id="wspot"><option value="">Choose</option>${free.length ? `<optgroup label="Unsold">${free.map(([n, i]) => option(i, n)).join('')}</optgroup>` : ''}${had.length ? `<optgroup label="Sold">${had.map(([s, i]) => option(i, `${s.name} · ${usd(s.price)}`)).join('')}</optgroup>` : ''}</select>
-        <div><button class="bbtn" id="woff">Dismiss</button><button class="bbtn dark" id="wsold"${chosen === '' ? ' disabled' : ''}>${GIVE(r, chosen)}</button></div></div>` : ''}</li>`;
+      const open = st.row === x.id, m = open && match(r, x.title), chosen = st.pick !== '' ? st.pick : m && free.some(([, i]) => i === m.spot) ? String(m.spot) : '';
+      return `<li${open ? ' class="on"' : ''}><button class="rrow" id="wrow${k}" data-wrow="${esc(x.id)}" aria-expanded="${open}"><span><b>${esc(x.title || 'Untitled')}</b><small>${esc(when(x.at))}</small></span><b class="rv">${usd(x.price)}</b></button>${open ? `<div class="redit wedit"><label for="wspot">Spot</label><select id="wspot"><option value="">Choose</option>${free.map(([n, i]) => `<option value="${i}"${String(i) === chosen ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+        <div><button class="bbtn" id="woff">Dismiss</button><button class="bbtn dark" id="wsold"${chosen === '' ? ' disabled' : ''}>Sold</button></div></div>` : ''}</li>`;
     }).join('')}</ul>`);
   }
   function render() { if (!host) return; renderHead(); renderList(); }
@@ -148,13 +145,13 @@
     else if (is('#woff') || is('#wsold')) {
       const x = r.sync.items.find((y) => y.id === st.row), i = $('#wspot').value; if (!x) return;
       if (is('#woff')) { const had = x.wait; x.off = true; delete x.wait; Runs.commit(); host.toast('Dismissed', () => { const now = Runs.active(), y = now && now.sync && now.sync.items.find((z) => z.id === x.id); if (y) { delete y.off; if (had) y.wait = true; Runs.commit(); } }); }
-      else { if (i === '') return; delete x.wait; x.hand = true; x.spot = Number(i); const s = r.spots[x.spot], add = canAdd(s); Runs.sellAt(r, x.spot, x.price + (add ? s.price : 0), Math.max(x.at, add ? s.at : 0)); Runs.commit(); if (add) host.toast(`${s.name} · ${usd(s.price)}`); }
+      else { if (i === '') return; delete x.wait; x.hand = true; x.spot = Number(i); Runs.sellAt(r, x.spot, x.price, x.at); Runs.commit(); }
       ($('[data-wrow]') || $('#q'))?.focus({ preventScroll: true });
     }
   }
   function change(e) {
     const r = Runs.active(), v = e.target.value; if (!r) return;
-    if (e.target.id === 'wspot') { st.pick = v; $('#wsold').disabled = v === ''; $('#wsold').textContent = GIVE(r, v); }
+    if (e.target.id === 'wspot') { st.pick = v; $('#wsold').disabled = v === ''; }
     else if (e.target.id === 'wlisting' && v !== '') choose(r, [...listings(r).keys()][Number(v)]);
     else if (e.target.id === 'wshow') {
       const x = (st.shows || []).find((y) => y.id === v); if (!x) return;
