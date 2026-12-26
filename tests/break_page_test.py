@@ -292,7 +292,8 @@ def test_target(browser, base):
             wide = pg.evaluate("document.documentElement.scrollWidth <= innerWidth"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
             pg.locator('[data-rpick="0"]').check(); bar = pg.evaluate("() => { const b = document.querySelector('#toolbar').getBoundingClientRect(); return [...document.querySelectorAll('#rsel > *')].every((x) => { const r = x.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom && x.scrollWidth <= x.clientWidth + 1; }) && [...document.querySelectorAll('#list .tcard .ttop .tp')].every((x) => x.offsetHeight > 0); }"); sell(pg, 0, 5)
             inside = pg.evaluate("() => { const m = document.querySelector('#rmoney').getBoundingClientRect(); return [...document.querySelectorAll('.rlab')].every((x) => { const r = x.getBoundingClientRect(); return r.left >= m.left && r.right <= m.right; }) && document.documentElement.scrollWidth <= innerWidth; }")
-            pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); bar = bar and pg.evaluate("() => { const b = document.querySelector('.rdoc').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.rdoc :is(td, th)')].every((x) => x.getBoundingClientRect().right <= b.right && x.scrollWidth <= x.clientWidth + 1); }")
+            pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); pg.add_style_tag(content=".rdoc, .rdoc * { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }")  # wider than its own fonts, which may not load
+            bar = bar and pg.evaluate("() => { const b = document.querySelector('.rdoc').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.rdoc :is(td, th)')].every((x) => x.getBoundingClientRect().right <= b.right && x.scrollWidth <= x.clientWidth + 1); }")
             check(f"target at {w}px, ${goal}: the fields, the controls, the bar, its labels and the record fit", wide and bar and inside); pg.context.close()
 
 
@@ -555,6 +556,8 @@ def check_run_bar(browser, base):
         pg.evaluate("() => { document.querySelector('#bsummary .bchip').textContent = '6 × Prizm Black Hobby, 6 × Crown Royale Hobby Box, 12 × Donruss Optic Hobby International, 10 × CONCACAF Collection Hobby Box'; }")
         got["four products"] = pg.evaluate(look)
         pg.click("#rfinish"); got["asking"] = pg.evaluate(look); pg.click("#rfinishyes"); pg.wait_for_selector("#rreopen"); got["finished"] = pg.evaluate(look)
+        # The record fits in wider fonts than its own, which may not load.
+        pg.add_style_tag(content=".rdoc, .rdoc * { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }"); got["wide font"] = {"fits": pg.evaluate("document.documentElement.scrollWidth <= innerWidth")}
         bad = {k: [x for x in v if not v[x]] for k, v in got.items() if not all(v.values())}
         check(f"bar at {w}px: name in full, nothing overlaps or runs over ({bad})", not bad)
         pg.context.close()

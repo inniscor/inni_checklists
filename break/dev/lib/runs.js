@@ -404,7 +404,8 @@
   .rdoc .rsum > * { border-top: 1px solid var(--ink); border-bottom: 0; font-weight: 700; } .rsheet .rresult tr:first-child > * { padding-top: 22px; }
   .rsheet .rtotal > * { border-top: 1px solid var(--ink); border-bottom: 4px double var(--ink); font: 800 26px var(--cond); font-variant-numeric: tabular-nums; } .rsheet .rgoal > * { padding-top: 8px; color: var(--muted); font-size: 14px; }
   .rdoc .rspots { margin-top: 36px; } .rdoc .rspots thead th { border-bottom: 2px solid var(--ink); } .rdoc .rnofee { display: none; }
-  @media (max-width: 600px) { .rdoc .rspots { font-size: 13.5px; } .rdoc .rspots .c-fee { display: none; } .rdoc .rnofee { display: block; } .rdoc .rspots :is(td, th) { padding-left: 6px; } .rdoc .rspots tr > :first-child { padding-left: 0; } }
+  @media (max-width: 600px) { .rdoc .rspots { font-size: 13.5px; } .rdoc .rspots .c-fee { display: none; } .rdoc .rnofee { display: block; } .rdoc .rspots :is(td, th) { padding-left: 6px; } .rdoc .rspots tr > :first-child { padding-left: 0; overflow-wrap: anywhere; } }
+  @media (max-width: 360px) { .rdoc .rspots { font-size: 12px; } .rdoc .rspots thead th { font-size: 11px; } .rsheet { font-size: 14px; } .rdoc { padding: 24px 14px; } .rsheet th { overflow-wrap: anywhere; } }
   @media (max-width: 600px) { .toolbar.running .esel { flex-wrap: wrap; } .toolbar.running .esel > * { order: 2; } .toolbar.running .esel > .ewhat { order: 0; } .toolbar.running .esel > .ex { order: 1; } .toolbar.running .ewhat { flex: 1 0 calc(100% - 60px); } .racts { margin-left: 0; width: 100%; } .racts .bbtn, .racts .link { min-height: 44px; } .rdoc { padding: 24px 18px; } }
   @media print { .band, .breakbar, .toolbar, .summary, .prodrow, .rside, .foot, .fab, .toast { display: none !important; } body { background: #fff; } .wrap { max-width: none; padding: 0; margin: 0; } .rdoc { max-width: none; padding: 0; } }`;
   function mount(h) {
