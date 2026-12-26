@@ -4,6 +4,18 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+- **Target profit has a field of its own,** beside Other costs. The setup shows two totals: Break even, which covers the boxes, Other costs and the fees, and Target, which adds the profit. The spots split the Target.
+- **Fees are a percentage of what the spots sell for,** in place of a percentage added to the costs. The same number gives a slightly higher total.
+- **While a break sells, a bar fills with what's collected,** with one line at break even and one at the target. It replaces Left to collect and Unsold, at asking.
+- **The Sold list says how far each spot sold over or under its target,** and its heading adds them up. Unsold spots taken off the sale are on a line under it, which opens to list them.
+- **A sale has a Fees box,** ticked unless you clear it, when it's entered or later from the Sold list. A sale with no fees is measured against the target without them, and none are taken from it in the record.
+- A spot's Cost is called its Target. While a break sells, a card has the spot's target and break-even prices in place of its players, who are listed when it's opened.
+- **A spot can be removed from a break in edit mode.** The spots that stay split the whole target, so their prices go up. Removed spots are listed under the others, with Put back.
+- **While a break sells, Remove takes a spot off the sale as unsold,** in one press. Put back returns it. Its cost stays its own: spreading it over the other spots, and keeping it at cost, are gone.
+- **The finished record is a balance sheet:** sales, less the sold spots' costs, the fees and what the unsold spots cost, and the profit, beside the target profit. Each spot has its cost, the price it sold for, its fees and its profit, and the columns add up to the totals.
+- Selecting three or more spots in edit mode shows how many, with a list of them, and the buttons for them.
+- Breaks saved before this open with their Other costs as the target profit. A break already selling, or finished, keeps its prices. Its bar has the target line only, and its record has the break price as its cost. Costs already spread stay spread, and a spot that was kept is unsold.
+
 ## v6 — 2026-12-25
 
 - **One mark for the owner covers dev, live and the page listing every set.** The Live / Dev switch no longer passes it on. A browser marked only on dev needs `#owner` once more.

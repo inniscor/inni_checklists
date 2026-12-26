@@ -108,9 +108,12 @@
   .breakbar:has(> .bsummary) { container-type: inline-size; }
   @container (max-width: 760px) { .bsummary { flex-wrap: wrap; } .bsummary .bchips { order: 3; flex: 1 0 100%; } .bsummary .bchips:empty { display: none; } }
   .bsub { font-weight: 600; font-variant-numeric: tabular-nums; }
-  /* Other costs, Fees and the Total: their fields and amounts line up under the boxes' Price and totals. */
+  /* Other costs, Target profit, Fees and the totals: their fields and amounts line up under the boxes' Price and totals. */
   .bcosts { margin-top: 16px; border-top: 1px solid #EFEDE8; } .bcost label { cursor: pointer; } .bcost .bsum { grid-column: 4; } .bcost .money { padding-right: 10px; }
   .btot { display: flex; justify-content: space-between; align-items: baseline; padding-top: 12px; } .btot h2 { margin: 0; font: 800 20px var(--cond); text-transform: uppercase; letter-spacing: .06em; } .btot b { font: 800 30px var(--cond); font-variant-numeric: tabular-nums; }
+  /* Spots taken out of the break, under the others while it's edited. */
+  .bout { margin-top: 18px; padding: 12px 16px 6px; background: var(--surface); border-radius: 8px; } .bout h3 { margin: 0 0 4px; font-size: 13px; color: var(--muted); } .bout > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid #EFEDE8; }
+  .btot.beven { color: var(--muted); } .btot.beven b { font-size: 20px; font-weight: 700; } .btot.beven + .btot { padding-top: 2px; }
   .baddw { position: relative; width: 260px; max-width: 100%; }
   #badd { width: 100%; height: 36px; padding: 0 10px; border: 1px solid #D6D2C9; border-radius: 6px; font-size: 14px; background: var(--surface); }
   .baddlist { position: absolute; left: 0; right: 0; top: 40px; z-index: 6; margin: 0; padding: 4px 0; list-style: none; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 1px #D6D2C9, 0 10px 24px rgba(0,0,0,.12); }
@@ -167,7 +170,7 @@
     .ewhat { flex: 1; } #ename { flex: 1; }
   }
   @media (max-width: 600px) {
-    .toolbar.editing.naming .ewhat { display: none; }
+    .toolbar.editing.naming .ewhat { display: none; } .toolbar.editing .ewhat b { white-space: normal; line-height: 1.2; }
     .esel button { padding: 0 12px; } .esel .lg { display: none; } .esel .sm { display: inline; } .ewhat { min-width: 70px; } .esel .enames { min-height: 26px; }
     .bform label { width: 100%; } .bform input { width: 100%; height: 44px; font-size: 16px; } .bform .seg button { height: 44px; }
     #bedit { margin-left: auto; } #bdelete { min-height: 44px; }
@@ -214,7 +217,7 @@
     // The break's checklists are in the header while they fit, and in the summary bar otherwise.
     fitted: () => { if (D.mounted && !BreakNav.page()) renderBreakbar(); } });
   Nav.header({ title: 'Break', badge: Channel.dev && 'Dev' });
-  const { $, esc, toast } = Page, pct1 = Page.pct, { x: XI } = Page.icons;
+  const { $, esc, toast } = Page, pct1 = Page.pct, { x: XI, caret: CARET } = Page.icons;
   // Dollars: cents under $100, whole dollars from there.
   const money = (x) => x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // A typed price: digits with an optional $, commas and cents; anything else (or zero) is no price.
@@ -222,15 +225,15 @@
   const INFO_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/></svg>';
   // There's no Group by: a break is by team or by player (lib/breaks.js).
   const GROUPS = () => [running() ? Runs.active().type : Breaks.type()];
-  // Spots sort by Cost or A–Z, so their ranks always follow their costs; a saved Autos or Cards sort from the
-  // Breakdown shows here as Cost.
-  const SORTS = ['name', 'value'], sortBy = () => View.sort(SORTS), offered = () => ({ groups: GROUPS(), sorts: SORTS, labels: { value: 'Cost' } });
+  // Spots sort by Target or A–Z, so their ranks always follow their costs; a saved Autos or Cards sort from the
+  // Breakdown shows here as Target.
+  const SORTS = ['name', 'value'], sortBy = () => View.sort(SORTS), offered = () => ({ groups: GROUPS(), sorts: SORTS, labels: { value: 'Target' } });
 
   // ---------- data ----------
   const D = {};
   // open: teams opened by the visitor; pins: players pinned from the search;
   // price / boxCount: the break's total and box count (lib/breaks.js keeps the break).
-  const S = { q: '', open: new Set(), pins: new Set(), price: null, boxCount: 0, ask: null, addIdx: 0,
+  const S = { q: '', open: new Set(), out: new Set(), pins: new Set(), price: null, boxCount: 0, ask: null, addIdx: 0,
     // Edit mode the spots and players selected; naming: 'new' or 'rename' while a spot is being named;
     // eask: a question in the controls bar; order: the spots' places, held while spots change; others: the selection
     // came from "Select the other N"; low: the amount typed for Group low costs, while it's open; names: the list of what's selected is open.
@@ -396,6 +399,9 @@
     const m = SetData.model(D, [pid], true);
     return new Map(SetStats.rankRows(m, kind, 'value').map((r) => [r.name, r.share]));
   }
+  // The spots taken out of the break in edit mode that its boxes have. The others split the whole target. One always stays.
+  const shownPlayer = (n) => !S.out.has(homeOf(n));
+  function outNow() { const all = M().team, l = Breaks.out().filter((n) => all.has(n)); return new Set(l.length < all.size ? l : []); }
   // Each spot's exact cost: each line (count × box price) splits by its own box, and Other costs and Fees by the same
   // proportions. Before any box has a price, they split by the boxes themselves.
   function exactCosts(kind) {
@@ -404,6 +410,7 @@
     if (!lines.length) return null;
     const some = lines.some((x) => x.b.price > 0), out = new Map();
     for (const { p, b } of lines) for (const [n, s] of productShares(p.id, kind)) out.set(n, (out.get(n) || 0) + s * b.qty * (some ? b.price || 0 : 1));
+    for (const n of [...out.keys()]) if (kind === 'team' ? S.out.has(n) : !shownPlayer(n)) out.delete(n);
     const sum = [...out.values()].reduce((a, v) => a + v, 0);
     for (const [n, v] of out) out.set(n, sum > 0 ? S.price * v / sum : 0);
     return out;
@@ -427,6 +434,7 @@
   // rank (rank = '').
   function ordered(kind) {
     let list = SetStats.rankRows(M(), kind, 'value');
+    if (S.out.size) { list = list.filter((r) => kind === 'team' ? !S.out.has(r.name) : shownPlayer(r.name)); const all = list.reduce((a, r) => a + r.share, 0) || 1; list = list.map((r) => ({ ...r, share: r.share / all })); }
     // Priced from Box_Facts: each row's share is its share of the break's cost, and the rows follow it.
     const ex = S.exact && S.exact[kind];
     if (ex) list = list.map((r) => ({ ...r, share: (ex.get(r.name) || 0) / S.price })).sort((a, b) => b.share - a.share || a.name.localeCompare(b.name));
@@ -463,9 +471,11 @@
   //   Boxes        the counted lines only: a price, a Quantity field (type a number; ↑/↓ for one more or fewer), the
   //                line's total and × to remove it (asks first). "Add a box" takes the other products by typing. A box
   //                with no price counts as $0.
-  //   Other costs  a flat amount, always there (owner, Dec 21)
-  //   Fees         a percentage of the boxes and Other costs together, always there
-  //   Total        what the spots split
+  //   Other costs    a flat amount, always there (owner, Dec 21)
+  //   Target profit  a flat amount, always there
+  //   Fees           a percentage of what the spots sell for, always there
+  //   Break even     what the spots have to sell for to pay for the boxes, Other costs and the fees
+  //   Target         the same with the target profit; what the spots split
   const priced = () => D.products.filter((p) => String(p.Product ?? '').trim());
   const LOST = 'Renamed or removed';
   // The break's total, once all of its sets are here.
@@ -489,7 +499,7 @@
       return ids.length !== lines.length ? html : html.replace(`<span class="bchip">${esc(r.boxes)}</span>`, () => lines.map((x, i) => { const [, n, name] = /^(\d+ × )(.*)$/.exec(x) || [0, '', x]; return `<span class="bchip">${n}${boxName(ids[i], name)}</span>`; }).join(''));
     }
     const t = total(), o = Breaks.other();
-    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${boxName(p.id, pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + Breaks.lost().map((x) => `<span class="bchip lost">${x.qty} × ${esc(x.name)} · ${LOST}</span>`).join('') + Breaks.waiting().map((x) => `<span class="bchip">${x.qty} × ${esc(x.name)}</span>`).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}%${t.off ? '' : ` · ${money(t.fees)}`}</span>` : '');
+    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${boxName(p.id, pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + Breaks.lost().map((x) => `<span class="bchip lost">${x.qty} × ${esc(x.name)} · ${LOST}</span>`).join('') + Breaks.waiting().map((x) => `<span class="bchip">${x.qty} × ${esc(x.name)}</span>`).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.goal() != null ? `<span class="bchip">Target profit · ${money(Breaks.goal())}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}%${t.off ? '' : ` · ${money(t.fees)}`}</span>` : '') + (S.out.size ? `<span class="bchip">Removed · ${S.out.size > 2 ? `${S.out.size} spots` : [...S.out].map((n) => esc(spotLabel(n))).join(', ')}</span>` : '');
     return `<div class="bsum1"><b id="btotal">${total0(t)}</b><small>${typeName(Breaks.type())} · ${boxesOf(t.boxes)}</small></div>
       <div class="bchips">${chips}</div><div class="racts"><button class="bbtn" id="bedit">Edit break</button>${t.price != null ? '<button class="bbtn dark" id="bstart">Start break</button>' : ''}</div>`;
   }
@@ -501,7 +511,8 @@
     const spots = ordered('team').map((r) => { return {
       name: spotLabel(r.name), color: colorOf(r.name), custom: D.customNames.has(r.name), base: cost('team', r.name),
       players: (by.get(r.name) || []).map((p) => [p.name, cost('player', p.name)]) }; }).sort((a, b) => b.base - a.base);
-    const x = { name: Breaks.label(), breakId: Breaks.id(), type: Breaks.type(), set: [...new Set(counted().map((p) => Sets.setOf(p.id).name))].join(' + '), boxes: counted().map((p) => `${Breaks.line(p.id).qty} × ${pname(p)}`).join(', '), products: counted().map((p) => p.id), spots };
+    const x = { name: Breaks.label(), breakId: Breaks.id(), type: Breaks.type(), set: [...new Set(counted().map((p) => Sets.setOf(p.id).name))].join(' + '), boxes: counted().map((p) => `${Breaks.line(p.id).qty} × ${pname(p)}`).join(', '), products: counted().map((p) => p.id), spots,
+      plan: { boxes: total().boxCost, other: Breaks.other(), goal: Breaks.goal(), fee: Breaks.fee() } };
     resetView(); Runs.start(x); $('#q').focus({ preventScroll: true });
   }
   function startEdit(how) {
@@ -524,7 +535,7 @@
       <span class="step"><button type="button" tabindex="-1" data-step="-1" aria-label="One fewer ${name} box">−</button><input class="bqty" inputmode="numeric" autocomplete="off" aria-label="${name} quantity" value="${b.qty}"><button type="button" tabindex="-1" data-step="1" aria-label="One more ${name} box">+</button></span>
       <span class="bsum"></span><button class="brm" data-rm aria-label="Remove ${name}">${XI}</button></div>`;
   }
-  // Other costs and Fees: always shown, so there's nothing to add or remove.
+  // Other costs, Target profit and Fees: always shown, so there's nothing to add or remove.
   const costHtml = (id, name, label, value, pre, post) => `<div class="bline bcost"><label class="bname" for="${id}"><strong>${name}</strong></label>
       <span class="money">${pre ? `<span aria-hidden="true">${pre}</span>` : ''}<input type="text" id="${id}" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="${label}" value="${esc(value)}">${post ? `<span aria-hidden="true">${post}</span>` : ''}</span>
       <span class="bsum" id="${id}sum"></span></div>`;
@@ -578,8 +589,8 @@
       ${lines ? `<div class="bcols" aria-hidden="true"><span></span><span>Price</span><span>Quantity</span><span></span><span></span></div>${lines}` : ''}
       ${more ? `<div class="baddw"><input id="badd" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="baddlist" autocomplete="off" placeholder="+ Add a box" aria-label="Add a box"><ul class="baddlist" id="baddlist" role="listbox" aria-label="Boxes to add" hidden></ul></div>` : ''}
       ${Sets.productsState() === 'bad' ? failedHtml(Sets.failed()) : ''}
-      <div class="bcosts">${costHtml('price', 'Other costs', 'Other costs', fmtPrice(Breaks.other()), '$', '')}${costHtml('fee', 'Fees', 'Fees, percent', fmtPct(), '', '%')}
-        <div class="btot"><h2>Total</h2><b id="btotal2"></b></div></div>
+      <div class="bcosts">${costHtml('price', 'Other costs', 'Other costs', fmtPrice(Breaks.other()), '$', '')}${costHtml('goal', 'Target profit', 'Target profit', fmtPrice(Breaks.goal()), '$', '')}${costHtml('fee', 'Fees', 'Fees, percent of sales', fmtPct(), '', '%')}
+        <div class="btot beven"><span>Break even</span><b id="beven"></b></div><div class="btot"><h2>Target</h2><b id="btotal2"></b></div></div>
       ${Breaks.isNew() ? '' : `<div class="bfoot"><span class="bact">${S.ask === 'delete' ? '<span class="bq">Delete break?</span><button class="link" data-keep>Keep</button><button class="bbtn dark" data-delyes>Delete</button>' : '<button class="link" id="bdelete">Delete break</button>'}</span></div>`}</div>`;
   }
   // Recount the lines and the totals (inputs being typed in aren't redrawn, so they keep focus).
@@ -594,8 +605,8 @@
     const t = total();
     S.price = running() ? null : t.price; S.boxCount = t.boxes;
     const sum = $('#bsummary'); if (sum && !sum.contains(document.activeElement)) sum.innerHTML = summaryHtml();
-    const t2 = $('#btotal2'); if (t2) t2.textContent = total0(t);
-    if ($('#pricesum')) { $('#bboxsum').textContent = t.off ? '$—' : money0(t.boxCost); $('#pricesum').textContent = money0(Breaks.other()); $('#feesum').textContent = t.off && Breaks.fee() != null ? '$—' : money0(t.fees); }
+    const t2 = $('#btotal2'); if (t2) { t2.textContent = total0(t); $('#beven').textContent = t.off ? '$—' : money0(t.even); }
+    if ($('#pricesum')) { $('#bboxsum').textContent = t.off ? '$—' : money0(t.boxCost); $('#pricesum').textContent = money0(Breaks.other()); $('#goalsum').textContent = money0(Breaks.goal()); $('#feesum').textContent = t.off && Breaks.fee() != null ? '$—' : money0(t.fees); }
     const nm = $('#bnamein'); if (nm) nm.placeholder = Breaks.boxLabel();
   }
 
@@ -744,7 +755,7 @@
   // team's Others, "Washington Spirit - Others". A team with only one keeps her as she is. Others spots made before are
   // worked out again; no other custom spot can have such a name (spotNameTaken), and none is touched.
   function lowPlan(under) {
-    const teamNames = [...Sets.names().teams], auto = Breaks.spots().filter((x) => teamNames.some((t) => othersName(t) === x.name)), names = new Set(auto.map((x) => x.name));
+    const teamNames = [...Sets.names().teams], auto = Breaks.spots().filter((x) => !S.out.has(x.name) && teamNames.some((t) => othersName(t) === x.name)), names = new Set(auto.map((x) => x.name));
     const teams = new Map();
     let cost = 0, players = 0;
     if (under) for (const { name } of ordered('player')) {
@@ -804,7 +815,7 @@
     if (S.eask === 'discard') h = `<span class="ewhat"><b>Discard changes?</b></span><button data-ekeep>Keep editing</button><button class="ego" id="ediscard">Discard</button>`;
     else if (wait) h = '<span class="ewhat"></span>';
     else if (!n) {
-      const k = M().team.size, can = S.price != null && Breaks.type() === 'player' && k > 1;
+      const k = M().team.size - S.out.size, can = S.price != null && Breaks.type() === 'player' && k > 1;
       if (!can) S.low = null;
       h = S.low != null ? `<span class="ewhat" id="elowwhat" aria-live="polite"></span><label class="elow">Under $<input id="elowin" inputmode="decimal" maxlength="6" autocomplete="off" value="${esc(S.lowLast || '10')}"></label><button class="ego" id="elowgo">Group</button><button class="ex" id="elowx" aria-label="Close" title="Close">${XI}</button>`
         : info(`${k} spot${k === 1 ? '' : 's'}`, S.price != null ? money(S.price) : '') + (can ? '<button id="elow">Group low costs</button>' : '');
@@ -815,15 +826,18 @@
       const who = chosen().length, count = `${who} player${who === 1 ? '' : 's'}`;
       const sub = one ? line(spots.size && (custom || Breaks.type() === 'team') ? count : spots.size ? teamOf(one) : spotLabel(homeOf(one)), amount(sum)) : n <= 2 ? line(`${n} ${what}`, amount(sum)) : amount(sum);
       h = info(n <= 2 ? names.join(', ') : `${n} ${what}`, sub, n > 2);
+      // Out of the break: its cost goes to the spots that stay.
+      const take = spots.size && !players.size && spots.size < M().team.size - S.out.size ? '<button id="etake">Remove</button>' : '';
       if (S.naming) h += `<input id="ename" aria-label="Spot name" placeholder="Spot name" maxlength="40" autocomplete="off" value="${esc(S.naming === 'rename' ? one : nameFor(chosen()))}"><button class="ego" id="ecreate">${S.naming === 'rename' ? 'Rename' : 'Create spot'}</button>`;
       else if (S.eask === 'spot') h = `<span class="ewhat"><b>Delete ${esc(one)}?</b></span><button data-ekeep>Keep</button><button class="ego" id="edelyes">Delete</button>`;
-      else if (custom) h += '<button class="ego" id="erename">Rename</button><button id="edel">Delete</button>';
+      else if (custom) h += '<button class="ego" id="erename">Rename</button><button id="edel">Delete</button>' + take;
       else {
         const inCustom = !spots.size && [...players].every(customWith), many = who > 1 || Breaks.type() === 'team';
         if (inCustom) h += '<button class="ego" id="eremove">Remove from spot</button>';
         if (many) h += `<button${inCustom ? '' : ' class="ego"'} id="eadd">Custom spot</button>`;
         if (Breaks.type() === 'team' && !spots.size && players.size > 1) h += '<button id="eeach" aria-label="Spot for each"><span class="lg">Spot for each</span><span class="sm">Each</span></button>';
-        if (Breaks.type() === 'player' && spots.size && !S.others) { const rest = [...M().team.keys()].filter((x) => !spots.has(x) && !D.customNames.has(x)).length; if (rest) h += `<button id="eothers" aria-label="Select the other ${rest}"><span class="lg">Select the other</span><span class="sm">Other</span> ${rest}</button>`; }
+        if (Breaks.type() === 'player' && spots.size && !S.others) { const rest = [...M().team.keys()].filter((x) => !spots.has(x) && !S.out.has(x) && !D.customNames.has(x)).length; if (rest) h += `<button id="eothers" aria-label="Select the other ${rest}"><span class="lg">Select the other</span><span class="sm">Other</span> ${rest}</button>`; }
+        h += take;
       }
       if (S.eask !== 'spot') h += X;
       if (S.names && n > 2) h += `<ul class="enamelist" id="enamelist" aria-label="Selected">${[...spots].map((x) => `<li><span>${esc(spotLabel(x))}</span><button data-unspot="${esc(x)}" aria-label="Remove ${esc(spotLabel(x))}">${XI}</button></li>`).join('')}${[...players].map((x) => `<li><span>${esc(x)}</span><button data-unplayer="${esc(x)}" aria-label="Remove ${esc(x)}">${XI}</button></li>`).join('')}</ul>`;
@@ -866,6 +880,8 @@
     if (!document.querySelector('#viewsheet[aria-expanded="true"]')) Nav.closeMenu();
     MyTeams.render(true);
     renderControls(); renderChips(); search.render();
+    const was = [...S.out].join('\n'); S.out = run || wait || !D.model ? new Set() : outNow();
+    if (was !== [...S.out].join('\n') && !editing()) updatePrice();
     const ex = S.price != null ? { team: exactCosts('team'), player: exactCosts('player') } : null;
     S.exact = ex && ex.team ? ex : null;
     S.costs = S.price != null ? { team: spotCosts('team', S.exact && S.exact.team), player: spotCosts('player', S.exact && S.exact.player) } : null;
@@ -899,6 +915,7 @@
     const n = (Breaks.type() === 'player' ? Ranks.players : Ranks.teams)($('#list'), h);
     $('#count').textContent = countedNote(n, h.teams.length, 'spots');
     if (!n) noMatch();
+    if (editing() && S.out.size) $('#list').insertAdjacentHTML('beforeend', `<section class="bout" aria-labelledby="bouth"><h3 id="bouth">${S.out.size} removed</h3>${[...S.out].map((x) => `<div><b>${esc(spotLabel(x))}</b><button class="bbtn" data-putin="${esc(x)}" aria-label="Put back ${esc(spotLabel(x))}">Put back</button></div>`).join('')}</section>`);
   }
 
   // Pinned players show as chips under the search box, with Clear all (which also clears the search).
@@ -924,6 +941,7 @@
       if (e.target.id === 'bnamein') { Breaks.setName(e.target.value); return; }
       if (e.target.id !== 'badd') S.order = null;
       if (e.target.id === 'price') Breaks.setOther(parsePrice(e.target.value));
+      else if (e.target.id === 'goal') Breaks.setGoal(parsePrice(e.target.value));
       else if (e.target.id === 'fee') Breaks.setFee(parsePct(e.target.value));
       else if (e.target.id === 'badd') { S.addOpen = true; S.addIdx = 0; addList(); }
       else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) Breaks.setPrice(id, parsePrice(e.target.value)); }
@@ -977,6 +995,7 @@
     });
     bar.addEventListener('focusout', (e) => {
       if (e.target.id === 'price') e.target.value = fmtPrice(Breaks.other());
+      if (e.target.id === 'goal') e.target.value = fmtPrice(Breaks.goal());
       if (e.target.id === 'fee') e.target.value = fmtPct();
       else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) e.target.value = fmtPrice(Breaks.line(id).price); }
       else if (e.target.classList.contains('bqty')) { const id = prodOf(e.target); if (id != null) e.target.value = Breaks.line(id).qty; }
@@ -994,6 +1013,7 @@
       if (is('#eadd') || is('#erename')) { S.naming = is('#eadd') ? 'new' : 'rename'; S.names = false; renderEditbar(); $('#ename').focus(); $('#ename').select(); }
       else if (is('#ecreate')) submitName();
       else if (is('#eeach')) spotForEach();
+      else if (is('#etake')) { const l = [...S.sel.spots], said = l.length > 1 ? `${l.length} spots` : spotLabel(l[0]); clearSel(); S.open = new Set(); Breaks.takeOut(l); toast(`Removed ${said}`); $('#q').focus({ preventScroll: true }); }
       else if (is('#elow')) { S.low = S.lowLast || '10'; S.eask = null; renderEditbar(); $('#elowin').focus(); $('#elowin').select(); }
       else if (is('#elowgo')) groupLow();
       else if (is('#elowx')) { S.low = null; renderEditbar(); $('#elow')?.focus(); }
@@ -1018,6 +1038,7 @@
     $('#list').addEventListener('click', (e) => {
       const ps = e.target.closest('[data-psort]'); if (ps) { S.order = null; const k = ps.dataset.psort; View.set({ sortBy: k }); render(); $(`#list [data-psort="${k}"]`)?.focus(); return; }
       // A badge says what it counts when tapped: phones have no hover title.
+      const put = e.target.closest('[data-putin]'); if (put) { const x = put.dataset.putin; S.order = null; Breaks.putIn(x); showSpot(x); return; }
       const badge = e.target.closest('.tbadge'); if (badge) { toast(badge.title); return; }
       if (e.target.closest('[data-clear-all]')) { $('#clear').click(); $('#q').focus(); return; }
       const t = e.target.closest('[data-toggle]');
