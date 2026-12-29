@@ -139,22 +139,29 @@
   /* The break's details in edit mode (Dec 21). */
   .bsum1 { min-width: 0; }
   /* With no break to show, and until the sets have loaded: what opens may have no search, as a finished break doesn't. */
-  #rcols.none :is(#breakbar, #toolbar, #summary) { display: none; }
+  #rcols.none :is(#ehead, #breakbar, #toolbar, #summary) { display: none; }
   .bform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; padding-bottom: 16px; margin-bottom: 12px; border-bottom: 1px solid #EFEDE8; }
   .bform label, .bfield { display: flex; flex-direction: column; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
   .bform input { width: 280px; max-width: 100%; height: 40px; padding: 0 11px; border: 1px solid #D6D2C9; border-radius: 6px; background: var(--surface); font-size: 15px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink); }
   .bform .seg button { height: 34px; padding: 0 16px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  /* Edit mode: the whole break's bar, light and above everything, sticks to the top. The controls bar sticks under it. */
+  .ehead { position: sticky; top: 0; z-index: 7; display: flex; align-items: center; gap: 10px; margin: 0 0 6px; padding: 8px 0; background: var(--bg); }
+  .ehead[hidden], .ehead [hidden] { display: none; }
+  .ehead.stuck { box-shadow: -50vw 0 0 var(--bg), 50vw 0 0 var(--bg), 0 8px 12px -10px rgba(20, 33, 46, .35); }
+  .ehwhat { flex: 1; min-width: 0; line-height: 1.25; } .ehwhat small { display: block; font-size: 13px; color: var(--muted); } .ehwhat b { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ehask { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 10px; } .ehask .bq { margin-right: auto; }
+  .ehead .bbtn { flex: none; height: 44px; } .bbtn.risk { border-color: #B42318; color: #B42318; } .bbtn.risk:hover { background: #B42318; color: #fff; }
+  #toolbar.editing:not(.running) { top: var(--ehead-h, 0px); }
   /* Edit mode: the sticky toolbar becomes the controls bar. Once stuck, its color runs to the window's edges. */
   .toolbar.editing { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; min-height: 64px; border-radius: 8px; background: var(--olive); color: #fff; transition: none; }
-  .toolbar.editing.stuck { border-radius: 0; box-shadow: -50vw 0 0 var(--olive), -25vw 0 0 var(--olive), 25vw 0 0 var(--olive), 50vw 0 0 var(--olive); }
+  .toolbar.editing:is(.stuck, .docked) { border-radius: 0; box-shadow: -50vw 0 0 var(--olive), -25vw 0 0 var(--olive), 25vw 0 0 var(--olive), 50vw 0 0 var(--olive); }
   .toolbar.editing #activebar { display: none; }
   .toolbar.editing .search { flex: none; width: 210px; } .toolbar.editing #q { height: 44px; border: 0; color: var(--ink); }
   .toolbar.editing :focus-visible { outline-color: var(--mustard); }
   .esel { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
-  .esel button, .ebtn { flex: none; height: 44px; padding: 0 15px; border: 1px solid #8D8872; border-radius: 6px; background: none; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-  .esel button:hover, .ebtn:hover { border-color: #fff; }
+  .esel button { flex: none; height: 44px; padding: 0 15px; border: 1px solid #8D8872; border-radius: 6px; background: none; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .esel button:hover { border-color: #fff; }
   .esel .ego { background: #fff; border-color: #fff; color: var(--ink); }
-  #ecancel { border-color: transparent; padding: 0 10px; } .esave { background: var(--mustard); border-color: var(--mustard); color: var(--olive); }
   .ewhat { display: flex; flex-direction: column; min-width: 0; padding: 0 4px; line-height: 1.3; } .ewhat b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ewhat small { font-size: 13px; color: #D8D3BC; }
   .esel .enames { display: inline-flex; align-items: center; gap: 5px; height: auto; padding: 0; border: 0; font-size: 14px; font-weight: 700; }
   .esel .ex { width: 40px; padding: 0; border-color: transparent; display: grid; place-items: center; } .ex .ico { width: 16px; height: 16px; }
@@ -164,20 +171,20 @@
   .enamelist li { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 12px; } .esel .enamelist button { width: 36px; height: 36px; padding: 0; border: 0; color: var(--muted); display: grid; place-items: center; } .enamelist li:hover { background: #F3F1EC; }
   .eaddw { position: relative; flex: none; } .esel .eaddto { max-width: 230px; overflow: hidden; text-overflow: ellipsis; } .esel #emore { display: inline-flex; align-items: center; gap: 6px; }
   .esel .eaddlist button { display: flex; align-items: center; gap: 9px; width: 100%; height: auto; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 0; color: var(--ink); text-align: left; white-space: normal; }
-  .enamelist.eaddlist li { padding: 0; } .eaddlist b { flex: 1; min-width: 0; font-weight: 600; } .eaddlist small { flex: none; font-size: 13px; font-weight: 400; color: var(--muted); }
+  .eaddlist { left: auto; right: 0; } .enamelist.eaddlist li { padding: 0; } .eaddlist b { flex: 1; min-width: 0; font-weight: 600; } .eaddlist small { flex: none; font-size: 13px; font-weight: 400; color: var(--muted); }
   .esel[hidden] { display: none; }
   .esel .sm { display: none; }
-  /* Narrower screens: Cancel, Search and Save on one row, the selection and its actions under them. */
+  /* Narrower screens: Search on one row, the selection and its actions under it. */
   @media (max-width: 1000px) {
     .toolbar.editing { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
-    .toolbar.editing .search { order: 2; flex: 1; width: auto; min-width: 0; } #ecancel { order: 1; } #esave { order: 3; } .esel { order: 4; flex: 1 0 100%; min-height: 44px; flex-wrap: wrap; }
+    .toolbar.editing .search { order: 2; flex: 1; width: auto; min-width: 0; } .esel { order: 4; flex: 1 0 100%; min-height: 44px; flex-wrap: wrap; }
     .ewhat { flex: 1; } #ename { flex: 1; }
-    .eaddw { position: static; } .eaddlist { left: auto; right: 0; }
+    .eaddw { position: static; }
   }
   @media (max-width: 600px) {
     .toolbar.editing.naming .ewhat { display: none; } .toolbar.editing .ewhat b { white-space: normal; line-height: 1.2; }
     .esel .eaddto { max-width: 170px; }
-    .esel button { padding: 0 12px; } .esel .lg { display: none; } .esel .sm { display: inline; } .ewhat { min-width: 70px; } .esel .enames { min-height: 26px; }
+    .esel button { padding: 0 12px; } :is(.esel, .ehead) .lg { display: none; } .ehead { gap: 8px; } .esel .sm { display: inline; } .ewhat { min-width: 70px; } .esel .enames { min-height: 26px; }
     .bform label { width: 100%; } .bform input { width: 100%; height: 44px; font-size: 16px; } .bform .seg button { height: 44px; }
     #bedit { margin-left: auto; } #bdelete { min-height: 44px; }
   }
@@ -191,6 +198,8 @@
   <div id="bpanel">
   <!-- While a break runs, its money and sold spots sit in a second column (lib/runs.js). -->
   <div id="rcols" class="none"><div class="rmain">
+  <!-- While a break is edited: what's being edited, and leaving or saving it (renderHead). -->
+  <div class="ehead" id="ehead" role="group" aria-label="Break being edited" hidden><span class="ehwhat" id="ehwhat"></span><span class="ehask" id="ehask" hidden></span><button class="bbtn" id="ecancel"></button><button class="bbtn dark" id="esave" aria-label="Save break">Save<span class="lg"> break</span></button></div>
   <section class="breakbar" id="breakbar" aria-labelledby="bhead" hidden></section>
   <div class="toolbar" id="toolbar">
   <div class="search">
@@ -200,8 +209,6 @@
   <div class="row bare" id="activebar"><button class="vsheetbtn" id="viewsheet" aria-haspopup="menu" aria-expanded="false"><span class="vsh-lab">View</span><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" style="width:12px;height:12px"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="row" id="chips" style="margin:0"></span><button class="link" id="clear">Clear all</button></div>
   <div class="esel" id="esel" role="group" aria-label="Selection" hidden></div>
   <div class="esel" id="rsel" role="group" aria-label="Selected spots" hidden></div>
-  <button class="ebtn" id="ecancel" hidden>Cancel</button>
-  <button class="ebtn esave" id="esave" hidden>Save</button>
   </div>
   <div class="summary" id="summary">
     <span class="left"><span id="count" aria-live="polite"></span></span>
@@ -619,6 +626,7 @@
     const t2 = $('#btotal2'); if (t2) { t2.textContent = total0(t); $('#beven').textContent = t.off ? '$—' : money0(t.even); }
     if ($('#pricesum')) { $('#bboxsum').textContent = t.off ? '$—' : money0(t.boxCost); $('#pricesum').textContent = money0(Breaks.other()); $('#goalsum').textContent = money0(Breaks.goal()); $('#feesum').textContent = t.off && Breaks.fee() != null ? '$—' : money0(t.fees); }
     const nm = $('#bnamein'); if (nm) nm.placeholder = Breaks.boxLabel();
+    renderHead();
   }
 
   function renderControls() {
@@ -628,8 +636,8 @@
 
   // ---------- edit mode: selecting spots and players (decided Dec 21) ----------
   // Cards (or rows) and the players in an opened spot are selectable, and the controls bar offers what fits the
-  // selection. The bar is the sticky toolbar: Search, what's selected with its actions, Cancel and Save. So the break's
-  // details can scroll away while the controls stay put.
+  // selection. The bar is the sticky toolbar: Search, and what's selected with its actions. Leaving and
+  // saving the break are in a bar of their own above it (renderHead). Both stay put while the break's details scroll away.
   //   Custom spot       puts every player selected (a whole team, spots, or one player) in one named spot
   //   Add to spot       moves the players selected to a custom spot chosen from a list; with one custom spot selected too,
   //                     the button is "Add to" its name, and they go there (#210)
@@ -823,11 +831,32 @@
     render();
     ($(`#list [data-toggle="${CSS.escape(spot)}"]`) || $('#q')).focus({ preventScroll: true });
   }
+  // The whole break's bar: its name, the way out and Save. The way out says what it does: a break that was never saved is
+  // deleted, a saved one loses its changes, and with neither it only closes. The first two ask, and the answer in focus is
+  // the one that loses nothing.
+  function renderHead() {
+    const on = editing(), head = $('#ehead'); head.hidden = !on;
+    if (!on) { if (S.eask === 'discard') S.eask = null; return; }
+    const fresh = Breaks.isNew(), dirty = Breaks.dirty(), ask = S.eask === 'discard';
+    const put = (el, h) => { if (el.dataset.html !== h) { el.dataset.html = h; el.innerHTML = h; } };
+    put($('#ehwhat'), `<small>${fresh ? 'New break' : 'Editing'}</small><b>${esc(Breaks.label())}</b>`);
+    put($('#ecancel'), !dirty ? 'Close' : fresh ? 'Delete break' : 'Discard changes');
+    put($('#ehask'), !ask ? '' : `<span class="bq">${fresh ? 'Delete break?' : 'Discard changes?'}</span><button class="bbtn" data-ekeep aria-label="Keep editing">Keep<span class="lg"> editing</span></button><button class="bbtn risk" id="ediscard">${fresh ? 'Delete' : 'Discard'}</button>`);
+    $('#ehask').hidden = !ask; $('#ehwhat').hidden = $('#ecancel').hidden = $('#esave').hidden = ask;
+  }
+  // Both bars' heights: where the second one sticks, and where a row scrolled into view stops.
+  function placeBars() {
+    const on = editing(), h = on ? $('#ehead').offsetHeight : 0, page = document.querySelector('#rcols');
+    if (on) { page.style.setProperty('--ehead-h', h + 'px'); page.style.setProperty('--stick-h', h + $('#toolbar').offsetHeight + 8 + 'px'); }
+    else { page.style.removeProperty('--ehead-h'); page.style.removeProperty('--stick-h'); }
+    $('#ehead').classList.toggle('stuck', on && scrollY > 0 && $('#ehead').getBoundingClientRect().top <= 0);
+    $('#toolbar').classList.toggle('docked', on && scrollY > 0 && $('#toolbar').getBoundingClientRect().top <= h);
+  }
   function renderEditbar() {
     const on = editing(), bar = $('#toolbar');
     bar.classList.toggle('editing', on || running());
     $('#q').placeholder = on || running() ? 'Search' : 'Search players or teams';
-    $('#esel').hidden = $('#ecancel').hidden = $('#esave').hidden = !on;
+    $('#esel').hidden = !on; renderHead();
     if (!on) { S.barHtml = ''; $('#esel').innerHTML = ''; return; }
     const { spots, players } = S.sel, priceOf = (kind, n) => S.costs ? S.costs[kind].get(n) || 0 : 0;
     const amount = (n) => S.costs ? dollars(n) : '';
@@ -839,8 +868,7 @@
     // A spot being named stays while a set arrives, without its cost.
     if (wait && S.naming && $('#ename')) { const c = $('#esel .ewhat small'); if (c) c.textContent = ''; S.barHtml = null; return; }
     let h;
-    if (S.eask === 'discard') h = `<span class="ewhat"><b>Discard changes?</b></span><button data-ekeep>Keep editing</button><button class="ego" id="ediscard">Discard</button>`;
-    else if (wait) h = '<span class="ewhat"></span>';
+    if (wait) h = '<span class="ewhat"></span>';
     else if (!n) {
       const k = M().team.size - S.out.size, can = S.price != null && Breaks.type() === 'player' && k > 1;
       if (!can) S.low = null;
@@ -1032,12 +1060,18 @@
     });
     // A run's controls bar.
     for (const el of [$('#rsel'), $('#rside')]) { el.addEventListener('click', Runs.click); el.addEventListener('input', Runs.input); el.addEventListener('keydown', Runs.keydown); }
-    // Edit mode's controls bar.
+    // Edit mode's two bars: the whole break's, then the controls bar.
     $('#esave').onclick = () => { endEdit(Breaks.save); toast('Break saved'); };
     $('#ecancel').onclick = () => {
       if (!Breaks.dirty()) { endEdit(Breaks.cancel); return; }
-      S.eask = 'discard'; S.naming = null; S.names = false; S.adding = false; renderEditbar(); $('#ediscard').focus();
+      S.eask = 'discard'; S.naming = null; S.names = false; S.adding = false; renderEditbar(); $('#ehead [data-ekeep]').focus();
     };
+    const stay = () => { S.eask = null; renderEditbar(); $('#ecancel').focus(); };
+    $('#ehead').addEventListener('click', (e) => {
+      if (e.target.closest('#ediscard')) { const fresh = Breaks.isNew(); endEdit(Breaks.cancel); if (fresh) toast('Break deleted'); }
+      else if (e.target.closest('[data-ekeep]')) stay();
+    });
+    $('#ehead').addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.eask === 'discard') { e.stopPropagation(); stay(); } });
     $('#esel').addEventListener('click', (e) => {
       const t = e.target, is = (x) => t.closest(x);
       if (is('#eadd') || is('#erename')) { S.naming = is('#eadd') ? 'new' : 'rename'; S.names = false; S.adding = false; renderEditbar(); $('#ename').focus(); $('#ename').select(); }
@@ -1053,8 +1087,7 @@
       else if (is('#edel')) { S.eask = 'spot'; renderEditbar(); $('#edelyes').focus(); }
       else if (is('#edelyes')) { const c = customOf([...S.sel.spots][0]); if (c) sendBack(c.name, () => Breaks.deleteSpot(c.id)); }
       else if (is('#eremove')) { const ps = [...S.sel.players], c = customWith(ps[0]); sendBack(c && c.name, () => Breaks.removePlayers(ps)); }
-      else if (is('#ediscard')) endEdit(Breaks.cancel);
-      else if (is('[data-ekeep]')) { const spot = S.eask === 'spot'; S.eask = null; renderEditbar(); $(spot ? '#edel' : '#ecancel')?.focus(); }
+      else if (is('[data-ekeep]')) { S.eask = null; renderEditbar(); $('#edel')?.focus(); }
       else if (is('#eclear')) { clearSel(); render(); $('#q').focus(); }
       else if (is('#enames')) { S.names = !S.names; S.adding = false; renderEditbar(); $('#enames').focus(); }
       else if (is('[data-unspot]')) { S.sel.spots.delete(is('[data-unspot]').dataset.unspot); S.naming = null; render(); ($('#enamelist button') || $('#eclear') || $('#q')).focus(); }
@@ -1064,7 +1097,7 @@
     $('#esel').addEventListener('keydown', (e) => {
       if (S.low != null && (e.key === 'Escape' || (e.target.id === 'elowin' && e.key === 'Enter'))) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Enter') groupLow(); else { S.low = null; renderEditbar(); $('#elow')?.focus(); } return; }
       if (e.target.id === 'ename' && e.key === 'Enter') { e.preventDefault(); submitName(); }
-      else if (e.key === 'Escape' && (S.naming || S.names || S.adding || S.eask)) { e.stopPropagation(); const back = S.naming === 'new' ? '#eadd' : S.naming ? '#erename' : S.names ? '#enames' : S.adding ? '#emore' : S.eask === 'spot' ? '#edel' : '#ecancel'; S.naming = null; S.names = false; S.adding = false; S.eask = null; renderEditbar(); $(back)?.focus(); }
+      else if (e.key === 'Escape' && (S.naming || S.names || S.adding || S.eask)) { e.stopPropagation(); const back = S.naming === 'new' ? '#eadd' : S.naming ? '#erename' : S.names ? '#enames' : S.adding ? '#emore' : '#edel'; S.naming = null; S.names = false; S.adding = false; S.eask = null; renderEditbar(); $(back)?.focus(); }
     });
     document.addEventListener('click', (e) => { if ((S.names || S.adding) && !e.composedPath().includes($('#esel'))) { S.names = S.adding = false; renderEditbar(); } });
     $('#list').addEventListener('click', (e) => {
@@ -1089,8 +1122,11 @@
       if (S.open.size && !e.target.closest('.tcard.open, .tpanel')) closeTeam();
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open.size && !GroupView.isOpen() && !MyTeams.isOpen() && !Nav.menuOpen()) closeTeam(); });
-    updateScroll = View.mountScroll({ toolbar: $('#toolbar'), foot: $('#foot'), fab: $('#fab'),
+    const scrolled = View.mountScroll({ toolbar: $('#toolbar'), foot: $('#foot'), fab: $('#fab'),
       top: () => [...document.querySelectorAll('.tab[aria-selected="true"]')].find((t) => t.offsetParent) || $('#q') });
+    updateScroll = () => { scrolled(); placeBars(); };
+    window.addEventListener('scroll', placeBars, { passive: true });
+    if (window.ResizeObserver) { const seen = new ResizeObserver(placeBars); seen.observe($('#ehead')); seen.observe($('#toolbar')); }
   }
 
   function toggleOpen(n) { S.open = S.open.has(n) ? new Set() : new Set([n]); render(); [...document.querySelectorAll(`[data-toggle="${CSS.escape(n)}"]`)].find((x) => x.offsetParent)?.focus({ preventScroll: true }); Ranks.reveal(); }

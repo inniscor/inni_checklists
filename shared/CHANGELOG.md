@@ -4,6 +4,8 @@ All changes to the files the checklists and Break share, newest first. **Unrelea
 
 ## Unreleased
 
+- An opened spot or team stays in view below the toolbar when the toolbar sticks under another bar (#211).
+
 ## v4 — 2026-12-26
 
 - `MyTeams.exportCopy(text, from, { said, label })`: a page can copy something other than an export code, with its own message, and its own name for the box that shows when the browser won't copy it (#197).
