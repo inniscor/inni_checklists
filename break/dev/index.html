@@ -654,7 +654,7 @@
     if (Breaks.type() !== 'team') return new Set();
     return new Set([...M().player.keys()].filter((p) => D.customNames.has(homeOf(p))).map(teamOf));
   }
-  const spotLabel = (n) => S.rest && S.rest.has(n) && !D.customNames.has(n) && !D.customNames.has(othersName(n)) ? n + REST : n;
+  const spotLabel = (n) => S.rest && S.rest.has(n) && !D.customNames.has(n) && ![...D.customNames].some((x) => MyTeams.norm(x) === MyTeams.norm(othersName(n))) ? n + REST : n;
   const customOf = (name) => Breaks.spots().find((x) => x.name === name);
   const customWith = (player) => { const k = MyTeams.norm(player); return Breaks.spots().find((x) => x.players.some((p) => MyTeams.norm(p) === k)); };
   // Each spot's players in this break, biggest first.
@@ -739,12 +739,26 @@
     const name = parts.join(' + ');
     return parts.length <= 3 && name.length <= 40 ? name : '';
   }
-  // A custom spot can't share a name with a team, a player outside it, or another custom spot that stays.
+  // A custom spot can't share a name with a team, a player outside it, the rest of a team, or another custom spot that
+  // stays. A hidden spot, whose players aren't in the boxes counted, doesn't hold its name (freeName).
+  const hiddenSpot = (x) => !M().team.has(x.name);
   function spotNameTaken(name, players, except) {
     const k = MyTeams.norm(name), mine = new Set(players.map(MyTeams.norm));
-    const all = Sets.names();
-    return [...all.teams].some((t) => MyTeams.norm(t) === k || MyTeams.norm(t + REST) === k) || [...all.players].some((p) => MyTeams.norm(p) === k && !mine.has(k))
-      || Breaks.spots().some((x) => x.id !== except && MyTeams.norm(x.name) === k && x.players.some((p) => !mine.has(MyTeams.norm(p))));
+    const all = Sets.names(), left = (l) => l.some((p) => !mine.has(MyTeams.norm(p)));
+    return [...all.teams].some((t) => MyTeams.norm(t) === k) || [...all.players].some((p) => MyTeams.norm(p) === k && !mine.has(k))
+      || [...S.rest].some((t) => MyTeams.norm(spotLabel(t)) === k && left((membersBySpot().get(t) || []).map((p) => p.name)))
+      || Breaks.spots().some((x) => x.id !== except && !hiddenSpot(x) && MyTeams.norm(x.name) === k && left(x.players));
+  }
+  function sayTaken(name) {
+    const out = Breaks.spots().some((x) => S.out.has(x.name) && MyTeams.norm(x.name) === MyTeams.norm(name));
+    toast(out ? `“${name}” is in Removed` : `“${name}” is already in use`);
+  }
+  // A hidden spot with this name gets a number after it: "Stars (2)".
+  function freeName(name, except) {
+    const k = MyTeams.norm(name), old = Breaks.spots().find((x) => x.id !== except && hiddenSpot(x) && MyTeams.norm(x.name) === k); if (!old) return;
+    const used = (n) => Breaks.spots().some((x) => MyTeams.norm(x.name) === MyTeams.norm(n));
+    let i = 2, to; do { const end = ` (${i++})`; to = old.name.slice(0, 40 - end.length).trim() + end; } while (used(to));
+    Breaks.renameSpot(old.id, to);
   }
   const showSpot = (name) => { const el = $(`#list [data-selspot="${CSS.escape(name)}"]`); if (el) { el.focus({ preventScroll: true }); el.closest('.group').scrollIntoView({ block: 'nearest' }); } };
   function submitName() {
@@ -753,14 +767,14 @@
     if (S.naming === 'rename') {
       const old = [...S.sel.spots][0], c = customOf(old); if (!c) return;
       if (name === old) { clearSel(); render(); showSpot(old); return; }
-      if (spotNameTaken(name, c.players, c.id)) { toast(`“${name}” is already in use`); $('#ename').select(); return; }
+      if (spotNameTaken(name, c.players, c.id)) { sayTaken(name); $('#ename').select(); return; }
       if (S.order) S.order = S.order.map((n) => n === old ? name : n);
       if (S.open.delete(old)) S.open.add(name);
-      clearSel(); Breaks.renameSpot(c.id, name); showSpot(name);
+      clearSel(); freeName(name, c.id); Breaks.renameSpot(c.id, name); showSpot(name);
       return;
     }
     const players = chosen();
-    if (spotNameTaken(name, players)) { toast(`“${name}” is already in use`); $('#ename').select(); return; }
+    if (spotNameTaken(name, players)) { sayTaken(name); $('#ename').select(); return; }
     // The new spot takes the first selected spot's place, or the one after it when only some of its players move.
     if (S.order) {
       const at = [...[...S.sel.spots].map((n) => S.order.indexOf(n)), ...[...S.sel.players].map((p) => S.order.indexOf(homeOf(p)) + 1)].filter((i) => i >= 0);
@@ -768,7 +782,7 @@
       next.splice(i, 0, name); S.order = next.filter((n) => n != null);
     }
     clearSel(); S.open = new Set(); S.q = ''; $('#q').value = '';
-    Breaks.addSpot(name, players); showSpot(name);
+    freeName(name); Breaks.addSpot(name, players); showSpot(name);
     toast(`${name} · ${players.length} player${players.length === 1 ? '' : 's'}`);
   }
   // Each player selected gets her own custom spot, right after the spot she leaves, biggest first. One who has a spot to
@@ -777,20 +791,21 @@
     const alone = (p) => { const c = customWith(p); return c && c.players.length === 1; };
     const names = ordered('player').map((r) => r.name).filter((p) => S.sel.players.has(p) && !alone(p));
     // A spot with her name that she's in is renamed as she leaves it (lib/breaks.js); one she isn't in keeps the name.
-    const clash = names.find((p) => Breaks.spots().some((x) => MyTeams.norm(x.name) === MyTeams.norm(p) && x !== customWith(p)));
-    if (clash) { toast(`“${clash}” is already in use`); return; }
+    const clash = names.find((p) => Breaks.spots().some((x) => MyTeams.norm(x.name) === MyTeams.norm(p) && x !== customWith(p) && !hiddenSpot(x)));
+    if (clash) { sayTaken(clash); return; }
     const all = [...S.sel.players], home = new Map(names.map((p) => [p, homeOf(p)]));
     if (S.order) S.order = [...S.order.flatMap((n) => [n, ...names.filter((p) => home.get(p) === n)]), ...names.filter((p) => !S.order.includes(home.get(p)))];
     clearSel(); S.open = new Set(); S.q = ''; $('#q').value = '';
+    names.forEach((p) => freeName(p));
     if (names.length) Breaks.addSpots(names.map((p) => ({ name: p, players: [p] }))); else render();
     showSpot(names[0] || customWith(all[0]).name);
     toast(`${all.length} spots`);
   }
   // Low-cost players grouped by team (owner, Dec 23): each one whose own spot costs less than the amount goes to her
-  // team's Others, "Washington Spirit - Others". A team with only one keeps her as she is. Others spots made before are
-  // worked out again; no other custom spot can have such a name (spotNameTaken), and none is touched.
+  // team's Others, "Washington Spirit - Others". A team with only one keeps her as she is. Others spots made before,
+  // and any given such a name by hand, are worked out again. No other custom spot is touched.
   function lowPlan(under) {
-    const teamNames = [...Sets.names().teams], auto = Breaks.spots().filter((x) => !S.out.has(x.name) && teamNames.some((t) => othersName(t) === x.name)), names = new Set(auto.map((x) => x.name));
+    const teamNames = [...Sets.names().teams], auto = Breaks.spots().filter((x) => !S.out.has(x.name) && teamNames.some((t) => MyTeams.norm(othersName(t)) === MyTeams.norm(x.name))), names = new Set(auto.map((x) => x.name));
     const teams = new Map();
     let cost = 0, players = 0;
     if (under) for (const { name } of ordered('player')) {
@@ -803,7 +818,7 @@
     const add = [...teams].filter(([, l]) => l.length > 1).map(([t, l]) => { players += l.length; cost += l.reduce((a, [, c]) => a + c, 0); return { name: othersName(t), players: l.map(([n]) => n) }; });
     // Players of products this break leaves out stay in an Others that's kept.
     const seen = new Set([...M().player.keys()].map(MyTeams.norm));
-    for (const x of add) { const old = auto.find((s) => s.name === x.name); if (old) x.players.push(...old.players.filter((p) => !seen.has(MyTeams.norm(p)))); }
+    for (const x of add) { const old = auto.find((s) => MyTeams.norm(s.name) === MyTeams.norm(x.name)); if (old) x.players.push(...old.players.filter((p) => !seen.has(MyTeams.norm(p)))); }
     const sig = (l) => JSON.stringify(l.map((x) => [x.name, [...x.players].sort()]).sort((a, b) => a[0].localeCompare(b[0])));
     return { add, drop: auto.map((x) => x.id), cost, players, changes: sig(add) !== sig(auto) };
   }

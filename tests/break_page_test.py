@@ -686,6 +686,49 @@ def test_add_to_spot(browser, base):
         now = lists(pg); pg.click("#esave"); again = open_page(browser, base, data, keep=pg.context); check(f"add at {w}px: it's saved", lists(again) == now); pg.context.close()
 
 
+def test_spot_names(browser, base):
+    """A spot name is refused only when something in the break has it (#214)."""
+    data = stand_ins(); far = data[TWO]["Players"]; far["Player_Name"] = ["Far " + x for x in far["Player_Name"]]  # nobody in both sets
+    order = lambda pg: pg.evaluate("() => [...document.querySelectorAll('#list .ck[data-selspot]')].map((c) => c.dataset.selspot)")
+    spots = lambda pg: pg.evaluate("() => Object.fromEntries(Breaks.spots().map((s) => [s.name, [...s.players].sort()]))")
+
+    def start(kind="player"):
+        pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click(f'[data-btype="{kind}"]'); return pg
+
+    def named(pg, name, *l, button="#eadd"):
+        """Whether the spots selected can have this name; what the message says if not."""
+        for n in l: pg.click(f'#list [data-selspot="{n}"]')
+        pg.click(button); pg.fill("#ename", name); pg.click("#ecreate")
+        if not pg.locator("#ename").count(): return True
+        said = pg.evaluate("() => document.body.innerText.match(/“[^”]*” is [^\\n]*/)[0]"); pg.keyboard.press("Escape"); pg.click("#eclear"); return said
+
+    # The owner's steps: a group from Group low costs, renamed, then its old name again; then deleted and made by hand.
+    pg = start(); pg.click("#elow"); pg.fill("#elowin", "100000"); pg.click("#elowgo")
+    g = next(n for n in order(pg) if n.endswith(" - Others")); who = spots(pg)[g]
+    check("names: a low-cost group is renamed, and back", named(pg, "Temp", g, button="#erename") is True and named(pg, g, "Temp", button="#erename") is True and spots(pg)[g] == who)
+    named(pg, "Temp", g, button="#erename"); one, two = [n for n in order(pg) if " - Others" not in n and n != "Temp"][:2]
+    check("names: its old name goes to another spot", named(pg, g, one, two) is True)
+    for n in (g, "Temp"): pg.click(f'#list [data-selspot="{n}"]'); pg.click("#edel"); pg.click("#edelyes")
+    check("names: deleted, it's made again by hand", named(pg, g, *who) is True and spots(pg)[g] == who)
+    for n in (one, g): pg.click(f'#list [data-selspot="{n}"]')
+    pg.click(".eaddto")  # one more player, so there's something to work out again
+    pg.click("#elow"); pg.fill("#elowin", "100000"); pg.click("#elowgo"); check("names: grouping low costs again leaves one of each name", len(order(pg)) == len(set(order(pg))) and order(pg).count(g) == 1)
+    pg.click('[data-btype="team"]'); labels = pg.evaluate("() => [...document.querySelectorAll('#list .tcard h2')].map((h) => h.textContent.trim())")
+    check(f"names: as a team break, each name is there once ({labels})", len(labels) == len(set(labels))); pg.context.close()
+    # In a team break the rest of a team has that name while it's shown.
+    pg = start("team"); teams = order(pg); pick_players(pg, [(teams[0], 1)]); pg.click("#eadd"); pg.fill("#ename", "Mine"); pg.click("#ecreate")
+    said = named(pg, teams[0] + " - Others", teams[1]); check(f"names: the rest of a team keeps its name ({said})", said == f"“{teams[0]} - Others” is already in use"); pg.context.close()
+    # In use, and removed.
+    pg = start(); n = order(pg); named(pg, "Stars", n[0], n[1]); said = named(pg, "stars", n[2], n[3]); check(f"names: one in the list is refused ({said})", said == "“stars” is already in use")
+    pg.click('#list [data-selspot="Stars"]'); pg.click("#etake"); said = named(pg, "Stars", n[2], n[3]); check(f"names: for a removed spot, it says where ({said})", said == "“Stars” is in Removed"); pg.context.close()
+    # Hidden with its boxes: the name is free, and the old spot comes back with a number.
+    pg = start(); n = order(pg); named(pg, "Stars", n[0], n[1]); add_box(pg, "Hobby Box", 2, 100)
+    line = pg.locator("#breakbar .bline[data-prod]", has_text="Prizm Black"); line.locator("[data-rm]").click(); pg.click("[data-rmyes]"); m = order(pg)
+    check("names: a hidden spot's name can be used", "Stars" not in m and named(pg, "Stars", m[0], m[1]) is True)
+    check("names: the hidden one keeps its players, with a number", spots(pg) == {"Stars": sorted(m[:2]), "Stars (2)": sorted(n[:2])})
+    add_box(pg, "Prizm Black Hobby", 6, 150); check("names: with its boxes back, both are in the list", {"Stars", "Stars (2)"} <= set(order(pg))); pg.context.close()
+
+
 def test_low_costs(browser, base):
     """A player break's low-cost players, grouped into their teams' Others by an amount (#132)."""
     data = stand_ins()
@@ -1088,7 +1131,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_target, test_take_out, test_copy_spots, test_whatnot, test_bundle, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_target, test_take_out, test_copy_spots, test_whatnot, test_bundle, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

@@ -5,6 +5,7 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 ## Unreleased
 
 - **Add to spot** moves the players selected in edit mode to a custom spot that's already in the break, chosen from a list (#210). With one custom spot selected too, the button has its name, as in "Add to Stars". The spot keeps its name and place. It's there in team and player breaks.
+- **A spot name is refused only when something in the break has it** (#214). A name ending in "- Others" can be typed, as when a spot that Group low costs made was renamed or deleted. A custom spot that's hidden because its boxes aren't in the break gives up its name, and becomes "Stars (2)". For a removed spot's name, the message says it's in Removed.
 - **While a break is edited, saving or leaving it has a bar of its own** (#211), at the top of the page, with the break's name. The bar with Search has only the actions for the selected spots. Both stay in view while the page scrolls.
 - **Cancel says what it does:** Discard changes, Delete break for one that was never saved, or Close when nothing changed. The first two ask first, and Enter keeps editing.
 
