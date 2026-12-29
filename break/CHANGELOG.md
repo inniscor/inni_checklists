@@ -4,6 +4,9 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+- **While a break is edited, saving or leaving it has a bar of its own** (#211), at the top of the page, with the break's name. The bar with Search has only the actions for the selected spots. Both stay in view while the page scrolls.
+- **Cancel says what it does:** Discard changes, Delete break for one that was never saved, or Close when nothing changed. The first two ask first, and Enter keeps editing.
+
 ## v8 — 2026-12-26
 
 - **Copy spots,** in the menu under a break's name, copies the name, asking price and players of each spot, to paste into the custom spot sheet of Whatnot's Breaks (#197). While a break sells, it has the spots still for sale. Over 75 spots, the message has Whatnot's limit.

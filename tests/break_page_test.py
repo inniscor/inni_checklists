@@ -150,6 +150,32 @@ def expected(data, lines):
     return out
 
 
+def test_edit_bars(browser, base):
+    """Saving or leaving a break is apart from the actions for its spots (#211)."""
+    focus = lambda pg: pg.evaluate("() => document.activeElement.id || Object.keys(document.activeElement.dataset)[0] || ''")
+    label = lambda pg: pg.inner_text("#ecancel")
+    box = lambda pg, x: pg.locator(x).bounding_box()
+    for w in (1100, 390, 320):
+        pg = open_page(browser, base, stand_ins(), w=w); say = lambda x: f"edit bars at {w}px: {x}"
+        pg.click("#bnew"); check(say("a new break with nothing in it closes"), label(pg) == "Close"); pg.click("#ecancel"); check(say("Close doesn't ask"), not pg.is_visible("#beditor"))
+        pg.click("#bnew"); pg.fill("#bnamein", "Friday"); add_box(pg, "Prizm Black Hobby", 6, 150)
+        check(say("it names the new break, and Delete break"), "New break" in pg.inner_text("#ehwhat") and "Friday" in pg.inner_text("#ehwhat") and label(pg) == "Delete break")
+        for i in (0, 1): pg.locator("#list [data-selspot]").nth(i).check()
+        check(say("the spots' bar has no way out and no Save"), pg.locator("#toolbar :is(#ecancel, #esave)").count() == 0 and pg.is_visible("#toolbar #eadd"))
+        pg.evaluate("() => { document.querySelector('#list').style.minHeight = '2000px'; scrollTo(0, 1500); }"); pg.wait_for_timeout(150)
+        head, bar = box(pg, "#ehead"), box(pg, "#toolbar")
+        check(say(f"both stay in view, one under the other ({head['y']:.0f}, {bar['y']:.0f})"), abs(head["y"]) < 1 and abs(bar["y"] - head["height"]) < 1)
+        check(say("nothing scrolls sideways"), pg.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        pg.click("#ecancel"); check(say("it asks about deleting, beside the spots' actions"), "Delete break?" in pg.inner_text("#ehask") and pg.is_visible("#eadd") and not pg.is_visible("#esave"))
+        check(say("the answer in focus keeps the break"), focus(pg) == "ekeep"); pg.keyboard.press("Enter")
+        check(say("Enter keeps editing, with the selection"), pg.is_visible("#beditor") and pg.is_visible("#esave") and focus(pg) == "ecancel" and pg.locator("#list [data-selspot]:checked").count() == 2)
+        pg.click("#ecancel"); pg.keyboard.press("Escape"); check(say("so does Escape"), pg.is_visible("#esave") and focus(pg) == "ecancel")
+        pg.click("#esave"); check(say("the bar goes once it's saved"), not pg.is_visible("#ehead") and NAMED(pg) == "Friday")
+        pg.click("#bedit"); check(say("a saved break with no changes closes"), label(pg) == "Close" and "Editing" in pg.inner_text("#ehwhat"))
+        pg.fill("#bnamein", "Saturday"); check(say("a changed one says Discard changes"), label(pg) == "Discard changes"); pg.click("#ecancel")
+        check(say("and asks that"), "Discard changes?" in pg.inner_text("#ehask")); pg.click("#ediscard"); check(say("discarding keeps the saved break"), NAMED(pg) == "Friday"); pg.context.close()
+
+
 def test_mixed(browser, base):
     data = stand_ins(); pg = open_page(browser, base, data)
     check("empty: no spots until a box is counted", pg.locator("#list .tcard").count() == 0)
@@ -1018,7 +1044,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -1029,7 +1055,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_target, test_take_out, test_copy_spots, test_whatnot, test_bundle, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_target, test_take_out, test_copy_spots, test_whatnot, test_bundle, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

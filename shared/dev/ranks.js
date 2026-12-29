@@ -123,7 +123,7 @@
   // After a card opens: scroll just enough to see its players, without losing the card.
   function reveal() {
     const p = document.querySelector('#list .tpanel, #list .pxrow'), c = p && document.querySelector('#list .tcard.open, #list tr:has(+ .pxrow)'); if (!p || !c) return;
-    const bar = document.querySelector('#toolbar'), top = (bar && bar.offsetParent ? bar.offsetHeight : 0) + 8;
+    const bar = document.querySelector('#toolbar'), top = (bar && bar.offsetParent ? bar.offsetHeight + (parseFloat(getComputedStyle(bar).top) || 0) : 0) + 8;
     const by = Math.min(p.getBoundingClientRect().bottom - innerHeight + 12, c.getBoundingClientRect().top - top);
     if (by > 0) window.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
