@@ -627,6 +627,39 @@ def test_spot_for_each(browser, base):
     check("each: a player break has no use for it", pg.locator("#eeach").count() == 0); pg.context.close()
 
 
+def test_add_to_spot(browser, base):
+    """Players moved to a custom spot that's already there, from a list or with the spot selected too (#210)."""
+    data = stand_ins()
+    order = lambda pg: pg.evaluate("() => [...document.querySelectorAll('#list .ck[data-selspot]')].map((c) => c.dataset.selspot)")
+    lists = lambda pg: pg.evaluate("() => Object.fromEntries(Breaks.spots().map((s) => [s.name, [...s.players].sort()]))")
+    fits = lambda pg: pg.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#esel *')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })")
+    for w in (1280, 1010, 700, 320):
+        pg = open_page(browser, base, data, w=w); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click('[data-btype="player"]')
+        sel = lambda *l: [pg.click(f'#list [data-selspot="{n}"]') for n in l]
+        make = lambda name, *l: (sel(*l), pg.click("#eadd"), pg.fill("#ename", name), pg.click("#ecreate"))
+        n = order(pg); sel(n[4]); check(f"add at {w}px: without a custom spot it isn't offered", pg.locator("#emore, .eaddto").count() == 0); pg.click("#eclear")
+        make("Stars", n[2], n[3]); make("A spot with quite a long name, 40 letters", n[5], n[6]); two = [x for x in lists(pg) if x != "Stars"][0]; was = order(pg)
+        sel(n[0]); pg.focus("#emore"); pg.keyboard.press("Enter")
+        check(f"add at {w}px: one player selected has a list of the custom spots, and it fits", pg.locator("#eaddlist b").all_text_contents() == ["Stars", two] and fits(pg))
+        check(f"add at {w}px: each has its color and its number of players", [x.split() for x in pg.locator("#eaddlist li").all_text_contents()] == [["Stars2", "players"], (two + "2 players").split()] and pg.locator("#eaddlist .gdotc").count() == 2)
+        pg.keyboard.press("Escape"); check(f"add at {w}px: Escape closes the list and keeps the selection", pg.locator("#eaddlist").count() == 0 and pg.evaluate("() => document.activeElement.id") == "emore")
+        pg.click("#emore"); pg.click("#list", position={"x": 2, "y": 2}); check(f"add at {w}px: so does a press outside it", pg.locator("#eaddlist").count() == 0)
+        pg.click("#emore")
+        pg.click('#eaddlist button:has-text("Stars")')
+        check(f"add at {w}px: she's in it, and it keeps its name and place", lists(pg)["Stars"] == sorted([n[0], n[2], n[3]]) and order(pg) == [x for x in was if x != n[0]])
+        check(f"add at {w}px: the focus is on the spot and the selection is cleared", pg.evaluate("() => document.activeElement.dataset.selspot") == "Stars" and pg.locator("#eclear").count() == 0)
+        sel(n[1], n[4], "Stars"); check(f"add at {w}px: with the spot selected the button has its name, with no naming, and it fits", pg.inner_text(".eaddto") == "Add to Stars" and pg.locator("#eadd, #emore").count() == 0 and fits(pg))
+        pg.click(".eaddto"); check(f"add at {w}px: both are in it", lists(pg)["Stars"] == sorted(n[:5]))
+        left = [x for x in order(pg) if x not in ("Stars", two)]
+        if left: sel(left[0], two); check(f"add at {w}px: a long name fits", fits(pg)); pg.click("#eclear")
+        sel("Stars", two); check(f"add at {w}px: two custom spots selected aren't offered it", pg.locator("#emore, .eaddto").count() == 0); pg.click("#eclear")
+        # As a team break, a player leaves one custom spot for the other.
+        pg.click('[data-btype="team"]'); a = pick_players(pg, [(two, 1)])[0]; pg.click("#emore")
+        check(f"add at {w}px: in a team break, the spot she's in isn't listed", pg.locator("#eaddlist b").all_text_contents() == ["Stars"] and fits(pg))
+        pg.click("#eaddlist button"); check(f"add at {w}px: she leaves the spot she was in, and the total is the same", a in lists(pg)["Stars"] and a not in lists(pg)[two] and sum(costs(pg).values()) == 900)
+        now = lists(pg); pg.click("#esave"); again = open_page(browser, base, data, keep=pg.context); check(f"add at {w}px: it's saved", lists(again) == now); pg.context.close()
+
+
 def test_low_costs(browser, base):
     """A player break's low-cost players, grouped into their teams' Others by an amount (#132)."""
     data = stand_ins()
@@ -1029,7 +1062,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_target, test_take_out, test_copy_spots, test_whatnot, test_bundle, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_target, test_take_out, test_copy_spots, test_whatnot, test_bundle, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

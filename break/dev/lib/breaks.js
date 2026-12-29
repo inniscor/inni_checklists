@@ -35,7 +35,8 @@
 //     setName, setType, setQty(id, n), setPrice(id, n|null), setOther(n|null), setGoal(n|null), setFee(pct|null), remove(id)
 //     replaceLost(key, id), removeLost(key)
 //     takeOut(names), putIn(name)   spots out of the break and back in;  Breaks.out() → their names, removed(id) → another break's
-//     addSpot(name, players), addSpots([{ name, players }], ids of spots to drop first), renameSpot(id, name), deleteSpot(id), removePlayers(names)
+//     addSpot(name, players), addSpots([{ name, players }], ids of spots to drop first), renameSpot(id, name), deleteSpot(id),
+//     addPlayers(id, names) moves players to a spot that's there, removePlayers(names)
 //   The list: Breaks.list() → [{ id, label, type, boxes, price, at, sets }], currentId(), pick(id), duplicate(id), destroy(id)
 //     price: its total (null while a box is lost or waiting); sets: the names of the sets its boxes come from;
 //     failed: the names of those whose products couldn't be read
@@ -180,6 +181,12 @@
   const addSpot = (name, players) => addSpots([{ name, players }]);
   const renameSpot = (id, name) => edit((d) => { const s = d.spots.find((x) => x.id === id); if (!s) return; const to = String(name).trim().slice(0, 40); outs(d, (l) => l.map((x) => x === s.name ? to : x)); s.name = to; });
   const deleteSpot = (id) => edit((d) => { const s = d.spots.find((x) => x.id === id); if (s) outs(d, (l) => l.filter((x) => x !== s.name)); d.spots = d.spots.filter((x) => x.id !== id); });
+  // Players moved to a spot that's there, which keeps its name, color and place.
+  const addPlayers = (id, names) => edit((d) => {
+    const s = d.spots.find((x) => x.id === id); if (!s) return;
+    const has = new Set(s.players.map(norm)), more = names.filter((p) => !has.has(norm(p)));
+    release(d, more); s.players.push(...more);
+  });
   const removePlayers = (names) => edit((d) => release(d, names));
 
   // ---------- edit mode and the list ----------
@@ -272,7 +279,7 @@
 
   window.Breaks = { mount, type: () => work().type, name: () => work().name, label: () => labelOf(work()), boxLabel: () => boxLabel(work()), spots: () => work().spots, id: () => work().id,
     line, setQty, setPrice, setOther, setGoal, setFee, setName, setType, other: () => work().other || null, goal: () => work().goal || null, fee: () => work().fee || null, total: () => totalOf(work()), remove, lost: () => lostOf(work()), waiting: () => waitingOf(work()), docs: () => docsOf(work()), removeLost, replaceLost,
-    takeOut, putIn, out: () => work().out || [], removed: (id) => (set().list.find((b) => b.id === id) || {}).out || [], addSpot, addSpots, renameSpot, deleteSpot, removePlayers,
+    takeOut, putIn, out: () => work().out || [], removed: (id) => (set().list.find((b) => b.id === id) || {}).out || [], addSpot, addSpots, renameSpot, deleteSpot, addPlayers, removePlayers,
     editing, edit: beginEdit, create, save: saveDraft, cancel, dirty, isNew, list, currentId: () => set().current, pick, duplicate, destroy,
     exportCode, importCode, ready: () => !!host };
 })();

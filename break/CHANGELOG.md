@@ -4,6 +4,8 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+- **Add to spot** moves the players selected in edit mode to a custom spot that's already in the break, chosen from a list (#210). With one custom spot selected too, the button has its name, as in "Add to Stars". The spot keeps its name and place. It's there in team and player breaks.
+
 ## v8 — 2026-12-26
 
 - **Copy spots,** in the menu under a break's name, copies the name, asking price and players of each spot, to paste into the custom spot sheet of Whatnot's Breaks (#197). While a break sells, it has the spots still for sale. Over 75 spots, the message has Whatnot's limit.
