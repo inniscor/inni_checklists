@@ -1,5 +1,5 @@
 // Where you can go on the Break page (owner, Dec 23): what its header shows (nav/ draws it), what's in the break's menu,
-// and the Active and Finished lists.
+// and the Active and Finished lists. Also what's in More, the menu in the break's summary: what acts on the break itself.
 //
 // One break, one run. A saved break that hasn't been started, and every run (lib/runs.js), is one entry here:
 //   Active     a break being set up, or a run still going
@@ -7,15 +7,17 @@
 // A break that has a run is shown as that run, not as its setup too. One that was run more than once, before this, has an
 // entry for each run. An entry's key is "b:<break id>" or "r:<run id>".
 //
-//   BreakNav.mount({ doc, editing, docs, failed, reset, render, back, start, money, forSale })   once Breaks and Runs are mounted
+//   BreakNav.mount({ doc, editing, docs, failed, reset, render, back, start, remove, money, forSale })   once Breaks and Runs are mounted
 //     doc: where the runs are kept; editing(): in edit mode; docs(): the documents of the sets of the break
 //     shown; failed(names): says that some couldn't be read, with Try again
 //     reset(): clear the search and what's open; render(): redraw the page; back(): from a spot's page to the break
-//     start(how): enter edit mode, how being what starts it; money(n): a total in words
+//     start(how): enter edit mode, how being what starts it; remove(): ask whether to delete
+//     the break shown; money(n): a total in words
 //     forSale(): [[name, asking price, players' names]] of the spots for sale in the break shown
 //   BreakNav.settle()   makes sure something that exists is shown; true when it had to change (and redraw) the page
 //   BreakNav.render()   the header, and the list when one is open
 //   BreakNav.page() / setPage(p)   'active', 'finished', or null while a break is shown
+//   BreakNav.more(button)   opens More under its button
 //   BreakNav.go(p)      opens a list, as a step the browser's Back undoes
 //
 // The breaks opened last are kept in this browser: localStorage "bk:recent", a list of keys, latest first.
@@ -103,16 +105,26 @@
     const spots = host.forSale(), n = spots.length;
     // A spot that's one player, by her own name, needs no description.
     const about = (name, players) => players.length === 1 && players[0] === name ? '' : players.join(', ');
-    MyTeams.exportCopy(spots.map(([name, price, players]) => [name, price, about(name, players)].map((x) => String(x).replace(/\s+/g, ' ')).join('\t')).join('\n'), '#bmenu', { said: `${plural(n, 'spot')} copied` + (n > MOST ? ` · Whatnot limit: ${MOST}` : ''), label: 'Spots' });
+    MyTeams.exportCopy(spots.map(([name, price, players]) => [name, price, about(name, players)].map((x) => String(x).replace(/\s+/g, ' ')).join('\t')).join('\n'), '#bmore', { said: `${plural(n, 'spot')} copied` + (n > MOST ? ` · Whatnot limit: ${MOST}` : ''), label: 'Spots' });
   }
   function openBreaks(button) {
-    const all = entries(), now = page ? null : shown(), source = now && all.find((e) => e.key === now), copy = source && Breaks.list().some((b) => b.id === source.breakId);
+    const all = entries(), now = page ? null : shown(), phone = matchMedia('(max-width: 600px)').matches;
     const link = (p, label) => ({ key: p, label, note: plural(all.filter((e) => e.done === (p === 'finished')).length, 'break'), more: true, pick: () => go(p) });
     Nav.menu(button, { label: 'Breaks', cls: 'breakmenu', groups: [
       { heading: 'Recent', items: recent(all).slice(0, SHOWN).map((e) => ({ key: e.key, label: e.name, note: e.note, current: e.key === now, pick: () => open(e.key) })) },
       { line: true, items: [link('active', 'Active'), link('finished', 'Finished')] },
-      { line: true, items: [{ key: 'new', label: 'New break', icon: 'plus', pick: () => begin(Breaks.create) }, ...(copy ? [{ key: 'copy', label: 'Duplicate', icon: '', pick: () => begin(() => Breaks.duplicate(source.breakId)) }] : []), ...(source && host.forSale().length ? [{ key: 'spots', label: 'Copy spots', icon: '', pick: copySpots }] : []), ...(source ? [{ key: 'export', label: 'Export', icon: '', pick: () => MyTeams.exportCopy(Runs.active() ? Runs.exportCode() : Breaks.exportCode(), '#bmenu') }] : [])] },
+      // On wider screens New break is beside the title.
+      ...(phone ? [{ line: true, items: [{ key: 'new', label: 'New break', icon: 'plus', pick: () => begin(Breaks.create) }] }] : []),
       ...Nav.versions(),
+    ] });
+  }
+  // What acts on the break shown, in the same order whether it's being set up, selling or finished.
+  function more(button) {
+    const run = Runs.active(), id = run ? run.breakId : Breaks.currentId(), kept = Breaks.list().some((b) => b.id === id);
+    Nav.menu(button, { label: 'More', cls: 'moremenu', align: 'right', under: button, groups: [
+      { items: [...(host.forSale().length ? [{ key: 'spots', label: 'Copy spots', pick: copySpots }] : []), ...(kept ? [{ key: 'copy', label: 'Duplicate', pick: () => begin(() => Breaks.duplicate(id)) }] : []),
+        { key: 'export', label: 'Export', pick: () => MyTeams.exportCopy(run ? Runs.exportCode() : Breaks.exportCode(), '#bmore') }] },
+      { line: true, items: [{ key: 'delete', label: run && !run.finished ? 'Delete run' : 'Delete break', pick: host.remove }] },
     ] });
   }
   function header() {
@@ -166,5 +178,5 @@
     const s = document.createElement('style'); s.id = 'breaknav-styles'; s.textContent = STYLES; document.head.appendChild(s);
     $('#blists').onclick = (e) => { if (e.target.closest('#bimport')) return MyTeams.openImport('#bimport, #bmenu'); const r = e.target.closest('[data-open]'); if (r) open(r.dataset.open); };
   }
-  window.BreakNav = { mount, settle, render, go, page: () => page, setPage: (p) => { page = p === 'active' || p === 'finished' ? p : null; } };
+  window.BreakNav = { mount, settle, render, more, go, page: () => page, setPage: (p) => { page = p === 'active' || p === 'finished' ? p : null; } };
 })();

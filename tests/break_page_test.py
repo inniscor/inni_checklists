@@ -38,6 +38,8 @@ LOADS = wt.versions.entry(FOLDER)
 # Up to v4 a gear button opened Customize, with Import and Export.
 GEAR = "id: 'custbtn'" in (wt.ROOT / FOLDER / "index.html").read_text()
 BRAND = "Nav.pageTitle(" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()
+# Whether what acts on the break is under More, in its summary (from v9). Up to v8 it's in the menu under the break's name.
+MORE = 'id="bmore"' in (wt.ROOT / FOLDER / "index.html").read_text()
 DEV_TITLE = " (dev)" if FOLDER == "break/dev" else ""
 ROW = "row: { on:" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()
 # A page's text, apart from which version of a part it loads and from how far up.
@@ -107,6 +109,13 @@ def open_page(browser, base, data, w=1100, storage=None, broken=None, keep=None,
     return pg
 
 
+def act(pg, key):
+    """Copy spots, Duplicate, Export or Delete, for the break that's shown."""
+    if pg.locator("#bmore").count(): pg.click("#bmore"); pg.click(f'.moremenu [data-key="{key}"]')
+    elif key == "delete": pg.click("#rdel")
+    else: pg.click("#bmenu"); pg.click(f'.breakmenu [data-key="{key}"]')
+
+
 def add_box(pg, text, qty, price=None):
     pg.fill("#badd", text); pg.press("#badd", "Enter")
     line = pg.locator("#breakbar .bline[data-prod]", has_text=text)
@@ -135,7 +144,7 @@ def export_code(pg):
     """The code of the break or run that's shown, as the page offers it when the browser won't copy it."""
     pg.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(); }")
     if pg.query_selector("#custbtn"): pg.click("#custbtn"); pg.click("#bkexport")
-    else: pg.click("#bmenu"); pg.click('.breakmenu [data-key="export"]')
+    else: act(pg, "export")
     pg.wait_for_selector("#ctboxin"); out = pg.input_value("#ctboxin"); pg.click("#ctclose"); return out
 
 
@@ -174,6 +183,40 @@ def test_edit_bars(browser, base):
         pg.click("#bedit"); check(say("a saved break with no changes closes"), label(pg) == "Close" and "Editing" in pg.inner_text("#ehwhat"))
         pg.fill("#bnamein", "Saturday"); check(say("a changed one says Discard changes"), label(pg) == "Discard changes"); pg.click("#ecancel")
         check(say("and asks that"), "Discard changes?" in pg.inner_text("#ehask")); pg.click("#ediscard"); check(say("discarding keeps the saved break"), NAMED(pg) == "Friday"); pg.context.close()
+
+
+def test_more(browser, base):
+    """The menu under the name goes places. What acts on the break is under More, in its summary (#215)."""
+    focus = lambda pg: pg.evaluate("() => document.activeElement.id || Object.keys(document.activeElement.dataset)[0] || ''")
+    for w in (1100, 390, 320):
+        phone = w < 600; pg = open_page(browser, base, stand_ins(), w=w); say = lambda x: f"more at {w}px: {x}"
+        buttons = lambda: pg.locator("#bsummary .racts button").all_inner_texts()
+
+        def items():
+            pg.click("#bmore"); got = pg.locator(".moremenu .mi").all_inner_texts()
+            fits = pg.evaluate("() => { const r = document.querySelector('.moremenu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; }")
+            pg.keyboard.press("Escape"); check(say("it fits, and Escape returns to its button"), fits and focus(pg) == "bmore"); return got
+        new_break(pg, "Saturday", ("Prizm Black Hobby", 1, 100)); new_break(pg, "Friday", ("Prizm Black Hobby", 6, 150))
+        pg.click("#bmenu"); got = MENU_KEYS(pg)[2:]; pg.keyboard.press("Escape")
+        check(say(f"the menu under the name only goes places ({got})"), got == ["active", "finished"] + (["new"] if phone else []))
+        got = items(); check(say(f"being set up ({buttons()}, {got})"), buttons() == ["More", "Edit break", "Start break"] and got == ["Copy spots", "Duplicate", "Export", "Delete break"])
+        pg.focus("#bmore"); pg.keyboard.press("Enter"); pg.keyboard.press("ArrowDown"); pg.keyboard.press("Enter")
+        check(say("by keyboard, Duplicate opens a copy"), pg.input_value("#bnamein") == "Friday copy"); pg.click("#ecancel"); pg.click("#ediscard")
+        pg.click("#bedit"); check(say("Delete break isn't in the editor of a saved break"), "Delete" not in pg.inner_text("#beditor") + pg.inner_text("#ehead")); pg.click("#ecancel")
+        act(pg, "delete"); check(say("Delete break asks, with the focus on Keep"), "Delete this break?" in pg.inner_text("#bsummary") and focus(pg) == "dno")
+        pg.keyboard.press("Enter"); check(say("Keep keeps it"), NAMED(pg) == "Friday" and focus(pg) == "bmore")
+        # The question is about the break it was asked for.
+        act(pg, "delete"); pg.click("#bmenu"); pg.click(".breakmenu .si:has-text('Saturday')"); check(say("opening another break drops the question"), NAMED(pg) == "Saturday" and "Delete this" not in pg.inner_text("#bsummary"))
+        pg.click("#bmenu"); pg.click(".breakmenu .si:has-text('Friday')"); check(say("and it's not there on return"), "Delete this" not in pg.inner_text("#bsummary"))
+        pg.click("#bstart"); pg.wait_for_selector("#rfinish"); got = items()
+        check(say(f"selling ({buttons()}, {got})"), buttons() == ["More", "Finish break"] and got == ["Copy spots", "Duplicate", "Export", "Delete run"])
+        act(pg, "delete"); check(say("Delete run asks, with the focus on Keep"), "Delete this run?" in pg.inner_text("#bsummary") and focus(pg) == "rno")
+        pg.keyboard.press("Enter"); check(say("Keep keeps the run"), pg.is_visible("#rfinish") and focus(pg) == "bmore")
+        pg.click("#rfinish"); pg.click("#rfinishyes"); got = items()
+        check(say(f"finished ({buttons()}, {got})"), buttons() == ["More", "Reopen", "Print"] and got == ["Duplicate", "Export", "Delete break"])
+        pg.click("#rreopen"); act(pg, "delete"); pg.click("#rdelyes"); act(pg, "delete"); pg.click("[data-delyes]")
+        check(say("deleting the run, then the break, leaves the other one"), NAMED(pg) == "Saturday" and focus(pg) == "bmenu" and pg.evaluate("() => Breaks.list().length") == 1)
+        act(pg, "delete"); pg.click("[data-delyes]"); check(say("and the last one can go too"), pg.evaluate("() => Breaks.list().length") == 0 and focus(pg) == "bnew"); pg.context.close()
 
 
 def test_mixed(browser, base):
@@ -368,13 +411,13 @@ def test_take_out(browser, base):
 def copied_spots(pg):
     """What Copy spots puts on the clipboard, as (name, price, players) rows, and the message it shows."""
     pg.evaluate("() => { navigator.clipboard.writeText = (t) => { window.copied = t; return Promise.resolve(); }; }")
-    pg.click("#bmenu"); pg.click('.breakmenu [data-key="spots"]'); pg.wait_for_function("document.querySelector('#toast.show')")
+    act(pg, "spots"); pg.wait_for_function("document.querySelector('#toast.show')")
     return [tuple(x.split("\t")) for x in pg.evaluate("window.copied").split("\n")], pg.text_content("#toast")
 
 
 def test_copy_spots(browser, base):
     """The spots, asking prices and players, as rows for Whatnot's custom spot sheet."""
-    offered = lambda pg: [pg.click("#bmenu"), pg.locator('.breakmenu [data-key="spots"]').count(), pg.keyboard.press("Escape")][1]
+    offered = lambda pg: [pg.click("#bmore" if MORE else "#bmenu"), pg.locator('.navmenu [data-key="spots"]').count(), pg.keyboard.press("Escape")][1]
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "180"); pg.fill("#fee", "11.5")
     names = list(costs(pg)); pick = lambda n: pg.locator(f'#list [data-selspot="{n}"]').check()
     pick(names[0]); pg.click("#etake"); pick(names[1]); pick(names[2]); pg.click("#eadd"); pg.fill("#ename", "Pair - A"); pg.click("#ecreate"); pg.click("#esave")
@@ -387,7 +430,7 @@ def test_copy_spots(browser, base):
     check("copy spots: in the order of what each player adds", all([n for n, _ in sorted(x["players"], key=lambda p: -p[1])] == about[x["name"]].split(", ") for x in kept)); check("copy spots: the same list once it's selling", copied_spots(pg)[0] == rows)
     check("copy spots: with the prices on the cards", [int(re.sub(r"\D", "", x)) for x in pg.locator(".tfig b").all_text_contents()] == [int(p) for _, p, _ in rows])
     sell(pg, 0, 400); check("copy spots: a sold spot is left out", copied_spots(pg)[0] == rows[1:])
-    pg.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(); }"); pg.click("#bmenu"); pg.click('.breakmenu [data-key="spots"]'); pg.wait_for_selector("#ctboxin")
+    pg.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(); }"); act(pg, "spots"); pg.wait_for_selector("#ctboxin")
     check("copy spots: shown to copy by hand when the browser won't", pg.input_value("#ctboxin") == "\n".join("\t".join(r) for r in rows[1:]) and pg.get_attribute("#ctboxin", "aria-label") == "Spots"); pg.click("#ctclose")
     check("export: still a code, called one", export_code(pg).startswith("RN1:"))
     pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); check("copy spots: gone from a finished break", offered(pg) == 0); pg.context.close()
@@ -468,7 +511,7 @@ def test_whatnot(browser, base):
     pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); check("whatnot: not on a finished break", not pg.is_visible("#rsync")); pg.close()
 
     # Two breaks in one show, and a phone.
-    pg = open_page(browser, base, data, keep=ctx); pg.set_viewport_size({"width": 320, "height": 800}); pg.click("#bmenu"); pg.click('.breakmenu [data-key="copy"]'); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#wshow:not([disabled])")
+    pg = open_page(browser, base, data, keep=ctx); pg.set_viewport_size({"width": 320, "height": 800}); act(pg, "copy"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#wshow:not([disabled])")
     order(1, "Break 1 - Gotham FC", 50); order(2, "Break 2 - Gotham FC", 70); order(3, "Break 2 - Washington Spirit", 90, 1); pg.select_option("#wshow", "S1"); pg.wait_for_selector("#wlisting")
     check(f"whatnot: two listings, so nothing sells until one is chosen ({odd()})", set(state().values()) == {"open"} and len(odd()) == 3 and pg.locator("#wlisting option").all_text_contents() == ["Choose", "Break 1 · 1", "Break 2 · 2"])
     pg.select_option("#wlisting", label="Break 1 · 1"); check("whatnot: the chosen listing's orders sell", state()["Gotham FC"] == 50 and state()["Washington Spirit"] == "open" and len(odd()) == 2)
@@ -543,8 +586,8 @@ def test_row(browser, base):
     pg.click("#bedit"); pg.click("#row-breaks"); check("row: an edit with nothing to lose is left for the list", pg.is_visible("#blists")); pg.go_back(); pg.wait_for_timeout(100)
     pg.click("#bedit"); pg.fill("#bnamein", "Changed"); pg.click("#row-breaks"); check("row: one with changes asks first", pg.is_visible("#ediscard") and not pg.is_visible("#blists") and pg.input_value("#bnamein") == "Changed")
     pg.click("#ediscard"); pg.click("#lgbtn"); check("row: ? opens the icons", pg.is_visible("#legend")); pg.keyboard.press("Escape")
-    pg.click("#bmenu"); check(f"menu: Export is in it, and no switch ({[x for x in MENU_KEYS(pg)]})", [x for x in MENU_KEYS(pg) if x != "spots"][-3:] == ["new", "copy", "export"]); pg.keyboard.press("Escape")
-    out = export_code(pg); check("export: closing the code returns the focus to the title", out.startswith("BK3:") and pg.evaluate("document.activeElement.id") == "bmenu")
+    pg.click("#bmenu"); check(f"menu: what it ends with, and no switch ({[x for x in MENU_KEYS(pg)]})", MENU_KEYS(pg)[-2:] == ["active", "finished"] if MORE else [x for x in MENU_KEYS(pg) if x != "spots"][-3:] == ["new", "copy", "export"]); pg.keyboard.press("Escape")
+    out = export_code(pg); check("export: closing the code returns the focus to its button", out.startswith("BK3:") and pg.evaluate("document.activeElement.id") == ("bmore" if MORE else "bmenu"))
     pg.click("#row-breaks"); pg.click("#bimport"); check("import: on the list of breaks, in a box with the focus", pg.evaluate("document.activeElement.id") == "ctboxin" and pg.text_content("#ctdtitle") == "Import")
     pg.keyboard.press("Escape"); check("import: leaving it returns the focus", pg.evaluate("document.activeElement.id") == "bimport"); pg.click("#tab-finished"); check("import: with no breaks too", pg.is_visible("#bimport") and "0 breaks" in pg.text_content("#blists")); pg.context.close()
     # The owner's browser.
@@ -893,12 +936,12 @@ def test_navigation(browser, base):
     # Reopen, Duplicate and Delete.
     pg.click("#tab-finished"); pg.click("#blists tbody button"); pg.click("#rreopen"); pg.click("#bmenu"); pg.click('[data-key="active"]')
     check("reopen: it's active again", any(x[0].startswith("One") and x[2].startswith("Running") for x in ROWS(pg)))
-    pg.click("#blists tr:has-text('One')"); pg.click("#bmenu"); pg.click('[data-key="copy"]')
+    pg.click("#blists tr:has-text('One')"); act(pg, "copy")
     check("duplicate: a run's setup opens as a copy", pg.input_value("#bnamein") == "One copy" and pg.locator("#bmenu").count() == 0 and not pg.is_visible("#bnew"))
     pg.click("#ecancel"); pg.click("#ediscard"); check("duplicate: Cancel goes back to the run", NAMED(pg) == "One" and pg.is_visible("#rfinish"))
-    pg.click("#rdel"); check("delete: a run that's still going is called a run", "Delete this run?" in pg.text_content("#bsummary"))
+    act(pg, "delete"); check("delete: a run that's still going is called a run", "Delete this run?" in pg.text_content("#bsummary"))
     pg.click("#rdelyes"); check("delete: the break's setup is back", NAMED(pg) == "One" and pg.is_visible("#bstart"))
-    finish(pg); pg.click("#rdel"); check("delete: a finished one is called a break", "Delete this break?" in pg.text_content("#bsummary")); pg.click("#rdelyes")
+    finish(pg); act(pg, "delete"); check("delete: a finished one is called a break", "Delete this break?" in pg.text_content("#bsummary")); pg.click("#rdelyes")
     kept = json.loads(pg.evaluate("localStorage.getItem('bk:breaks')"))["sets"]["mix"]["list"]
     check(f"delete: it's gone, and the one opened before it is shown ({NAMED(pg)})", [b["name"] for b in kept] == ["Two", "Three", "Four"] and NAMED(pg) == "Four" and pg.evaluate("document.activeElement.id") == "bmenu")
     pg.click("#bmenu"); pg.click('[data-key="finished"]'); check("finished: empty again", "0 breaks" in pg.text_content("#blists"))
@@ -927,7 +970,7 @@ def test_run_before(browser, base):
     check("before: a break that was run shows a run, not its setup", NAMED(pg) == "Weekly" and pg.is_visible(".rdoc"))
     pg.click("#bmenu"); pg.click('[data-key="active"]'); a = ROWS(pg); pg.click("#tab-finished"); f = ROWS(pg)
     check(f"before: every run has a row ({len(a)} active, {len(f)} finished)", sorted(x[0][:6] for x in a) == ["Never ", "Weekly"] and [x[3] for x in f] == ["$200", "$100"] and "2025" in f[0][2])
-    pg.locator("#blists tbody button").first.click(); pg.click("#rdel"); pg.click("#rdelyes")
+    pg.locator("#blists tbody button").first.click(); act(pg, "delete"); pg.click("#rdelyes")
     kept = json.loads(pg.evaluate("localStorage.getItem('bk:breaks')"))["sets"]["mix"]["list"]
     check("before: deleting one run keeps the break for the others", [b["id"] for b in kept] == ["a", "b"] and pg.is_visible("#bmenu")); pg.context.close()
 
@@ -1041,7 +1084,7 @@ def test_two_tabs(browser, base):
     same("both show the break saved last", "Two"); a.click("#bstart"); same("started", "Two")
     a.click("#bmenu"); a.click(".breakmenu .si:has-text('One')"); same("another one opened", "One")
     b.click("#bmenu"); b.click(".breakmenu .si:has-text('Two')"); same("and back, from the other tab", "Two")
-    a.click("#rfinish"); a.click("#rfinishyes"); same("finished", "Two"); a.click("#rdel"); a.click("#rdelyes"); same("deleted", "One")
+    a.click("#rfinish"); a.click("#rfinishyes"); same("finished", "Two"); act(a, "delete"); a.click("#rdelyes"); same("deleted", "One")
     kept = json.loads(a.evaluate("localStorage.getItem('bk:breaks')"))["sets"]["mix"]["list"]; check("two tabs: a deleted break stays deleted", [x["name"] for x in kept] == ["One"]); a.context.close()
 
 
@@ -1120,7 +1163,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_more": 9}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -1131,7 +1174,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_target, test_take_out, test_copy_spots, test_whatnot, test_bundle, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_more, test_target, test_take_out, test_copy_spots, test_whatnot, test_bundle, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
