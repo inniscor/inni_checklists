@@ -408,7 +408,9 @@ def test_take_out(browser, base):
     pg.locator("#list tbody .ck").first.check(); pg.click("#etake"); got = [int(re.sub(r"\D", "", x.split("%")[0].rsplit(" ", 1)[0])) for x in pg.locator("#list td.c-val").all_text_contents()]
     check(f"remove: a player's spot, on a phone ({sum(got)})", pg.locator("#list tbody tr.group").count() == n - 1 and sum(got) == 900 and pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and pg.locator("[data-putin]").evaluate("(x) => x.offsetHeight") >= 44); pg.context.close()
 
-    # Several put back in a row: the next button takes the place of the one pressed.
+
+def test_put_back(browser, base):
+    """Several put back in a row: the next button takes the place of the one pressed (#219)."""
     for w, end in ((1100, False), (1100, True), (390, False), (390, True)):
         pg = open_page(browser, base, stand_ins(), w=w); pg.set_viewport_size({"width": w, "height": 420}); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click('[data-btype="player"]')
         for i in range(4): pg.locator("#list tbody .ck").nth(i).check()
@@ -1177,7 +1179,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -1188,7 +1190,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_copy_spots, test_whatnot, test_bundle, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_bundle, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
