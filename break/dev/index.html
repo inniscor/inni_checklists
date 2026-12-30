@@ -87,6 +87,7 @@
   .bchips { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 18px; } .bchip { font-size: 14px; color: var(--muted); }
   .bbtn { height: 38px; padding: 0 14px; border: 1px solid var(--ink); background: var(--surface); border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .bbtn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+  .bmore { display: inline-flex; align-items: center; gap: 6px; } .bmore svg { width: 12px; height: 12px; }
   .bbtn.dark { background: var(--accent); border-color: var(--accent); color: #fff; }
   .beditor { margin-top: 10px; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 2px var(--accent); padding: 16px 20px 18px; }
   .beditor .bhead h2 { font: 800 20px var(--cond); text-transform: uppercase; letter-spacing: .06em; } .beditor .bhead b { font: 800 30px var(--cond); }
@@ -186,7 +187,6 @@
     .esel .eaddto { max-width: 170px; }
     .esel button { padding: 0 12px; } :is(.esel, .ehead) .lg { display: none; } .ehead { gap: 8px; } .esel .sm { display: inline; } .ewhat { min-width: 70px; } .esel .enames { min-height: 26px; }
     .bform label { width: 100%; } .bform input { width: 100%; height: 44px; font-size: 16px; } .bform .seg button { height: 44px; }
-    #bedit { margin-left: auto; } #bdelete { min-height: 44px; }
   }
   @media (max-width: 360px) { .esel { gap: 6px; } .esel button { padding: 0 9px; } .esel .ex { width: 34px; } .ewhat { min-width: 52px; padding: 0; } .ewhat b { font-size: 13px; } .elow { font-size: 13px; } #elowin { width: 50px; padding: 0 7px; } }
 </style>
@@ -314,7 +314,7 @@
       imported: () => { BreakNav.setPage(null); Runs.pick(null); },
     });
     Runs.mount({ doc: () => DOC, toast, removed: Breaks.removed, changed: () => { renderBreakbar(); render(); } });
-    BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
+    BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, remove: askDelete, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
       docs: () => running() ? runDocs() : Breaks.docs(), failed: failedHtml,
       forSale: () => Runs.active() ? Runs.forSale() : S.costs && total().price != null ? spotsToSell().map((s) => [s.name, Runs.ask(s.base), s.players.map(([n]) => n)]) : [] });
     bind(); Whatnot.mount({ toast });
@@ -505,19 +505,27 @@
     const set = Nav.tight() && Sets.setOf(id), at = set && Sets.years().flatMap((y) => y.sets).find((x) => x.doc === set.doc);
     return at ? `<a href="${esc(at.url)}" target="_top">${esc(name)}</a>` : esc(name);
   }
+  // What acts on the break shown, apart from what comes next for it (lib/breaknav.js has the items).
+  const MORE = `<button class="bbtn bmore" id="bmore" aria-haspopup="menu" aria-expanded="false">More${Page.icons.caret}</button>`;
+  const askingDelete = () => S.ask === `delete:${Breaks.id()}`;
+  function askDelete() {
+    if (running()) return Runs.askDelete();
+    S.ask = `delete:${Breaks.id()}`; renderBreakbar(); $('#bsummary [data-dno]')?.focus();
+  }
   function summaryHtml() {
     if (running()) {
       const r = Runs.active(), lines = r.boxes.split(', '), ids = r.products || [];
-      const html = Runs.summaryHtml('').replace('Delete this run?', r.finished ? 'Delete this break?' : 'Delete this run?');
+      const html = Runs.summaryHtml(MORE).replace('Delete this run?', r.finished ? 'Delete this break?' : 'Delete this run?');
       // A run keeps its boxes as one line of text, in its products' order.
       return ids.length !== lines.length ? html : html.replace(`<span class="bchip">${esc(r.boxes)}</span>`, () => lines.map((x, i) => { const [, n, name] = /^(\d+ × )(.*)$/.exec(x) || [0, '', x]; return `<span class="bchip">${n}${boxName(ids[i], name)}</span>`; }).join(''));
     }
     const t = total(), o = Breaks.other();
     const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${boxName(p.id, pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + Breaks.lost().map((x) => `<span class="bchip lost">${x.qty} × ${esc(x.name)} · ${LOST}</span>`).join('') + Breaks.waiting().map((x) => `<span class="bchip">${x.qty} × ${esc(x.name)}</span>`).join('') + (o != null ? `<span class="bchip">Other costs · ${money(o)}</span>` : '') + (Breaks.goal() != null ? `<span class="bchip">Target profit · ${money(Breaks.goal())}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}%${t.off ? '' : ` · ${money(t.fees)}`}</span>` : '') + (S.out.size ? `<span class="bchip">Removed · ${S.out.size > 2 ? `${S.out.size} spots` : [...S.out].map((n) => esc(spotLabel(n))).join(', ')}</span>` : '');
     return `<div class="bsum1"><b id="btotal">${total0(t)}</b><small>${typeName(Breaks.type())} · ${boxesOf(t.boxes)}</small></div>
-      <div class="bchips">${chips}</div><div class="racts"><button class="bbtn" id="bedit">Edit break</button>${t.price != null ? '<button class="bbtn dark" id="bstart">Start break</button>' : ''}</div>`;
+      <div class="bchips">${chips}</div><div class="racts">${askingDelete() ? '<span class="bq">Delete this break?</span><button class="bbtn" data-dno>Keep</button><button class="bbtn dark" data-delyes>Delete</button>'
+        : `${MORE}<button class="bbtn" id="bedit">Edit break</button>${t.price != null ? '<button class="bbtn dark" id="bstart">Start break</button>' : ''}`}</div>`;
   }
-  function resetView() { S.open = new Set(); S.pins.clear(); S.q = ''; $('#q').value = ''; }
+  function resetView() { S.ask = null; S.open = new Set(); S.pins.clear(); S.q = ''; $('#q').value = ''; }
   // Start a run of the current break: its spots as they are now, biggest first, with their costs, players and card counts.
   // The saved break's spots as a sale takes them, highest target first.
   function spotsToSell() {
@@ -609,7 +617,7 @@
       ${Sets.productsState() === 'bad' ? failedHtml(Sets.failed()) : ''}
       <div class="bcosts">${costHtml('price', 'Other costs', 'Other costs', fmtPrice(Breaks.other()), '$', '')}${costHtml('goal', 'Target profit', 'Target profit', fmtPrice(Breaks.goal()), '$', '')}${costHtml('fee', 'Fees', 'Fees, percent of sales', fmtPct(), '', '%')}
         <div class="btot beven"><span>Break even</span><b id="beven"></b></div><div class="btot"><h2>Target</h2><b id="btotal2"></b></div></div>
-      ${Breaks.isNew() ? '' : `<div class="bfoot"><span class="bact">${S.ask === 'delete' ? '<span class="bq">Delete break?</span><button class="link" data-keep>Keep</button><button class="bbtn dark" data-delyes>Delete</button>' : '<button class="link" id="bdelete">Delete break</button>'}</span></div>`}</div>`;
+      </div>`;
   }
   // Recount the lines and the totals (inputs being typed in aren't redrawn, so they keep focus).
   function updatePrice() {
@@ -622,7 +630,8 @@
     }
     const t = total();
     S.price = running() ? null : t.price; S.boxCount = t.boxes;
-    const sum = $('#bsummary'); if (sum && !sum.contains(document.activeElement)) sum.innerHTML = summaryHtml();
+    // Redrawn only when it changes, so More keeps its button while it's open.
+    const sum = $('#bsummary'), html = sum && summaryHtml(); if (sum && sum.drawn !== html && !sum.contains(document.activeElement)) sum.innerHTML = sum.drawn = html;
     const t2 = $('#btotal2'); if (t2) { t2.textContent = total0(t); $('#beven').textContent = t.off ? '$—' : money0(t.even); }
     if ($('#pricesum')) { $('#bboxsum').textContent = t.off ? '$—' : money0(t.boxCost); $('#pricesum').textContent = money0(Breaks.other()); $('#goalsum').textContent = money0(Breaks.goal()); $('#feesum').textContent = t.off && Breaks.fee() != null ? '$—' : money0(t.fees); }
     const nm = $('#bnamein'); if (nm) nm.placeholder = Breaks.boxLabel();
@@ -1060,8 +1069,9 @@
       const opt = t.closest('[data-add]'); if (opt) { addBox(opt.dataset.add); return; }
       if (t.closest('[data-rm]')) { const l = t.closest('.bline'); S.ask = l.dataset.lost || Number(l.dataset.prod); renderBreakbar(); bar.querySelector('[data-rmyes]')?.focus(); return; }
       if (t.closest('[data-rmyes]')) { resort(); const k = S.ask; S.ask = null; typeof k === 'string' ? Breaks.removeLost(k) : Breaks.remove(k); renderBreakbar(); $('#badd')?.focus(); return; }
-      if (t.closest('#bdelete')) { S.ask = 'delete'; renderBreakbar(); bar.querySelector('[data-delyes]')?.focus(); return; }
-      if (t.closest('[data-delyes]')) { const id = Breaks.id(); endEdit(() => Breaks.destroy(id)); toast('Break deleted'); return; }
+      if (t.closest('#bmore')) { BreakNav.more(t.closest('#bmore')); return; }
+      if (t.closest('[data-dno]')) { S.ask = null; renderBreakbar(); $('#bmore')?.focus(); return; }
+      if (t.closest('[data-delyes]')) { const id = Breaks.id(); S.ask = null; resetView(); Breaks.destroy(id); toast('Break deleted'); ($('#bmenu') || $('#bnew'))?.focus({ preventScroll: true }); return; }
       if (t.closest('[data-keep]')) { S.ask = null; renderBreakbar(); $('#badd')?.focus(); return; }
       const st = t.closest('[data-step]'), id = st && prodOf(st); if (id == null || !st) return;
       resort(); Breaks.setQty(id, Math.max(1, Breaks.line(id).qty + Number(st.dataset.step)));
