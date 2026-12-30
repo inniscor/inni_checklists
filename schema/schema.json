@@ -564,6 +564,84 @@
           "isCustomDateFormat": false
         }
       }
+    ],
+    "Pull_History": [
+      {
+        "id": "Card_Key",
+        "type": "Ref:Cards",
+        "kind": "data",
+        "label": "Card Key",
+        "show_column": "Card_Key",
+        "widget_options": {
+          "alignment": "left"
+        }
+      },
+      {
+        "id": "Parallel_Key",
+        "type": "Ref:Parallels",
+        "kind": "data",
+        "label": "Parallel Key",
+        "show_column": "Parallel_Key",
+        "widget_options": {
+          "alignment": "left"
+        }
+      },
+      {
+        "id": "From_Status",
+        "type": "Choice",
+        "kind": "data",
+        "label": "From Status",
+        "widget_options": {
+          "choices": [
+            "Live",
+            "Pulled",
+            "Off market"
+          ]
+        }
+      },
+      {
+        "id": "To_Status",
+        "type": "Choice",
+        "kind": "data",
+        "label": "To Status",
+        "widget_options": {
+          "choices": [
+            "Live",
+            "Pulled",
+            "Off market"
+          ]
+        }
+      },
+      {
+        "id": "Reported_At",
+        "type": "DateTime:America/Los_Angeles",
+        "kind": "data",
+        "label": "Reported At",
+        "description": "The date the pull was reported. Blank when a 1/1 is first marked, or when the pull has no date.",
+        "widget_options": {
+          "dateFormat": "YYYY-MM-DD",
+          "isCustomDateFormat": false,
+          "timeFormat": "HH:mm",
+          "isCustomTimeFormat": false
+        }
+      },
+      {
+        "id": "Changed_At",
+        "type": "DateTime:America/Los_Angeles",
+        "kind": "trigger",
+        "label": "Changed At",
+        "formula": "NOW()",
+        "recalc": {
+          "when": "new_records"
+        },
+        "description": "Filled in automatically when the status changes.",
+        "widget_options": {
+          "dateFormat": "YYYY-MM-DD",
+          "isCustomDateFormat": false,
+          "timeFormat": "HH:mm",
+          "isCustomTimeFormat": false
+        }
+      }
     ]
   },
   "access_rules": [
@@ -604,6 +682,12 @@
       "condition": "user.Access != OWNER",
       "permissions": "-U",
       "memo": "A logged pull can't be changed. To fix a mistake, mark it not pulled and log it again."
+    },
+    {
+      "table": "Pull_History",
+      "columns": "*",
+      "condition": "user.Access != OWNER",
+      "permissions": "+C-RUD"
     }
   ],
   "pages": [
@@ -727,6 +811,15 @@
         {
           "type": "record",
           "table": "Value_Settings"
+        }
+      ]
+    },
+    {
+      "name": "Pull_History",
+      "widgets": [
+        {
+          "type": "record",
+          "table": "Pull_History"
         }
       ]
     }
