@@ -4,6 +4,7 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+- **Put back keeps the page where it is** (#219) while a break is edited, with the next Put back in the same place, so several can be pressed in a row. A message names the spot that's back.
 - **What acts on a break is by its name, as icons** (#215, #217): Duplicate, Export and Delete, while it's set up, while it sells and once it's finished, and on a spot's page. The menu under the name has the recent breaks, Active and Finished, and New break on phones.
 - **Copy spots** is a button in the break's summary, while there are spots for sale.
 - **Delete break** is one of the icons, no longer in the editor. Deleting asks first, and Enter keeps the break.
