@@ -408,6 +408,19 @@ def test_take_out(browser, base):
     pg.locator("#list tbody .ck").first.check(); pg.click("#etake"); got = [int(re.sub(r"\D", "", x.split("%")[0].rsplit(" ", 1)[0])) for x in pg.locator("#list td.c-val").all_text_contents()]
     check(f"remove: a player's spot, on a phone ({sum(got)})", pg.locator("#list tbody tr.group").count() == n - 1 and sum(got) == 900 and pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and pg.locator("[data-putin]").evaluate("(x) => x.offsetHeight") >= 44); pg.context.close()
 
+    # Several put back in a row: the next button takes the place of the one pressed.
+    for w, end in ((1100, False), (1100, True), (390, False), (390, True)):
+        pg = open_page(browser, base, stand_ins(), w=w); pg.set_viewport_size({"width": w, "height": 420}); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click('[data-btype="player"]')
+        for i in range(4): pg.locator("#list tbody .ck").nth(i).check()
+        pg.click("#etake"); top = "() => document.activeElement.getBoundingClientRect().top"; moved, focus = [], []
+        if end: pg.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        for i in ((0, 0, 0) if end else (1, 1, 1)):
+            b = pg.locator("[data-putin]").nth(min(i, pg.locator("[data-putin]").count() - 1)); b.scroll_into_view_if_needed(); was = b.evaluate("(x) => x.getBoundingClientRect().top"); b.evaluate("(x) => x.click()")
+            moved.append(abs(pg.evaluate(top) - was)); focus.append(pg.evaluate("document.activeElement.matches('[data-putin]')"))
+        at = f"{w}px{', at the end of the page' if end else ''}"; check(f"remove at {at}: Put back leaves the next one in the same place ({moved})", max(moved) <= 2 and all(focus) and pg.evaluate("scrollY") > 0)
+        y = pg.evaluate("scrollY"); n = pg.get_attribute("[data-putin]", "data-putin"); pg.evaluate("document.querySelector('[data-putin]').click()"); now = pg.evaluate("[scrollY, document.documentElement.scrollHeight - innerHeight]")
+        check(f"remove at {at}: the last one leaves the page where it was ({y}, {now})", abs(now[0] - min(y, now[1])) <= 2 and pg.locator(".bout").count() == 0 and pg.evaluate("document.activeElement.dataset.selspot") == n and pg.text_content("#toast") == f"Put back {n}"); pg.context.close()
+
 
 def copied_spots(pg):
     """What Copy spots puts on the clipboard, as (name, price, players) rows, and the message it shows."""

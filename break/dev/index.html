@@ -769,6 +769,19 @@
     let i = 2, to; do { const end = ` (${i++})`; to = old.name.slice(0, 40 - end.length).trim() + end; } while (used(to));
     Breaks.renameSpot(old.id, to);
   }
+  // The next Put back takes the place of the one pressed, so several can be pressed in a row.
+  function putBack(b) {
+    const x = b.dataset.putin, at = [...document.querySelectorAll('[data-putin]')].indexOf(b), y = b.getBoundingClientRect().top;
+    S.order = null; Breaks.putIn(x); toast(`Put back ${spotLabel(x)}`);
+    const left = document.querySelectorAll('[data-putin]'), next = left[Math.min(at, left.length - 1)];
+    if (next) {
+      const off = () => next.getBoundingClientRect().top - y, move = () => window.scrollBy({ top: off(), behavior: 'instant' });
+      next.focus({ preventScroll: true }); move();
+      // At the end of the page there's no more to scroll, so room is added under the list.
+      if (off() > 1) { next.closest('.bout').style.marginBottom = `${Math.ceil(off())}px`; move(); }
+    }
+    else $(`#list [data-selspot="${CSS.escape(x)}"]`)?.focus({ preventScroll: true });
+  }
   const showSpot = (name) => { const el = $(`#list [data-selspot="${CSS.escape(name)}"]`); if (el) { el.focus({ preventScroll: true }); el.closest('.group').scrollIntoView({ block: 'nearest' }); } };
   function submitName() {
     const name = $('#ename').value.replace(/\s+/g, ' ').trim();
@@ -1128,7 +1141,7 @@
     $('#list').addEventListener('click', (e) => {
       const ps = e.target.closest('[data-psort]'); if (ps) { S.order = null; const k = ps.dataset.psort; View.set({ sortBy: k }); render(); $(`#list [data-psort="${k}"]`)?.focus(); return; }
       // A badge says what it counts when tapped: phones have no hover title.
-      const put = e.target.closest('[data-putin]'); if (put) { const x = put.dataset.putin; S.order = null; Breaks.putIn(x); showSpot(x); return; }
+      const put = e.target.closest('[data-putin]'); if (put) { putBack(put); return; }
       const badge = e.target.closest('.tbadge'); if (badge) { toast(badge.title); return; }
       if (e.target.closest('[data-clear-all]')) { $('#clear').click(); $('#q').focus(); return; }
       const t = e.target.closest('[data-toggle]');
