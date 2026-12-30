@@ -29,7 +29,7 @@ Group the cards by subset, team or player, and narrow them with the filters. Cli
 
 ### 1/1s
 
-Every card with only one copy is Live, Pulled or Off market. Live means nobody has reported pulling it, so "20 of 26 live" is what's still unreported. If a status has a small arrow beside it, click it to change the status. You can undo a change for a few seconds.
+Every card with only one copy is Live, Pulled or Off market. Live means nobody has reported pulling it, so "19 of 26 live" is what's still unreported. If a status has a small arrow beside it, click it to change the status. You can undo a change for a few seconds.
 
 ![1/1s for Gotham FC, with the status menu open](docs/user-guide/ones.png)
 
