@@ -27,7 +27,7 @@
 //   Runs.mount({ doc, toast, changed })      doc(): this doc's id; changed(): redraw everything
 //   Runs.active() → the run shown, or null;  Runs.pick(id|null);  Runs.start({ name, breakId, type, set, boxes, products, spots, plan, out })
 //   Runs.list() → [{ id, breakId, name, label, small, current }]
-//   Runs.summaryHtml(moreButton)             the bar above (Finish break; Print and Reopen once finished), after the button given
+//   Runs.summaryHtml(copyButton)             the bar above (Finish break, after the button given while spots are for sale; Print and Reopen once finished)
 //   Runs.askDelete()                         ask in that bar whether to delete the run shown
 //   Runs.render({ q, byName, open })         the controls bar (#rmoney, #rsel, #rnote) and the list
 //   Runs.click(e) / input(e) / keydown(e)    from the page's handlers; true when handled
@@ -155,13 +155,13 @@
 
   const X = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   const CHEV = Page.icons.chev;
-  function summaryHtml(more) {
+  function summaryHtml(copy) {
     const r = active(), t = totals(r), type = r.type === 'player' ? 'Player break' : 'Team break';
     const small = `<small>${r.finished ? `Finished ${esc(when(r.finished))}` : `Started ${esc(when(r.started))}`} · ${type}</small>`;
     let acts;
     if (ui.asking === 'finish') acts = `<span class="bq">Finish with ${plural(t.open, 'spot')} unsold?</span><button class="bbtn" data-rno>Keep selling</button><button class="bbtn dark" id="rfinishyes">Finish</button>`;
     else if (ui.asking === 'delete') acts = '<span class="bq">Delete this run?</span><button class="bbtn" data-rno>Keep</button><button class="bbtn dark" id="rdelyes">Delete</button>';
-    else acts = `${more}${r.finished ? '<button class="bbtn" id="rreopen">Reopen</button><button class="bbtn" id="rprint">Print</button>' : '<button class="bbtn" id="rfinish">Finish break</button>'}`;
+    else acts = `${t.open && !r.finished ? copy : ''}${r.finished ? '<button class="bbtn" id="rreopen">Reopen</button><button class="bbtn" id="rprint">Print</button>' : '<button class="bbtn" id="rfinish">Finish break</button>'}`;
     return `<div class="bsum1"><b id="btotal">${usd(t.price)}</b>${small}</div><div class="bchips">${r.boxes ? `<span class="bchip">${esc(r.boxes)}</span>` : ''}</div><div class="racts">${acts}</div>`;
   }
   function list() {
@@ -298,7 +298,7 @@
     if (v == null) { host.toast('Enter a price, like $120'); focus('#rprice'); return; }
     const idx = [...ui.sel]; sell(r, idx, v, ui.free); if (together) bundle(r, idx); finishChange();
   }
-  // The answer in focus keeps the run, so Enter pressed twice in the menu doesn't delete it.
+  // The answer in focus keeps the run, so Enter pressed twice doesn't delete it.
   function askDelete() { if (!active()) return; ui.asking = 'delete'; host.changed(); focus('#bsummary [data-rno]'); }
   function click(e) {
     const r = active(); if (!r) return false;
@@ -308,7 +308,7 @@
     if (is('#rreopen')) { r.finished = null; commit(); focus('#rfinish'); return true; }
     if (is('#rprint')) { window.print(); return true; }
     if (is('#rdelyes')) { const s = own(); s.list = s.list.filter((x) => x !== r); s.current = null; clearSel(); commit(); focus('#bmenu'); return true; }
-    if (is('[data-rno]')) { const was = ui.asking; ui.asking = null; redraw(); focus(was === 'delete' ? '#bmore' : '#rfinish'); return true; }
+    if (is('[data-rno]')) { const was = ui.asking; ui.asking = null; redraw(); focus(was === 'delete' ? '#bdelete' : '#rfinish'); return true; }
     if (is('#rfee')) { ui.free = !ui.free; redraw(); focus('#rfee'); return true; }
     if (is('#rsoldfee')) { const free = !r.spots[ui.row].free; for (const i of bundleOf(r, ui.row)) if (free) r.spots[i].free = true; else delete r.spots[i].free; commit(); focus('#rsoldfee'); return true; }
     if (is('#rsell')) { trySell(); return true; }

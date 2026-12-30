@@ -25,6 +25,9 @@
 //                       page should offer them somewhere else
 //     lists             true: "All checklists", which opens the sets by year (needs Nav.sets)
 //     action            { id, label, pick, short } a button at the end of the row; short: only its + on phones
+//     icons             [{ id, label, icon, pick }] what acts on the thing the title names, as icons at the right of it. icon:
+//                       'copy', 'out' or 'bin'. label: its name, for screen readers, on hover and on keyboard focus. On
+//                       phones several are on a row under the title, and one stays beside it
 //     row               the row of products, at the top. Left out, the header is as it was before there was one
 //       on                the product this is: 'checklists', 'breaks' or 'watchlists'
 //       owner             true when the visitor is known to be the owner, who also sees the products that are unlisted, and
@@ -79,11 +82,14 @@
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const line = (d, w) => `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const shape = (d) => `<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const thin = (x) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${x}</svg>`;
   // BRT's mark as the header has it (#162): without the outlines, which blur at this size. The other forms are in brand/.
   const MARK = '<svg class="brtm" viewBox="88 98 1127 677" role="img" aria-label="BRT"><path d="M95 104H340Q350 104 360 113L418 168Q429 178 429 194V356Q429 370 420 380L375 431L424 480Q434 490 434 506V662Q434 676 425 686L355 759Q346 769 332 769H95ZM192 192V388H290Q335 388 335 345V240Q335 192 290 192ZM192 477V682H290Q339 682 339 635V525Q339 477 290 477Z" fill="#fff" fill-rule="evenodd"/><path d="M484 104H1208V192H1018V769H921V192H524Q520 140 484 104Z" fill="#fff"/><path d="M524 284H715Q816 284 816 385V440Q816 530 745 570L822 769H724L668 577H604V769H524Z" fill="#E9B824"/><ellipse cx="662" cy="428" rx="92" ry="76" fill="#24221A"/><ellipse cx="662" cy="428" rx="66" ry="50" fill="#FF6A2B"/></svg>';
   const ICON = {
     lists: shape('M3 5.5 4.6 7.1 7.4 4.1M10.5 5.8H17M3 13.2 4.6 14.8 7.4 11.8M10.5 13.5H17'), box: shape('M4 8.8V16.5H16V8.8M10 8.8 7.9 4.2 1.8 5.4 4 8.8H16L18.2 5.4 12.1 4.2Z'), mark: shape('M5.5 3H14.5V17L10 13.4 5.5 17Z'),
     chev: line('M4.5 2.5 8 6l-3.5 3.5', 1.8), check: line('M2.4 6.3 4.9 8.7 9.7 3.5', 1.9), caret: line('M3 4.6 6 7.6l3-3', 1.7), plus: line('M6 2v8M2 6h8', 1.8),
+    copy: thin('<rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5v-3a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/>'),
+    out: thin('<path d="M12 15V3.5M7.5 8 12 3.5 16.5 8M4 14v4.5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V14"/>'), bin: thin('<path d="M4 6.5h16M9.5 6.5V4h5v2.5M6.5 6.5l1 14h9l1-14M10.3 10.5v6M13.7 10.5v6"/>'),
     gear: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M18.55 9.53 L21.31 10.11 L21.31 13.89 L18.55 14.47 L18.38 14.89 L19.92 17.25 L17.25 19.92 L14.89 18.38 L14.47 18.55 L13.89 21.31 L10.11 21.31 L9.53 18.55 L9.11 18.38 L6.75 19.92 L4.08 17.25 L5.62 14.89 L5.45 14.47 L2.69 13.89 L2.69 10.11 L5.45 9.53 L5.62 9.11 L4.08 6.75 L6.75 4.08 L9.11 5.62 L9.53 5.45 L10.11 2.69 L13.89 2.69 L14.47 5.45 L14.89 5.62 L17.25 4.08 L19.92 6.75 L18.38 9.11 Z"/><circle cx="12" cy="12" r="3"/></svg>',
   };
 
@@ -252,7 +258,7 @@
   }
 
   // ---------- the header ----------
-  let el = null, opts = {}, drawn = null, titled = '', linked = '', rowed = '', narrow = null;
+  let el = null, opts = {}, drawn = null, titled = '', iconed = '', linked = '', rowed = '', narrow = null;
   const phone = matchMedia('(max-width: 600px)');
   const part = (q) => el.querySelector(q);
   function mount(header, o = {}) {
@@ -273,7 +279,7 @@
   function header(s) {
     if (!el) return;
     drawn = s;
-    productRow(s); title(s); tabs(s);
+    productRow(s); title(s); icons(s); tabs(s);
     const links = (s.row ? [] : s.links || []).map((x) => `<a class="tab" href="${esc(x.href)}" target="_top">${esc(x.label)}</a>`).join('');
     if (links !== linked) { linked = links; part('.nlinks').innerHTML = links; }
     const lists = !s.row && !!s.lists && known.years.length > 0, act = part('.nact');
@@ -361,6 +367,15 @@
     const b = box.querySelector('button'); if (!b) return;
     b.onclick = () => drawn.menu && drawn.menu.open ? drawn.menu.open(b) : titleMenu(b);
     if (had) b.focus({ preventScroll: true });
+  }
+  function icons(s) {
+    const list = s.icons || [], html = list.map((x) => `<button class="nicon" id="${esc(x.id)}" aria-label="${esc(x.label)}">${ICON[x.icon]}</button>`).join('');
+    if (html === iconed) return;
+    let box = part('.nicons');
+    if (!box) { box = document.createElement('div'); box.className = 'nicons'; part('#sethead').after(box); box.onclick = (e) => { const b = e.target.closest('.nicon'), x = b && drawn.icons.find((y) => y.id === b.id); if (x) x.pick(); }; }
+    const had = box.contains(document.activeElement) && document.activeElement.id;
+    iconed = html; box.innerHTML = html; box.hidden = !html;
+    if (had) document.getElementById(had)?.focus({ preventScroll: true });
   }
   // One tab takes the keyboard, the selected one; the arrow keys, Home and End go between them.
   function tabs(s) {
@@ -467,6 +482,11 @@
   .rsw { display: flex; align-items: center; } .rswin { display: inline-flex; margin-right: 8px; border: 1px solid #5A5644; border-radius: 6px; overflow: hidden; font-size: 13px; font-weight: 600; } .rswin > * { display: grid; place-items: center; height: 30px; padding: 0 11px; color: #BDB69A; text-decoration: none; }
   .rswin .live { background: #4A4632; color: #fff; } .rswin .dev { background: var(--orange, #B85A22); color: #fff; }
   .band .nrow .custbtn { width: 44px; height: 46px; border: 0; border-radius: 0; color: #BDB69A; } .band .nrow .custbtn > b { font: 700 17px/1 var(--body); } .band .nrow .custbtn[aria-expanded="true"] { color: #fff; }
+  /* What acts on the thing in the title. */
+  .nicons { flex: none; display: flex; gap: 2px; margin-left: auto; } .nicons:not([hidden]) ~ .nact { margin-left: 0; }
+  .nicon { position: relative; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: #fff; cursor: pointer; } .nicon .ico { width: 20px; height: 20px; display: block; }
+  .nicon::after { content: attr(aria-label); display: none; position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; padding: 6px 9px; border-radius: 5px; background: #1B1A14; color: #fff; font: 600 12px/1.2 var(--body); white-space: nowrap; pointer-events: none; } .nicon:focus-visible::after { display: block; }
+  @media (max-width: 600px) { .nicon { width: 44px; height: 44px; } .bandrow:has(.nicon + .nicon) { flex-wrap: wrap; row-gap: 2px; } .bandrow:has(.nicon + .nicon) .sethead { flex: 1 0 100%; } .nicons:has(.nicon + .nicon) { margin-left: -12px; } .nicon + .nicon::after, .nicon:has(+ .nicon)::after { right: auto; left: 0; } }
   .rowed .bandin { padding-top: 14px; } .rowed .bandrow { align-items: flex-end; } .rowed .bandrow .nact { height: 38px; }
   .nrow.less .rwatch .rl, .nrow.least .prod:not([aria-current]) .rl, .nrow.bare .rl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @media (max-width: 600px) {
@@ -477,7 +497,7 @@
      selected. */
   @media (hover: hover) {
     .mi:hover { background: var(--bg); outline: 2px solid var(--focus); outline-offset: -2px; } button.setbtn:hover { background: rgba(255, 255, 255, .08); }
-    .navtabs .tab:hover, .prod:hover, .rswin a:hover, .band .nrow .custbtn:hover { color: #fff; } .nact:hover { border-color: #fff; } .band .custbtn:hover { border-color: #BDB69A; background: rgba(255, 255, 255, .06); }
+    .navtabs .tab:hover, .prod:hover, .rswin a:hover, .band .nrow .custbtn:hover { color: #fff; } .nact:hover { border-color: #fff; } .nicon:hover { background: rgba(255, 255, 255, .12); } .nicon:hover::after { display: block; } .band .custbtn:hover { border-color: #BDB69A; background: rgba(255, 255, 255, .06); }
   }
   @media (max-width: 360px) { .navtabs.more { gap: 0 10px; flex-wrap: wrap; } .nact:not(.short) { padding: 0 9px; } }
 `;

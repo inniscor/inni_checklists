@@ -20,6 +20,7 @@ A set without this table works as before, and keeps no history.
 - **An access rule on `Pull_History`,** all columns: when `user.Access != OWNER`, allow Create and deny Read, Update and Delete. Add it right after the table: until it's there, only the owner can change a 1/1's status.
 
 ### Changed
+- **Export CSV is an icon beside the set's name** (#217), at every width, in place of an item in the set's menu and in the View sheet on phones. It needs the navigation in `nav/dev/`, the version after v4.
 - **Every change to a 1/1's status is kept** (#189) in `Pull_History`, including a pull set back to Live, with the date it was reported. The status and its history are saved together. [Restoring a 1/1](../README.md#restoring-a-11) covers putting one back.
 
 ### Fixed

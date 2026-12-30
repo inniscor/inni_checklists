@@ -1096,7 +1096,8 @@ def stored_lists(pg):
 
 def csv_rows(pg):
     with pg.expect_download() as dl:
-        if pg.query_selector("#download"): pg.click("#download")
+        if pg.query_selector("#csvbtn"): pg.click("#csvbtn")
+        elif pg.query_selector("#download"): pg.click("#download")
         else: pg.click("#setbtn"); pg.click('[data-key="csv"]')
     with open(dl.value.path(), encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
@@ -1627,22 +1628,30 @@ def watch_menu(browser, two):
 
 
 def test_set_menu(browser):
-    """The set's menu: the sets opened last, the page listing every one, and the CSV."""
+    """The set's menu: the sets opened last, and the page listing every one. The CSV is an icon by the name (#217); up to v21 it's in the menu."""
+    icon = "id: 'csvbtn'" in WIDGET.read_text(); more = [] if icon else ["Export CSV"]
     sets = {x["name"]: x for y in SETS["years"] for x in y["sets"] if x.get("doc")}; docs = lambda *n: json.dumps([sets[x]["doc"] for x in n])
     items = lambda pg: pg.evaluate("() => [...document.querySelectorAll('.setmenu .mi b, .setmenu .mi:not(:has(b))')].map((x) => x.textContent.trim().replace(/\\d+ checklists?$/, ''))")
     pg = demo_page(browser, h=640, raw={"cl:lastsets": docs("Crown Royale", "Prizm Black", "Donruss Optic")})
     check("listed doc: set name as the title, with subtitle", pg.text_content("#setbtn").strip() == "Prizm Black" and pg.text_content(".setsub") == "2026 Panini · NWSL")
     pg.click("#setbtn"); got = items(pg)
-    check(f"set menu: this set, those opened before it, all of them, and the CSV ({got})", got == ["Prizm Black", "Crown Royale", "Donruss Optic", "All checklists", "Export CSV"])
+    check(f"set menu: this set, those opened before it, and all of them ({got})", got == ["Prizm Black", "Crown Royale", "Donruss Optic", "All checklists", *more])
     check("set menu: this set is marked, and has the focus", pg.locator(".setmenu [aria-current]").text_content().startswith("Prizm Black") and pg.evaluate("() => document.activeElement.textContent").startswith("Prizm Black"))
     links = pg.eval_on_selector_all(".setmenu a.mi", "els => els.map(a => [a.getAttribute('href'), a.target])")
     check(f"set menu: every link opens in the whole window ({links[-1]})", len(links) == 4 and all(l[1] == "_top" for l in links) and links[1][0] == sets["Crown Royale"]["url"] and links[-1][0].endswith("/checklists/"))
     check("set menu: it's remembered for next time, once", pg.evaluate("() => localStorage.getItem('cl:lastsets')").replace(" ", "") == docs("Prizm Black", "Crown Royale", "Donruss Optic").replace(" ", ""))
     pg.keyboard.press("Escape"); check("Escape closes the set menu", not pg.query_selector(".menu"))
-    pg.click("#tab-breakdown"); pg.click("#setbtn"); check("set menu: no CSV on Rankings", "Export CSV" not in items(pg)); pg.close()
+    if icon:
+        there = lambda: pg.is_visible("#csvbtn")
+        check("CSV: an icon by the name, with its own name", there() and pg.get_attribute("#csvbtn", "aria-label") == "Export CSV")
+        pg.fill("#q", "zzzz"); pg.wait_for_selector("#list [data-clear-filters]"); check("CSV: gone with 0 cards", not there()); pg.click("#list [data-clear-filters]"); check("CSV: and back with them", there())
+        pg.click("#tab-ones"); check("CSV: on 1/1s too", there())
+    pg.click("#tab-breakdown"); pg.click("#setbtn"); check("set menu: no CSV on Rankings", "Export CSV" not in items(pg) and not pg.is_visible("#csvbtn")); pg.close()
     for bad in ("{", '"x"', "[1, null, \"gone\"]"):
         pg = demo_page(browser, raw={"cl:lastsets": bad}); pg.click("#setbtn"); check(f"set menu: {bad} in the browser's storage is passed over", items(pg)[:2] == ["Prizm Black", "All checklists"]); pg.close()
-    pg = demo_page(browser, w=390, h=760); pg.click("#setbtn"); check("[phone] set menu opens as a bottom sheet", pg.query_selector(".sheet.setmenu") is not None and items(pg) == ["Prizm Black", "All checklists", "Export CSV"]); pg.close()
+    pg = demo_page(browser, w=390, h=760); pg.click("#setbtn"); check("[phone] set menu opens as a bottom sheet", pg.query_selector(".sheet.setmenu") is not None and items(pg) == ["Prizm Black", "All checklists", *more])
+    if icon: pg.keyboard.press("Escape"); r = pg.locator("#csvbtn").bounding_box(); check(f"[phone] CSV: 44px, beside the name ({r})", min(r["width"], r["height"]) >= 44 and r["y"] < pg.locator("#setbtn").bounding_box()["y"] + 44 and pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
+    pg.close()
     pg = demo_page(browser, doc="9Abbfx43q1qkGw3t1Qm9BL", name="Checklist Sandbox", dev=True, raw={"cl:lastsets": docs("Crown Royale")}); pg.click("#setbtn")
     check("unlisted doc: its own name as the title, nothing marked, and it isn't remembered", pg.text_content("#setbtn").strip() == "Checklist Sandbox" and not pg.query_selector(".menu [aria-current]") and items(pg)[0] == "Crown Royale" and "9Abb" not in pg.evaluate("() => localStorage.getItem('cl:lastsets')"))
     check("unlisted doc: from dev, all of them are dev's page", pg.get_attribute('.setmenu [data-key="all"]', "href").endswith("/checklists/dev/")); pg.close()
