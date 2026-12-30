@@ -1,5 +1,5 @@
 // Where you can go on the Break page (owner, Dec 23): what its header shows (nav/ draws it), what's in the break's menu,
-// and the Active and Finished lists. Also what's in More, the menu in the break's summary: what acts on the break itself.
+// and the Active and Finished lists. Also the icons by its name, which act on the break itself.
 //
 // One break, one run. A saved break that hasn't been started, and every run (lib/runs.js), is one entry here:
 //   Active     a break being set up, or a run still going
@@ -17,7 +17,7 @@
 //   BreakNav.settle()   makes sure something that exists is shown; true when it had to change (and redraw) the page
 //   BreakNav.render()   the header, and the list when one is open
 //   BreakNav.page() / setPage(p)   'active', 'finished', or null while a break is shown
-//   BreakNav.more(button)   opens More under its button
+//   BreakNav.copySpots()   copies the spots for sale, for Whatnot
 //   BreakNav.go(p)      opens a list, as a step the browser's Back undoes
 //
 // The breaks opened last are kept in this browser: localStorage "bk:recent", a list of keys, latest first.
@@ -105,7 +105,7 @@
     const spots = host.forSale(), n = spots.length;
     // A spot that's one player, by her own name, needs no description.
     const about = (name, players) => players.length === 1 && players[0] === name ? '' : players.join(', ');
-    MyTeams.exportCopy(spots.map(([name, price, players]) => [name, price, about(name, players)].map((x) => String(x).replace(/\s+/g, ' ')).join('\t')).join('\n'), '#bmore', { said: `${plural(n, 'spot')} copied` + (n > MOST ? ` · Whatnot limit: ${MOST}` : ''), label: 'Spots' });
+    MyTeams.exportCopy(spots.map(([name, price, players]) => [name, price, about(name, players)].map((x) => String(x).replace(/\s+/g, ' ')).join('\t')).join('\n'), '#bspots', { said: `${plural(n, 'spot')} copied` + (n > MOST ? ` · Whatnot limit: ${MOST}` : ''), label: 'Spots' });
   }
   function openBreaks(button) {
     const all = entries(), now = page ? null : shown(), phone = matchMedia('(max-width: 600px)').matches;
@@ -118,14 +118,12 @@
       ...Nav.versions(),
     ] });
   }
-  // What acts on the break shown, in the same order whether it's being set up, selling or finished.
-  function more(button) {
-    const run = Runs.active(), id = run ? run.breakId : Breaks.currentId(), kept = Breaks.list().some((b) => b.id === id);
-    Nav.menu(button, { label: 'More', cls: 'moremenu', align: 'right', under: button, groups: [
-      { items: [...(host.forSale().length ? [{ key: 'spots', label: 'Copy spots', pick: copySpots }] : []), ...(kept ? [{ key: 'copy', label: 'Duplicate', pick: () => begin(() => Breaks.duplicate(id)) }] : []),
-        { key: 'export', label: 'Export', pick: () => MyTeams.exportCopy(run ? Runs.exportCode() : Breaks.exportCode(), '#bmore') }] },
-      { line: true, items: [{ key: 'delete', label: run && !run.finished ? 'Delete run' : 'Delete break', pick: host.remove }] },
-    ] });
+  // What acts on the break shown, as icons by its name: the same ones whether it's being set up, selling or finished.
+  function icons() {
+    const run = Runs.active(), id = run ? run.breakId : Breaks.currentId();
+    return [...(Breaks.list().some((b) => b.id === id) ? [{ id: 'bcopy', label: 'Duplicate', icon: 'copy', pick: () => begin(() => Breaks.duplicate(id)) }] : []),
+      { id: 'bexport', label: 'Export', icon: 'out', pick: () => MyTeams.exportCopy(run ? Runs.exportCode() : Breaks.exportCode(), '#bexport') },
+      { id: 'bdelete', label: run && !run.finished ? 'Delete run' : 'Delete break', icon: 'bin', pick: host.remove }];
   }
   function header() {
     const edit = host.editing(), run = Runs.active(), any = !!shown();
@@ -135,6 +133,7 @@
     Nav.header({
       title, badge: Channel.dev && 'Dev',
       menu: !edit && (any || page) ? { id: 'bmenu', says: 'Switch break', open: openBreaks } : null,
+      icons: !edit && !page && any ? icons() : [],
       tabs: page ? [list('active', 'Active'), list('finished', 'Finished')] : [{ id: 'tab-break', label: 'Break', selected: !GroupView.isOpen(), pick: host.back }], panel: 'bpanel',
       // The owner's browser is one that has opened a page here with #owner at the end of its address.
       row: { on: 'breaks', owner: Nav.owner(), dev: Channel.dev, versions: { live: Nav.address('breaks'), dev: Nav.address('breaks', true) }, go: { breaks: toList } },
@@ -178,5 +177,5 @@
     const s = document.createElement('style'); s.id = 'breaknav-styles'; s.textContent = STYLES; document.head.appendChild(s);
     $('#blists').onclick = (e) => { if (e.target.closest('#bimport')) return MyTeams.openImport('#bimport, #bmenu'); const r = e.target.closest('[data-open]'); if (r) open(r.dataset.open); };
   }
-  window.BreakNav = { mount, settle, render, more, go, page: () => page, setPage: (p) => { page = p === 'active' || p === 'finished' ? p : null; } };
+  window.BreakNav = { mount, settle, render, copySpots, go, page: () => page, setPage: (p) => { page = p === 'active' || p === 'finished' ? p : null; } };
 })();

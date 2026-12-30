@@ -4,6 +4,8 @@ All changes to the shared navigation, newest first. **Unreleased** describes wha
 
 ## Unreleased
 
+- **Icons by the title** (#217), for what acts on the thing it names. A page asks for them with `icons` in `Nav.header`: Break has Duplicate, Export and Delete, and a checklist has Export CSV. Each shows its name on hover and keyboard focus. On phones, several are on a row under the title.
+
 ## v4 — 2026-12-25
 
 - `watchlists.pick` is given its button, and `watchlists.menu` says that it opens a menu (#182).

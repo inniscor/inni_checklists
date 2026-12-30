@@ -245,15 +245,37 @@ def test_fits(browser, base):
     check(f"fit: the page is told when the room changes, once each way ({a})", a == ["fitted true"] and did(pg) == ["fitted false"]); pg.context.close()
 
 
+def test_icons(browser, base):
+    """What acts on the thing in the title, as icons at its right (#217)."""
+    ICONS = "{ icons: [['copy', 'Duplicate'], ['out', 'Export'], ['bin', 'Delete']].slice(%d).map(([icon, label]) => ({ id: 'i' + icon, label, icon, pick: () => did.push(icon) })) }"
+    for w in (1100, 390, 320):
+        pg = open_page(browser, base, w=w, setup=False); pg.evaluate(ROWS); draw = lambda js: (pg.evaluate("() => Nav.header(" + js + ")"), pg.wait_for_timeout(50)); say = lambda x: f"icons at {w}px: {x}"
+        labels = lambda: pg.evaluate("() => [...document.querySelectorAll('.nicon')].filter((x) => x.offsetParent).map((x) => x.getAttribute('aria-label'))")
+        draw("abreak()"); check(say("none unless the page has some"), labels() == [])
+        draw("abreak({}, " + ICONS % 0 + ")"); check(say("in the order they're given"), labels() == ["Duplicate", "Export", "Delete"])
+        at = pg.evaluate("() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), t = r('#bmenu'), b = [...document.querySelectorAll('.nicon')].map((x) => x.getBoundingClientRect()); return { under: b[0].top >= t.bottom - 1, right: b[0].left >= t.right, size: Math.min(...b.map((x) => Math.min(x.width, x.height))), fits: document.documentElement.scrollWidth <= innerWidth && b.every((x) => x.left >= 0 && x.right <= innerWidth) }; }")
+        check(say(f"{'under' if w < 600 else 'beside'} the title, and they fit ({at})"), at["fits"] and at["under" if w < 600 else "right"] and at["size"] >= (44 if w < 600 else 40))
+        for i in ("copy", "out", "bin"): pg.click("#i" + i)
+        check(say("each does its own"), did(pg) == ["copy", "out", "bin"])
+        pg.focus("#iout"); draw("abreak({}, Object.assign(" + ICONS % 0 + ", { title: 'Other' }))"); check(say("the focus stays when the title changes"), focus(pg) == "iout")
+        draw("abreak({}, " + ICONS % 1 + ")"); check(say("and when an icon goes"), focus(pg) == "iout" and labels() == ["Export", "Delete"])
+        pg.mouse.move(5, 500); pg.keyboard.press("Tab"); pg.keyboard.press("Shift+Tab"); tip = pg.evaluate("() => getComputedStyle(document.querySelector('#iout'), '::after').display + getComputedStyle(document.querySelector('#ibin'), '::after').display")
+        check(say(f"the name shows on the one with the keyboard's focus ({tip})"), tip == "blocknone")
+        if w > 600: pg.hover("#ibin"); check(say("and on hover"), pg.evaluate("() => getComputedStyle(document.querySelector('#ibin'), '::after').display") == "block")
+        draw("lists({}, " + ICONS % 2 + ")"); one = pg.evaluate("() => { const a = document.querySelector('#setbtn').getBoundingClientRect(), b = document.querySelector('#ibin').getBoundingClientRect(); return b.left >= a.right && b.top < a.bottom; }")
+        check(say("one stays beside the title"), one); draw("abreak()"); check(say("and they go when the page leaves them out"), labels() == []); pg.context.close()
+
+
 def main():
     print(f"Testing {FOLDER}")
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT))); threading.Thread(target=srv.serve_forever, daemon=True).start()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_api, test_checklist, test_break, test_fits, test_sheet_stays, test_left_tab, test_row):
+        for fn in (test_api, test_checklist, test_break, test_fits, test_sheet_stays, test_left_tab, test_row, test_icons):
             # What older versions don't have.
             if FOLDER == "nav/v1" and fn in (test_sheet_stays, test_left_tab): print(f"SKIP {fn.__name__}: new in v2"); continue
             if FOLDER in ("nav/v1", "nav/v2") and fn is test_row: print("SKIP test_row: new in v3"); continue
+            if fn is test_icons and "nicon" not in (ROOT / FOLDER / "nav.js").read_text(): print("SKIP test_icons: new in v5"); continue
             try: fn(browser, f"http://127.0.0.1:{srv.server_port}")
             except Exception as e: check(f"{fn.__name__}: stopped early ({type(e).__name__}: {str(e)[:400]})", False)
         browser.close()

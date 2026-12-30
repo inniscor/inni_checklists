@@ -366,18 +366,18 @@
   const TABS = [['checklist', 'Checklist'], ['ones', '1/1s'], ['breakdown', 'Rankings']];
   function header(selected = null) {
     const doc = SetDoc.shown();
-    Nav.header({ title: doc.title, sub: doc.sub, menu: doc.title && (SetDoc.count() || S.csv) ? { id: 'setbtn', says: 'Switch checklist', parts: setMenu } : null,
+    Nav.header({ title: doc.title, sub: doc.sub, menu: doc.title && SetDoc.count() ? { id: 'setbtn', says: 'Switch checklist', parts: setMenu } : null,
+      icons: S.csv && !GroupView.at() && doc.title ? [{ id: 'csvbtn', label: 'Export CSV', icon: 'out', pick: download }] : [],
       badge: SetDoc.dev && doc.title ? 'Dev' : '',
       row: { on: (GroupView.at() || {}).kind === 'list' ? 'watchlists' : 'checklists', owner: SetDoc.owner(), dev: SetDoc.dev, versions: SetDoc.versions(), watchlists: { menu: Watch.any(), pick: (b) => { if (search) Watch.any() ? Watch.openMenu(b) : Watch.show(); } } },
       tabs: TABS.map(([tab, label]) => ({ id: 'tab-' + tab, label, selected: tab === selected, pick: () => pickTab(tab) })), panel: 'list' });
     S.selected = selected;
   }
-  // The set's menu: the sets opened last, the page listing every one, and the CSV of what's shown.
+  // The set's menu: the sets opened last, and the page listing every one.
   function setMenu() {
     const here = SetDoc.shown().id, n = SetDoc.count();
     return { label: 'Checklists', cls: 'setmenu', recent: SetDoc.recent().slice(0, 3).map((x) => ({ label: x.name, note: x.sub, href: x.url, current: x.doc === here })),
-      all: n ? [{ key: 'all', label: 'All checklists', note: `${n} checklist${n === 1 ? '' : 's'}`, more: true, href: Nav.address('checklists', SetDoc.dev) }] : [],
-      actions: S.csv && !GroupView.at() ? [{ key: 'csv', label: 'Export CSV', pick: download }] : [] };
+      all: n ? [{ key: 'all', label: 'All checklists', note: `${n} checklist${n === 1 ? '' : 's'}`, more: true, href: Nav.address('checklists', SetDoc.dev) }] : [] };
   }
   function pickTab(tab) {
     if (!search) return; // the cards are still loading
@@ -426,11 +426,11 @@
       const b = e.target.closest('[data-player]'); if (b) { S.players.delete(b.dataset.player); render(); }
     };
     View.bind($('#viewbar'), () => { render(); });
-    // Phones: Group by, Sort by, Expand all and CSV in one View sheet (shared/view.js).
+    // Phones: Group by, Sort by, and Expand all in one View sheet (shared/view.js).
     updateViewBtn = View.sheetButton($('#viewsheet'), {
       offered, changed: () => { render(); },
-      actions: () => [...(!$('#allgroups').hidden && $('#allgroups').textContent ? [{ id: 'all', label: $('#allgroups').textContent }] : []), ...(S.csv ? [{ id: 'csv', label: 'Export CSV' }] : [])],
-      onAction: (id) => id === 'all' ? $('#allgroups').click() : download(),
+      actions: () => [...(!$('#allgroups').hidden && $('#allgroups').textContent ? [{ id: 'all', label: $('#allgroups').textContent }] : [])],
+      onAction: () => $('#allgroups').click(),
     });
     View.onChange(() => render());
     const clearAll = () => { if (!onBreakdown()) clearFilters(); S.players.clear(); S.q = ''; $('#q').value = ''; render(); };
@@ -458,10 +458,11 @@
     if (!document.querySelector(':is(#viewsheet, #row-watchlists)[aria-expanded="true"]')) closeMenu();
     for (const id of [...S.f.watch]) if (!Watch.live().some((l) => l.id === id)) S.f.watch.delete(id);
     const page = GroupView.render(); if (page) { S.panelOpen = false; S.cardsOpen = new Set(); }
-    header(page ? null : S.tab);
+    const had = S.csv; header(page ? null : S.tab);
     if (window.MyTeams) MyTeams.render(true); renderViewbar(); search.render();
     $('.cols').classList.toggle('full', onBreakdown()); $('#skip').hidden = page || onBreakdown(); if (page) $('#prodrow').hidden = $('#prodbtn').hidden = true; else Breakdown.products($('#prodrow'), $('#prodbtn'));
     if (page) { $('#list').innerHTML = ''; $('#filters').hidden = $('#fscrim').hidden = true; } else if (onBreakdown()) renderBreakdown(); else if (S.tab === 'checklist') renderChecklist(); else renderOnes();
+    if (S.csv !== had) header(S.selected); // its icon comes and goes with the cards
     updateScrollUi(); Steps.sync();
   }
   function setGroupControls(groups) {
