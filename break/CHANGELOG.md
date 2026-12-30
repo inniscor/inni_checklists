@@ -4,11 +4,13 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+## v9 — 2026-12-30
+
 - **Put back keeps the page where it is** (#219) while a break is edited, with the next Put back in the same place, so several can be pressed in a row. A message names the spot that's back.
 - **What acts on a break is by its name, as icons** (#215, #217): Duplicate, Export and Delete, while it's set up, while it sells and once it's finished, and on a spot's page. The menu under the name has the recent breaks, Active and Finished, and New break on phones.
 - **Copy spots** is a button in the break's summary, while there are spots for sale.
 - **Delete break** is one of the icons, no longer in the editor. Deleting asks first, and Enter keeps the break.
-- **Requires** the navigation in `nav/dev/`, the version after v4.
+- **Requires** the navigation v5 and shared files v5.
 - **Add to spot** moves the players selected in edit mode to a custom spot that's already in the break, chosen from a list (#210). With one custom spot selected too, the button has its name, as in "Add to Stars". The spot keeps its name and place. It's there in team and player breaks.
 - **A spot name is refused only when something in the break has it** (#214). A name ending in "- Others" can be typed, as when a spot that Group low costs made was renamed or deleted. A custom spot that's hidden because its boxes aren't in the break gives up its name, and becomes "Stars (2)". For a removed spot's name, the message says it's in Removed.
 - **While a break is edited, saving or leaving it has a bar of its own** (#211), at the top of the page, with the break's name. The bar with Search has only the actions for the selected spots. Both stay in view while the page scrolls.

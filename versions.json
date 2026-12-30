@@ -2,7 +2,7 @@
   "live": {
     "checklists": { "nav": "v4", "shared": "v3" },
     "widgets": { "nav": "v4", "shared": "v3" },
-    "break": { "nav": "v4", "shared": "v4" }
+    "break": { "nav": "v5", "shared": "v5" }
   },
   "dev": {
     "checklists": { "nav": "dev", "shared": "dev" },

@@ -4,6 +4,8 @@ All changes to the files the checklists and Break share, newest first. **Unrelea
 
 ## Unreleased
 
+## v5 — 2026-12-30
+
 - An opened spot or team stays in view below the toolbar when the toolbar sticks under another bar (#211).
 
 ## v4 — 2026-12-26
