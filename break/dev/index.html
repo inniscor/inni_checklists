@@ -169,6 +169,9 @@
   .elow { flex: none; display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; white-space: nowrap; } #elowin { width: 64px; height: 44px; padding: 0 10px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; } .esel button:disabled { opacity: .55; cursor: default; }
   .enamelist { position: absolute; z-index: 7; top: calc(100% + 12px); left: 0; width: 270px; max-width: 86vw; max-height: 300px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; background: var(--surface); color: var(--ink); border-radius: 8px; box-shadow: 0 0 0 1px #D6D2C9, 0 10px 24px rgba(0,0,0,.18); font-size: 14px; }
   .enamelist li { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 12px; } .esel .enamelist button { width: 36px; height: 36px; padding: 0; border: 0; color: var(--muted); display: grid; place-items: center; } .enamelist li:hover { background: #F3F1EC; }
+  .eaddw { position: relative; flex: none; } .esel .eaddto { max-width: 230px; overflow: hidden; text-overflow: ellipsis; } .esel #emore { display: inline-flex; align-items: center; gap: 6px; }
+  .esel .eaddlist button { display: flex; align-items: center; gap: 9px; width: 100%; height: auto; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 0; color: var(--ink); text-align: left; white-space: normal; }
+  .eaddlist { left: auto; right: 0; } .enamelist.eaddlist li { padding: 0; } .eaddlist b { flex: 1; min-width: 0; font-weight: 600; } .eaddlist small { flex: none; font-size: 13px; font-weight: 400; color: var(--muted); }
   .esel[hidden] { display: none; }
   .esel .sm { display: none; }
   /* Narrower screens: Search on one row, the selection and its actions under it. */
@@ -176,9 +179,11 @@
     .toolbar.editing { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
     .toolbar.editing .search { order: 2; flex: 1; width: auto; min-width: 0; } .esel { order: 4; flex: 1 0 100%; min-height: 44px; flex-wrap: wrap; }
     .ewhat { flex: 1; } #ename { flex: 1; }
+    .eaddw { position: static; }
   }
   @media (max-width: 600px) {
     .toolbar.editing.naming .ewhat { display: none; } .toolbar.editing .ewhat b { white-space: normal; line-height: 1.2; }
+    .esel .eaddto { max-width: 170px; }
     .esel button { padding: 0 12px; } :is(.esel, .ehead) .lg { display: none; } .ehead { gap: 8px; } .esel .sm { display: inline; } .ewhat { min-width: 70px; } .esel .enames { min-height: 26px; }
     .bform label { width: 100%; } .bform input { width: 100%; height: 44px; font-size: 16px; } .bform .seg button { height: 44px; }
     #bedit { margin-left: auto; } #bdelete { min-height: 44px; }
@@ -245,7 +250,7 @@
     // Edit mode the spots and players selected; naming: 'new' or 'rename' while a spot is being named;
     // eask: a question in the controls bar; order: the spots' places, held while spots change; others: the selection
     // came from "Select the other N"; low: the amount typed for Group low costs, while it's open; names: the list of what's selected is open.
-    sel: { spots: new Set(), players: new Set() }, naming: null, eask: null, low: null, order: null, others: false, names: false };
+    sel: { spots: new Set(), players: new Set() }, naming: null, eask: null, low: null, order: null, others: false, names: false, adding: false };
   // The page is up from the start, before anything has arrived from Grist.
   const breakOn = () => !!D.mounted;
   // Saved breaks and runs belong to no set here.
@@ -634,12 +639,14 @@
   // selection. The bar is the sticky toolbar: Search, and what's selected with its actions. Leaving and
   // saving the break are in a bar of their own above it (renderHead). Both stay put while the break's details scroll away.
   //   Custom spot       puts every player selected (a whole team, spots, or one player) in one named spot
+  //   Add to spot       moves the players selected to a custom spot chosen from a list; with one custom spot selected too,
+  //                     the button is "Add to" its name, and they go there (#210)
   //   Spot for each     (team breaks) gives every player selected a spot of her own, named after her
   //   Remove from spot  sends players back to their default spots
   //   Rename, Delete    a custom spot; deleting it sends all its players back
   //   Group low costs   (player breaks, with nothing selected) puts the players under an amount in their teams' Others
   //   Select the other N   (player breaks) turns the selection into every other player's spot, to group the rest
-  function clearSel() { S.sel = { spots: new Set(), players: new Set() }; S.naming = null; S.eask = null; S.low = null; S.others = false; S.names = false; }
+  function clearSel() { S.sel = { spots: new Set(), players: new Set() }; S.naming = null; S.eask = null; S.low = null; S.others = false; S.names = false; S.adding = false; }
   // In a team break, a team that has lost players of this break to custom spots holds the rest of the team, and is
   // labeled so: "Washington Spirit - Others" (owner, Dec 21). Its key stays the team's name.
   const REST = ' - Others', othersName = (team) => (team + REST).slice(0, 40);
@@ -647,7 +654,7 @@
     if (Breaks.type() !== 'team') return new Set();
     return new Set([...M().player.keys()].filter((p) => D.customNames.has(homeOf(p))).map(teamOf));
   }
-  const spotLabel = (n) => S.rest && S.rest.has(n) && !D.customNames.has(n) && !D.customNames.has(othersName(n)) ? n + REST : n;
+  const spotLabel = (n) => S.rest && S.rest.has(n) && !D.customNames.has(n) && ![...D.customNames].some((x) => MyTeams.norm(x) === MyTeams.norm(othersName(n))) ? n + REST : n;
   const customOf = (name) => Breaks.spots().find((x) => x.name === name);
   const customWith = (player) => { const k = MyTeams.norm(player); return Breaks.spots().find((x) => x.players.some((p) => MyTeams.norm(p) === k)); };
   // Each spot's players in this break, biggest first.
@@ -686,9 +693,9 @@
     const spots = new Set(M().team.keys()), players = new Set(M().player.keys());
     for (const n of S.sel.spots) if (!spots.has(n)) S.sel.spots.delete(n);
     for (const n of S.sel.players) if (!players.has(n)) S.sel.players.delete(n);
-    if (!S.sel.spots.size && !S.sel.players.size) { S.naming = null; S.names = false; if (S.eask === 'spot') S.eask = null; }
+    if (!S.sel.spots.size && !S.sel.players.size) { S.naming = null; S.names = false; S.adding = false; if (S.eask === 'spot') S.eask = null; }
   }
-  function changeSel(f) { f(S.sel); S.naming = null; S.eask = null; S.low = null; S.others = false; render(); }
+  function changeSel(f) { f(S.sel); S.naming = null; S.eask = null; S.low = null; S.others = false; S.adding = false; render(); }
   function toggleSpot(name) {
     changeSel((x) => { if (x.spots.delete(name)) return; x.spots.add(name); for (const p of [...x.players]) if (homeOf(p) === name) x.players.delete(p); });
     $(`#list [data-selspot="${CSS.escape(name)}"]`)?.focus({ preventScroll: true });
@@ -707,23 +714,51 @@
     changeSel((x) => { x.players.clear(); x.spots = new Set(rest); });
     S.others = true; renderEditbar(); $('#eadd')?.focus();
   }
-  // A name to start from: the custom spot being added to, one player's name, the teams' or players' names joined, or
+  // The custom spots the selection can go to: the one selected with others, or, with none selected, every one in the break
+  // that doesn't have them all already.
+  function addTargets() {
+    const { spots, players } = S.sel, customs = [...spots].filter(customOf);
+    if (customs.length) return customs.length === 1 && spots.size + players.size > 1 ? [customOf(customs[0])] : [];
+    const home = spots.size ? null : new Set([...players].map(homeOf));
+    return ordered('team').map((r) => customOf(r.name)).filter((c) => c && !(home && home.size === 1 && home.has(c.name)));
+  }
+  function addToSpot(id) {
+    const c = Breaks.spots().find((x) => x.id === id); if (!c) return;
+    const had = new Set(c.players.map(MyTeams.norm)), players = chosen().filter((p) => !had.has(MyTeams.norm(p)));
+    clearSel(); S.open = new Set(); S.q = ''; $('#q').value = '';
+    Breaks.addPlayers(id, players); showSpot(c.name);
+    toast(`${players.length} player${players.length === 1 ? '' : 's'} added to ${c.name}`);
+  }
+  // A name to start from: one player's name, the teams' or players' names joined, or
   // Others for the rest of a player break.
   function nameFor(players) {
-    const { spots } = S.sel, customs = [...spots].filter((n) => D.customNames.has(n));
-    if (customs.length === 1 && spots.size + S.sel.players.size > 1) return customs[0];
+    const { spots } = S.sel;
     if (S.others) return 'Others';
     if (players.length === 1) return players[0];
     const parts = Breaks.type() === 'team' && !S.sel.players.size ? [...spots].map((n) => n.replace(/ (FC|SC|CF)$/, '')) : players.map((n) => n.split(' ').pop());
     const name = parts.join(' + ');
     return parts.length <= 3 && name.length <= 40 ? name : '';
   }
-  // A custom spot can't share a name with a team, a player outside it, or another custom spot that stays.
+  // A custom spot can't share a name with a team, a player outside it, the rest of a team, or another custom spot that
+  // stays. A hidden spot, whose players aren't in the boxes counted, doesn't hold its name (freeName).
+  const hiddenSpot = (x) => !M().team.has(x.name);
   function spotNameTaken(name, players, except) {
     const k = MyTeams.norm(name), mine = new Set(players.map(MyTeams.norm));
-    const all = Sets.names();
-    return [...all.teams].some((t) => MyTeams.norm(t) === k || MyTeams.norm(t + REST) === k) || [...all.players].some((p) => MyTeams.norm(p) === k && !mine.has(k))
-      || Breaks.spots().some((x) => x.id !== except && MyTeams.norm(x.name) === k && x.players.some((p) => !mine.has(MyTeams.norm(p))));
+    const all = Sets.names(), left = (l) => l.some((p) => !mine.has(MyTeams.norm(p)));
+    return [...all.teams].some((t) => MyTeams.norm(t) === k) || [...all.players].some((p) => MyTeams.norm(p) === k && !mine.has(k))
+      || [...S.rest].some((t) => MyTeams.norm(spotLabel(t)) === k && left((membersBySpot().get(t) || []).map((p) => p.name)))
+      || Breaks.spots().some((x) => x.id !== except && !hiddenSpot(x) && MyTeams.norm(x.name) === k && left(x.players));
+  }
+  function sayTaken(name) {
+    const out = Breaks.spots().some((x) => S.out.has(x.name) && MyTeams.norm(x.name) === MyTeams.norm(name));
+    toast(out ? `“${name}” is in Removed` : `“${name}” is already in use`);
+  }
+  // A hidden spot with this name gets a number after it: "Stars (2)".
+  function freeName(name, except) {
+    const k = MyTeams.norm(name), old = Breaks.spots().find((x) => x.id !== except && hiddenSpot(x) && MyTeams.norm(x.name) === k); if (!old) return;
+    const used = (n) => Breaks.spots().some((x) => MyTeams.norm(x.name) === MyTeams.norm(n));
+    let i = 2, to; do { const end = ` (${i++})`; to = old.name.slice(0, 40 - end.length).trim() + end; } while (used(to));
+    Breaks.renameSpot(old.id, to);
   }
   const showSpot = (name) => { const el = $(`#list [data-selspot="${CSS.escape(name)}"]`); if (el) { el.focus({ preventScroll: true }); el.closest('.group').scrollIntoView({ block: 'nearest' }); } };
   function submitName() {
@@ -732,14 +767,14 @@
     if (S.naming === 'rename') {
       const old = [...S.sel.spots][0], c = customOf(old); if (!c) return;
       if (name === old) { clearSel(); render(); showSpot(old); return; }
-      if (spotNameTaken(name, c.players, c.id)) { toast(`“${name}” is already in use`); $('#ename').select(); return; }
+      if (spotNameTaken(name, c.players, c.id)) { sayTaken(name); $('#ename').select(); return; }
       if (S.order) S.order = S.order.map((n) => n === old ? name : n);
       if (S.open.delete(old)) S.open.add(name);
-      clearSel(); Breaks.renameSpot(c.id, name); showSpot(name);
+      clearSel(); freeName(name, c.id); Breaks.renameSpot(c.id, name); showSpot(name);
       return;
     }
     const players = chosen();
-    if (spotNameTaken(name, players)) { toast(`“${name}” is already in use`); $('#ename').select(); return; }
+    if (spotNameTaken(name, players)) { sayTaken(name); $('#ename').select(); return; }
     // The new spot takes the first selected spot's place, or the one after it when only some of its players move.
     if (S.order) {
       const at = [...[...S.sel.spots].map((n) => S.order.indexOf(n)), ...[...S.sel.players].map((p) => S.order.indexOf(homeOf(p)) + 1)].filter((i) => i >= 0);
@@ -747,7 +782,7 @@
       next.splice(i, 0, name); S.order = next.filter((n) => n != null);
     }
     clearSel(); S.open = new Set(); S.q = ''; $('#q').value = '';
-    Breaks.addSpot(name, players); showSpot(name);
+    freeName(name); Breaks.addSpot(name, players); showSpot(name);
     toast(`${name} · ${players.length} player${players.length === 1 ? '' : 's'}`);
   }
   // Each player selected gets her own custom spot, right after the spot she leaves, biggest first. One who has a spot to
@@ -756,20 +791,21 @@
     const alone = (p) => { const c = customWith(p); return c && c.players.length === 1; };
     const names = ordered('player').map((r) => r.name).filter((p) => S.sel.players.has(p) && !alone(p));
     // A spot with her name that she's in is renamed as she leaves it (lib/breaks.js); one she isn't in keeps the name.
-    const clash = names.find((p) => Breaks.spots().some((x) => MyTeams.norm(x.name) === MyTeams.norm(p) && x !== customWith(p)));
-    if (clash) { toast(`“${clash}” is already in use`); return; }
+    const clash = names.find((p) => Breaks.spots().some((x) => MyTeams.norm(x.name) === MyTeams.norm(p) && x !== customWith(p) && !hiddenSpot(x)));
+    if (clash) { sayTaken(clash); return; }
     const all = [...S.sel.players], home = new Map(names.map((p) => [p, homeOf(p)]));
     if (S.order) S.order = [...S.order.flatMap((n) => [n, ...names.filter((p) => home.get(p) === n)]), ...names.filter((p) => !S.order.includes(home.get(p)))];
     clearSel(); S.open = new Set(); S.q = ''; $('#q').value = '';
+    names.forEach((p) => freeName(p));
     if (names.length) Breaks.addSpots(names.map((p) => ({ name: p, players: [p] }))); else render();
     showSpot(names[0] || customWith(all[0]).name);
     toast(`${all.length} spots`);
   }
   // Low-cost players grouped by team (owner, Dec 23): each one whose own spot costs less than the amount goes to her
-  // team's Others, "Washington Spirit - Others". A team with only one keeps her as she is. Others spots made before are
-  // worked out again; no other custom spot can have such a name (spotNameTaken), and none is touched.
+  // team's Others, "Washington Spirit - Others". A team with only one keeps her as she is. Others spots made before,
+  // and any given such a name by hand, are worked out again. No other custom spot is touched.
   function lowPlan(under) {
-    const teamNames = [...Sets.names().teams], auto = Breaks.spots().filter((x) => !S.out.has(x.name) && teamNames.some((t) => othersName(t) === x.name)), names = new Set(auto.map((x) => x.name));
+    const teamNames = [...Sets.names().teams], auto = Breaks.spots().filter((x) => !S.out.has(x.name) && teamNames.some((t) => MyTeams.norm(othersName(t)) === MyTeams.norm(x.name))), names = new Set(auto.map((x) => x.name));
     const teams = new Map();
     let cost = 0, players = 0;
     if (under) for (const { name } of ordered('player')) {
@@ -782,7 +818,7 @@
     const add = [...teams].filter(([, l]) => l.length > 1).map(([t, l]) => { players += l.length; cost += l.reduce((a, [, c]) => a + c, 0); return { name: othersName(t), players: l.map(([n]) => n) }; });
     // Players of products this break leaves out stay in an Others that's kept.
     const seen = new Set([...M().player.keys()].map(MyTeams.norm));
-    for (const x of add) { const old = auto.find((s) => s.name === x.name); if (old) x.players.push(...old.players.filter((p) => !seen.has(MyTeams.norm(p)))); }
+    for (const x of add) { const old = auto.find((s) => MyTeams.norm(s.name) === MyTeams.norm(x.name)); if (old) x.players.push(...old.players.filter((p) => !seen.has(MyTeams.norm(p)))); }
     const sig = (l) => JSON.stringify(l.map((x) => [x.name, [...x.players].sort()]).sort((a, b) => a[0].localeCompare(b[0])));
     return { add, drop: auto.map((x) => x.id), cost, players, changes: sig(add) !== sig(auto) };
   }
@@ -866,9 +902,12 @@
       else if (S.eask === 'spot') h = `<span class="ewhat"><b>Delete ${esc(one)}?</b></span><button data-ekeep>Keep</button><button class="ego" id="edelyes">Delete</button>`;
       else if (custom) h += '<button class="ego" id="erename">Rename</button><button id="edel">Delete</button>' + take;
       else {
-        const inCustom = !spots.size && [...players].every(customWith), many = who > 1 || Breaks.type() === 'team';
+        const inCustom = !spots.size && [...players].every(customWith), to = addTargets(), here = to.length && [...spots].some(customOf);
+        const many = !here && (who > 1 || Breaks.type() === 'team');
+        if (here) h += `<button class="ego eaddto" data-addto="${esc(to[0].id)}" title="Add to ${esc(to[0].name)}">Add to ${esc(to[0].name)}</button>`;
         if (inCustom) h += '<button class="ego" id="eremove">Remove from spot</button>';
         if (many) h += `<button${inCustom ? '' : ' class="ego"'} id="eadd">Custom spot</button>`;
+        if (to.length && !here) h += `<span class="eaddw"><button${many || inCustom ? '' : ' class="ego"'} id="emore" aria-label="Add to spot" aria-expanded="${S.adding}" aria-controls="eaddlist"><span class="lg">Add to spot</span><span class="sm">Add to</span>${CARET}</button>${S.adding ? `<ul class="enamelist eaddlist" id="eaddlist" aria-label="Add to spot">${to.map((c) => `<li><button data-addto="${esc(c.id)}">${GroupView.dot(colorOf(c.name))(12)}<b>${esc(c.name)}</b><small>${c.players.length} player${c.players.length === 1 ? '' : 's'}</small></button></li>`).join('')}</ul>` : ''}</span>`;
         if (Breaks.type() === 'team' && !spots.size && players.size > 1) h += '<button id="eeach" aria-label="Spot for each"><span class="lg">Spot for each</span><span class="sm">Each</span></button>';
         if (Breaks.type() === 'player' && spots.size && !S.others) { const rest = [...M().team.keys()].filter((x) => !spots.has(x) && !S.out.has(x) && !D.customNames.has(x)).length; if (rest) h += `<button id="eothers" aria-label="Select the other ${rest}"><span class="lg">Select the other</span><span class="sm">Other</span> ${rest}</button>`; }
         h += take;
@@ -1040,7 +1079,7 @@
     $('#esave').onclick = () => { endEdit(Breaks.save); toast('Break saved'); };
     $('#ecancel').onclick = () => {
       if (!Breaks.dirty()) { endEdit(Breaks.cancel); return; }
-      S.eask = 'discard'; S.naming = null; S.names = false; renderEditbar(); $('#ehead [data-ekeep]').focus();
+      S.eask = 'discard'; S.naming = null; S.names = false; S.adding = false; renderEditbar(); $('#ehead [data-ekeep]').focus();
     };
     const stay = () => { S.eask = null; renderEditbar(); $('#ecancel').focus(); };
     $('#ehead').addEventListener('click', (e) => {
@@ -1050,8 +1089,10 @@
     $('#ehead').addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.eask === 'discard') { e.stopPropagation(); stay(); } });
     $('#esel').addEventListener('click', (e) => {
       const t = e.target, is = (x) => t.closest(x);
-      if (is('#eadd') || is('#erename')) { S.naming = is('#eadd') ? 'new' : 'rename'; S.names = false; renderEditbar(); $('#ename').focus(); $('#ename').select(); }
+      if (is('#eadd') || is('#erename')) { S.naming = is('#eadd') ? 'new' : 'rename'; S.names = false; S.adding = false; renderEditbar(); $('#ename').focus(); $('#ename').select(); }
       else if (is('#ecreate')) submitName();
+      else if (is('[data-addto]')) addToSpot(is('[data-addto]').dataset.addto);
+      else if (is('#emore')) { S.adding = !S.adding; S.names = false; renderEditbar(); $('#emore').focus(); }
       else if (is('#eeach')) spotForEach();
       else if (is('#etake')) { const l = [...S.sel.spots], said = l.length > 1 ? `${l.length} spots` : spotLabel(l[0]); clearSel(); S.open = new Set(); Breaks.takeOut(l); toast(`Removed ${said}`); $('#q').focus({ preventScroll: true }); }
       else if (is('#elow')) { S.low = S.lowLast || '10'; S.eask = null; renderEditbar(); $('#elowin').focus(); $('#elowin').select(); }
@@ -1063,7 +1104,7 @@
       else if (is('#eremove')) { const ps = [...S.sel.players], c = customWith(ps[0]); sendBack(c && c.name, () => Breaks.removePlayers(ps)); }
       else if (is('[data-ekeep]')) { S.eask = null; renderEditbar(); $('#edel')?.focus(); }
       else if (is('#eclear')) { clearSel(); render(); $('#q').focus(); }
-      else if (is('#enames')) { S.names = !S.names; renderEditbar(); $('#enames').focus(); }
+      else if (is('#enames')) { S.names = !S.names; S.adding = false; renderEditbar(); $('#enames').focus(); }
       else if (is('[data-unspot]')) { S.sel.spots.delete(is('[data-unspot]').dataset.unspot); S.naming = null; render(); ($('#enamelist button') || $('#eclear') || $('#q')).focus(); }
       else if (is('[data-unplayer]')) { S.sel.players.delete(is('[data-unplayer]').dataset.unplayer); S.naming = null; render(); ($('#enamelist button') || $('#eclear') || $('#q')).focus(); }
     });
@@ -1071,9 +1112,9 @@
     $('#esel').addEventListener('keydown', (e) => {
       if (S.low != null && (e.key === 'Escape' || (e.target.id === 'elowin' && e.key === 'Enter'))) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Enter') groupLow(); else { S.low = null; renderEditbar(); $('#elow')?.focus(); } return; }
       if (e.target.id === 'ename' && e.key === 'Enter') { e.preventDefault(); submitName(); }
-      else if (e.key === 'Escape' && (S.naming || S.names || S.eask)) { e.stopPropagation(); const back = S.naming === 'new' ? '#eadd' : S.naming ? '#erename' : S.names ? '#enames' : '#edel'; S.naming = null; S.names = false; S.eask = null; renderEditbar(); $(back)?.focus(); }
+      else if (e.key === 'Escape' && (S.naming || S.names || S.adding || S.eask)) { e.stopPropagation(); const back = S.naming === 'new' ? '#eadd' : S.naming ? '#erename' : S.names ? '#enames' : S.adding ? '#emore' : '#edel'; S.naming = null; S.names = false; S.adding = false; S.eask = null; renderEditbar(); $(back)?.focus(); }
     });
-    document.addEventListener('click', (e) => { if (S.names && !e.composedPath().includes($('#esel'))) { S.names = false; renderEditbar(); } });
+    document.addEventListener('click', (e) => { if ((S.names || S.adding) && !e.composedPath().includes($('#esel'))) { S.names = S.adding = false; renderEditbar(); } });
     $('#list').addEventListener('click', (e) => {
       const ps = e.target.closest('[data-psort]'); if (ps) { S.order = null; const k = ps.dataset.psort; View.set({ sortBy: k }); render(); $(`#list [data-psort="${k}"]`)?.focus(); return; }
       // A badge says what it counts when tapped: phones have no hover title.
