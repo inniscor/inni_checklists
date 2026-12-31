@@ -559,6 +559,34 @@ def test_bundle(browser, base):
     pick(0, 2); check("bundle: the bar fits a phone too", pg.is_visible("#rbundle") and pg.evaluate("document.documentElement.scrollWidth <= innerWidth")); pg.context.close()
 
 
+def test_own_spot(browser, base):
+    """Players taken out of a spot while the break sells."""
+    pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "100"); pg.fill("#fee", "10"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
+    spots = lambda: json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]["spots"]
+    first = spots(); i = next(k for k, s in enumerate(first) if len(s["players"]) > 2); team = first[i]; rest = [s for k, s in enumerate(first) if k != i]
+    names = [p[0] for p in team["players"]]; total = sum(s["base"] for s in first); bar = lambda: pg.inner_text("#rsel")
+    who = lambda *ks: [pg.locator(f'[data-rwho="{i}:{k}"]').check() for k in ks]; open_ = lambda: pg.click(f'[data-rspot="{i}"] .tmore')
+    open_(); who(0); check(f"own spot: offered for one player ({bar()})", pg.text_content("#rout") == "Own spot" and names[0] in bar() and pg.locator("#rsell").count() == 0 and "1 selected" in pg.inner_text(f'[data-rspot="{i}"]'))
+    pg.locator('[data-rpick]').nth(0).check(); check("own spot: selecting a spot lets go of the players", pg.locator("#rout").count() == 0 and pg.locator("[data-rwho]:checked").count() == 0)
+    who(0); pg.click("#rout"); s = spots(); new = s[-1]
+    check(f"own spot: she has one, and the rest is Others ({s[i]['name']}, {new['name']})", new["name"] == names[0] and s[i]["name"] == team["name"] + " - Others" and [p[0] for p in s[i]["players"]] == names[1:])
+    check("own spot: the target is split, and no other price moves", new["base"] + s[i]["base"] == team["base"] and abs(new["base"] - team["players"][0][1]) <= 1 and [x for k, x in enumerate(s[:-1]) if k != i] == rest)
+    order = pg.locator("#list [data-rspot]").evaluate_all("l => l.map((x) => Number(x.dataset.rspot))"); check(f"own spot: it's beside the spot it left ({order})", order.index(len(s) - 1) == order.index(i) + 1)
+    check("own spot: it's selected, ready for a price", pg.locator(f'[data-rpick="{len(s) - 1}"]').is_checked() and pg.evaluate("document.activeElement.id") == "rprice")
+    pg.fill("#rprice", "77"); pg.click("#rsell"); check("own spot: it sells by itself", spots()[-1]["price"] == 77 and spots()[i]["state"] == "open")
+    pg.reload(); pg.wait_for_selector("#rfinish"); check("own spot: still there after a reload", spots()[-1]["from"] == i and pg.locator("#rsold .rrow").count() == 1)
+    pg.click("#rsold .rrow"); pg.click("#rback"); pg.locator(f'[data-rpick="{len(s) - 1}"]').check(); pg.click("#rjoin"); back = spots()
+    check(f"own spot: Put back returns her ({back[i]['name']})", len(back) == len(first) and back[i]["name"] == team["name"] and back[i]["base"] == team["base"] and sorted(p[0] for p in back[i]["players"]) == sorted(names) and "whole" not in back[i])
+    open_(); who(*range(len(names))); check("own spot: Spot for each, for several", pg.text_content("#rout") == "Spot for each"); pg.click("#rout"); s = spots()
+    check("own spot: every player picked leaves a spot for each and no Others", len(s) == len(first) + len(names) - 1 and sorted(x["name"] for x in [s[i], *s[len(first):]]) == sorted(names) and sum(x["base"] for x in s) == total and pg.locator("[data-rpick]:checked").count() == len(names))
+    pg.set_viewport_size({"width": 320, "height": 800}); check("own spot: the bar fits a phone", pg.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+    pg.click("#rclear"); kids = list(range(len(first), len(s)))
+    for k in kids[:1]: pg.locator(f'[data-rpick="{k}"]').check()
+    pg.click("#rjoin"); s = spots(); check(f"own spot: one of several goes back, and the others keep their places ({[x['name'] for x in s]})", sum(x["base"] for x in s) == total and s[i]["name"].endswith("- Others") and all(x["from"] == i for x in s[len(first):]) and len(s[i]["players"]) == 2)
+    pg.locator(f'[data-rpick="{i}"]').check(); pg.click("#rsell"); pg.locator(f'[data-rpick="{len(first)}"]').check(); check("own spot: Put back waits until the spot she left is for sale", pg.locator("#rjoin").count() == 0)
+    pg.click("#rfinish"); pg.click("#rfinishyes"); check("own spot: the record lists it", s[len(first)]["name"] in pg.text_content(".rspots")); pg.context.close()
+
+
 def test_costs(browser, base):
     """Every cost is the same in every version: a change to the shared files must not move one unnoticed."""
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); add_box(pg, "Crown Royale Hobby Box", 4, 110); pg.click("#esave"); pg.wait_for_timeout(150)
@@ -1179,7 +1207,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -1190,7 +1218,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_bundle, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_bundle, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

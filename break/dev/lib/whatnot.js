@@ -186,5 +186,7 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
     window.addEventListener('focus', () => { if (st.here && !st.token) wake(); });
   }
-  window.Whatnot = { mount, render, match, poll };
+  // The spots ticked are kept by number, which a run changes when a spot goes back into another.
+  const forget = () => { st.pick = null; };
+  window.Whatnot = { mount, render, match, poll, forget };
 })();
