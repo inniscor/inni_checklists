@@ -12,10 +12,17 @@
 //     wait: it names a spot of this break, but in another listing, so choosing that listing sells it
 //   Each order is matched once, as it arrives. One whose sale is undone stays unmatched.
 //
+// In the list of breaks nothing is asked until Sync is pressed, for one run or for all of them. They're asked about one at a
+// time. When each was last answered is kept in this browser: localStorage "bk:synced", { <run id>: time }.
+//
+//   For that list (lib/breaknav.js):
+//   Whatnot.listed(on)   whether it's open;  has(ids)   whether any of those runs has a show to sync
+//   Whatnot.toolsHtml()   Sync all;  rowHtml(id, name)   a run's Sync, and when it was synced;  listClick(e)   true when handled
+//
 //   Whatnot.mount({ toast, changed })   once Runs is mounted;  Whatnot.render()   draws #rsync, beside the sold list
 //   Whatnot.match(run, title) → { spot, listing } or null
 (function () {
-  const { $, esc } = Page, EVERY = 30000;
+  const { $, esc } = Page, EVERY = 30000, SYNCED = 'bk:synced';
   const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().toLowerCase();
   const clock = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -23,9 +30,10 @@
   let host = null;
   // here: the extension answered;  token: it has one;  shows: null until they've loaded
   // busy: a question is out;  at: when the last one was answered;  bad: what went wrong with the last one
-  // run: whose they are;  loading: the shows are asked for
+  // run: whose they are;  loading: the shows are asked for;  wrong: what went wrong last with each run, by its id
+  // list: the list of breaks is open;  queue: the runs to sync from there, by id, the one being asked about first
   // row: the unmatched order that's open, by id;  pick: the spots ticked in it, or null while they're the ones it names
-  const st = { here: false, token: false, shows: null, busy: false, at: 0, bad: null, row: null, pick: null, run: null, loading: false };
+  const st = { here: false, token: false, shows: null, busy: false, at: 0, bad: null, row: null, pick: null, run: null, loading: false, wrong: new Map(), list: false, queue: [] };
 
   // ---------- the extension ----------
   let seq = 0; const waiting = new Map();
@@ -40,7 +48,7 @@
   async function hello() {
     let got = null; try { got = await ask('hello', null, 3000); } catch (e) {}
     if (got) { st.here = true; if (got.token && !st.token) st.bad = null; st.token = !!got.token; } else if (st.here) st.bad = { error: 'gone' };
-    render(); return !!got && st.token;
+    draw(); return !!got && st.token;
   }
   async function loadShows() { if (st.loading) return; st.loading = true; try { st.shows = await ask('shows'); st.bad = null; } catch (e) { st.bad = e; if (e.error === 'token') st.token = false; } st.loading = false; render(); }
 
@@ -70,10 +78,10 @@
     const s = r.sync, had = new Set(s.items.map((x) => x.id)); let fresh = 0;
     for (const o of got.orders || []) for (const x of o.items || []) if (!had.has(x.id)) { had.add(x.id); fresh++; s.items.push({ id: x.id, order: o.id, title: x.title, price: x.price, at: o.at, spots: [], wait: true }); }
     if (got.top) s.top = got.top;
-    if (!fresh) return;
-    const sold = settle(r); Runs.commit();
-    if (sold.length) host.toast(sold.length === 1 ? `${sold[0][0]} · ${usd(sold[0][1])}` : `${sold.length} spots sold`);
+    if (!fresh) return [];
+    const sold = settle(r); Runs.commit(); return sold;
   }
+  const tell = (sold) => host.toast(sold.length === 1 ? `${sold[0][0]} · ${usd(sold[0][1])}` : `${sold.length} spots sold`);
   // Another listing is this break's: the sales that came from the last one are undone, and wait like the rest.
   function choose(r, name) {
     const s = r.sync; s.listing = name;
@@ -81,26 +89,53 @@
     settle(r); Runs.commit();
   }
 
-  // ---------- asking every 30 seconds, from one tab ----------
-  const syncing = () => { const r = Runs.active(); return r && !r.finished && r.sync && r.sync.on ? r : null; };
-  async function poll() {
-    const r = syncing(); if (!r || st.busy || !st.here || !st.token) return;
-    st.busy = true; renderHead();
+  // ---------- asking, from one tab at a time ----------
+  const on = (r) => r && !r.finished && r.sync && r.sync.on ? r : null, syncing = () => on(Runs.active());
+  // When each run was last synced. Those of runs that are gone go too.
+  const times = () => { try { return JSON.parse(localStorage.getItem(SYNCED) || 'null') || {}; } catch (e) { return {}; } };
+  function stamp(id) { const now = Object.fromEntries(Object.entries(times()).filter(([k]) => Runs.get(k))); now[id] = Date.now(); try { localStorage.setItem(SYNCED, JSON.stringify(now)); } catch (e) {} }
+  // Brings in one run's sales. Returns what sold. While another tab is asking, this one leaves it to that, or with hand, waits.
+  async function bring(id, hand) {
+    let sold = [];
     const one = async (lock) => {
-      if (!lock) return;
-      const s = r.sync, from = [r.id, s.show.id];
+      const r = lock && on(Runs.get(id)); if (!r) return;
+      const s = r.sync, show = s.show.id;
       try {
-        const got = await ask('sales', { show: s.show.id, since: s.show.created, to: s.top, known: [...new Set(s.items.map((x) => x.order))] });
-        st.bad = null; st.at = Date.now();
+        const got = await ask('sales', { show, since: s.show.created, to: s.top, known: [...new Set(s.items.map((x) => x.order))] });
+        st.bad = null; st.wrong.delete(id); if (st.run === id) st.at = Date.now();
         // The run may have been finished, stopped or read again meanwhile.
-        const now = syncing(); if (now && now.id === from[0] && now.sync.show.id === from[1]) take(now, got);
-      } catch (e) { st.bad = e && e.error ? e : { error: 'net' }; if (st.bad.error === 'token') st.token = false; }
+        const now = on(Runs.get(id)); if (now && now.sync.show.id === show) { stamp(id); sold = take(now, got); }
+      } catch (e) { st.bad = e && e.error ? e : { error: 'net' }; st.wrong.set(id, st.bad); if (st.bad.error === 'token') st.token = false; }
     };
-    try { if (navigator.locks) await navigator.locks.request('brt:whatnot' + (Channel.dev ? ':dev' : ''), { ifAvailable: true }, one); else await one(true); } finally { st.busy = false; render(); }
+    if (navigator.locks) await navigator.locks.request('brt:whatnot' + (Channel.dev ? ':dev' : ''), hand ? {} : { ifAvailable: true }, one); else await one(true);
+    return sold;
   }
+  // The break shown, every 30 seconds.
+  async function poll() {
+    const r = syncing(); if (!r || st.list || st.busy || !st.here || !st.token) return;
+    st.busy = true; renderHead();
+    try { const sold = await bring(r.id); if (sold.length) tell(sold); } finally { st.busy = false; draw(); }
+  }
+  // From the list, by hand. What's pressed meanwhile joins the queue.
+  async function sync(ids) {
+    const idle = !st.queue.length, sold = []; let bad = false;
+    st.queue.push(...ids.filter((id) => !st.queue.includes(id))); draw(); if (!idle) return;
+    while (st.queue.length) {
+      const id = st.queue[0]; sold.push(...await bring(id, true)); bad = bad || st.wrong.has(id); st.queue.shift();
+      // Without a token, or the extension, the others can't be asked about either.
+      if (!st.token || (st.bad && st.bad.error === 'gone')) st.queue = [];
+      draw();
+    }
+    if (sold.length) tell(sold); else if (!bad) host.toast('Synced');
+    poll();
+  }
+  // Leaving the list for a break, its own syncing goes on at once.
+  function listed(is) { const left = st.list && !is; st.list = is; if (left && host) next(); }
+  function next() { if (syncing()) poll(); else if (st.here && st.token && !st.shows && Runs.active()) loadShows(); }
 
   // ---------- on the page ----------
   const SAID = { token: () => 'Token refused', scope: (e) => `Missing permission: ${e.detail || 'read:orders, read:shows'}`, busy: () => 'Whatnot is busy', net: () => 'Whatnot unreachable', gone: () => 'Extension updated' };
+  const says = (b) => (SAID[b.error] || SAID.net)(b);
   const drawn = {};
   // A part is redrawn only when it changes, so a menu that's open stays open.
   function put(id, h) { const el = $(id); if (drawn[id] === h && el.innerHTML) return; const f = document.activeElement, back = f && el.contains(f) && f.id; drawn[id] = h; el.innerHTML = h; if (back) $('#' + back)?.focus({ preventScroll: true }); }
@@ -108,7 +143,7 @@
     const el = $('#rsync'), r = Runs.active(); if (!el) return;
     el.hidden = !st.here || !r || !!r.finished; if (el.hidden) return;
     if (st.run !== r.id) { st.run = r.id; st.at = 0; }
-    const s = r.sync, on = !!(s && s.on), bad = st.bad && `<span class="wbad" role="status">${esc(SAID[st.bad.error] ? SAID[st.bad.error](st.bad) : SAID.net())}</span>`;
+    const s = r.sync, on = !!(s && s.on), bad = st.bad && `<span class="wbad" role="status">${esc(says(st.bad))}</span>`;
     const act = st.bad && st.bad.error === 'gone' ? '<button class="bbtn" id="wreload">Reload page</button>' : !st.token ? '<button class="bbtn" id="wtoken">Add token</button>' : '';
     let h = '';
     if (!on) {
@@ -122,11 +157,13 @@
     }
     put('#wnhead', h);
   }
+  // The orders under Orders: those that sold nothing.
+  const unmatched = (r) => r.sync.items.filter((x) => !x.spots.length && !x.off);
   // The ticked spots that are still unsold. Until one is ticked, that's the spot the order names.
   const ticked = (m, free) => (st.pick || (m ? [m.spot] : [])).filter((i) => free.some(([, k]) => k === i));
   function renderList() {
     const el = $('#wnlist'), r = Runs.active(); if (!el) return;
-    const list = r && !r.finished && st.here && r.sync && r.sync.on ? r.sync.items.filter((x) => !x.spots.length && !x.off).sort((a, b) => b.at - a.at) : [];
+    const list = r && !r.finished && st.here && r.sync && r.sync.on ? unmatched(r).sort((a, b) => b.at - a.at) : [];
     if (!list.some((x) => x.id === st.row)) { st.row = null; st.pick = null; }
     if (!list.length) { put('#wnlist', ''); return; }
     const free = r.spots.map((s, i) => [s.name, i, s.state]).filter(([, , k]) => k === 'open' || k === 'kept').sort((a, b) => a[0].localeCompare(b[0]));
@@ -137,6 +174,31 @@
     }).join('')}</ul>`);
   }
   function render() { if (!host) return; renderHead(); renderList(); }
+  function draw() { render(); if (st.list) BreakNav.render(); }
+
+  // ---------- in the list of breaks ----------
+  const has = (ids) => st.here && ids.some((id) => on(Runs.get(id)));
+  const syncBtn = (attrs, label, busy) => `<button class="btn" ${attrs}${busy ? ' aria-disabled="true"' : ''}>${label}</button>`;
+  const gone = () => !!st.bad && st.bad.error === 'gone';
+  function toolsHtml() {
+    const bad = st.bad && (gone() || !st.token) ? `<span class="wbad" role="status">${esc(says(st.bad))}</span>` : '';
+    return bad + (gone() ? syncBtn('id="blreload"', 'Reload page') : !st.token ? syncBtn('id="bltoken"', 'Add token') : syncBtn('id="blsync"', 'Sync all', st.queue.length > 0));
+  }
+  function rowHtml(id, name) {
+    const r = on(Runs.get(id)); if (!r) return '';
+    const waits = st.queue.includes(id), bad = st.wrong.get(id), t = times()[id], n = unmatched(r).length, able = st.token && !gone();
+    const today = t && new Date(t).toDateString() === new Date().toDateString();
+    const small = [waits ? 'Syncing…' : t ? `Synced ${today ? clock(t) : when(t)}` : '', n ? `${n}\u00a0order${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+    return (able ? syncBtn(`data-sync="${esc(id)}" aria-label="Sync ${esc(name)}"`, 'Sync', waits) : '') + (bad && able && !waits ? `<span class="wbad" role="status">${esc(says(bad))}</span>` : '') + (small ? `<small>${esc(small)}</small>` : '');
+  }
+  function listClick(e) {
+    const is = (s) => e.target.closest(s), b = is('[data-sync], #blsync, #bltoken, #blreload'); if (!b) return false;
+    if (b.getAttribute('aria-disabled')) return true;
+    if (b.id === 'blreload') location.reload();
+    else if (b.id === 'bltoken') ask('token').catch(() => {});
+    else sync(b.id === 'blsync' ? Runs.all().filter(on).map((r) => r.id) : [b.dataset.sync]);
+    return true;
+  }
 
   function click(e) {
     const r = Runs.active(), is = (s) => e.target.closest(s); if (!r) return;
@@ -181,12 +243,14 @@
     host = h;
     const s = document.createElement('style'); s.textContent = STYLES; document.head.appendChild(s);
     const el = $('#rsync'); el.addEventListener('click', click); el.addEventListener('change', change); el.addEventListener('keydown', keydown);
-    const wake = async () => { if (await hello()) { if (!syncing()) loadShows(); else poll(); } };
-    wake(); setInterval(() => { if (syncing()) poll(); else if (st.here && st.token && !st.shows && Runs.active()) loadShows(); }, EVERY);
+    const wake = async () => { if (await hello() && !st.list) { if (!syncing()) loadShows(); else poll(); } };
+    wake(); setInterval(() => { if (!st.list) next(); }, EVERY);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+    // Another tab synced.
+    window.addEventListener('storage', (e) => { if (e.key === SYNCED && st.list) draw(); });
     window.addEventListener('focus', () => { if (st.here && !st.token) wake(); });
   }
   // The spots ticked are kept by number, which a run changes when a spot goes back into another.
   const forget = () => { st.pick = null; };
-  window.Whatnot = { mount, render, match, poll, forget };
+  window.Whatnot = { mount, render, match, poll, forget, listed, has, toolsHtml, rowHtml, listClick };
 })();

@@ -4,6 +4,9 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+- **The Active list shows how each break is selling.** One that's running has a bar that fills with its sales, with the same lines for break even and the target as beside its spots, and what's collected.
+- **Sync, for one break or all of them,** in the Active list. With the BRT extension, each running break that has a Whatnot show has a Sync button, when it was last synced, and how many of its orders match no spot. Sync all is at the top. While the list of breaks is open, orders are read only when one of these is pressed. An open break reads its own every 30 seconds.
+
 ## v10 — 2026-12-30
 
 - **Players can get spots of their own while a break sells** (#224). Open a spot, tick the players, and press Own spot, or Spot for each. The spot's target is split between them and the rest, and every other price stays the same. The rest is "Washington Spirit - Others", or the name of the one player left. The new spots are left selected, to sell. **Put back,** with one selected, returns her to the spot she came from while both are for sale.

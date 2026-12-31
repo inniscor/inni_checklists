@@ -537,6 +537,56 @@ def test_whatnot(browser, base):
     pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); check("whatnot: without the extension, nothing of it shows", not pg.is_visible("#rsync")); pg.context.close()
 
 
+def test_index_sync(browser, base):
+    """Active: each run's sales on a bar, and its Whatnot show synced by hand, one run or all of them."""
+    data = stand_ins(); ctx = browser.new_context(viewport={"width": 1280, "height": 900}); ctx.add_init_script(STAND_IN); pg = open_page(browser, base, data, keep=ctx)
+    # Everything the extension is asked, with a break's show: S1 for One, S2 for Two.
+    pg.evaluate("wn.orders = []"); asked = lambda p=pg: p.evaluate("wn.asked.filter((x) => x[0] === 'sales').map((x) => x[1].show)")
+    order = lambda n, title, price: pg.evaluate("([n, t, p]) => { wn.orders.push({ id: 'o' + n, at: 1.7e12 + n * 60000, items: [{ id: 'i' + n, title: t, price: p }] }); }", [n, title, price])
+    runs = lambda: {r["name"]: r for r in json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"]}
+    row = lambda name, p=pg: p.locator("#blists tbody tr", has_text=name); settled = lambda p=pg: p.wait_for_function("() => !document.querySelector('#blists [aria-disabled]')")
+    def index(p=pg): p.click("#row-breaks"); p.wait_for_selector("#blists table")
+    new_break(pg, "Setup", ("Prizm Black Hobby", 6, 150)); index()
+    check("index: with no show to sync, there's no column for it", pg.locator("#blsync").count() == 0 and "Whatnot" not in pg.text_content("#blists")); check("index: a break being set up has no bar", pg.locator(".bprog").count() == 0)
+    for name, show in (("One", "S1"), ("Two", "S2")):
+        new_break(pg, name, ("Prizm Black Hobby", 6, 150)); pg.click("#bstart"); pg.wait_for_selector("#wshow:not([disabled])"); pg.select_option("#wshow", show); pg.wait_for_function("document.querySelector('#wnhead').textContent.includes('Synced')")
+    new_break(pg, "By hand", ("Prizm Black Hobby", 6, 150)); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); sell(pg, 0, 300)
+    index(); bar = lambda name, p=pg: p.evaluate("(r) => { const b = r.querySelector('.bprog').getBoundingClientRect(), g = r.querySelector('.got').getBoundingClientRect(); return [Math.round(100 * g.width / b.width), r.querySelector('.bprog').getAttribute('aria-label')]; }", row(name, p).element_handle())
+    check(f"index: a run's sales are on its bar, against its target ({bar('By hand')})", bar("By hand") == [round(100 * 300 / (900 / 0.94)), "Collected $300, Break even $900"] and "$300 collected" in row("By hand").text_content() and "1 of 6 sold" in row("By hand").text_content())
+    check("index: only runs with a show have Sync", [pg.locator("#blists tbody tr", has_text=n).locator("[data-sync]").count() for n in ("One", "Two", "By hand", "Setup")] == [1, 1, 0, 0])
+
+    # Nothing is asked by itself.
+    order(1, "Mixer - Gotham FC", 210); n = len(asked()); was = pg.evaluate("wn.asked.length")
+    pg.evaluate("Whatnot.poll(); document.dispatchEvent(new Event('visibilitychange'))"); pg.wait_for_timeout(200)
+    check("index: sales aren't asked for by themselves", len(asked()) == n and pg.evaluate("wn.asked.slice(%d).every((x) => x[0] === 'hello')" % was))
+    row("One").locator("[data-sync]").click(); settled(); pg.wait_for_timeout(50)
+    gotham = lambda name: next(s for s in runs()[name]["spots"] if s["name"] == "Gotham FC")
+    check(f"index: Sync asks for that run's show alone, and sells ({asked()[n:]})", asked()[n:] == ["S1"] and gotham("One")["price"] == 210 and gotham("Two")["state"] == "open" and "$210 collected" in row("One").text_content() and bar("One")[1].startswith("Collected $210"))
+    check(f"index: it says when, and stays where it is ({row('One').locator('.bsync').text_content()})", re.search(r"Synced \d+:\d\d [AP]M", row("One").text_content()) is not None and pg.evaluate("document.activeElement.dataset.sync") == runs()["One"]["id"] and pg.is_visible("#blists") and "Gotham FC · $210" in pg.text_content("#toast"))
+    order(2, "Slab", 40); n = len(asked()); pg.click("#blsync"); settled(); pg.wait_for_timeout(50)
+    check(f"index: Sync all asks for each once ({asked()[n:]})", sorted(asked()[n:]) == ["S1", "S2"] and gotham("Two")["price"] == 210 and pg.evaluate("document.activeElement.id") == "blsync")
+    check("index: orders that match no spot are counted", all("1\u00a0order" in row(x).text_content() for x in ("One", "Two")))
+
+    # In step with the break, in this tab and another.
+    pg.evaluate("wn.orders = []"); order(3, "Mixer - Houston Dash", 90); n = len(asked()); row("One").locator("th button").click(); pg.wait_for_function("document.querySelector('#rsold').textContent.includes('Houston Dash')")
+    check("index: the break opened syncs by itself, at once", asked()[n:] == ["S1"] and "$300" in pg.text_content(".rbig"))
+    other = open_page(browser, base, data, keep=ctx); index(other); other.wait_for_timeout(100); was = asked(other); check("index: the same sales in another tab", "$300 collected" in row("One", other).text_content() and "Synced" in row("One", other).text_content())
+    i = next(k for k, s in enumerate(runs()["One"]["spots"]) if s["name"] == "Washington Spirit"); sell(pg, i, 100); other.wait_for_function("document.querySelector('#blists').textContent.includes('$400 collected')"); check("index: a sale made there shows here", asked(other) == was); other.close()
+
+    # Something going wrong.
+    index(); pg.evaluate("wn.error = 'net'"); row("One").locator("[data-sync]").click(); settled(); check("index: what went wrong is on its row", "Whatnot unreachable" in row("One").text_content() and "unreachable" not in row("Two").text_content())
+    pg.evaluate("wn.error = 'token'; wn.token = false"); n = len(asked()); pg.click("#blsync"); pg.wait_for_selector("#bltoken"); check("index: without a token, it stops and asks for one", len(asked()) == n + 1 and pg.locator("[data-sync]").count() == 0 and "Token refused" in pg.text_content(".bltools")); pg.click("#bltoken"); pg.wait_for_timeout(50); check("index: which the extension takes", pg.evaluate("wn.asked.at(-1)[0]") == "token")
+    pg.evaluate("wn.error = null; wn.token = true; window.dispatchEvent(new Event('focus'))"); pg.wait_for_selector("#blsync"); pg.click("#blsync"); settled(); pg.wait_for_timeout(50); check("index: and goes on once there's one", "unreachable" not in pg.text_content("#blists"))
+    pg.reload(); pg.wait_for_timeout(200); pg.click("#row-breaks") if not pg.is_visible("#blists") else None; pg.wait_for_selector("#blsync"); check("index: when each was synced is kept", "Synced" in row("Two").text_content())
+    for w in (1000, 760, 601, 390, 320):
+        pg.set_viewport_size({"width": w, "height": 900}); pg.wait_for_timeout(50); high = pg.locator("#blists button").evaluate_all("(x) => x.map((b) => Math.round(b.getBoundingClientRect().height))")
+        check(f"index: fits at {w}px ({high})", pg.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#blists :is(tbody :is(td, th), button)')].every((x) => x.getBoundingClientRect().right <= innerWidth)") and (w > 600 or min(high) >= 44))
+        if os.environ.get("SHOTS"): pg.screenshot(path=f"{os.environ['SHOTS']}/index-{w}.png", full_page=True)
+    if os.environ.get("SHOTS"): pg.set_viewport_size({"width": 1280, "height": 800}); pg.wait_for_timeout(3500); pg.screenshot(path=f"{os.environ['SHOTS']}/index-1280.png")
+    ctx.close()
+    pg = open_page(browser, base, data); new_break(pg, "One", ("Prizm Black Hobby", 6, 150)); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); index(pg); check("index: without the extension, the bar but no Sync", pg.locator(".bprog").count() == 1 and pg.locator("#blsync, [data-sync]").count() == 0); pg.context.close()
+
+
 def test_bundle(browser, base):
     """Spots sold together by hand, as one entry in the sold list."""
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "100"); pg.fill("#fee", "10"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
@@ -1212,7 +1262,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10, "test_index_sync": 11}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -1223,7 +1273,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_bundle, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_bundle, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

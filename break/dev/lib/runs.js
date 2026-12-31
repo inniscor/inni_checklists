@@ -29,7 +29,9 @@
 // breakdown.html draws a run on the Break tab in place of the break:
 //   Runs.mount({ doc, toast, changed })      doc(): this doc's id; changed(): redraw everything
 //   Runs.active() → the run shown, or null;  Runs.pick(id|null);  Runs.start({ name, breakId, type, set, boxes, products, spots, plan, out })
-//   Runs.list() → [{ id, breakId, name, label, small, current }]
+//   Runs.list() → [{ id, breakId, name, label, small, money, current }]   money: { said, collected, got, even, goal }, its sales on
+//     the bar: what it says in words, the sales in dollars, and where they and its two lines are, in %. even is null with one line
+//   Runs.get(id) → a run, or null;  Runs.all() → every run
 //   Runs.summaryHtml(copyButton)             the bar above (Finish break, after the button given while spots are for sale; Print and Reopen once finished)
 //   Runs.askDelete()                         ask in that bar whether to delete the run shown
 //   Runs.render({ q, byName, open })         the controls bar (#rmoney, #rsel, #rnote) and the list
@@ -221,9 +223,15 @@
     else acts = `${t.open && !r.finished ? copy : ''}${r.finished ? '<button class="bbtn" id="rreopen">Reopen</button><button class="bbtn" id="rprint">Print</button>' : '<button class="bbtn" id="rfinish">Finish break</button>'}`;
     return `<div class="bsum1"><b id="btotal">${usd(t.price)}</b>${small}</div><div class="bchips">${r.boxes ? `<span class="bchip">${esc(r.boxes)}</span>` : ''}</div><div class="racts">${acts}</div>`;
   }
+  // The same bar in a list of breaks: its places, and what it says in words.
+  function moneyOf(r, t) {
+    const { at } = barOf(t), said = [`Collected ${usd(t.collected)}`, ...(t.even != null ? [`Break even ${usd(Math.round(t.even))}`] : []), `${goalName(r)} ${usd(t.price)}`].join(', ');
+    return { said, collected: usd(t.collected), got: at(t.fill), even: t.even != null ? at(t.even) : null, goal: at(t.price) };
+  }
+  const get = (id) => own().list.find((r) => r.id === id) || null;
   function list() {
     const s = own();
-    return [...s.list].sort((a, b) => b.started - a.started).map((r) => { const t = totals(r); return { id: r.id, breakId: r.breakId, name: r.name, label: when(r.started), small: `${r.finished ? 'Finished' : 'Running'} · ${t.sold} of ${t.of} sold`, current: r.id === s.current }; });
+    return [...s.list].sort((a, b) => b.started - a.started).map((r) => { const t = totals(r); return { id: r.id, breakId: r.breakId, name: r.name, label: when(r.started), small: `${r.finished ? 'Finished' : 'Running'} · ${t.sold} of ${t.of} sold`, money: moneyOf(r, t), current: r.id === s.current }; });
   }
 
   // ---------- the controls bar: selling and removing spots, and giving players spots of their own ----------
@@ -251,11 +259,13 @@
   // ---------- the side: the money, and the spots that are sold or taken off the sale ----------
   const matcher = (q) => { const x = norm(q); return (s) => !x || norm(s.name).includes(x) || s.players.some(([n]) => norm(n).includes(x)); };
   // The bar runs from $0 to a little past the target. Its lines don't move, unless the sales go past its end.
+  const barOf = (t) => { const full = Math.max(t.price / 0.94, t.fill) || 1; return { full, at: (x) => (100 * x / full).toFixed(2) + '%' }; };
+  const goalName = (r) => r.plan && !r.plan.goal ? 'Break even' : 'Target';
   function moneyHtml(r, t) {
-    const full = Math.max(t.price / 0.94, t.fill) || 1, at = (x) => (100 * x / full).toFixed(2) + '%';
+    const { full, at } = barOf(t);
     const mark = (k, l, x) => `<i class="rline ${k}" style="left:${at(x)}"></i><span class="rlab ${k}${x < full / 2 ? ' start' : ''}" style="left:${at(x)}">${l} ${usd(Math.round(x))}</span>`;
     return `<div class="rbig"><small>Collected</small><b>${usd(t.collected)}</b></div>
-      <div class="rprog"><div class="rfill"><i class="got" style="width:${at(t.fill)}"></i></div>${t.even != null ? mark('even', 'Break even', t.even) : ''}${mark('goal', r.plan && !r.plan.goal ? 'Break even' : 'Target', t.price)}</div>`;
+      <div class="rprog"><div class="rfill"><i class="got" style="width:${at(t.fill)}"></i></div>${t.even != null ? mark('even', 'Break even', t.even) : ''}${mark('goal', goalName(r), t.price)}</div>`;
   }
   function renderSide(r, c, view) {
     const t = totals(r), paid = paidOf(r, c);
@@ -497,5 +507,5 @@
   // Those of the run shown. A finished one has none.
   function forSale() { const r = active(); if (!r || r.finished) return []; const c = costsOf(r); return openOf(r).map((i) => [r.spots[i].name, ask(c[i]), r.spots[i].players.map(([n]) => n)]); }
 
-  window.Runs = { askDelete, mount, ready: () => !!host, forSale, ask, sellAt, putBack, commit, active, spot, pick, start, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
+  window.Runs = { askDelete, mount, ready: () => !!host, forSale, ask, sellAt, putBack, commit, active, spot, pick, start, get, all: () => own().list, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
 })();
