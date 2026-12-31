@@ -102,7 +102,7 @@
       return `<th scope="col" class="${cls}"${sort}>${inner}</th>`;
     };
     const head = (h.select ? '<td class="c-ck"></td>' : '') + '<th scope="col" class="c-rank"><span aria-hidden="true">#</span><span class="vh">Rank</span></th>' + th('name', h.spots ? 'Spot' : 'Player', 'c-name') + th('', h.spots ? 'Players' : 'Team', 'c-team')
-      + th('value', h.cost ? 'Cost' : 'Value<span class="lg"> %</span>', 'c-num c-val') + th('cards', 'Cards', 'c-num c-cards')
+      + th('value', h.cost ? 'Price' : 'Value', 'c-num c-val') + th('cards', 'Cards', 'c-num c-cards')
       + cols.map(([key, k, name]) => th(key, `<span class="ksq k-${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_ICONS[k]}</svg></span>`, `c-k k-${k}`, name)).join('') + (h.player ? '<td class="c-go"></td>' : '');
     el.innerHTML = `<table class="ptable"><thead><tr>${head}</tr></thead><tbody>${shown.map((p) => {
       const custom = !!h.spots && h.spots.custom(p.name), names = inside(p), n = names.length, open = custom && h.open.has(p.name), on = !!h.select && h.select.spots.has(p.name);

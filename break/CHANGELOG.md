@@ -4,6 +4,14 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+- **Shorter wording.** The editor has Products, Miscellaneous and Profit, with Save and Delete. A break that's set up has Duplicate, Edit and Start, and one that's selling has Finish. A spot has a Price until the break starts. Every question can be answered with Cancel.
+- **Bundle, Split and Return.** Bundle puts what's selected in one spot, and Split gives a player a spot of her own, while editing and while selling. Bundle under… puts low-priced players in their teams' Others. Return sends a player, a removed spot or a sale back. Clear selection is a button with its name.
+- **Duplicate is a button in the break's summary,** and Copy spots is the clipboard icon by the break's name, while there are spots for sale.
+- **A box's (i) lists what its listing guarantees.**
+- **While selling,** the bar's lines reach towards their labels, a sale lists its price, and notes and Fees are in the opened sale. Spots taken off the sale are counted as removed.
+- **The Active list** gives what each running break has collected as an amount.
+- **The menu under the name** ends with Active breaks and Finished breaks.
+- **The Whatnot extension (0.1.1)** links to where a token is made, and says which permissions it needs. An order that matches no spot can be removed.
 - **Streamer mode,** for a window that's on a stream: the icon at the right of the page's footer, with people under a signal. The signal lights up while it's on. A break being sold then shows what's asked for each spot and each of its players, and one Sold list with the prices, pending sales included. Targets, break even, over and under, totals, notes and unsold spots are left out, and selling works as before.
   - It belongs to the window it's turned on in, and is kept through a reload. Another window on the same break has every number.
   - A finished break lists its sold spots and their prices.

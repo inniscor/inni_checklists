@@ -16,7 +16,7 @@
       if (at >= found.length) at = found.length - 1;
       box.hidden = !found.length;
       q.setAttribute('aria-expanded', !!found.length); q.setAttribute('aria-activedescendant', at >= 0 ? 'sug-' + at : '');
-      box.innerHTML = found.length ? '<li class="shead" role="presentation">Pin a player</li>' + found.map((p, i) => `<li role="option" id="sug-${i}" data-pin="${esc(p)}" aria-selected="${i === at}">${esc(p)}${label(p) ? `<small>${esc(label(p))}</small>` : ''}</li>`).join('') : '';
+      box.innerHTML = found.length ? found.map((p, i) => `<li role="option" id="sug-${i}" data-pin="${esc(p)}" aria-selected="${i === at}">${esc(p)}${label(p) ? `<small>${esc(label(p))}</small>` : ''}</li>`).join('') : '';
     }
     function hide() { found = []; at = -1; box.hidden = true; q.setAttribute('aria-expanded', 'false'); }
     q.oninput = () => { at = -1; typed(q.value); };

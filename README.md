@@ -19,7 +19,7 @@ Each set has three views, along the top of the page:
 | 1/1s | Which one-of-ones are still out there |
 | Rankings | How teams and players compare |
 
-Your search, pinned players and product stay with you as you move between views. The set's name at the top opens a menu with the sets you opened last and **All checklists**. In the row above it, **Checklists** also lists every set, **Watchlists** opens your lists, and **?** names every icon. On a phone, filters and grouping are behind the Filters and View buttons. With a keyboard, the first press of Tab on the Checklist or 1/1s offers **Skip to cards**.
+Your search, pinned players and product stay with you as you move between views. The set's name at the top opens a menu with the sets you opened last and **Index**, which lists every set. In the row above it, **Checklists** also lists every set, **Watchlists** opens your lists, and **?** names every icon. On a phone, filters and grouping are behind the Filters and View buttons. With a keyboard, the first press of Tab on the Checklist or 1/1s offers **Skip to cards**.
 
 ### Checklist
 
@@ -35,11 +35,11 @@ Every card with only one copy is Live, Pulled or Off market. Live means nobody h
 
 ### Rankings
 
-Rank teams or players by Value %, or by a count such as autographs or live 1/1s. Click a team for a quick look at its players, or group by Player for a sortable table.
+Rank teams or players by Value, or by a count such as autographs or live 1/1s. Click a team for a quick look at its players, or group by Player for a sortable table.
 
 ![Rankings, with Washington Spirit opened to its players](docs/user-guide/breakdown.png)
 
-**Value %** is a team's or player's share of what the set's boxes hold. It's an estimate for comparing cards within one set. It isn't a price, and it can't be compared between sets.
+**Value** is a team's or player's share of what the set's boxes hold. It's an estimate for comparing cards within one set. It isn't a price, and it can't be compared between sets.
 
 ### Team pages, player pages and watchlists
 
@@ -87,7 +87,7 @@ The site is published by the **Publish site** GitHub Actions workflow on every p
 
 A widget folder holds `index.html` and `lib/`, the components only the checklists use: `lib/breakdown.js` (the Rankings tab) and `lib/setdoc.js` (which set the document is, and the visitor's access to it). The header and the popups come from the [navigation](#navigation), and the rest from the [shared files](#shared-files).
 
-`break/` is the standalone Break page, a prototype served at `/break/`. A break can combine products from any set in `sets.json`. The page reads each set from its public Grist document (first the products of every set and the sets the open break uses, then the rest), saves breaks and runs in the browser, and uses the [shared files](#shared-files). It has its own dev folder and releases: see [Break](#break). The menu under a break's name goes to other breaks. **Active** lists the breaks being set up or sold, each with a bar of its sales, and **Sync** and **Sync all** for those with a Whatnot show (see [Whatnot extension](#whatnot-extension)). The icons by the name act on that break: Duplicate, Export and Delete. **Pending,** on a sold spot opened in the Sold list, marks a sale whose payment is still to come, and **Paid** clears it. **Copy spots,** in the break's summary, copies each spot's name, asking price and players as tab-separated rows, for the custom spot sheet of Whatnot's Breaks feature. **Streamer mode,** the icon at the right of the page's footer, is for a window that's on a stream: it shows asking and sold prices, and hides targets, totals, notes and unsold spots, in that window only (`lib/streamer.js`).
+`break/` is the standalone Break page, a prototype served at `/break/`. A break can combine products from any set in `sets.json`. The page reads each set from its public Grist document (first the products of every set and the sets the open break uses, then the rest), saves breaks and runs in the browser, and uses the [shared files](#shared-files). It has its own dev folder and releases: see [Break](#break). The menu under a break's name goes to other breaks. **Active** lists the breaks being set up or sold, each with a bar of its sales, and **Sync** and **Sync all** for those with a Whatnot show (see [Whatnot extension](#whatnot-extension)). The icons by the name act on that break: Copy spots, Export and Delete. **Duplicate,** in its summary, starts a new break from it. **Pending,** on a sold spot opened in the Sold list, marks a sale whose payment is still to come, and **Paid** clears it. **Copy spots** copies each spot's name, asking price and players as tab-separated rows, for the custom spot sheet of Whatnot's Breaks feature. **Streamer mode,** the icon at the right of the page's footer, is for a window that's on a stream: it shows asking and sold prices, and hides targets, totals, notes and unsold spots, in that window only (`lib/streamer.js`).
 
 `checklists/` is the page listing every set by year, from `sets.json`. It's served at [`/checklists/`](https://inniscor.github.io/inni_checklists/checklists/), made from the version in `checklists/LATEST`. Its dev version, at [`/checklists/dev/`](https://inniscor.github.io/inni_checklists/checklists/dev/), also lists the Sandbox. Release it and roll it back the same way as [Break](#break); its changelog is `checklists/CHANGELOG.md` and its test is `python3 tests/checklists_page_test.py`.
 

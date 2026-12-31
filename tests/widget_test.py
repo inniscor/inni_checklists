@@ -63,6 +63,9 @@ RANKINGS = "Breakdown" if VERSION and int(VERSION[1]) <= 17 else "Rankings"
 # Up to v19 a gear button opened Customize: the watchlists, their switches and Import. Since then they're on the Watchlists page.
 MENU = "Watch.openMenu(" in WIDGET.read_text()  # after v20: the row's button opens a menu of them
 GEAR = "id: 'custbtn'" in WIDGET.read_text()
+ALL_SETS = "Index" if "label: 'Index'" in WIDGET.read_text() else "All checklists"  # the set menu's last item, renamed after v22
+_view = next((d / "view.js" for d in PARTS.values() if (d / "view.js").is_file()), WIDGET.parent / "lib" / "view.js")
+VALUE = "Value" if "'Value']" in (_view.read_text() if _view.is_file() else "") else "Value %"  # as Sort by names it
 PLUGIN_TAG = '<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>'
 TMP = Path(tempfile.mkdtemp(prefix="widget-test-"))
 
@@ -441,12 +444,12 @@ def test_type_badges(browser):
 def test_value(browser):
     # Without weights: no Value option, no Value row.
     pg = dash_page(browser)
-    check("value: no player weights, no Value % in Sort by", "Value %" not in sort_options(pg))
+    check("value: no player weights, no Value in Sort by", VALUE not in sort_options(pg))
     pg.close()
 
     pg = dash_page(browser, demo=valued_demo())
     check("value: with weights, Value % follows A–Z in Sort by and is the default",
-          sort_options(pg) == ["A–Z", "Value %", "Cards", "Autos", "Live 1/1s"] and pg.get_attribute("#sortbtn", "data-sort-current") == "value")
+          sort_options(pg) == ["A–Z", VALUE, "Cards", "Autos", "Live 1/1s"] and pg.get_attribute("#sortbtn", "data-sort-current") == "value")
     rows = dash_rows(pg)
     # Washington: Rodman base 11 + auto 33. KC: Temwa 4 + 12 (auto) + her half of Bethune/Temwa (4) + her part of the
     # Gotham/KC dual (4), Bethune 5. Gotham: Rose 6, Esther 3, Rose/Shaw 12, Esther's part of the dual 3.
@@ -1635,7 +1638,7 @@ def test_set_menu(browser):
     pg = demo_page(browser, h=640, raw={"cl:lastsets": docs("Crown Royale", "Prizm Black", "Donruss Optic")})
     check("listed doc: set name as the title, with subtitle", pg.text_content("#setbtn").strip() == "Prizm Black" and pg.text_content(".setsub") == "2026 Panini · NWSL")
     pg.click("#setbtn"); got = items(pg)
-    check(f"set menu: this set, those opened before it, and all of them ({got})", got == ["Prizm Black", "Crown Royale", "Donruss Optic", "All checklists", *more])
+    check(f"set menu: this set, those opened before it, and all of them ({got})", got == ["Prizm Black", "Crown Royale", "Donruss Optic", ALL_SETS, *more])
     check("set menu: this set is marked, and has the focus", pg.locator(".setmenu [aria-current]").text_content().startswith("Prizm Black") and pg.evaluate("() => document.activeElement.textContent").startswith("Prizm Black"))
     links = pg.eval_on_selector_all(".setmenu a.mi", "els => els.map(a => [a.getAttribute('href'), a.target])")
     check(f"set menu: every link opens in the whole window ({links[-1]})", len(links) == 4 and all(l[1] == "_top" for l in links) and links[1][0] == sets["Crown Royale"]["url"] and links[-1][0].endswith("/checklists/"))
@@ -1648,8 +1651,8 @@ def test_set_menu(browser):
         pg.click("#tab-ones"); check("CSV: on 1/1s too", there())
     pg.click("#tab-breakdown"); pg.click("#setbtn"); check("set menu: no CSV on Rankings", "Export CSV" not in items(pg) and not pg.is_visible("#csvbtn")); pg.close()
     for bad in ("{", '"x"', "[1, null, \"gone\"]"):
-        pg = demo_page(browser, raw={"cl:lastsets": bad}); pg.click("#setbtn"); check(f"set menu: {bad} in the browser's storage is passed over", items(pg)[:2] == ["Prizm Black", "All checklists"]); pg.close()
-    pg = demo_page(browser, w=390, h=760); pg.click("#setbtn"); check("[phone] set menu opens as a bottom sheet", pg.query_selector(".sheet.setmenu") is not None and items(pg) == ["Prizm Black", "All checklists", *more])
+        pg = demo_page(browser, raw={"cl:lastsets": bad}); pg.click("#setbtn"); check(f"set menu: {bad} in the browser's storage is passed over", items(pg)[:2] == ["Prizm Black", ALL_SETS]); pg.close()
+    pg = demo_page(browser, w=390, h=760); pg.click("#setbtn"); check("[phone] set menu opens as a bottom sheet", pg.query_selector(".sheet.setmenu") is not None and items(pg) == ["Prizm Black", ALL_SETS, *more])
     if icon: pg.keyboard.press("Escape"); r = pg.locator("#csvbtn").bounding_box(); check(f"[phone] CSV: 44px, beside the name ({r})", min(r["width"], r["height"]) >= 44 and r["y"] < pg.locator("#setbtn").bounding_box()["y"] + 44 and pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
     pg.close()
     pg = demo_page(browser, doc="9Abbfx43q1qkGw3t1Qm9BL", name="Checklist Sandbox", dev=True, raw={"cl:lastsets": docs("Crown Royale")}); pg.click("#setbtn")

@@ -172,7 +172,7 @@
     put('#wnlist', `<h2>Orders <small>${list.length}</small></h2><ul>${list.map((x, k) => {
       const open = st.row === x.id, m = open && match(r, x.title), chosen = open ? ticked(m, free) : [];
       return `<li${open ? ' class="on"' : ''}><button class="rrow" id="wrow${k}" data-wrow="${esc(x.id)}" aria-expanded="${open}"><span><b>${esc(x.title || 'Untitled')}</b><small>${esc(when(x.at))}</small></span><b class="rv">${usd(x.price)}</b></button>${open ? `<div class="redit wedit"><span class="wl" id="wspotl">Spots</span><div class="wspots" id="wspots" role="group" aria-labelledby="wspotl">${free.map(([n, i]) => `<label><input type="checkbox" class="ck" id="wspot${i}" data-wspot="${i}"${chosen.includes(i) ? ' checked' : ''}>${esc(n)}</label>`).join('')}</div>
-        <div><button class="bbtn" id="woff">Dismiss</button><button class="bbtn dark" id="wsold"${chosen.length ? '' : ' disabled'}>Sold</button></div></div>` : ''}</li>`;
+        <div><button class="bbtn" id="woff">Remove</button><button class="bbtn dark" id="wsold"${chosen.length ? '' : ' disabled'}>Sold</button></div></div>` : ''}</li>`;
     }).join('')}</ul>`);
   }
   function render() { if (!host) return; renderHead(); renderList(); }
@@ -210,7 +210,7 @@
     else if (is('[data-wrow]')) { const id = is('[data-wrow]').dataset.wrow; st.row = st.row === id ? null : id; st.pick = null; renderList(); if (st.row) { const c = $('#wspots :checked') || $('#wspots input'); if (c) { c.focus({ preventScroll: true }); $('#wspots').scrollTop = c.closest('label').offsetTop; } } }
     else if (is('#woff') || is('#wsold')) {
       const x = r.sync.items.find((y) => y.id === st.row), to = boxes(); if (!x) return;
-      if (is('#woff')) { const had = x.wait; x.off = true; delete x.wait; Runs.commit(); host.toast('Dismissed', () => { const now = Runs.active(), y = now && now.sync && now.sync.items.find((z) => z.id === x.id); if (y) { delete y.off; if (had) y.wait = true; Runs.commit(); } }); }
+      if (is('#woff')) { const had = x.wait; x.off = true; delete x.wait; Runs.commit(); host.toast('Removed', () => { const now = Runs.active(), y = now && now.sync && now.sync.items.find((z) => z.id === x.id); if (y) { delete y.off; if (had) y.wait = true; Runs.commit(); } }); }
       else { if (!to.length) return; delete x.wait; x.hand = true; x.spots = to; Runs.sellAt(r, to, x.price, x.at); Runs.commit(); }
       ($('[data-wrow]') || $('#q'))?.focus({ preventScroll: true });
     }

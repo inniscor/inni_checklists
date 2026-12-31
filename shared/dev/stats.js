@@ -292,19 +292,19 @@
     return { facts, settings };
   }
 
-  // A product's box, for the price list: "2 autos · 20 parallels · case hits 1 in 10 (estimate) · autos ≈ 1 in 4 (implied)";
-  // a kind the box holds with no rate at all shows as "inserts —" (Site Text Guidelines: no negatives). Rates under one
+  // What a product's listing guarantees in a box, for the price list: "2 autos · 20 parallels". Only the counts it states: an
+  // estimate, odds, or a rate worked out from print runs is left out, and '' means it states none. Rates under one
   // in two read as odds ("1 in 12", "1 in 2.4"), so small rates aren't rounded away; others to two decimals.
   function boxNote(bm) {
     if (!bm) return '';
     const n = (x) => { if (x > 0 && x < 0.5) { const k = 1 / x; return '1 in ' + String(k >= 10 ? Math.round(k) : Math.round(k * 10) / 10); } return String(Math.round(x * 100) / 100); };
     const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
-    const parts = bm.lines.map((l) => {
+    const parts = bm.lines.filter((l) => l.basis === 'Stated').map((l) => {
       const kind = l.n === 1 ? lower(l.label).replace(/s$/, '') : lower(l.label);
-      const what = l.specific ? (l.n < 0.5 ? l.label + ' ' + n(l.n) : (l.extra ? '+' : '') + n(l.n) + ' ' + l.label) : l.n >= 1 && l.basis !== 'Implied' ? n(l.n) + ' ' + kind : lower(l.label) + (l.basis === 'Implied' ? ' ≈ ' : ' ') + n(l.n);
-      return what + (l.basis === 'Estimate' ? ' (estimate)' : l.basis === 'Implied' ? ' (implied)' : l.basis === 'Odds' ? ' (odds)' : '');
+      const what = l.specific ? (l.n < 0.5 ? l.label + ' ' + n(l.n) : (l.extra ? '+' : '') + n(l.n) + ' ' + l.label) : l.n >= 1 ? n(l.n) + ' ' + kind : lower(l.label) + ' ' + n(l.n);
+      return what;
     });
-    return parts.concat(bm.gaps.map((k) => lower(k) + ' —')).join(' · ');
+    return parts.join(' · ');
   }
 
   window.SetStats = { model, tally, rankRows, rankGroups, cardValue, points, boxModel, boxNote, boxValues, boxInputs };

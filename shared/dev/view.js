@@ -25,7 +25,7 @@
   const KEY = 'cl:view';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const GROUPS = [['subset', 'Subset'], ['team', 'Team'], ['player', 'Player']];
-  const SORTS = [['name', 'A–Z'], ['value', 'Value %'], ['cards', 'Cards'], ['autos', 'Autos'], ['mem', 'Memorabilia'], ['hits', 'Case hits'], ['ones', 'Live 1/1s']];
+  const SORTS = [['name', 'A–Z'], ['value', 'Value'], ['cards', 'Cards'], ['autos', 'Autos'], ['mem', 'Memorabilia'], ['hits', 'Case hits'], ['ones', 'Live 1/1s']];
   const ICON = {
     caret: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     check: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.4 6.3 4.9 8.7 9.7 3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
