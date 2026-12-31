@@ -273,7 +273,7 @@
     const c = costsOf(r), idx = [...ui.sel], n = idx.length;
     const cost = idx.reduce((a, i) => a + c[i], 0), asking = idx.reduce((a, i) => a + ask(c[i]), 0);
     const what = (a, b, more = '') => `<span class="ewhat"><b>${esc(a)}</b><small>${esc(b)}${more}</small></span>`, name = n <= 2 ? idx.map((i) => r.spots[i].name).join(', ') : `${n} spots`;
-    const clear = `<button class="eclr" id="rclear" aria-label="Clear selection">Clear<span class="lg"> selection</span></button>`;
+    const clear = `<button class="eclr" id="rclear" aria-label="Clear selection">Clear</button>`;
     let h = '';
     if (ui.who.size) {
       const l = [...ui.who].map((x) => { const [i, k] = x.split(':').map(Number), s = r.spots[i]; return [s.players[k][0], live() ? asks(s, c[i])[k] : s.base ? s.players[k][1] * c[i] / s.base : 0]; }), m = l.length;
