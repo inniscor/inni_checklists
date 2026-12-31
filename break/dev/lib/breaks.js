@@ -13,10 +13,16 @@
 // Breaks change only in edit mode: edit() or create() starts a draft, which the page shows and every setter below
 // changes; save() keeps it and cancel() drops it. An unfinished draft is stored too, so it comes back after a reload.
 //
+// Each window has its own break shown and its own draft, so two can be open side by side. Which ones they are is in that
+// window's sessionStorage ("bk:window"); the breaks and the drafts themselves are shared. Two windows on one break show the
+// same thing, its draft included. A new window opens the break changed last, or a draft whose window was closed: a window
+// holds a lock on its draft, so one that isn't held has been left.
+//
 // Codes: Export copies a BK3: code. Import also takes the widget's BK2: and BK1: codes, whose boxes are then looked up in
 // the set the code came from.
 //
 // A page uses it like this:
+//   await Breaks.claim()   first: takes up a draft that was left
 //   Breaks.mount({ doc, title, products, enabled, changed, toast })   once its data has loaded
 //     doc(): this doc's id; title(): the set's name; products(): [{ id, key, name, docPrice }];
 //     enabled(): whether the Break tab is available; changed(): a break changed (redraw);
@@ -41,7 +47,7 @@
 //     price: its total (null while a box is lost or waiting); sets: the names of the sets its boxes come from;
 //     failed: the names of those whose products couldn't be read
 (function () {
-  const KEY = 'bk:breaks';
+  const KEY = 'bk:breaks', MINE = 'bk:window';
   const COLORS = ['#7048E8', '#D6336C', '#1C7ED6', '#F08C00', '#2B8A3E', '#0C8599'];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
@@ -52,7 +58,10 @@
   const newId = (p) => p + Date.now().toString(36) + (seq++).toString(36);
 
   // ---------- storage ----------
-  // { sets: { <doc id>: { name: set name, current: break id, draft: break | null, list: [break] } } }, a break being
+  // { sets: { <doc id>: { name: set name, current: break id, drafts: [break], draft: break | null, list: [break] } } }.
+  // current: the one shown by the window that saved last. draft: the last of drafts, for versions up to v10, which keep one.
+  // In memory, current is this window's, and mine is the id of its draft. In sessionStorage: { <doc id>: { current, mine } }.
+  // A break is
   // { id, name, type, boxes: { <set and product, normalized>: { qty, price, name } }, other, goal, fee, at, spots: [{ id, name, color, players }], out: [spot name] }
   // goal: the target profit, 0 for none. A break saved before v7 has no goal: its profit was in Other costs, so that moves here.
   // at: when it was last saved. Breaks from before Dec 23 don't have it; their id says when they were made (madeAt).
@@ -75,30 +84,68 @@
   }
   const cleanSet = (s) => {
     const list = (Array.isArray(s && s.list) ? s.list : []).map(clean);
-    return { name: String(s && s.name || '').slice(0, 120), current: list.some((b) => b.id === (s && s.current)) ? s.current : null, draft: s && s.draft ? clean(s.draft) : null, list };
+    const drafts = (Array.isArray(s && s.drafts) ? s.drafts : s && s.draft ? [s.draft] : []).filter(Boolean).map(clean);
+    return { name: String(s && s.name || '').slice(0, 120), current: list.some((b) => b.id === (s && s.current)) ? s.current : null, mine: null, drafts, list };
   };
   function load() {
-    const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || {}; } catch (e) { return {}; } };
+    let raw; try { raw = JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { raw = {}; }
     const sets = {};
-    for (const [d, s] of Object.entries(read(KEY).sets || {})) sets[d] = cleanSet(s);
+    for (const [d, s] of Object.entries(raw.sets || {})) sets[d] = cleanSet(s);
     return { sets };
   }
-  let B = load();
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(B)); } catch (e) {} };
+  // What this window shows, over what was read. A break or a draft that's gone isn't shown.
+  function keepMine(b, mine) {
+    for (const [d, s] of Object.entries(b.sets)) {
+      const m = mine[d]; if (!m) continue;
+      s.current = s.list.some((x) => x.id === m.current) ? m.current : null;
+      s.mine = s.drafts.some((x) => x.id === m.mine) ? m.mine : null;
+    }
+    return b;
+  }
+  const mineOf = (b) => Object.fromEntries(Object.entries(b.sets).map(([d, s]) => [d, { current: s.current, mine: s.mine }]));
+  const stored = () => { try { return JSON.parse(sessionStorage.getItem(MINE) || 'null'); } catch (e) { return null; } };
+  const saveMine = () => { try { sessionStorage.setItem(MINE, JSON.stringify(mineOf(B))); } catch (e) {} hold(); };
+  const was = stored();
+  let B = keepMine(load(), was || {});
+  function save() {
+    const sets = Object.fromEntries(Object.entries(B.sets).map(([d, { mine, ...s }]) => [d, { ...s, draft: s.drafts.at(-1) || null }]));
+    try { localStorage.setItem(KEY, JSON.stringify({ sets })); } catch (e) {}
+    saveMine();
+  }
+  // The lock on this window's draft. Windows on the same draft share it, and the browser lets go when a window closes.
+  const lockOf = (id) => 'brt:draft:' + (Channel.dev ? 'dev:' : '') + id;
+  let held = null, letGo = null;
+  function hold() {
+    const s = Object.values(B.sets).find((x) => x.mine), id = s ? s.mine : null;
+    if (id === held || !navigator.locks) return;
+    if (letGo) letGo();
+    held = id; letGo = null;
+    if (id) { const until = new Promise((done) => { letGo = done; }); navigator.locks.request(lockOf(id), { mode: 'shared' }, () => until).catch(() => {}); }
+  }
+  // A new window takes up the last draft that no window has open.
+  async function claim() {
+    if (!was) {
+      let names = []; try { names = (await navigator.locks.query()).held.map((l) => l.name); } catch (e) {}
+      for (const s of Object.values(B.sets)) { const left = s.drafts.filter((b) => !names.includes(lockOf(b.id))); if (left.length) s.mine = left.at(-1).id; }
+    }
+    saveMine();
+  }
 
   let host = null;
   const NONE = { id: null, name: '', type: 'team', boxes: {}, spots: [] };
   const docKey = () => String(host && host.doc() || 'local');
-  const set = () => B.sets[docKey()] || { name: '', current: null, draft: null, list: [] };
-  const own = () => (B.sets[docKey()] = B.sets[docKey()] || { name: '', current: null, draft: null, list: [] });
+  const none = () => ({ name: '', current: null, mine: null, drafts: [], list: [] });
+  const set = () => B.sets[docKey()] || none();
+  const own = () => (B.sets[docKey()] = B.sets[docKey()] || none());
   const current = () => set().list.find((b) => b.id === set().current) || null;
-  const editing = () => !!set().draft;
-  const work = () => set().draft || current() || NONE;
+  const draft = () => set().drafts.find((b) => b.id === set().mine) || null;
+  const editing = () => !!draft();
+  const work = () => draft() || current() || NONE;
   const products = () => host ? host.products() : [];
   const prod = (id) => products().find((p) => p.id === id);
   function commit() { const s = own(); s.name = host.title() || s.name || ''; save(); host.changed(); }
   // Change the draft. Outside edit mode nothing changes.
-  function edit(f) { if (!editing()) return; f(own().draft); commit(); }
+  function edit(f) { if (!editing()) return; f(draft()); commit(); }
 
   // ---------- the break shown ----------
   function lineOf(b, p) {
@@ -191,27 +238,29 @@
 
   // ---------- edit mode and the list ----------
   const copy = (b) => structuredClone(b);
-  function start(d) { own().draft = d; commit(); }
+  // A break that already has a draft goes on with that one.
+  function start(d) { const s = own(); if (!s.drafts.some((b) => b.id === d.id)) s.drafts.push(d); s.mine = d.id; commit(); }
+  const drop = (s, id) => { s.drafts = s.drafts.filter((b) => b.id !== id); if (s.mine === id) s.mine = null; };
   const beginEdit = () => { const c = current(); if (c && !editing()) start(copy(c)); };
   const create = () => { if (!editing()) start(clean({ goal: 0, type: current() ? current().type : 'team' })); };
   const saved = (d) => set().list.find((b) => b.id === d.id);
-  const isNew = () => editing() && !saved(set().draft);
+  const isNew = () => editing() && !saved(draft());
   const same = (a, b) => JSON.stringify(clean(a)) === JSON.stringify(clean(b));
   // Whether the draft differs from its saved break (or, for a new one, holds anything yet).
   function dirty() {
     if (!editing()) return false;
-    const d = set().draft, b = saved(d);
+    const d = draft(), b = saved(d);
     return b ? !same(d, b) : !!(d.name || Object.keys(d.boxes).length || d.other || d.goal || d.fee || d.spots.length);
   }
   function saveDraft() {
     if (!editing()) return;
-    const s = own(), d = clean(s.draft), i = s.list.findIndex((b) => b.id === d.id);
+    const s = own(), d = clean(draft()), i = s.list.findIndex((b) => b.id === d.id);
     if (i < 0) s.list.push(d); else s.list[i] = d;
     d.at = Date.now();
-    s.current = d.id; s.draft = null;
+    s.current = d.id; drop(s, d.id);
     commit();
   }
-  const cancel = () => { if (editing()) { own().draft = null; commit(); } };
+  const cancel = () => { if (editing()) { drop(own(), draft().id); commit(); } };
   // null: no break is shown.
   const pick = (id) => { if (!editing() && (id === null || set().list.some((b) => b.id === id))) { own().current = id; commit(); } };
   // A copy of a break, opened for editing. It joins the list once saved.
@@ -219,7 +268,7 @@
   function destroy(id) {
     const s = own();
     s.list = s.list.filter((b) => b.id !== id);
-    if (s.draft && s.draft.id === id) s.draft = null;
+    drop(s, id);
     if (!s.list.some((b) => b.id === s.current)) s.current = null;
     commit();
   }
@@ -273,11 +322,19 @@
 
   function mount(h) {
     host = h;
-    // Another page (or another set's tab) changed a break: pick it up.
-    window.addEventListener('storage', (e) => { if (e.key === KEY) { B = load(); host.changed(); } });
+    own(); saveMine();
+    // Another window changed a break: pick it up. The page is redrawn only when what it shows has changed, so that whatever
+    // is being typed or chosen here stays.
+    const shown = () => JSON.stringify([editing(), set().current, clean(work())]);
+    window.addEventListener('storage', (e) => {
+      if (e.key !== KEY) return;
+      const before = shown(), there = work().id || window.Runs.active();
+      B = keepMine(load(), mineOf(B)); saveMine();
+      if (!there || BreakNav.page() || shown() !== before) host.changed();
+    });
   }
 
-  window.Breaks = { mount, type: () => work().type, name: () => work().name, label: () => labelOf(work()), boxLabel: () => boxLabel(work()), spots: () => work().spots, id: () => work().id,
+  window.Breaks = { claim, mount, type: () => work().type, name: () => work().name, label: () => labelOf(work()), boxLabel: () => boxLabel(work()), spots: () => work().spots, id: () => work().id,
     line, setQty, setPrice, setOther, setGoal, setFee, setName, setType, other: () => work().other || null, goal: () => work().goal || null, fee: () => work().fee || null, total: () => totalOf(work()), remove, lost: () => lostOf(work()), waiting: () => waitingOf(work()), docs: () => docsOf(work()), removeLost, replaceLost,
     takeOut, putIn, out: () => work().out || [], removed: (id) => (set().list.find((b) => b.id === id) || {}).out || [], addSpot, addSpots, renameSpot, deleteSpot, addPlayers, removePlayers,
     editing, edit: beginEdit, create, save: saveDraft, cancel, dirty, isNew, list, currentId: () => set().current, pick, duplicate, destroy,

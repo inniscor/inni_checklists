@@ -81,7 +81,7 @@
     settle(r); Runs.commit();
   }
 
-  // ---------- asking every 30 seconds, from one tab ----------
+  // ---------- asking every 30 seconds: one window for each break, and one question at a time ----------
   const syncing = () => { const r = Runs.active(); return r && !r.finished && r.sync && r.sync.on ? r : null; };
   async function poll() {
     const r = syncing(); if (!r || st.busy || !st.here || !st.token) return;
@@ -96,7 +96,9 @@
         const now = syncing(); if (now && now.id === from[0] && now.sync.show.id === from[1]) take(now, got);
       } catch (e) { st.bad = e && e.error ? e : { error: 'net' }; if (st.bad.error === 'token') st.token = false; }
     };
-    try { if (navigator.locks) await navigator.locks.request('brt:whatnot' + (Channel.dev ? ':dev' : ''), { ifAvailable: true }, one); else await one(true); } finally { st.busy = false; render(); }
+    // A window skips its turn while another asks for the same break, and waits while one asks for a different break.
+    const name = 'brt:whatnot' + (Channel.dev ? ':dev' : '');
+    try { if (navigator.locks) await navigator.locks.request(`${name}:${r.id}`, { ifAvailable: true }, (lock) => lock && navigator.locks.request(name, one)); else await one(true); } finally { st.busy = false; render(); }
   }
 
   // ---------- on the page ----------

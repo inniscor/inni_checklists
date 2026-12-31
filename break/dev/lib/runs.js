@@ -1,7 +1,8 @@
 // Runs: breaks being sold (owner, Dec 21). Starting a saved break makes a run: a copy with its spots and their costs
 // locked, so a 1/1 logged mid-break, or an edit to the saved break, changes nothing in it. A break can be run any
 // number of times. Runs are kept in this browser (localStorage "cl:runs"), never in the doc; an export code (RN1:)
-// moves one to another browser.
+// moves one to another browser. Which run is shown is each window's own (sessionStorage "cl:runwindow"), so two breaks can
+// sell side by side; a new window shows the one changed last.
 //
 // Every spot has a target price (its share of the break's total, which covers the costs, the target profit and the fees), an
 // asking price (20% over, fixed) and a note, and is one of:
@@ -39,7 +40,7 @@
 //   Runs.sellAt(run, [i], price, at), putBack(run, [i]), commit()   for lib/whatnot.js: changes to a run, then save and redraw
 //   Runs.importCode(code)
 (function () {
-  const KEY = 'cl:runs', MARKUP = 20;
+  const KEY = 'cl:runs', MINE = 'cl:runwindow', MARKUP = 20;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
@@ -86,12 +87,32 @@
     for (const [d, s] of Object.entries(raw.sets || {})) { const list = (Array.isArray(s && s.list) ? s.list : []).map(clean).filter((r) => r.spots.length); sets[d] = { current: list.some((r) => r.id === s.current) ? s.current : null, list }; }
     return { sets };
   }
-  let R = load(), host = null;
+  // The run this window shows, over what was read: { <doc id>: run id }.
+  function keepMine(r, mine) { for (const [d, s] of Object.entries(r.sets)) if (d in mine) s.current = s.list.some((x) => x.id === mine[d]) ? mine[d] : null; return r; }
+  const mineOf = (r) => Object.fromEntries(Object.entries(r.sets).map(([d, s]) => [d, s.current]));
+  const saveMine = () => { try { sessionStorage.setItem(MINE, JSON.stringify(mineOf(R))); } catch (e) {} };
+  const stored = () => { try { return JSON.parse(sessionStorage.getItem(MINE) || 'null') || {}; } catch (e) { return {}; } };
+  let R = keepMine(load(), stored()), host = null;
   const own = () => { const d = String(host && host.doc() || 'local'); return (R.sets[d] = R.sets[d] || { current: null, list: [] }); };
   const active = () => host ? own().list.find((r) => r.id === own().current) || null : null;
   // A run that can't be stored would be lost on a reload, so say so.
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(R)); } catch (e) { host.toast('Save error: browser storage'); } };
-  function commit() { save(); host.changed(); }
+  // A change is only ever to the run shown, so the others are written as they're stored: a sale just made in another window
+  // stays, even when this one hasn't heard of it yet. gone: the run being deleted.
+  function save(gone) {
+    try {
+      if (localStorage.getItem(KEY)) {
+        const now = load();
+        for (const [d, s] of Object.entries(R.sets)) {
+          const mine = s.list.find((r) => r.id === s.current), list = ((now.sets[d] || {}).list || []).filter((r) => r.id !== gone), i = mine ? list.findIndex((r) => r.id === mine.id) : -1;
+          if (i >= 0) list[i] = mine; else if (mine) list.push(mine);
+          s.list = list;
+        }
+      }
+      localStorage.setItem(KEY, JSON.stringify(R));
+    } catch (e) { host.toast('Save error: browser storage'); }
+    saveMine();
+  }
+  function commit(gone) { save(gone); host.changed(); }
 
   // ---------- the money ----------
   // Split a total over some weights: whole dollars, or cents when the total has them, adding up exactly.
@@ -372,7 +393,7 @@
     if (is('#rfinishyes')) { clearSel(); r.finished = Date.now(); commit(); focus('#rprint'); return true; }
     if (is('#rreopen')) { r.finished = null; commit(); focus('#rfinish'); return true; }
     if (is('#rprint')) { window.print(); return true; }
-    if (is('#rdelyes')) { const s = own(); s.list = s.list.filter((x) => x !== r); s.current = null; clearSel(); commit(); focus('#bmenu'); return true; }
+    if (is('#rdelyes')) { const s = own(); s.list = s.list.filter((x) => x !== r); s.current = null; clearSel(); commit(r.id); focus('#bmenu'); return true; }
     if (is('[data-rno]')) { const was = ui.asking; ui.asking = null; redraw(); focus(was === 'delete' ? '#bdelete' : '#rfinish'); return true; }
     if (is('#rfee')) { ui.free = !ui.free; redraw(); focus('#rfee'); return true; }
     if (is('#rsoldfee')) { const free = !r.spots[ui.row].free; for (const i of bundleOf(r, ui.row)) if (free) r.spots[i].free = true; else delete r.spots[i].free; commit(); focus('#rsoldfee'); return true; }
@@ -492,7 +513,16 @@
   function mount(h) {
     host = h;
     if (!document.getElementById('run-styles')) { const s = document.createElement('style'); s.id = 'run-styles'; s.textContent = STYLES; document.head.appendChild(s); }
-    window.addEventListener('storage', (e) => { if (e.key === KEY) { R = load(); clearSel(); host.changed(); } });
+    own(); saveMine();
+    // Another window changed a run. When it isn't the one shown here, what's selected and typed here stays.
+    const shown = () => { const r = active(); return r && JSON.stringify(clean(r)); };
+    window.addEventListener('storage', (e) => {
+      if (e.key !== KEY) return;
+      const before = shown(); R = keepMine(load(), mineOf(R)); saveMine();
+      const same = before && shown() === before;
+      if (!same) clearSel();
+      if (!same || BreakNav.page()) host.changed();
+    });
   }
   // Those of the run shown. A finished one has none.
   function forSale() { const r = active(); if (!r || r.finished) return []; const c = costsOf(r); return openOf(r).map((i) => [r.spots[i].name, ask(c[i]), r.spots[i].players.map(([n]) => n)]); }
