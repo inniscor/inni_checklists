@@ -56,6 +56,8 @@
     });
     return [...runs, ...setups].sort((a, b) => b.time - a.time);
   }
+  // The breaks to list. Streamer mode has those being sold and the finished ones: setting one up is all costs.
+  const listed = () => entries().filter((e) => e.run || !Streamer.on());
   // What the page shows: a run, or a saved break. A break that has been run isn't shown by itself.
   function shown() {
     const r = Runs.active(); if (r) return 'r:' + r.id;
@@ -82,6 +84,8 @@
     } finally { busy = false; }
   }
   function settle() {
+    // In streamer mode a break being set up gives way to the list.
+    if (Streamer.on() && !busy && !page && !host.editing() && !Runs.active()) { page = 'active'; if (GroupView.isOpen()) GroupView.show(null); else host.render(); return true; }
     if (busy || host.editing() || shown()) return false;
     // A break started in another window is shown as its run.
     const id = Breaks.currentId(), e = entries().find((x) => x.run && x.breakId === id) || recent()[0];
@@ -113,20 +117,20 @@
     MyTeams.exportCopy(spots.map(([name, price, players]) => [name, price, about(name, players)].map((x) => String(x).replace(/\s+/g, ' ')).join('\t')).join('\n'), '#bspots', { said: `${plural(n, 'spot')} copied` + (n > MOST ? ` · Whatnot limit: ${MOST}` : ''), label: 'Spots' });
   }
   function openBreaks(button) {
-    const all = entries(), now = page ? null : shown(), phone = matchMedia('(max-width: 600px)').matches;
+    const all = listed(), now = page ? null : shown(), phone = matchMedia('(max-width: 600px)').matches;
     const link = (p, label) => ({ key: p, label, note: plural(all.filter((e) => e.done === (p === 'finished')).length, 'break'), more: true, pick: () => go(p) });
     Nav.menu(button, { label: 'Breaks', cls: 'breakmenu', groups: [
       { heading: 'Recent', items: recent(all).slice(0, SHOWN).map((e) => ({ key: e.key, label: e.name, note: e.note, current: e.key === now, pick: () => open(e.key) })) },
       { line: true, items: [link('active', 'Active'), link('finished', 'Finished')] },
       // On wider screens New break is beside the title.
-      ...(phone ? [{ line: true, items: [{ key: 'new', label: 'New break', icon: 'plus', pick: () => begin(Breaks.create) }] }] : []),
+      ...(phone && !Streamer.on() ? [{ line: true, items: [{ key: 'new', label: 'New break', icon: 'plus', pick: () => begin(Breaks.create) }] }] : []),
       ...Nav.versions(),
     ] });
   }
   // What acts on the break shown, as icons by its name: the same ones whether it's being set up, selling or finished.
   function icons() {
     const run = Runs.active(), id = run ? run.breakId : Breaks.currentId();
-    return [...(Breaks.list().some((b) => b.id === id) ? [{ id: 'bcopy', label: 'Duplicate', icon: 'copy', pick: () => begin(() => Breaks.duplicate(id)) }] : []),
+    return [...(!Streamer.on() && Breaks.list().some((b) => b.id === id) ? [{ id: 'bcopy', label: 'Duplicate', icon: 'copy', pick: () => begin(() => Breaks.duplicate(id)) }] : []),
       { id: 'bexport', label: 'Export', icon: 'out', pick: () => MyTeams.exportCopy(run ? Runs.exportCode() : Breaks.exportCode(), '#bexport') },
       { id: 'bdelete', label: run && !run.finished ? 'Delete run' : 'Delete break', icon: 'bin', pick: host.remove }];
   }
@@ -142,7 +146,7 @@
       tabs: page ? [list('active', 'Active'), list('finished', 'Finished')] : [{ id: 'tab-break', label: 'Break', selected: !GroupView.isOpen(), pick: host.back }], panel: 'bpanel',
       // The owner's browser is one that has opened a page here with #owner at the end of its address.
       row: { on: 'breaks', owner: Nav.owner(), dev: Channel.dev, versions: { live: Nav.address('breaks'), dev: Nav.address('breaks', true) }, go: { breaks: toList } },
-      action: edit ? null : { id: 'bnew', label: 'New break', short: !!page, pick: () => begin(Breaks.create) },
+      action: edit || Streamer.on() ? null : { id: 'bnew', label: 'New break', short: !!page, pick: () => begin(Breaks.create) },
     });
   }
 
@@ -151,21 +155,21 @@
     header(); Whatnot.listed(!!page);
     const el = $('#blists'); el.hidden = !page;
     if (!page) { el.innerHTML = ''; if (!host.editing()) touch(); return; }
-    const rows = entries().filter((e) => e.done === (page === 'finished'));
+    const only = Streamer.on(), rows = listed().filter((e) => e.done === (page === 'finished'));
     const failed = [...new Set(rows.flatMap((e) => e.failed || []))];
     // Whatnot's column is there while a break listed has a show.
     const synced = page === 'active' && Whatnot.has(rows.filter((e) => e.run).map((e) => e.id));
     const count = (e) => { const n = e.setup && host.spotCount(e.setup); return n ? ` · ${plural(n, 'spot')}` : ''; };
-    const status = (e) => esc(e.status) + count(e) + (!e.done ? `<span class="bprog" role="img" aria-label="${esc(e.money.said)}"><i class="got" style="width:${e.money.got}"></i>${e.money.pending ? `<i class="wait" style="width:${e.money.wait}"></i>` : ''}${e.money.even ? `<i class="bmark" style="left:${e.money.even}"></i>` : ''}${e.money.goal ? `<i class="bmark goal" style="left:${e.money.goal}"></i>` : ''}</span>${e.run ? `<small aria-hidden="true">${e.money.collected} collected${e.money.pending ? ` · ${e.money.pending} pending` : ''}</small>` : ''}` : '');
-    const html = `<div class="bltools">${synced ? Whatnot.toolsHtml() : ''}<button class="btn" id="bimport">Import</button></div>` + (rows.length ? `<table class="btable${synced ? ' synced' : ''}"><thead><tr><th scope="col">Break</th><th scope="col">Checklists</th><th scope="col">Status</th>${synced ? '<th scope="col">Whatnot</th>' : ''}<th scope="col">Total</th></tr></thead><tbody>${rows.map((e) =>
-      `<tr data-open="${esc(e.key)}"><th scope="row"><button>${esc(e.name)}</button><small>${esc(e.about)}</small></th><td>${esc(e.sets.join(', '))}</td><td>${status(e)}</td>${synced ? `<td class="bsync">${e.run ? Whatnot.rowHtml(e.id, e.name) : ''}</td>` : ''}<td>${host.money(e.price)}</td></tr>`).join('')}</tbody></table>${failed.length ? host.failed(failed) : ''}`
+    const status = (e) => esc(e.status) + count(e) + (!e.done && !only ? `<span class="bprog" role="img" aria-label="${esc(e.money.said)}"><i class="got" style="width:${e.money.got}"></i>${e.money.pending ? `<i class="wait" style="width:${e.money.wait}"></i>` : ''}${e.money.even ? `<i class="bmark" style="left:${e.money.even}"></i>` : ''}${e.money.goal ? `<i class="bmark goal" style="left:${e.money.goal}"></i>` : ''}</span>${e.run ? `<small aria-hidden="true">${e.money.collected} collected${e.money.pending ? ` · ${e.money.pending} pending` : ''}</small>` : ''}` : '');
+    const html = `<div class="bltools">${synced ? Whatnot.toolsHtml() : ''}${only ? '' : '<button class="btn" id="bimport">Import</button>'}</div>` + (rows.length ? `<table class="btable${synced ? ' synced' : ''}${only ? ' only' : ''}"><thead><tr><th scope="col">Break</th><th scope="col">Checklists</th><th scope="col">Status</th>${synced ? '<th scope="col">Whatnot</th>' : ''}${only ? '' : '<th scope="col">Total</th>'}</tr></thead><tbody>${rows.map((e) =>
+      `<tr data-open="${esc(e.key)}"><th scope="row"><button>${esc(e.name)}</button><small>${esc(e.about)}</small></th><td>${esc(e.sets.join(', '))}</td><td>${status(e)}</td>${synced ? `<td class="bsync">${e.run ? Whatnot.rowHtml(e.id, e.name) : ''}</td>` : ''}${only ? '' : `<td>${host.money(e.price)}</td>`}</tr>`).join('')}</tbody></table>${failed.length ? host.failed(failed) : ''}`
       : '<div class="empty"><p class="ebig">0 breaks</p></div>');
     // Redrawn only when it changes, and the row in focus stays in focus: checklists and totals arrive after the breaks.
     if (html === el.drawn && el.innerHTML) return;
     const was = el.contains(document.activeElement) ? document.activeElement : null, row = was && was.closest('[data-open]');
     el.innerHTML = el.drawn = html;
     if (row) { const now = el.querySelector(`[data-open="${CSS.escape(row.dataset.open)}"]`); (now && was.matches('[data-sync]') && now.querySelector('[data-sync]') || now && now.querySelector('button'))?.focus({ preventScroll: true }); }
-    else if (was) ((was.id && $('#' + was.id)) || $('#bimport')).focus({ preventScroll: true });
+    else if (was) ((was.id && $('#' + was.id)) || $('#bimport'))?.focus({ preventScroll: true });
   }
 
   const STYLES = `
@@ -174,7 +178,8 @@
   .btable :is(th, td) { padding: 12px 8px; text-align: left; font-weight: 400; color: var(--muted); vertical-align: middle; } .btable tr > :first-child { padding-left: 18px; } .btable tr > :last-child { padding-right: 18px; text-align: right; }
   .btable thead th { padding-block: 9px; font-size: 12px; font-weight: 600; } .btable tbody tr { border-top: 1px solid #EFEDE8; cursor: pointer; } .btable tbody tr:hover { background: #FAF9F6; }
   .btable th button { display: block; border: 0; background: none; padding: 0; font: 700 20px/1.25 var(--cond); color: var(--ink); text-align: left; cursor: pointer; overflow-wrap: anywhere; } .btable tr:hover th button { text-decoration: underline; text-underline-offset: 3px; } .btable small { font-size: 13px; }
-  .btable tbody td:last-child { font: 800 24px/1 var(--cond); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .btable:not(.only) tbody td:last-child { font: 800 24px/1 var(--cond); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .btable.only tr > :last-child { text-align: left; }
   .btable thead th:nth-child(1) { width: 32%; } .btable thead th:nth-child(2) { width: 27%; }
   .btable.synced thead th:nth-child(1) { width: 26%; } .btable.synced thead th:nth-child(2) { width: 19%; } .btable.synced thead th:nth-child(4) { width: 19%; }
   /* A break's sales, on the bar that's beside a run's spots (lib/runs.js), without the labels of its two lines. */
@@ -186,7 +191,7 @@
   @media (max-width: 600px) {
     .bchip a { display: inline-flex; align-items: center; min-height: 44px; }
     .btable, .btable tbody { display: block; } .btable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .btable tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 10px 16px 12px; } .btable tbody tr:first-child { border-top: 0; } .btable tbody tr > :is(th, td):nth-child(n) { padding: 0; grid-column: 1; } .btable th button { min-height: 44px; margin-bottom: -6px; } .bprog { max-width: none; } .btable tbody tr > .bsync:nth-child(n):not(:empty) { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding-top: 10px; } .bsync :is(small, .wbad) { margin: 0; } .btable tbody tr > td:nth-child(n):last-child { grid-column: 2; grid-row: 1; padding-top: 10px; }
+    .btable tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 10px 16px 12px; } .btable tbody tr:first-child { border-top: 0; } .btable tbody tr > :is(th, td):nth-child(n) { padding: 0; grid-column: 1; } .btable th button { min-height: 44px; margin-bottom: -6px; } .bprog { max-width: none; } .btable tbody tr > .bsync:nth-child(n):not(:empty) { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding-top: 10px; } .bsync :is(small, .wbad) { margin: 0; } .btable:not(.only) tbody tr > td:nth-child(n):last-child { grid-column: 2; grid-row: 1; padding-top: 10px; }
   }`;
   function mount(h) {
     host = h;

@@ -236,10 +236,14 @@
   // free: the sale being entered has no fees. of: the spots its price was typed for.
   // who: the players ticked in an opened spot, as 'spot:player'. Ticking one lets go of the spots selected, and the reverse.
   const ui = { sel: new Set(), who: new Set(), asking: null, bar: '', row: null, more: false, free: false, of: '' };
+  // What's opened in the side list may have no place there once the mode changes.
+  function closeSide() { ui.row = null; ui.more = false; }
   function clearSel() { ui.sel = new Set(); ui.who = new Set(); ui.asking = null; ui.row = null; ui.more = false; ui.free = false; }
 
   const X = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   const CHEV = Page.icons.chev;
+  // In streamer mode (lib/streamer.js) this window has asking and sold prices, and nothing of targets, totals or notes.
+  const live = () => Streamer.on();
   function summaryHtml(copy) {
     const r = active(), t = totals(r), type = r.type === 'player' ? 'Player break' : 'Team break';
     const small = `<small>${r.finished ? `Finished ${esc(when(r.finished))}` : `Started ${esc(when(r.started))}`} · ${type}</small>`;
@@ -247,7 +251,7 @@
     if (ui.asking === 'finish') acts = `<span class="bq">Finish with ${plural(t.open, 'spot')} unsold?</span><button class="bbtn" data-rno>Keep selling</button><button class="bbtn dark" id="rfinishyes">Finish</button>`;
     else if (ui.asking === 'delete') acts = '<span class="bq">Delete this run?</span><button class="bbtn" data-rno>Keep</button><button class="bbtn dark" id="rdelyes">Delete</button>';
     else acts = `${t.open && !r.finished ? copy : ''}${r.finished ? '<button class="bbtn" id="rreopen">Reopen</button><button class="bbtn" id="rprint">Print</button>' : '<button class="bbtn" id="rfinish">Finish break</button>'}`;
-    return `<div class="bsum1"><b id="btotal">${usd(t.price)}</b>${small}</div><div class="bchips">${r.boxes ? `<span class="bchip">${esc(r.boxes)}</span>` : ''}</div><div class="racts">${acts}</div>`;
+    return `<div class="bsum1">${live() ? '' : `<b id="btotal">${usd(t.price)}</b>`}${small}</div><div class="bchips">${r.boxes ? `<span class="bchip">${esc(r.boxes)}</span>` : ''}</div><div class="racts">${acts}</div>`;
   }
   // The same bar in a list of breaks: its places, and what it says in words.
   function moneyOf(r, t) {
@@ -261,7 +265,7 @@
   const get = (id) => own().list.find((r) => r.id === id) || null;
   function list() {
     const s = own();
-    return [...s.list].sort((a, b) => b.started - a.started).map((r) => { const t = totals(r); return { id: r.id, breakId: r.breakId, name: r.name, label: when(r.started), small: `${r.finished ? 'Finished' : 'Running'} · ${t.sold - t.waiting} of ${t.of} sold${t.waiting ? ` · ${t.waiting} pending` : ''}`, money: moneyOf(r, t), current: r.id === s.current }; });
+    return [...s.list].sort((a, b) => b.started - a.started).map((r) => { const t = totals(r); return { id: r.id, breakId: r.breakId, name: r.name, label: when(r.started), small: `${r.finished ? 'Finished' : 'Running'} · ${live() ? t.sold : t.sold - t.waiting} of ${t.of} sold${t.waiting && !live() ? ` · ${t.waiting} pending` : ''}`, money: moneyOf(r, t), current: r.id === s.current }; });
   }
 
   // ---------- the controls bar: selling and removing spots, and giving players spots of their own ----------
@@ -273,10 +277,10 @@
     const clear = `<button class="ex" id="rclear" aria-label="Clear selection" title="Clear selection">${X}</button>`;
     let h = '';
     if (ui.who.size) {
-      const l = [...ui.who].map((x) => { const [i, k] = x.split(':').map(Number), s = r.spots[i]; return [s.players[k][0], s.base ? s.players[k][1] * c[i] / s.base : 0]; }), m = l.length;
-      h = what(m <= 2 ? l.map(([x]) => x).join(', ') : `${m} players`, `Target ${usd(Math.round(l.reduce((a, [, x]) => a + x, 0)))}`) + `<button class="ego" id="rout">${m > 1 ? 'Spot for each' : 'Own spot'}</button>` + clear;
+      const l = [...ui.who].map((x) => { const [i, k] = x.split(':').map(Number), s = r.spots[i]; return [s.players[k][0], live() ? asks(s, c[i])[k] : s.base ? s.players[k][1] * c[i] / s.base : 0]; }), m = l.length;
+      h = what(m <= 2 ? l.map(([x]) => x).join(', ') : `${m} players`, `${live() ? 'Asking' : 'Target'} ${usd(Math.round(l.reduce((a, [, x]) => a + x, 0)))}`) + `<button class="ego" id="rout">${m > 1 ? 'Spot for each' : 'Own spot'}</button>` + clear;
     }
-    else if (n) h = what(name, `Target ${usd(ui.free ? idx.reduce((a, i) => a + goalOf(r, { free: true }, c[i]), 0) : cost)}`, r.plan && r.plan.goal && r.type === 'player' ? `<span class="rphone"> · Break even ${usd(Math.ceil(part(r, cost, ui.free ? spentOf : evenOf)))}</span>` : '')
+    else if (n) h = what(name, live() ? `Asking ${usd(asking)}` : `Target ${usd(ui.free ? idx.reduce((a, i) => a + goalOf(r, { free: true }, c[i]), 0) : cost)}`, !live() && r.plan && r.plan.goal && r.type === 'player' ? `<span class="rphone"> · Break even ${usd(Math.ceil(part(r, cost, ui.free ? spentOf : evenOf)))}</span>` : '')
       + `<span class="rfor"><label class="rpl" for="rprice">Sold for</label><input id="rprice" class="rprice" inputmode="decimal" autocomplete="off" value="${esc(usd(asking))}"></span>${feeBox('rfee', r, ui.free)}<button class="ego" id="rsell">Sold</button>${n > 1 ? '<button id="rbundle">Bundle</button>' : ''}${canReturn(r, idx) ? `<button id="rjoin" title="Put back in ${esc([...new Set(idx.map((i) => r.spots[r.spots[i].from].whole))].join(', '))}">Put back</button>` : ''}<button id="rrem">Remove</button>` + clear;
     // Redrawn only when it changes, so a price being typed keeps its text and focus.
     if (h !== ui.bar || !$('#rsel').innerHTML) {
@@ -299,13 +303,13 @@
   }
   function renderSide(r, c, view) {
     const t = totals(r), paid = paidOf(r, c);
-    $('#rmoney').innerHTML = moneyHtml(r, t);
+    $('#rmoney').hidden = live(); $('#rmoney').innerHTML = live() ? '' : moneyHtml(r, t);
     const match = matcher(view.q), inState = (st) => r.spots.map((_, i) => i).filter((i) => r.spots[i].state === st && match(r.spots[i]));
     const row = (i) => {
       const s = r.spots[i], open = ui.row === i, sold = s.state === 'sold', all = sold ? bundleOf(r, i) : [i], many = all.length > 1, sum = (f) => all.reduce((a, k) => a + f(k), 0), over = (k) => r.spots[k].price - goalOf(r, r.spots[k], c[k]), price = sum((k) => r.spots[k].price);
-      const small = [sold ? usd(price) : '', many ? plural(all.length, 'spot') : '', s.free ? 'No fees' : '', s.note ? esc(s.note) : ''].filter(Boolean).join(' · '), v = sold ? gap(sum(over)) : usd(s.state === 'kept' ? paid[i] : c[i]);
-      return `<li${open ? ' class="on"' : ''}><button class="rrow${many ? ' many' : ''}" data-rrow="${i}" aria-expanded="${open}"><i style="background:${many ? `linear-gradient(${all.map((k, n) => `${esc(r.spots[k].color)} ${100 * n / all.length}% ${100 * (n + 1) / all.length}%`).join(', ')})` : esc(s.color)}" aria-hidden="true"></i><span>${all.map((k) => `<b>${esc(r.spots[k].name)}</b>`).join('')}${small ? `<small${s.note ? ' class="rnotet"' : ''}>${small}</small>` : ''}</span><b class="rv">${v}</b></button>${open ? `<div class="redit">${many ? `<table class="rparts"><tbody>${all.map((k) => `<tr><th scope="row">${esc(r.spots[k].name)}</th><td>${usd(r.spots[k].price)}</td><td>${gap(over(k))}</td></tr>`).join('')}</tbody></table>` : ''}
-        ${sold ? `<label for="rsoldfor">Sold for</label><input id="rsoldfor" inputmode="decimal" autocomplete="off" value="${esc(usd(price))}">${feeBox('rsoldfee', r, s.free)}` : ''}<label for="rnotein">Note</label><textarea id="rnotein" rows="2" maxlength="500">${esc(s.note)}</textarea>
+      const small = [sold && !live() ? usd(price) : '', many ? plural(all.length, 'spot') : '', s.free && !live() ? 'No fees' : '', s.note && !live() ? esc(s.note) : ''].filter(Boolean).join(' · '), v = sold ? live() ? usd(price) : gap(sum(over)) : usd(s.state === 'kept' ? paid[i] : c[i]);
+      return `<li${open ? ' class="on"' : ''}><button class="rrow${many ? ' many' : ''}" data-rrow="${i}" aria-expanded="${open}"><i style="background:${many ? `linear-gradient(${all.map((k, n) => `${esc(r.spots[k].color)} ${100 * n / all.length}% ${100 * (n + 1) / all.length}%`).join(', ')})` : esc(s.color)}" aria-hidden="true"></i><span>${all.map((k) => `<b>${esc(r.spots[k].name)}</b>`).join('')}${small ? `<small${s.note && !live() ? ' class="rnotet"' : ''}>${small}</small>` : ''}</span><b class="rv">${v}</b></button>${open ? `<div class="redit">${many ? `<table class="rparts"><tbody>${all.map((k) => `<tr><th scope="row">${esc(r.spots[k].name)}</th><td>${usd(r.spots[k].price)}</td>${live() ? '' : `<td>${gap(over(k))}</td>`}</tr>`).join('')}</tbody></table>` : ''}
+        ${sold ? `<label for="rsoldfor">Sold for</label><input id="rsoldfor" inputmode="decimal" autocomplete="off" value="${esc(usd(price))}">${feeBox('rsoldfee', r, s.free)}` : ''}${live() ? '' : `<label for="rnotein">Note</label><textarea id="rnotein" rows="2" maxlength="500">${esc(s.note)}</textarea>`}
         <div><button class="bbtn" id="rback">${sold ? 'Undo sale' : 'Put back'}</button>${sold ? `<button class="bbtn" id="rpend">${s.pending ? 'Paid' : 'Pending'}</button>` : ''}<button class="bbtn dark" id="rdone">Done</button></div></div>` : ''}</li>`;
     };
     const sold = [...new Set(inState('sold').map((i) => bundleOf(r, i)[0]))].sort((a, b) => r.spots[b].at - r.spots[a].at || a - b), waiting = sold.filter((i) => r.spots[i].pending), paidFor = sold.filter((i) => !r.spots[i].pending), group = (l, idx) => idx.length ? `${l ? `<h3>${l}</h3>` : ''}<ul>${idx.map(row).join('')}</ul>` : '';
@@ -314,7 +318,7 @@
     // The unsold spots are a line under the sold ones, which opens to list them.
     const kept = inState('kept'), gone = inState('spread'), more = ui.more || (view.q && kept.length + gone.length > 0), said = [kept.length ? `${kept.length} unsold` : '', gone.length ? `${gone.length} removed` : ''].filter(Boolean).join(' · ');
     const paidN = t.sold - t.waiting;
-    $('#rsold').innerHTML = `${t.waiting ? `<h2 class="wait">Pending <small>${plural(t.waiting, 'spot')}</small><b>${usd(t.pending)}</b></h2>${group('', waiting)}` : ''}<h2>Sold <small>${plural(paidN, 'spot')}</small><b>${usd(t.received)}</b></h2>${group('', paidFor)}${said ? `<button class="rmore" id="rmore" aria-expanded="${!!more}"><span>${said}</span><span class="chev">${CHEV}</span></button>${more ? (gone.length ? group('Unsold', kept) + group('Removed', gone) : group('', kept)) : ''}` : ''}`;
+    $('#rsold').innerHTML = live() ? `<h2>Sold <small>${plural(t.sold, 'spot')}</small></h2>${group('', sold)}` : `${t.waiting ? `<h2 class="wait">Pending <small>${plural(t.waiting, 'spot')}</small><b>${usd(t.pending)}</b></h2>${group('', waiting)}` : ''}<h2>Sold <small>${plural(paidN, 'spot')}</small><b>${usd(t.received)}</b></h2>${group('', paidFor)}${said ? `<button class="rmore" id="rmore" aria-expanded="${!!more}"><span>${said}</span><span class="chev">${CHEV}</span></button>${more ? (gone.length ? group('Unsold', kept) + group('Removed', gone) : group('', kept)) : ''}` : ''}`;
     const back = at && ui.row != null && $('#' + at[0]);
     if (back) { back.value = at[1]; back.focus({ preventScroll: true }); back.setSelectionRange(at[2], at[3]); }
   }
@@ -323,8 +327,13 @@
   const box = (s, i) => `<input type="checkbox" class="ck" data-rpick="${i}" aria-label="Select ${esc(s.name)}"${ui.sel.has(i) ? ' checked' : ''}>`;
   // A spot's players at their share of its target now.
   const share = (s, cost, p) => usd(Math.round(s.base ? p * cost / s.base : 0));
+  // What each of a spot's players is asked for: its asking price split by their targets, adding up to it. What the spot has
+  // beyond its players, such as a team's cards, keeps its part; a dollar or two is only from rounding.
+  function asks(s, cost) { const rest = s.base - s.players.reduce((a, [, p]) => a + p, 0); return split(ask(cost), [...s.players.map(([, p]) => p), ...(rest > 2 ? [rest] : [])]); }
+  const figures = (s, cost) => live() ? asks(s, cost).map(usd) : s.players.map(([, p]) => share(s, cost, p));
   function panel(s, cost, i) {
-    return Ranks.panel({ name: s.name, link: GroupView.openButton(`spot:${i}`, s.name), players: s.players.map(([n, p], k) => ({ name: n, figure: share(s, cost, p), ...(s.players.length > 1 ? { check: `<input type="checkbox" class="ck" data-rwho="${i}:${k}" aria-label="Select ${esc(n)}"${ui.who.has(`${i}:${k}`) ? ' checked' : ''}>` } : {}) })) });
+    const figs = figures(s, cost);
+    return Ranks.panel({ name: s.name, link: GroupView.openButton(`spot:${i}`, s.name), players: s.players.map(([n], k) => ({ name: n, figure: figs[k], ...(s.players.length > 1 ? { check: `<input type="checkbox" class="ck" data-rwho="${i}:${k}" aria-label="Select ${esc(n)}"${ui.who.has(`${i}:${k}`) ? ' checked' : ''}>` } : {}) })) });
   }
   const picked = (i) => [...ui.who].filter((x) => x.startsWith(i + ':')).length;
   function renderList(r, c, view) {
@@ -333,21 +342,21 @@
     $('#count').textContent = order.length === all.length ? `${all.length} for sale` : `${order.length} of ${all.length} for sale`;
     if (!all.length) { $('#list').innerHTML = ''; return; }
     if (!order.length) { $('#list').innerHTML = '<div class="empty"><p class="ebig">0</p><button class="btn ghost" data-clear-all>Clear filters</button></div>'; return; }
-    const even = (i) => r.plan && r.plan.goal ? usd(Math.ceil(part(r, c[i], evenOf))) : '';
+    const even = (i) => !live() && r.plan && r.plan.goal ? usd(Math.ceil(part(r, c[i], evenOf))) : '';
     if (r.type === 'player') {
-      $('#list').innerHTML = `<table class="ptable rtable"><thead><tr><td class="c-ck"></td><th scope="col">Spot</th><th scope="col" class="c-team">Players</th>${r.plan && r.plan.goal ? '<th scope="col" class="c-num c-even">Break even</th>' : ''}<th scope="col" class="c-num">Target</th><th scope="col" class="c-num">Asking</th></tr></thead><tbody>${order.map((i) => {
+      $('#list').innerHTML = `<table class="ptable rtable"><thead><tr><td class="c-ck"></td><th scope="col">Spot</th><th scope="col" class="c-team">Players</th>${live() ? '' : `${r.plan && r.plan.goal ? '<th scope="col" class="c-num c-even">Break even</th>' : ''}<th scope="col" class="c-num">Target</th>`}<th scope="col" class="c-num">Asking</th></tr></thead><tbody>${order.map((i) => {
         const s = r.spots[i], many = s.players.length !== 1, open = many && view.open.has('r' + i);
         const who = many ? `<button class="pmore" data-toggle="r${i}" aria-expanded="${open}" aria-label="${esc(s.name)}: ${plural(s.players.length, 'player')}">${plural(s.players.length, 'player')}${picked(i) ? ` · <b class="tsome">${picked(i)} selected</b>` : ''}<span class="chev">${CHEV}</span></button>` : esc(s.players[0][0]);
-        const price = `<b>${usd(ask(c[i]))}</b> <small>asking</small>`;
-        return `<tr class="group${ui.sel.has(i) ? ' sel' : ''}" data-rspot="${i}"><td class="c-ck">${box(s, i)}</td><th scope="row" class="c-name"><b class="pn">${esc(s.name)}</b>${s.note ? `<span class="rnotet">${esc(s.note)}</span>` : ''}${many ? `<span class="pt pt-m">${who}</span>` : ''}</th><td class="c-team pt">${who}</td>${even(i) ? `<td class="c-num c-even">${even(i)}</td>` : ''}<td class="c-num">${usd(c[i])}</td><td class="c-num rp">${price}</td></tr>${open ? `<tr class="pxrow"><td colspan="${even(i) ? 6 : 5}">${panel(s, c[i], i)}</td></tr>` : ''}`;
+        const price = `<b>${usd(ask(c[i]))}</b>${live() ? '' : ' <small>asking</small>'}`;
+        return `<tr class="group${ui.sel.has(i) ? ' sel' : ''}" data-rspot="${i}"><td class="c-ck">${box(s, i)}</td><th scope="row" class="c-name"><b class="pn">${esc(s.name)}</b>${s.note && !live() ? `<span class="rnotet">${esc(s.note)}</span>` : ''}${many ? `<span class="pt pt-m">${who}</span>` : ''}</th><td class="c-team pt">${who}</td>${even(i) ? `<td class="c-num c-even">${even(i)}</td>` : ''}${live() ? '' : `<td class="c-num">${usd(c[i])}</td>`}<td class="c-num rp">${price}</td></tr>${open ? `<tr class="pxrow"><td colspan="${live() ? 4 : even(i) ? 6 : 5}">${panel(s, c[i], i)}</td></tr>` : ''}`;
       }).join('')}</tbody></table>`;
       return;
     }
     $('#list').innerHTML = `<div class="tgrid">${order.map((i) => {
       const s = r.spots[i], open = view.open.has('r' + i), rest = / - Others$/.test(s.name);
-      return Ranks.card({ attrs: `data-rspot="${i}"`, said: `${s.name}: asking ${usd(ask(c[i]))}, target ${usd(c[i])}`, color: s.color, name: rest ? { name: s.name.slice(0, -9), rest: '- Others' } : { name: s.name }, check: box(s, i),
-        figure: `<b>${usd(ask(c[i]))}</b><small class="rask">asking</small>`, top: [['Target', usd(c[i])], ...(even(i) ? [['Break even', even(i)]] : [])],
-        note: s.note ? `<div class="rnotet">${esc(s.note)}</div>` : '', key: 'r' + i, players: s.players.length, some: picked(i), open, on: ui.sel.has(i) }) + (open ? panel(s, c[i], i) : '');
+      return Ranks.card({ attrs: `data-rspot="${i}"`, said: `${s.name}: asking ${usd(ask(c[i]))}${live() ? '' : `, target ${usd(c[i])}`}`, color: s.color, name: rest ? { name: s.name.slice(0, -9), rest: '- Others' } : { name: s.name }, check: box(s, i),
+        figure: `<b>${usd(ask(c[i]))}</b>${live() ? '' : '<small class="rask">asking</small>'}`, top: live() ? [] : [['Target', usd(c[i])], ...(even(i) ? [['Break even', even(i)]] : [])],
+        note: s.note && !live() ? `<div class="rnotet">${esc(s.note)}</div>` : '', key: 'r' + i, players: s.players.length, some: picked(i), open, on: ui.sel.has(i) }) + (open ? panel(s, c[i], i) : '');
     }).join('')}</div>`;
   }
 
@@ -355,8 +364,8 @@
   function spot(i) {
     const r = active(), s = r && !r.finished && r.spots[i]; if (!s || s.state !== 'open') return null;
     const c = costsOf(r), dot = (x) => GroupView.dot(x.color);
-    return { label: 'For sale', items: openOf(r).map((k) => ({ id: String(k), name: r.spots[k].name, mark: dot(r.spots[k]), figure: usd(ask(c[k])) })), id: String(i), name: s.name, mark: dot(s), nums: [[usd(ask(c[i])), 'asking'], [usd(c[i]), 'target']],
-      players: s.players.map(([n, p]) => ({ name: n, figure: share(s, c[i], p) })), team: s.name.replace(/ - Others$/, ''), custom: s.custom, products: r.products };
+    return { label: 'For sale', items: openOf(r).map((k) => ({ id: String(k), name: r.spots[k].name, mark: dot(r.spots[k]), figure: usd(ask(c[k])) })), id: String(i), name: s.name, mark: dot(s), nums: [[usd(ask(c[i])), 'asking'], ...(live() ? [] : [[usd(c[i]), 'target']])],
+      players: figures(s, c[i]).map((figure, k) => ({ name: s.players[k] && s.players[k][0], figure })).filter((p) => p.name), team: s.name.replace(/ - Others$/, ''), custom: s.custom, products: r.products };
   }
 
   // ---------- the record of a finished break: a balance sheet, printable ----------
@@ -371,7 +380,9 @@
     const out = [...(r.out || (host.removed && host.removed(r.breakId)) || []), ...r.spots.filter((s) => s.state === 'spread').map((s) => s.name)];
     const line = (a, b, cls = '') => `<tr class="${cls}"><th scope="row">${a}</th><td>${cents(b)}</td></tr>`, count = (l) => ` <small>${plural(l.length, 'spot')}</small>`;
     const spotRow = ({ s, i }) => { const got = s.state === 'sold' ? s.price : 0, fee = got ? feeOf(r, s) : 0; return `<tr><th scope="row">${esc(s.name)}${s.pending || s.note ? `<small>${[s.pending ? 'Pending' : '', esc(s.note)].filter(Boolean).join(' · ')}</small>` : ''}</th>${[paid[i], got, ...(fees ? [fee] : []), got - fee - paid[i]].map((x) => `<td>${cents(x)}</td>`).join('')}</tr>`; };
-    return `<article class="rdoc"><h2 class="rh">${esc(r.name)}</h2><p>${esc([r.set, r.boxes, r.type === 'player' ? 'Player break' : 'Team break', day(r.started)].filter(Boolean).join(' · '))}</p>
+    const head = `<h2 class="rh">${esc(r.name)}</h2><p>${esc([r.set, r.boxes, r.type === 'player' ? 'Player break' : 'Team break', day(r.started)].filter(Boolean).join(' · '))}</p>`;
+    if (live()) return `<article class="rdoc">${head}<table class="rspots"><thead><tr><th scope="col">Spot</th><th scope="col">Sold for</th></tr></thead><tbody>${sold.map(({ s }) => `<tr><th scope="row">${esc(s.name)}</th><td>${cents(s.price)}</td></tr>`).join('')}</tbody></table></article>`;
+    return `<article class="rdoc">${head}
       <table class="rsheet"><tbody>${line(`Sales${count(sold)}${t.waiting ? ` <small>${usd(t.pending)} pending</small>` : ''}`, t.collected)}${line('Costs', -t.spent)}${fees ? line(`Fees <small>${p.fee}%</small>`, -t.fees) : ''}${left.length ? line(`Unsold${count(left)}`, -t.unsold) : ''}${line('Profit', profit, 'rtotal')}${p && p.goal ? line('Target profit', p.goal, 'rgoal') : ''}</tbody></table>
       <table class="rspots"><thead><tr>${['Spot', 'Cost', 'Sold for', ...(fees ? ['Fees'] : []), 'Profit'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead>${sold.length ? `<tbody>${sold.map(spotRow).join('')}</tbody>` : ''}${left.length ? `<tbody class="rleft"><tr><th scope="colgroup" colspan="${fees ? 5 : 4}">Unsold</th></tr>${left.map(spotRow).join('')}</tbody>` : ''}
       <tfoot><tr class="rsum"><th scope="row">Total</th>${[t.spent + t.unsold, t.collected, ...(fees ? [t.fees] : []), profit].map((x) => `<td>${cents(x)}</td>`).join('')}</tr></tfoot></table>${out.length ? `<section class="rout"><h3>Removed <small>${plural(out.length, 'spot')}</small></h3><ul>${out.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}</article>`;
@@ -423,7 +434,7 @@
     // The new spots are left selected, ready for a price.
     if (is('#rout')) { const got = takeOut(r, [...ui.who]); clearSel(); ui.sel = new Set(got); ui.open.clear(); commit(); host.toast(got.length === 1 ? `${r.spots[got[0]].name} · 1 spot` : `${got.length} spots`); show(got[0]); focus('#rprice'); return true; }
     if (is('#rjoin')) { const homes = giveBack(r, [...ui.sel]); clearSel(); ui.open.clear(); if (window.Whatnot) Whatnot.forget(); commit(); host.toast(`Back in ${homes.map((i) => r.spots[i].name).join(', ')}`); show(homes[0]); focus(`[data-rpick="${homes[0]}"]`); return true; }
-    if (is('[data-rrow]')) { const i = Number(is('[data-rrow]').dataset.rrow); ui.row = ui.row === i ? null : i; redraw(); if (ui.row == null) focus(`[data-rrow="${i}"]`); else { const n = $('#rnotein'); n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); } return true; }
+    if (is('[data-rrow]')) { const i = Number(is('[data-rrow]').dataset.rrow); ui.row = ui.row === i ? null : i; redraw(); if (ui.row == null) focus(`[data-rrow="${i}"]`); else { const n = $('#rnotein') || $('#rsoldfor'); n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); } return true; }
     if (is('#rback')) { putBack(r, [ui.row]); ui.row = null; commit(); focus('#q'); return true; }
     // The spot moves to the other list, still open.
     if (is('#rpend')) { const wait = !r.spots[ui.row].pending; for (const i of bundleOf(r, ui.row)) if (wait) r.spots[i].pending = true; else delete r.spots[i].pending; commit(); focus('#rpend'); return true; }
@@ -478,6 +489,7 @@
   const STYLES = `
   .toolbar[hidden], .summary[hidden] { display: none !important; }
   .rprice { width: 88px; height: 44px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; }
+  .rmoney[hidden] { display: none; } .rmoney[hidden] ~ .rsync[hidden] + .rsold, .rmoney[hidden] + .rsync { border-radius: 8px; overflow: hidden; } .rmoney[hidden] + .rsync:not([hidden]) { border-radius: 8px 8px 0 0; }
   .racts { flex: none; } .bchip { white-space: nowrap; } .toolbar.running .ewhat { flex: 1 1 auto; } .toolbar.running .ewhat small { line-height: 1.25; }
   .rfor { display: inline-flex; align-items: center; gap: 8px; flex: none; }
   .rfee { display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 44px; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; } .redit .rfee { margin: 4px 0 0; color: var(--ink); display: flex; } .redit .rfee input { width: 22px; min-height: 0; height: 22px; padding: 0; }
@@ -553,5 +565,5 @@
   // Those of the run shown. A finished one has none.
   function forSale() { const r = active(); if (!r || r.finished) return []; const c = costsOf(r); return openOf(r).map((i) => [r.spots[i].name, ask(c[i]), r.spots[i].players.map(([n]) => n)]); }
 
-  window.Runs = { askDelete, mount, ready: () => !!host, forSale, ask, sellAt, putBack, commit, active, spot, pick, start, get, unsold, all: () => own().list, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
+  window.Runs = { askDelete, closeSide, mount, ready: () => !!host, forSale, ask, sellAt, putBack, commit, active, spot, pick, start, get, unsold, all: () => own().list, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
 })();
