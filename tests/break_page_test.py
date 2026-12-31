@@ -667,6 +667,63 @@ def test_pending(browser, base):
     pg.context.close()
 
 
+def test_streamer(browser, base):
+    """Streamer mode: asking and sold prices only, in one window."""
+    pg = open_page(browser, base, stand_ins(), w=1280); new_break(pg, "On air", ("Prizm Black Hobby", 6, 150))
+    check("streamer: a break being set up has no button", not pg.locator("#stream").is_visible())
+    pg.click("#bedit"); pg.fill("#goal", "180"); pg.fill("#fee", "11.5"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
+    spots = lambda: json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]["spots"]
+    s = spots(); n = len(s); big = max(range(n), key=lambda i: len(s[i]["players"])); a, b, c = [i for i in range(n) if i != big][:3]
+    sell(pg, a, 61); sell(pg, b, 47); pg.locator("#rsold .rrow", has_text=s[b]["name"]).click(); pg.fill("#rnotein", "Secret buyer"); pg.click("#rpend"); pg.click("#rdone")
+    pg.locator(f'[data-rpick="{c}"]').check(); pg.click("#rrem")
+    b2 = pg.locator("#stream"); tall = lambda: pg.evaluate("document.documentElement.scrollHeight")
+    check("streamer: the button is in the footer while a break sells, 44px and named", b2.is_visible() and b2.get_attribute("aria-label") == "Streamer mode" and b2.get_attribute("aria-pressed") == "false" and b2.bounding_box()["width"] == 44)
+    ask = lambda i: math.floor(s[i]["base"] * 1.2 + 0.5); text = lambda: " ".join(pg.inner_text("body").split()) + " " + " ".join(pg.locator("[aria-label]").evaluate_all("(x) => x.map((y) => y.getAttribute('aria-label'))"))
+    def private(where, also=()):
+        """Words and amounts that only the seller sees."""
+        t = text(); bad = [w for w in ("Target", "Break even", "over", "under", "Secret", "unsold", "Pending", "pending", "Profit", "Costs", "collected", *also) if re.search(rf"(?<![A-Za-z]){re.escape(w)}(?![A-Za-z])", t, re.I)]
+        bad += [f"${x['base']}" for i, x in enumerate(s) if re.search(rf"\${x['base']}(?![\d.,])", t) and x["base"] not in [ask(k) for k in range(n)] + [61, 47]]
+        check(f"streamer: {where} has nothing private ({bad})", not bad)
+    b2.click(); check("streamer: pressed, and in focus", b2.get_attribute("aria-pressed") == "true" and pg.evaluate("document.activeElement.id") == "stream")
+    private("a break being sold", ("$1,220", "$1,017")); check("streamer: the cards have the price alone", "asking" not in pg.inner_text("#list").lower())
+    heads = [" ".join(x.split()) for x in pg.locator("#rsold h2").all_text_contents()]; rows = [" ".join(x.split()) for x in pg.locator("#rsold .rrow").all_inner_texts()]
+    check(f"streamer: one Sold list, latest first, with prices ({heads}, {rows})", heads == ["Sold 2 spots"] and rows == [f"{s[b]['name']} $47", f"{s[a]['name']} $61"])
+    check("streamer: Duplicate and New break are away, Export and Delete stay", [pg.locator(x).is_visible() for x in ("#bcopy", "#bnew", "#bexport", "#bdelete")] == [False, False, True, True])
+    check("streamer: sorted by Asking", "Asking" in pg.inner_text("#viewbar"))
+    pg.locator(f'#list [data-toggle="r{big}"]').first.click(); parts = dollars(pg.inner_text("#list .tpanel"))
+    check(f"streamer: the players' prices add up to the spot's ({parts}, {ask(big)})", len(parts) == len(s[big]["players"]) and abs(sum(parts) - ask(big)) < 0.01)
+    pg.locator("#list .tpanel [data-rwho]").first.check(); check("streamer: a player selected has an asking price", pg.inner_text("#rsel .ewhat small") == f"Asking ${parts[0]:g}"); private("a spot opened, with a player selected"); pg.click("#rclear")
+    pg.locator("#list .tpanel .vopen, #list .tpanel h3 button").first.click(); pg.wait_for_selector("#gv"); private("a spot's page"); pg.click("#gv .back") if pg.locator("#gv .back").is_visible() else pg.go_back(); pg.wait_for_selector("#rfinish")
+
+    # Selling, and what's in the Sold list, work as before.
+    pg.locator(f'[data-rpick="{big}"]').check(); private("a spot selected"); pg.fill("#rprice", "90"); pg.click("#rsell"); check("streamer: a spot is sold", spots()[big]["price"] == 90)
+    pg.locator("#rsold .rrow", has_text=s[b]["name"]).click(); check("streamer: a sale opens on its price, without its note", pg.evaluate("document.activeElement.id") == "rsoldfor" and pg.locator("#rnotein").count() == 0 and pg.text_content("#rpend") == "Paid")
+    pg.fill("#rsoldfor", "50"); pg.click("#rdone"); check("streamer: its price is changed, and the note kept", spots()[b]["price"] == 50 and spots()[b]["note"] == "Secret buyer")
+
+    # The mode is this window's.
+    other = pg.context.new_page(); other.route("**/api/docs/**", lambda r: r.abort()); other.route("**/fonts.g*/**", lambda r: r.abort()); other.goto(pg.url); other.wait_for_selector("#rfinish")
+    check("streamer: another window has every number", other.get_attribute("#stream", "aria-pressed") == "false" and "Target" in other.inner_text("#rmoney") and "Secret buyer" in other.inner_text("#rsold")); other.close()
+    pg.reload(); pg.wait_for_selector("#rfinish"); check("streamer: kept after a reload", pg.get_attribute("#stream", "aria-pressed") == "true"); private("a reloaded page", ("$1,220", "$1,017"))
+    for w in (320, 390, 1280):
+        pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(80); box = b2.bounding_box()
+        check(f"streamer: fits at {w}px", pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and box["x"] + box["width"] <= w)
+
+    # The lists, and a finished break.
+    pg.click("#row-breaks"); pg.wait_for_selector("#blists table"); private("the Active list", ("Total", "$1,220")); check("streamer: the list has how many are sold", f"3 of {n} sold" in pg.inner_text("#blists") and pg.locator("#bimport, .bprog").count() == 0)
+    pg.locator("#blists tbody th button").click(); pg.wait_for_selector("#rfinish"); pg.click("#rfinish"); pg.click("#rfinishyes") if pg.locator("#rfinishyes").count() else None; pg.wait_for_selector(".rdoc")
+    private("a finished break", ("Fees", "Total", "Cost")); check("streamer: a finished break has its sold spots and prices", sorted(dollars(pg.inner_text(".rdoc table"))) == [50, 61, 90])
+    pg.click("#stream"); check("streamer: off, the record is whole", "Profit" in pg.inner_text(".rdoc") and pg.locator("#bnew").is_visible() and pg.locator("#bcopy").is_visible())
+
+    # A break being set up gives way to the list, which leaves it out.
+    new_break(pg, "Next week", ("Prizm Black Hobby", 1, 100)); pg.click("#row-breaks"); pg.wait_for_selector("#blists table"); pg.click("#stream"); check("streamer: breaks being set up aren't listed", "Next week" not in pg.inner_text("main") and "0 breaks" in pg.inner_text("#blists"))
+    pg.reload(); pg.wait_for_selector("#stream:visible"); check("streamer: after a reload too", "Next week" not in pg.inner_text("body") and pg.locator("#blists").is_visible())
+    pg.click("#stream"); check("streamer: and are back when it's off", "Next week" in pg.inner_text("#blists"))
+
+    # A player break's table.
+    pg.click("#bnew"); pg.click('[data-btype="player"]'); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "180"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); pg.click("#stream")
+    heads = [x.strip() for x in pg.locator("#list thead th").all_inner_texts()]; cells = pg.locator("#list tbody tr").first.locator("td, th").count(); check(f"streamer: a player break has its asking prices alone ({heads}, {cells})", [x.lower() for x in heads] == ["spot", "players", "asking"] and cells == 4 and "target" not in pg.inner_text("main").lower()); pg.context.close()
+
+
 def test_own_spot(browser, base):
     """Players taken out of a spot while the break sells."""
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "100"); pg.fill("#fee", "10"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
@@ -1358,7 +1415,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10, "test_index_sync": 11, "test_spot_count": 11, "test_pending": 11, "test_two_tabs": 11, "test_side_by_side": 11}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10, "test_index_sync": 11, "test_spot_count": 11, "test_pending": 11, "test_streamer": 11, "test_two_tabs": 11, "test_side_by_side": 11}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -1369,7 +1426,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_spot_count, test_bundle, test_pending, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_spot_count, test_bundle, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

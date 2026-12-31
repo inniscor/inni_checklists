@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <!-- The standalone Break page (owner, Dec 23): a prototype outside Grist, for breaks that mix sets. Its own files: lib/channel.js
      (dev or live, and the saved data of each), lib/sets.js (every set, joined), lib/breaks.js (saved breaks), lib/runs.js (breaks
-     being sold) and lib/breaknav.js (the header, its menus, and the Active and Finished lists). What it shares with the checklists
+     being sold), lib/streamer.js (streamer mode) and lib/breaknav.js (the header, its menus, and the Active and Finished lists). What it shares with the checklists
      is in shared/, which has versions of its own. Everything is kept in this browser. Changes are made in break/dev/; a release
      copies it to the next numbered folder. The "../../" below is moved up a level where the live copy is made. -->
 <script src="lib/channel.js"></script>
@@ -37,6 +37,7 @@
 <script src="../../nav/dev/nav.js"></script>
 <script src="../../shared/dev/view.js"></script>
 <script src="lib/breaks.js"></script>
+<script src="lib/streamer.js"></script>
 <script src="lib/runs.js"></script>
 <script src="lib/breaknav.js"></script>
 <script src="lib/whatnot.js"></script>
@@ -217,7 +218,7 @@
   </div><aside class="rside" id="rside" aria-label="Break so far" hidden><div class="rmoney" id="rmoney" role="group" aria-label="Money"></div><div class="rsync" id="rsync" role="group" aria-label="Whatnot" hidden><div id="wnhead"></div><div id="wnlist"></div></div><div class="rsold" id="rsold"></div></aside></div>
   <div id="blists" hidden></div>
   </div>
-  <footer class="foot" id="foot" hidden><button class="btn ghost totop"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to top</button></footer>
+  <footer class="pfoot"><div class="foot" id="foot" hidden><button class="btn ghost totop"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to top</button></div><button class="stream" id="stream" aria-label="Streamer mode" title="Streamer mode" aria-pressed="false" hidden></button></footer>
 </main>
 <button class="fab totop" id="fab" aria-label="Back to top"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Top</span></button>
 <div class="toast" id="toast" role="status"></div>
@@ -239,7 +240,7 @@
   const GROUPS = () => [running() ? Runs.active().type : Breaks.type()];
   // Spots sort by Target or A–Z, so their ranks always follow their costs; a saved Autos or Cards sort from the
   // Breakdown shows here as Target.
-  const SORTS = ['name', 'value'], sortBy = () => View.sort(SORTS), offered = () => ({ groups: GROUPS(), sorts: SORTS, labels: { value: 'Target' } });
+  const SORTS = ['name', 'value'], sortBy = () => View.sort(SORTS), offered = () => ({ groups: GROUPS(), sorts: SORTS, labels: { value: running() && Streamer.on() ? 'Asking' : 'Target' } });
 
   // ---------- data ----------
   const D = {};
@@ -326,6 +327,7 @@
       changed: () => { redrawBreakbar(); render(); },
       imported: () => { BreakNav.setPage(null); Runs.pick(null); },
     });
+    Streamer.mount({ changed: () => { Runs.closeSide(); if (BreakNav.page() || running()) renderBreakbar(); render(); } });
     Runs.mount({ doc: () => DOC, toast, removed: Breaks.removed, changed: () => { renderBreakbar(); render(); } });
     BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, remove: askDelete, spotCount, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
       docs: () => running() ? runDocs() : Breaks.docs(), failed: failedHtml,
@@ -968,6 +970,7 @@
     if (BreakNav.settle()) return;
     // Edit mode is always on the break itself.
     if (editing()) BreakNav.setPage(null);
+    Streamer.render(!editing() && (!!BreakNav.page() || running()));
     if (BreakNav.page()) { $('#rcols').hidden = true; BreakNav.render(); updateScroll(); Steps.sync(); return; }
     renderBreak();
     BreakNav.render(); updateScroll();
@@ -1174,7 +1177,9 @@
       if (S.open.size && !e.target.closest('.tcard.open, .tpanel')) closeTeam();
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open.size && !GroupView.isOpen() && !MyTeams.isOpen() && !Nav.menuOpen()) closeTeam(); });
-    const scrolled = View.mountScroll({ toolbar: $('#toolbar'), foot: $('#foot'), fab: $('#fab'),
+    // The footer is as tall without Back to top as with it (lib/streamer.js), so it counts for nothing in the page's length.
+    const foot = $('#foot'), footer = { get hidden() { return foot.hidden; }, set hidden(x) { foot.hidden = x; }, offsetHeight: 0, getBoundingClientRect: () => foot.getBoundingClientRect(), querySelector: (q) => foot.querySelector(q) };
+    const scrolled = View.mountScroll({ toolbar: $('#toolbar'), foot: footer, fab: $('#fab'),
       top: () => [...document.querySelectorAll('.tab[aria-selected="true"]')].find((t) => t.offsetParent) || $('#q') });
     updateScroll = () => { scrolled(); placeBars(); };
     window.addEventListener('scroll', placeBars, { passive: true });
