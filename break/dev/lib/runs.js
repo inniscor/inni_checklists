@@ -147,14 +147,14 @@
   const feeOf = (r, s) => r.plan && !s.free ? Math.round(s.price * r.plan.fee) / 100 : 0;
   // What a sold spot had to bring in: its target, or that without the fees for a sale with none. Whole dollars.
   const goalOf = (r, s, target) => s.free && r.plan ? Math.round(target * (1 - r.plan.fee / 100)) : target;
-  // collected: every sale: those paid for (received) and those pending, of which there are waiting. over: how far the prices of
-  // the spots paid for are from what they had to bring in. fill: the sales as a part of the bar, whose lines have the fees in
+  // collected: every sale: those paid for (received) and those pending, of which there are waiting. over: how far the sold
+  // spots' prices are from what they had to bring in. fill: the sales as a part of the bar, whose lines have the fees in
   // them, so a sale with no fees goes further; got and wait are its paid and pending parts. spent and unsold: what the sold
   // spots and the others cost.
   function totals(r) {
     const c = costsOf(r), paid = paidOf(r, c), sum = (st, f) => r.spots.reduce((a, s, i) => a + (s.state === st ? f(s, i) : 0), 0);
     const price = r.spots.reduce((a, s) => a + s.base, 0), collected = sum('sold', (s) => s.price), long = (s) => s.free && r.plan ? s.price / (1 - r.plan.fee / 100) : s.price;
-    return { price, even: r.plan && r.plan.goal ? evenOf(r.plan) : null, collected, received: sum('sold', (s) => s.pending ? 0 : s.price), fill: sum('sold', long), got: sum('sold', (s) => s.pending ? 0 : long(s)), wait: sum('sold', (s) => s.pending ? long(s) : 0), pending: sum('sold', (s) => s.pending ? s.price : 0), waiting: r.spots.filter((s) => s.pending).length, over: sum('sold', (s, i) => s.pending ? 0 : s.price - goalOf(r, s, c[i])), fees: sum('sold', (s) => feeOf(r, s)), spent: sum('sold', (s, i) => paid[i]), unsold: sum('open', (s, i) => paid[i]) + sum('kept', (s, i) => paid[i]),
+    return { price, even: r.plan && r.plan.goal ? evenOf(r.plan) : null, collected, received: sum('sold', (s) => s.pending ? 0 : s.price), fill: sum('sold', long), got: sum('sold', (s) => s.pending ? 0 : long(s)), wait: sum('sold', (s) => s.pending ? long(s) : 0), pending: sum('sold', (s) => s.pending ? s.price : 0), waiting: r.spots.filter((s) => s.pending).length, over: collected - sum('sold', (s, i) => goalOf(r, s, c[i])), fees: sum('sold', (s) => feeOf(r, s)), spent: sum('sold', (s, i) => paid[i]), unsold: sum('open', (s, i) => paid[i]) + sum('kept', (s, i) => paid[i]),
       sold: r.spots.filter((s) => s.state === 'sold').length, open: openOf(r).length, of: r.spots.filter((s) => s.state !== 'spread').length };
   }
   // "$43 under", "$4 over" or "On target".
@@ -294,7 +294,7 @@
   function moneyHtml(r, t) {
     const { full, at } = barOf(t);
     const mark = (k, l, x) => `<i class="rline ${k}" style="left:${at(x)}"></i><span class="rlab ${k}${x < full / 2 ? ' start' : ''}" style="left:${at(x)}">${l} ${usd(Math.round(x))}</span>`;
-    return `<div class="rbig"><small>Collected</small><b>${usd(t.received)}</b>${t.sold > t.waiting ? `<span>${gap(t.over)}</span>` : ''}</div>
+    return `<div class="rbig"><small class="vh">Sales</small><b>${usd(t.collected)}</b>${t.sold ? `<span>${gap(t.over)}</span>` : ''}</div>
       <div class="rprog"><div class="rfill"><i class="got" style="width:${at(t.got)}"></i>${t.waiting ? `<i class="wait" style="width:${at(t.wait)}"></i>` : ''}</div>${t.even != null ? mark('even', 'Break even', t.even) : ''}${mark('goal', goalName(r), t.price)}</div>`;
   }
   function renderSide(r, c, view) {
@@ -490,15 +490,15 @@
   .tfig .rask { margin: 0 auto 0 8px; font-size: 13px; color: var(--muted); }
   /* The money and the sold list. Beside the spots on a wide screen; on a narrow one the money comes first and the list last. */
   .rmoney, .rsold { background: var(--surface); } .rmoney { padding: 16px 16px 12px; border-radius: 8px 8px 0 0; } .rsold { border-radius: 0 0 8px 8px; overflow: hidden; }
-  .rbig { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; } .rbig span { font-size: 17px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; } .rbig small { flex: 0 0 100%; font-size: 13px; color: var(--muted); } .rbig b { font: 800 46px/1 var(--cond); font-variant-numeric: tabular-nums; }
+  .rbig { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; } .rbig span { font-size: 17px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; } .rbig b { font: 800 46px/1 var(--cond); font-variant-numeric: tabular-nums; }
   .rprog { position: relative; height: 58px; margin-top: 10px; } .rfill { position: absolute; left: 0; right: 0; top: 22px; display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: var(--line); } .got { background: var(--sold); }
-  /* What's pending is striped, on the bar and over its list. */
-  .wait { background: repeating-linear-gradient(135deg, var(--sold) 0 6px, #7CC4A6 6px 12px); }
+  /* What's pending is striped, on the bar and over its list, where a solid band behind the text covers the middle. */
+  .wait { --stripes: repeating-linear-gradient(135deg, var(--sold) 0 6px, #7CC4A6 6px 12px); background: var(--stripes); }
   /* Two lines on the bar. Break even is labeled above it and the target below, so the labels never meet. */
   .rline { position: absolute; top: 18px; width: 3px; height: 22px; margin-left: -1.5px; background: var(--ink); } .rline.goal { background: var(--accent); }
   .rlab { position: absolute; top: 0; transform: translateX(-100%); padding-left: 0; font-size: 13px; line-height: 17px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; } .rlab.start { transform: none; } .rlab.goal { top: 41px; color: var(--accent); }
   .rmore { width: 100%; display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 16px; border: 0; border-top: 1px solid #EFEDE8; background: none; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; } .rmore .chev { transform: rotate(90deg); } .rmore[aria-expanded="true"] .chev { transform: rotate(-90deg); }
-  .rsold h2.wait { background: repeating-linear-gradient(135deg, var(--sold) 0 10px, #0B5A40 10px 20px); }
+  .rsold h2.wait { padding-block: 14px; background: linear-gradient(var(--sold), var(--sold)) center / 100% calc(100% - 16px) no-repeat, var(--stripes); }
   .rsold h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 9px 16px; background: var(--sold); color: #fff; font: 800 22px var(--cond); text-transform: uppercase; letter-spacing: .04em; } .rsold h2 small { font: 500 14px var(--body); text-transform: none; letter-spacing: 0; white-space: nowrap; } .rsold h2 b { margin-left: auto; font: inherit; letter-spacing: 0; }
   .rsold h3 { margin: 0; padding: 14px 16px 4px; font-size: 13px; font-weight: 700; color: var(--muted); } .rsold ul { margin: 0; padding: 0; list-style: none; } .rsold li + li { border-top: 1px solid #EFEDE8; }
   .rrow { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 16px; border: 0; background: none; text-align: left; font-size: 15px; color: var(--ink); cursor: pointer; } .rrow:hover { background: #FAF9F6; } .rrow > i { flex: none; width: 6px; height: 26px; border-radius: 3px; } .rrow > span { flex: 1; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; } .rrow span b { font-weight: 600; } .rrow small { display: block; font-size: 13px; color: var(--muted); } .rrow small.rnotet { color: var(--ink); } .rv { font-variant-numeric: tabular-nums; }
