@@ -4,6 +4,8 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+## v10 — 2026-12-30
+
 - **Players can get spots of their own while a break sells** (#224). Open a spot, tick the players, and press Own spot, or Spot for each. The spot's target is split between them and the rest, and every other price stays the same. The rest is "Washington Spirit - Others", or the name of the one player left. The new spots are left selected, to sell. **Put back,** with one selected, returns her to the spot she came from while both are for sale.
 
 ## v9 — 2026-12-30

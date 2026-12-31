@@ -579,6 +579,11 @@ def test_own_spot(browser, base):
     check(f"own spot: Put back returns her ({back[i]['name']})", len(back) == len(first) and back[i]["name"] == team["name"] and back[i]["base"] == team["base"] and sorted(p[0] for p in back[i]["players"]) == sorted(names) and "whole" not in back[i])
     open_(); who(*range(len(names))); check("own spot: Spot for each, for several", pg.text_content("#rout") == "Spot for each"); pg.click("#rout"); s = spots()
     check("own spot: every player picked leaves a spot for each and no Others", len(s) == len(first) + len(names) - 1 and sorted(x["name"] for x in [s[i], *s[len(first):]]) == sorted(names) and sum(x["base"] for x in s) == total and pg.locator("[data-rpick]:checked").count() == len(names))
+    fits = """() => { const b = document.querySelector('#toolbar').getBoundingClientRect(), l = [...document.querySelectorAll('#rsel > *')].map((x) => x.getBoundingClientRect());
+        return document.querySelector('#rsel .ewhat').clientWidth > 90 && l.every((x, i) => x.left >= b.left && x.right <= b.right && l.slice(i + 1).every((y) => x.right <= y.left + 1 || y.right <= x.left + 1 || x.bottom <= y.top + 1 || y.bottom <= x.top + 1)); }"""
+    pg.locator(f'[data-rpick="{i}"]').uncheck(); check("own spot: Put back is there with Bundle", pg.is_visible("#rjoin") and pg.is_visible("#rbundle"))
+    for w in (1280, 1100, 1001, 920, 768, 620, 320):
+        pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(60); check(f"own spot: with several selected, the bar has room for it all at {w}px", pg.evaluate(fits))
     pg.set_viewport_size({"width": 320, "height": 800}); check("own spot: the bar fits a phone", pg.evaluate("document.documentElement.scrollWidth <= innerWidth"))
     pg.click("#rclear"); kids = list(range(len(first), len(s)))
     for k in kids[:1]: pg.locator(f'[data-rpick="{k}"]').check()
