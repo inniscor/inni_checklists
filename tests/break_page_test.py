@@ -39,11 +39,14 @@ LOADS = wt.versions.entry(FOLDER)
 GEAR = "id: 'custbtn'" in (wt.ROOT / FOLDER / "index.html").read_text()
 BRAND = "Nav.pageTitle(" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()
 # Whether what acts on the break is by its name, as icons (from v9). Up to v8 it's in the menu under the name.
-ICONS = 'id="bspots"' in (wt.ROOT / FOLDER / "index.html").read_text()
+PLAIN = "canDuplicate" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()  # after v10: shorter wording, Duplicate is a button and Copy spots an icon
+ICONS = PLAIN or 'id="bspots"' in (wt.ROOT / FOLDER / "index.html").read_text()
 DEV_TITLE = " (dev)" if FOLDER == "break/dev" else ""
 ROW = "row: { on:" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()
 # A page's text, apart from which version of a part it loads and from how far up.
 loose = lambda html: re.sub(r"\?v=\w+", "", wt.versions.LOADS.sub(r"\1\3/", html))
+# What a list says of a break's sales: the amount, followed by "collected" up to v10.
+MONEY = lambda x: x if PLAIN else f"{x} collected"
 results, errors = [], []
 
 
@@ -168,7 +171,7 @@ def test_edit_bars(browser, base):
         pg = open_page(browser, base, stand_ins(), w=w); say = lambda x: f"edit bars at {w}px: {x}"
         pg.click("#bnew"); check(say("a new break with nothing in it closes"), label(pg) == "Close"); pg.click("#ecancel"); check(say("Close doesn't ask"), not pg.is_visible("#beditor"))
         pg.click("#bnew"); pg.fill("#bnamein", "Friday"); add_box(pg, "Prizm Black Hobby", 6, 150)
-        check(say("it names the new break, and Delete break"), "New break" in pg.inner_text("#ehwhat") and "Friday" in pg.inner_text("#ehwhat") and label(pg) == "Delete break")
+        check(say("it names the new break, and Delete break"), "New break" in pg.inner_text("#ehwhat") and "Friday" in pg.inner_text("#ehwhat") and label(pg) == ("Delete" if PLAIN else "Delete break"))
         for i in (0, 1): pg.locator("#list [data-selspot]").nth(i).check()
         check(say("the spots' bar has no way out and no Save"), pg.locator("#toolbar :is(#ecancel, #esave)").count() == 0 and pg.is_visible("#toolbar #eadd"))
         pg.evaluate("() => { document.querySelector('#list').style.minHeight = '2000px'; scrollTo(0, 1500); }"); pg.wait_for_timeout(150)
@@ -197,7 +200,7 @@ def test_icons(browser, base):
         new_break(pg, "Saturday", ("Prizm Black Hobby", 1, 100)); new_break(pg, "Friday", ("Prizm Black Hobby", 6, 150))
         pg.click("#bmenu"); got = MENU_KEYS(pg)[2:]; pg.keyboard.press("Escape")
         check(say(f"the menu under the name only goes places ({got})"), got == ["active", "finished"] + (["new"] if phone else []))
-        check(say(f"being set up ({buttons()}, {icons()})"), buttons() == ["Copy spots", "Edit break", "Start break"] and icons() == ["Duplicate", "Export", "Delete break"] and fits())
+        check(say(f"being set up ({buttons()}, {icons()})"), buttons() == (["Duplicate", "Edit", "Start"] if PLAIN else ["Copy spots", "Edit break", "Start break"]) and icons() == ["Copy spots" if PLAIN else "Duplicate", "Export", "Delete" if PLAIN else "Delete break"] and fits())
         pg.focus("#bcopy"); pg.keyboard.press("Enter"); check(say("Duplicate opens a copy, and an edit has no icons"), pg.input_value("#bnamein") == "Friday copy" and icons() == []); pg.click("#ecancel"); pg.click("#ediscard")
         pg.click("#bedit"); check(say("Delete break isn't in the editor of a saved break"), "Delete" not in pg.inner_text("#beditor") + pg.inner_text("#ehead")); pg.click("#ecancel")
         pg.click("#bdelete"); check(say("Delete break asks, with the focus on Keep"), "Delete this break?" in pg.inner_text("#bsummary") and focus(pg) == "dno")
@@ -206,15 +209,15 @@ def test_icons(browser, base):
         pg.click("#bdelete"); pg.click("#bmenu"); pg.click(".breakmenu .si:has-text('Saturday')"); check(say("opening another break drops the question"), NAMED(pg) == "Saturday" and "Delete this" not in pg.inner_text("#bsummary"))
         pg.click("#bmenu"); pg.click(".breakmenu .si:has-text('Friday')"); check(say("and it's not there on return"), "Delete this" not in pg.inner_text("#bsummary"))
         # A spot's page.
-        pg.locator("#list [data-toggle]").first.click(); pg.locator("[data-gvopen]").first.click(); pg.wait_for_selector("#gvback"); check(say(f"on a spot's page too ({icons()})"), icons() == ["Duplicate", "Export", "Delete break"])
+        pg.locator("#list [data-toggle]").first.click(); pg.locator("[data-gvopen]").first.click(); pg.wait_for_selector("#gvback"); check(say(f"on a spot's page too ({icons()})"), icons() == ["Copy spots" if PLAIN else "Duplicate", "Export", "Delete" if PLAIN else "Delete break"])
         pg.click("#bdelete"); check(say("Delete there goes to the break, and asks"), not pg.is_visible("#gvback") and pg.is_visible("[data-delyes]") and focus(pg) == "dno"); pg.keyboard.press("Enter")
         pg.click("#row-breaks"); check(say("none on the list of breaks"), icons() == []); pg.go_back(); pg.wait_for_selector("#bstart")
         pg.click("#bstart"); pg.wait_for_selector("#rfinish")
-        check(say(f"selling ({buttons()}, {icons()})"), buttons() == ["Copy spots", "Finish break"] and icons() == ["Duplicate", "Export", "Delete run"] and fits())
+        check(say(f"selling ({buttons()}, {icons()})"), buttons() == (["Duplicate", "Finish"] if PLAIN else ["Copy spots", "Finish break"]) and icons() == ["Copy spots" if PLAIN else "Duplicate", "Export", "Delete" if PLAIN else "Delete run"] and fits())
         pg.click("#bdelete"); check(say("Delete run asks, with the focus on Keep"), "Delete this run?" in pg.inner_text("#bsummary") and focus(pg) == "rno")
         pg.keyboard.press("Enter"); check(say("Keep keeps the run"), pg.is_visible("#rfinish") and focus(pg) == "bdelete")
         pg.click("#rfinish"); pg.click("#rfinishyes")
-        check(say(f"finished ({buttons()}, {icons()})"), buttons() == ["Reopen", "Print"] and icons() == ["Duplicate", "Export", "Delete break"] and fits())
+        check(say(f"finished ({buttons()}, {icons()})"), buttons() == (["Duplicate"] if PLAIN else []) + ["Reopen", "Print"] and icons() == ([] if PLAIN else ["Duplicate"]) + ["Export", "Delete" if PLAIN else "Delete break"] and fits())
         pg.click("#rreopen"); pg.click("#bdelete"); pg.click("#rdelyes"); pg.click("#bdelete"); pg.click("[data-delyes]")
         check(say("deleting the run, then the break, leaves the other one"), NAMED(pg) == "Saturday" and focus(pg) == "bmenu" and pg.evaluate("() => Breaks.list().length") == 1)
         pg.click("#bdelete"); pg.click("[data-delyes]"); check(say("and the last one can go too"), pg.evaluate("() => Breaks.list().length") == 0 and focus(pg) == "bnew" and icons() == []); pg.context.close()
@@ -274,7 +277,7 @@ def test_target(browser, base):
     said = [pg.text_content(x) for x in ("#beven", "#btotal2", "#feesum", "#goalsum")]
     check(f"target: break even, the target and the fees ({said})", said == ["$1,017", "$1,220", "$140", "$180"])
     pg.fill("#price", "50"); check("target: Other costs move break even too", pg.text_content("#beven") == "$1,073" and pg.text_content("#btotal2") == "$1,277"); pg.fill("#price", "")
-    pg.click("#esave"); check("target: the summary names the profit and the fees", "Target profit · $180" in pg.text_content("#bsummary") and "Fees 11.5% · $140" in pg.text_content("#bsummary"))
+    pg.click("#esave"); check("target: the summary names the profit and the fees", ("Profit · $180" if PLAIN else "Target profit · $180") in pg.text_content("#bsummary") and "Fees 11.5% · $140" in pg.text_content("#bsummary"))
     copied = open_page(browser, base, stand_ins()); import_code(copied, export_code(pg)); copied.click("#bedit")
     check("target: a code carries the profit apart from Other costs", [copied.input_value(x) for x in ("#price", "#goal", "#fee")] == ["", "180", "11.5"]); copied.context.close()
 
@@ -287,7 +290,7 @@ def test_target(browser, base):
     check(f"run: the bar has a line at break even and one at the target ({lines})", pg.locator(".rline").count() == 2 and abs(lines[0] / lines[1] - even / total) < 0.01 and [x.strip() for x in pg.locator(".rlab").all_text_contents()] == ["Break even $1,017", "Target $1,220"])
     check("run: nothing sold, nothing over or under", pg.text_content("#rsold h2").strip() == "Sold 0 spots$0" and pg.locator(".rbig span").count() == 0)
     card = pg.locator('#list [data-rspot="0"]'); said = card.locator(".ttop").text_content()
-    check(f"run: a card has its target and break even where its players were ({said})", [x.is_visible() for x in card.locator(".ttop .tp").all()] == [True, True] and dollars(said) == [t[0], math.ceil(t[0] * even / total)] and "asking" in card.locator(".tfig").text_content() and "Target" not in card.locator(".tfig").text_content())
+    check(f"run: a card has its target and break even where its players were ({said})", [x.is_visible() for x in card.locator(".ttop .tp").all()] == [True, True] and dollars(said) == [t[0], math.ceil(t[0] * even / total)] and ("asking" in card.locator(".tfig").text_content()) == (not PLAIN) and "Target" not in card.locator(".tfig").text_content())
     card.locator(".tmore").click(); check("run: its players are listed when it's opened", pg.locator("#list .tpanel .pname").count() > 0); pg.locator('#list [data-rspot="0"] .tmore').click()
     sell(pg, 0, t[0] + 4)
     sell(pg, 1, t[1] - 43); sell(pg, 2, t[2])
@@ -300,7 +303,7 @@ def test_target(browser, base):
 
     # Remove takes a spot off the sale, as unsold. It's under the sold ones until it's asked for, and no price moves.
     was = pg.locator("#list .ttop").all_text_contents(); pg.locator('[data-rpick="3"]').check(); pg.click("#rrem")
-    check("unsold: Remove takes the spot off the sale at once", pg.locator('[data-rpick="3"]').count() == 0 and pg.text_content("#rmore").strip() == "1 unsold" and run()["moves"] == [])
+    check("unsold: Remove takes the spot off the sale at once", pg.locator('[data-rpick="3"]').count() == 0 and pg.text_content("#rmore").strip() == ("1 removed" if PLAIN else "1 unsold") and run()["moves"] == [])
     check("unsold: the sold spots are the only ones listed, and the numbers stay", pg.locator("#rsold .rrow").count() == 3 and "$39 under" in pg.text_content(".rbig") and pg.locator("#list .ttop").all_text_contents() == was[1:] and pg.locator(".rfill > *").count() == 1)
     pg.click("#rmore"); own = t[3] * 900 / 1220
     check("unsold: it opens to the spot, at its cost", pg.locator("#rsold .rrow").count() == 4 and abs(dollars(pg.locator("#rsold .rv").last.text_content())[0] - own) <= 1)
@@ -315,10 +318,10 @@ def test_target(browser, base):
     bare = math.floor(t[4] * 0.885 + 0.5); pg.locator('[data-rpick="4"]').check(); pg.fill("#rprice", str(bare + 5)); check("fees: on unless they're cleared", pg.is_checked("#rfee")); pg.locator("#rfee").uncheck()
     check("no fees: the price typed stays, and the target is without the fees", pg.input_value("#rprice") == str(bare + 5) and pg.text_content("#rsel .ewhat small") == f"Target ${bare}")
     fill = lambda: pg.evaluate("document.querySelector('.rfill .got').getBoundingClientRect().width / document.querySelector('.rfill').getBoundingClientRect().width")
-    was = fill(); pg.click("#rsell"); row = pg.locator("#rsold .rrow", has_text="No fees")
+    was = fill(); pg.click("#rsell"); row = pg.locator("#rsold .rrow", has_text="$5 over" if PLAIN else "No fees")
     check("no fees: the sold spot says so, and is $5 over", row.count() == 1 and row.locator(".rv").text_content() == "$5 over" and "$34 under" in pg.text_content(".rbig"))
     check("no fees: it goes further on the bar", abs((fill() - was) / lines[1] - (bare + 5) / 0.885 / total) < 0.01)
-    row.click(); pg.locator("#rsoldfee").check(); check("no fees: it can be changed after the sale", pg.locator("#rsold li.on .rv").text_content() == f"${t[4] - bare - 5} under" and "No fees" not in pg.text_content("#rsold li.on .rrow") and "free" not in run()["spots"][4])
+    row.click(); row = pg.locator("#rsold li.on .rrow"); pg.locator("#rsoldfee").check(); check("no fees: it can be changed after the sale", pg.locator("#rsold li.on .rv").text_content() == f"${t[4] - bare - 5} under" and "No fees" not in pg.text_content("#rsold li.on .rrow") and "free" not in run()["spots"][4])
     pg.locator("#rsoldfee").uncheck(); pg.click("#rdone")
     pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc")
     table = lambda k: pg.evaluate("(k) => [...document.querySelector(k).rows].map((r) => [...r.cells].map((c) => c.innerText.trim()))", k)
@@ -352,7 +355,7 @@ def test_target(browser, base):
     check("before v7: once saved, Other costs stay Other costs", [pg.input_value(x) for x in ("#price", "#goal")] == ["20", "180"]); pg.click("#ecancel")
     pg.click("#row-breaks"); pg.locator("#blists", has_text="Older").get_by_text("Older").first.click(); pg.wait_for_selector("#rfinish")
     check("before v7: a run has the target line only", pg.locator(".rline").count() == 1 and pg.text_content(".rlab") == "Target $600")
-    sell(pg, 0, 90); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); check("before v7: a cost that was spread stays spread", pg.text_content("#rmore").strip() == "1 unsold · 1 removed" and "$200" in pg.text_content("#list")); pg.click("#rfinish"); pg.click("#rfinishyes")
+    sell(pg, 0, 90); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); check("before v7: a cost that was spread stays spread", pg.text_content("#rmore").strip() == ("2 removed" if PLAIN else "1 unsold · 1 removed") and "$200" in pg.text_content("#list")); pg.click("#rfinish"); pg.click("#rfinishyes")
     text = pg.text_content(".rdoc"); check(f"before v7: and its record has the break price as its cost ({text})", "Costs−$200.00" in text and "Unsold 2 spots−$400.00" in text and "Profit−$510.00" in text and "Fees" not in text and pg.locator(".rout li").all_text_contents() == ["Dd"] and "Dd" not in pg.text_content(".rspots")); pg.context.close()
 
     # Without a target profit the spots only have to break even: one line. The labels fit at every width.
@@ -421,7 +424,7 @@ def test_put_back(browser, base):
             moved.append(abs(pg.evaluate(top) - was)); focus.append(pg.evaluate("document.activeElement.matches('[data-putin]')"))
         at = f"{w}px{', at the end of the page' if end else ''}"; check(f"remove at {at}: Put back leaves the next one in the same place ({moved})", max(moved) <= 2 and all(focus) and pg.evaluate("scrollY") > 0)
         y = pg.evaluate("scrollY"); n = pg.get_attribute("[data-putin]", "data-putin"); pg.evaluate("document.querySelector('[data-putin]').click()"); now = pg.evaluate("[scrollY, document.documentElement.scrollHeight - innerHeight]")
-        check(f"remove at {at}: the last one leaves the page where it was ({y}, {now})", abs(now[0] - min(y, now[1])) <= 2 and pg.locator(".bout").count() == 0 and pg.evaluate("document.activeElement.dataset.selspot") == n and pg.text_content("#toast") == f"Put back {n}"); pg.context.close()
+        check(f"remove at {at}: the last one leaves the page where it was ({y}, {now})", abs(now[0] - min(y, now[1])) <= 2 and pg.locator(".bout").count() == 0 and pg.evaluate("document.activeElement.dataset.selspot") == n and pg.text_content("#toast") == f"{'Returned' if PLAIN else 'Put back'} {n}"); pg.context.close()
 
 
 def copied_spots(pg):
@@ -513,7 +516,7 @@ def test_whatnot(browser, base):
     pg.click("#wnlist .rrow:has-text('combo')"); pg.check('#wspots label:has-text("Houston Dash") input'); poll(); pg.check('#wspots label:has-text("West") input')
     check("whatnot: spots ticked for an order stay ticked while it syncs", pg.locator("#wspots :checked").count() == 2); pg.click("#wsold"); a, b = one("Houston Dash"), one("West - Others")
     check(f"whatnot: one order sells both, sharing its price by what they're asking ({asks}, {a['price']}, {b['price']})", a["state"] == b["state"] == "sold" and a["price"] + b["price"] == 100 and abs(a["price"] - 100 * asks["Houston Dash"] / sum(asks.values())) <= 1 and a["at"] == 1.7e12 + 11 * 60000)
-    entry = pg.locator("#rsold .rrow.many"); check(f"whatnot: they're one entry ({entry.all_inner_texts()})", entry.count() == 1 and entry.locator("b:not(.rv)").all_text_contents() == ["West - Others", "Houston Dash"] and "$100 · 2 spots" in entry.text_content() and "combo" not in str(odd()))
+    entry = pg.locator("#rsold .rrow.many"); check(f"whatnot: they're one entry ({entry.all_inner_texts()})", entry.count() == 1 and entry.locator("b:not(.rv)").all_text_contents() == ["West - Others", "Houston Dash"] and ("$100" if PLAIN else "$100 · 2 spots") in entry.text_content() and "combo" not in str(odd()))
     pg.evaluate("() => { const x = JSON.parse(localStorage.getItem('cl:runs')); for (const s of Object.values(x.sets)) for (const r of s.list) for (const p of r.spots) delete p.bundle; localStorage.setItem('cl:runs', JSON.stringify(x)); }")
     pg.reload(); pg.wait_for_selector("#wstop"); poll(); check("whatnot: also when it was saved before there were bundles", pg.locator("#rsold .rrow.many").count() == 1 and "combo" not in str(odd()))
     pg.click("#rsold .rrow.many"); pg.click("#rback"); check("whatnot: undone, both are for sale and the order is unmatched once", one("Houston Dash")["state"] == one("West - Others")["state"] == "open" and str(odd()).count("combo") == 1)
@@ -549,13 +552,13 @@ def test_index_sync(browser, base):
     new_break(pg, "Setup", ("Prizm Black Hobby", 6, 150)); index()
     check("index: with no show to sync, there's no column for it", pg.locator("#blsync").count() == 0 and "Whatnot" not in pg.text_content("#blists")); cell = row("Setup").locator("td").nth(1); pg.wait_for_function("document.querySelector('#blists').textContent.includes(' spots')"); check(f"index: a break being set up is Created, with an empty bar ({cell.text_content()})", cell.text_content() == "Created · 6 spots" and pg.get_attribute(".bprog", "aria-label") == "Collected $0, Break even $900" and pg.locator(".bmark").count() == 1 and pg.locator(".bprog .got").evaluate("(x) => x.getBoundingClientRect().width") == 0)
     pg.click("#bnew"); pg.fill("#bnamein", "Profit"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "100"); pg.fill("#fee", "10"); pg.click("#esave"); index(); look = lambda: row("Profit").locator(".bprog").evaluate("(x) => [x.getAttribute('aria-label'), ...[...x.children].map((c) => c.getAttribute('style'))]"); before = look()
-    row("Profit").locator("th button").click(); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); index(); check(f"index: its lines stay where they are once it starts ({before}, {look()})", len(before) == 4 and look() == before and "$0 collected" in row("Profit").text_content())
+    row("Profit").locator("th button").click(); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); index(); check(f"index: its lines stay where they are once it starts ({before}, {look()})", len(before) == 4 and look() == before and MONEY("$0") in row("Profit").text_content())
     row("Profit").locator("th button").click(); act(pg, "delete"); pg.click("#rdelyes"); act(pg, "delete"); pg.locator("#breakbar .bbtn.dark", has_text="Delete").click(); new_break(pg, "Empty"); index(); check("index: with no price there's a bar and no lines", row("Empty").locator(".bprog").count() == 1 and row("Empty").locator(".bmark").count() == 0)
     for name, show in (("One", "S1"), ("Two", "S2")):
         new_break(pg, name, ("Prizm Black Hobby", 6, 150)); pg.click("#bstart"); pg.wait_for_selector("#wshow:not([disabled])"); pg.select_option("#wshow", show); pg.wait_for_function("document.querySelector('#wnhead').textContent.includes('Synced')")
     new_break(pg, "By hand", ("Prizm Black Hobby", 6, 150)); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); sell(pg, 0, 300)
     index(); bar = lambda name, p=pg: p.evaluate("(r) => { const b = r.querySelector('.bprog').getBoundingClientRect(), g = r.querySelector('.got').getBoundingClientRect(); return [Math.round(100 * g.width / b.width), r.querySelector('.bprog').getAttribute('aria-label')]; }", row(name, p).element_handle())
-    check(f"index: a run's sales are on its bar, against its target ({bar('By hand')})", bar("By hand") == [round(100 * 300 / (900 / 0.94)), "Collected $300, Break even $900"] and "$300 collected" in row("By hand").text_content() and "1 of 6 sold" in row("By hand").text_content())
+    check(f"index: a run's sales are on its bar, against its target ({bar('By hand')})", bar("By hand") == [round(100 * 300 / (900 / 0.94)), "Collected $300, Break even $900"] and MONEY("$300") in row("By hand").text_content() and "1 of 6 sold" in row("By hand").text_content())
     check("index: only runs with a show have Sync", [pg.locator("#blists tbody tr", has_text=n).locator("[data-sync]").count() for n in ("One", "Two", "By hand", "Setup")] == [1, 1, 0, 0])
 
     # Nothing is asked by itself.
@@ -564,7 +567,7 @@ def test_index_sync(browser, base):
     check("index: sales aren't asked for by themselves", len(asked()) == n and pg.evaluate("wn.asked.slice(%d).every((x) => x[0] === 'hello')" % was))
     row("One").locator("[data-sync]").click(); settled(); pg.wait_for_timeout(50)
     gotham = lambda name: next(s for s in runs()[name]["spots"] if s["name"] == "Gotham FC")
-    check(f"index: Sync asks for that run's show alone, and sells ({asked()[n:]})", asked()[n:] == ["S1"] and gotham("One")["price"] == 210 and gotham("Two")["state"] == "open" and "$210 collected" in row("One").text_content() and bar("One")[1].startswith("Collected $210"))
+    check(f"index: Sync asks for that run's show alone, and sells ({asked()[n:]})", asked()[n:] == ["S1"] and gotham("One")["price"] == 210 and gotham("Two")["state"] == "open" and MONEY("$210") in row("One").text_content() and bar("One")[1].startswith("Collected $210"))
     check(f"index: it says when, and stays where it is ({row('One').locator('.bsync').text_content()})", re.search(r"Synced \d+:\d\d [AP]M", row("One").text_content()) is not None and pg.evaluate("document.activeElement.dataset.sync") == runs()["One"]["id"] and pg.is_visible("#blists") and "Gotham FC · $210" in pg.text_content("#toast"))
     order(2, "Slab", 40); n = len(asked()); pg.click("#blsync"); settled(); pg.wait_for_timeout(50)
     check(f"index: Sync all asks for each once ({asked()[n:]})", sorted(asked()[n:]) == ["S1", "S2"] and gotham("Two")["price"] == 210 and pg.evaluate("document.activeElement.id") == "blsync")
@@ -573,8 +576,8 @@ def test_index_sync(browser, base):
     # In step with the break, in this tab and another.
     pg.evaluate("wn.orders = []"); order(3, "Mixer - Houston Dash", 90); n = len(asked()); row("One").locator("th button").click(); pg.wait_for_function("document.querySelector('#rsold').textContent.includes('Houston Dash')")
     check("index: the break opened syncs by itself, at once", asked()[n:] == ["S1"] and "$300" in pg.text_content(".rbig"))
-    other = open_page(browser, base, data, keep=ctx); index(other); other.wait_for_timeout(100); was = asked(other); check("index: the same sales in another tab", "$300 collected" in row("One", other).text_content() and "Synced" in row("One", other).text_content())
-    i = next(k for k, s in enumerate(runs()["One"]["spots"]) if s["name"] == "Washington Spirit"); sell(pg, i, 100); other.wait_for_function("document.querySelector('#blists').textContent.includes('$400 collected')"); check("index: a sale made there shows here", asked(other) == was); other.close()
+    other = open_page(browser, base, data, keep=ctx); index(other); other.wait_for_timeout(100); was = asked(other); check("index: the same sales in another tab", MONEY("$300") in row("One", other).text_content() and "Synced" in row("One", other).text_content())
+    i = next(k for k, s in enumerate(runs()["One"]["spots"]) if s["name"] == "Washington Spirit"); sell(pg, i, 100); other.wait_for_function("(x) => document.querySelector('#blists').textContent.includes(x)", arg=MONEY("$400")); check("index: a sale made there shows here", asked(other) == was); other.close()
 
     # A break that isn't open in either window is synced from one, while the other sells.
     beside = open_page(browser, base, data, keep=ctx); open_break(beside, "By hand"); beside.wait_for_selector("#rfinish"); beside.locator('[data-rpick="1"]').check(); beside.fill("#rprice", "77")
@@ -626,13 +629,13 @@ def test_bundle(browser, base):
     asks = [int(re.sub(r"\D", "", x)) for x in pg.locator(".tfig b").all_text_contents()]; base_ = [s["base"] for s in spots()]
     pick(0); check("bundle: not offered for one spot", pg.locator("#rbundle").count() == 0); pick(2); check("bundle: offered for two", pg.text_content("#rbundle") == "Bundle")
     pg.fill("#rprice", "300"); pg.click("#rbundle"); s = spots(); under = base_[0] + base_[2] - 300
-    check(f"bundle: one entry, with one price and one figure ({entries()})", len(entries()) == 1 and s[0]["name"] in entries()[0] and s[2]["name"] in entries()[0] and "$300 · 2 spots" in entries()[0] and f"${abs(under)} {'under' if under > 0 else 'over'}" in entries()[0])
+    check(f"bundle: one entry, with one price and one figure ({entries()})", len(entries()) == 1 and s[0]["name"] in entries()[0] and s[2]["name"] in entries()[0] and ("$300" if PLAIN else "$300 · 2 spots") in entries()[0] and f"${abs(under)} {'under' if under > 0 else 'over'}" in entries()[0])
     check("bundle: the price is shared by what they were asking", s[0]["price"] + s[2]["price"] == 300 and abs(s[0]["price"] - 300 * asks[0] / (asks[0] + asks[2])) <= 1 and pg.text_content("#rsold h2 small") == "2 spots")
     pick(1, 3); pg.fill("#rprice", "90"); pg.click("#rsell"); check(f"bundle: Sold keeps the spots apart ({entries()})", len(entries()) == 3 and pg.locator(".rrow.many").count() == 1)
     pg.click(".rrow.many"); check("bundle: opened, each spot's part, and one Undo sale", pg.locator(".rparts tr").count() == 2 and f"${s[0]['price']}" in pg.text_content(".rparts") and pg.locator("#rback").count() == 1)
     pg.fill("#rsoldfor", "400.50"); pg.fill("#rnotein", "Sam"); pg.locator("#rsoldfee").uncheck(); s = spots()
     check("bundle: a new price is shared again, and Fees is for them all", round(s[0]["price"] + s[2]["price"], 2) == 400.5 and s[0].get("free") and s[2].get("free") and pg.input_value("#rsoldfor") == "$400.50"); pg.click("#rdone")
-    check(f"bundle: its note shows once ({entries()})", sum(e.count("Sam") for e in entries()) == 1 and "No fees" in pg.locator(".rrow.many").inner_text()); pg.reload(); pg.wait_for_selector("#rfinish"); check("bundle: still one after a reload", pg.locator(".rrow.many").count() == 1)
+    check(f"bundle: its note shows once, or only when it's open ({entries()})", sum(e.count("Sam") for e in entries()) == (0 if PLAIN else 1) and ("No fees" in pg.locator(".rrow.many").inner_text()) == (not PLAIN)); pg.reload(); pg.wait_for_selector("#rfinish"); check("bundle: still one after a reload", pg.locator(".rrow.many").count() == 1)
     pg.fill("#q", s[2]["name"]); pg.wait_for_timeout(100); check("bundle: found by either name", pg.locator(".rrow.many").count() == 1); pg.fill("#q", ""); pg.wait_for_timeout(100)
     pg.set_viewport_size({"width": 320, "height": 800}); pg.click(".rrow.many"); check("bundle: fits a phone", pg.evaluate("document.documentElement.scrollWidth <= innerWidth"))
     pg.click("#rback"); s = spots(); check("bundle: Undo sale undoes them all, and only them", s[0]["state"] == s[2]["state"] == "open" and "bundle" not in s[0] and s[1]["state"] == s[3]["state"] == "sold" and len(entries()) == 2)
@@ -657,7 +660,7 @@ def test_pending(browser, base):
     settle = lambda: pg.evaluate("() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))")
     for w in (320, 900, 1100): pg.set_viewport_size({"width": w, "height": 800}); settle(); paid = fits(); pg.click("#rpend"); settle(); check(f"pending: its buttons stay inside at {w}px, either way, in a wide font", paid and fits()); pg.click("#rpend")
     pg.reload(); pg.wait_for_selector("#rfinish"); check("pending: kept after a reload", heads()[0].startswith("Pending 1 spot"))
-    pg.click("#row-breaks"); pg.wait_for_selector("#blists table"); said = pg.text_content("#blists tbody tr"); check(f"pending: the Active list says so ({said})", f"1 of {n} sold · 1 pending" in said and "$100.10 collected · $50.20 pending" in said and "Collected $100.10, Pending $50.20" in pg.get_attribute(".bprog", "aria-label") and pg.locator(".bprog .wait").count() == 1); pg.locator("#blists tbody th button").click(); pg.wait_for_selector("#rfinish")
+    pg.click("#row-breaks"); pg.wait_for_selector("#blists table"); said = pg.text_content("#blists tbody tr"); check(f"pending: the Active list says so ({said})", f"1 of {n} sold · 1 pending" in said and ("$100.10" in said and "$50.20" not in said if PLAIN else "$100.10 collected · $50.20 pending" in said) and "Collected $100.10, Pending $50.20" in pg.get_attribute(".bprog", "aria-label") and pg.locator(".bprog .wait").count() == 1); pg.locator("#blists tbody th button").click(); pg.wait_for_selector("#rfinish")
     row(s[0]["name"]).click(); pg.click("#rpend"); check(f"pending: with every sale pending, Sold is $0 and the top stays ({heads()})", heads()[1] == "Sold 0 spots$0" and (pg.text_content(".rbig b"), pg.text_content(".rbig span")) == top); pg.click("#rpend")
     check("pending: Paid moves it back", heads()[0].startswith("Pending 1 spot") and "pending" not in spots()[0] and pg.text_content("#rpend") == "Pending"); pg.click("#rdone")
     row(s[1]["name"]).click(); pg.click("#rback"); check("pending: Undo sale clears it", "pending" not in spots()[1] and len(heads()) == 1); sell(pg, 1, 60); check("pending: the next sale of that spot is paid", len(heads()) == 1)
@@ -702,7 +705,7 @@ def test_streamer(browser, base):
 
     # The mode is this window's.
     other = pg.context.new_page(); other.route("**/api/docs/**", lambda r: r.abort()); other.route("**/fonts.g*/**", lambda r: r.abort()); other.goto(pg.url); other.wait_for_selector("#rfinish")
-    check("streamer: another window has every number", other.get_attribute("#stream", "aria-pressed") == "false" and "Target" in other.inner_text("#rmoney") and "Secret buyer" in other.inner_text("#rsold")); other.close()
+    check("streamer: another window has every number", other.get_attribute("#stream", "aria-pressed") == "false" and "Target" in other.inner_text("#rmoney") and (PLAIN or "Secret buyer" in other.inner_text("#rsold"))); other.close()
     pg.reload(); pg.wait_for_selector("#rfinish"); check("streamer: kept after a reload", pg.get_attribute("#stream", "aria-pressed") == "true"); private("a reloaded page", ("$1,220", "$1,017"))
     for w in (320, 390, 1280):
         pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(80); box = b2.bounding_box()
@@ -731,7 +734,7 @@ def test_own_spot(browser, base):
     first = spots(); i = next(k for k, s in enumerate(first) if len(s["players"]) > 2); team = first[i]; rest = [s for k, s in enumerate(first) if k != i]
     names = [p[0] for p in team["players"]]; total = sum(s["base"] for s in first); bar = lambda: pg.inner_text("#rsel")
     who = lambda *ks: [pg.locator(f'[data-rwho="{i}:{k}"]').check() for k in ks]; open_ = lambda: pg.click(f'[data-rspot="{i}"] .tmore')
-    open_(); who(0); check(f"own spot: offered for one player ({bar()})", pg.text_content("#rout") == "Own spot" and names[0] in bar() and pg.locator("#rsell").count() == 0 and "1 selected" in pg.inner_text(f'[data-rspot="{i}"]'))
+    open_(); who(0); check(f"own spot: offered for one player ({bar()})", pg.text_content("#rout") == ("Split" if PLAIN else "Own spot") and names[0] in bar() and pg.locator("#rsell").count() == 0 and "1 selected" in pg.inner_text(f'[data-rspot="{i}"]'))
     pg.locator('[data-rpick]').nth(0).check(); check("own spot: selecting a spot lets go of the players", pg.locator("#rout").count() == 0 and pg.locator("[data-rwho]:checked").count() == 0)
     who(0); pg.click("#rout"); s = spots(); new = s[-1]
     check(f"own spot: she has one, and the rest is Others ({s[i]['name']}, {new['name']})", new["name"] == names[0] and s[i]["name"] == team["name"] + " - Others" and [p[0] for p in s[i]["players"]] == names[1:])
@@ -742,7 +745,7 @@ def test_own_spot(browser, base):
     pg.reload(); pg.wait_for_selector("#rfinish"); check("own spot: still there after a reload", spots()[-1]["from"] == i and pg.locator("#rsold .rrow").count() == 1)
     pg.click("#rsold .rrow"); pg.click("#rback"); pg.locator(f'[data-rpick="{len(s) - 1}"]').check(); pg.click("#rjoin"); back = spots()
     check(f"own spot: Put back returns her ({back[i]['name']})", len(back) == len(first) and back[i]["name"] == team["name"] and back[i]["base"] == team["base"] and sorted(p[0] for p in back[i]["players"]) == sorted(names) and "whole" not in back[i])
-    open_(); who(*range(len(names))); check("own spot: Spot for each, for several", pg.text_content("#rout") == "Spot for each"); pg.click("#rout"); s = spots()
+    open_(); who(*range(len(names))); check("own spot: Spot for each, for several", pg.text_content("#rout") == ("Split" if PLAIN else "Spot for each")); pg.click("#rout"); s = spots()
     check("own spot: every player picked leaves a spot for each and no Others", len(s) == len(first) + len(names) - 1 and sorted(x["name"] for x in [s[i], *s[len(first):]]) == sorted(names) and sum(x["base"] for x in s) == total and pg.locator("[data-rpick]:checked").count() == len(names))
     fits = """() => { const b = document.querySelector('#toolbar').getBoundingClientRect(), l = [...document.querySelectorAll('#rsel > *')].map((x) => x.getBoundingClientRect());
         return document.querySelector('#rsel .ewhat').clientWidth > 90 && l.every((x, i) => x.left >= b.left && x.right <= b.right && l.slice(i + 1).every((y) => x.right <= y.left + 1 || y.right <= x.left + 1 || x.bottom <= y.top + 1 || y.bottom <= x.top + 1)); }"""
@@ -1099,6 +1102,23 @@ def check_run_bar(browser, base):
         pg.context.close()
 
 
+def test_wording(browser, base):
+    """What the shorter wording changed besides words (after v10)."""
+    if not PLAIN: return
+    pg = open_page(browser, base, stand_ins()); note = lambda *l: pg.evaluate("(lines) => SetStats.boxNote({ lines, gaps: ['Case hits'] })", list(l))
+    line = lambda label, n, basis: {"label": label, "n": n, "basis": basis}
+    got = note(line("Autos", 1, "Stated"), line("Inserts", 3, "Estimate"), line("Parallels", 6, "Odds"), line("Case hits", 0.1, "Implied")); check(f"box: only what's guaranteed ({got})", got == "1 auto")
+    check("box: nothing guaranteed, nothing shown", note(line("Inserts", 3, "Estimate")) == "")
+    new_break(pg, "Friday", ("Prizm Black Hobby", 6, 150)); pg.click("#bedit"); label = lambda: pg.text_content("#eadd").strip()
+    pg.locator("#list [data-selspot]").nth(0).check(); pg.locator("#list [data-selspot]").nth(1).check(); check("bundle: offered for spots", label() == "Bundle" and pg.text_content("#eclear") == "Clear selection")
+    pg.click("#eclear"); check("clear selection: nothing's selected", pg.locator("#list .ck:checked").count() == 0)
+    pg.locator("#list [data-toggle]").first.click(); pg.locator("#list [data-selplayer]").first.check(); check("split: offered for one player", label() == "Split"); pg.click("#eclear"); pg.click("#ecancel")
+    pg.click("#bcopy"); check("Duplicate: in the summary", pg.input_value("#bnamein") == "Friday copy"); pg.click("#ecancel"); pg.click("#ediscard"); pg.locator(".breakmenu").count() or pg.click("#bstart"); pg.wait_for_selector("#rfinish")
+    lines = pg.evaluate("() => { const b = document.querySelector('.rfill').getBoundingClientRect(), l = document.querySelector('.rline.goal').getBoundingClientRect(); return [b.top - l.top, l.bottom - b.bottom]; }"); check(f"bar: the target's line reaches further towards its label ({lines})", lines[1] > lines[0] >= 0)
+    sell(pg, 0, 200); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); check("Remove: the spot is one of those removed", pg.text_content("#rmore").strip() == "1 removed")
+    pg.click("#rfinish"); pg.click("#rfinishyes"); check("Duplicate: on a finished break too", pg.locator("#bcopy").is_visible() and pg.locator("#bspots").count() == 0); pg.context.close()
+
+
 def test_phone(browser, base):
     check_run_bar(browser, base)
     for w in (390, 320):
@@ -1108,7 +1128,7 @@ def test_phone(browser, base):
 
 
 NAMED = lambda pg: pg.text_content("#sethead .setbtn").strip()
-MENU = lambda pg: pg.evaluate("() => [...document.querySelectorAll('.breakmenu .si b')].map((b) => b.textContent)")
+MENU = lambda pg: pg.evaluate("() => [...document.querySelectorAll('.breakmenu .si:not([data-key=active]):not([data-key=finished]) b')].map((b) => b.textContent)")
 ROWS = lambda pg: pg.evaluate("() => [...document.querySelectorAll('#blists tbody tr')].map((r) => [...r.children].map((c) => c.textContent))")
 
 
@@ -1426,7 +1446,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_spot_count, test_bundle, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_spot_count, test_bundle, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

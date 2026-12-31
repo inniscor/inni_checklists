@@ -179,7 +179,7 @@
     const f = P.at.src || {}, l = f.kind === 'list' && Watch.lists().find((x) => x.id === f.id), here = new Set(l ? Watch.summary(l).here : f.names || []);
     return { label: f.kind === 'team' ? f.id : l ? l.name : '', items: all.filter((r) => r.name === id || (f.kind === 'team' ? homeOf(r.name) === f.id : here.has(r.name))) };
   }
-  const KINDS = [['Autograph', 'Autographs'], ['Memorabilia', 'Memorabilia'], ['SSP', 'Case hits'], ['Insert', 'Inserts']], ORDER = ['Base', 'Inserts', 'Case hits', 'Autographs', 'Memorabilia'];
+  const KINDS = [['Autograph', 'Autographs'], ['Memorabilia', 'Relics'], ['SSP', 'Case hits'], ['Insert', 'Inserts']], ORDER = ['Base', 'Inserts', 'Case hits', 'Autographs', 'Relics'];
   const kindOf = (c) => (KINDS.find(([f]) => c.sub[f]) || [0, 'Base'])[1];
   function playerSpec(id) {
     const s = host.stats(), all = Ranks.ranked(rows('player')), me = all.find((r) => r.name === id); if (!me) return null;

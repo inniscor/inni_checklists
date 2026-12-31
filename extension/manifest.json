@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "BRT Whatnot sync",
   "description": "Brings the sales of a Whatnot show into a break on the Break page.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minimum_chrome_version": "116",
   "permissions": ["storage"],
   "host_permissions": ["https://api.whatnot.com/*"],

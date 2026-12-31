@@ -22,7 +22,7 @@
 //   BreakNav.settle()   makes sure something that exists is shown; true when it had to change (and redraw) the page
 //   BreakNav.render()   the header, and the list when one is open
 //   BreakNav.page() / setPage(p)   'active', 'finished', or null while a break is shown
-//   BreakNav.copySpots()   copies the spots for sale, for Whatnot
+//   BreakNav.canDuplicate() / duplicate()   the break shown, for Duplicate in its summary
 //   BreakNav.go(p)      opens a list, as a step the browser's Back undoes
 //
 // The breaks opened last are kept in this browser: localStorage "bk:recent", a list of keys, latest first.
@@ -118,21 +118,25 @@
   }
   function openBreaks(button) {
     const all = listed(), now = page ? null : shown(), phone = matchMedia('(max-width: 600px)').matches;
-    const link = (p, label) => ({ key: p, label, note: plural(all.filter((e) => e.done === (p === 'finished')).length, 'break'), more: true, pick: () => go(p) });
+    const link = (p, label) => ({ key: p, label, note: plural(all.filter((e) => e.done === (p === 'finished')).length, 'break'), pick: () => go(p) });
     Nav.menu(button, { label: 'Breaks', cls: 'breakmenu', groups: [
       { heading: 'Recent', items: recent(all).slice(0, SHOWN).map((e) => ({ key: e.key, label: e.name, note: e.note, current: e.key === now, pick: () => open(e.key) })) },
-      { line: true, items: [link('active', 'Active'), link('finished', 'Finished')] },
+      { line: true, items: [link('active', 'Active breaks'), link('finished', 'Finished breaks')] },
       // On wider screens New break is beside the title.
       ...(phone && !Streamer.on() ? [{ line: true, items: [{ key: 'new', label: 'New break', icon: 'plus', pick: () => begin(Breaks.create) }] }] : []),
       ...Nav.versions(),
     ] });
   }
+  // Duplicate, in the summary (index.html). Streamer mode leaves it out, as it leads to costs.
+  const breakId = () => { const r = Runs.active(); return r ? r.breakId : Breaks.currentId(); };
+  const canDuplicate = () => !Streamer.on() && Breaks.list().some((b) => b.id === breakId());
+  const duplicate = () => { const id = breakId(); begin(() => Breaks.duplicate(id)); };
   // What acts on the break shown, as icons by its name: the same ones whether it's being set up, selling or finished.
   function icons() {
-    const run = Runs.active(), id = run ? run.breakId : Breaks.currentId();
-    return [...(!Streamer.on() && Breaks.list().some((b) => b.id === id) ? [{ id: 'bcopy', label: 'Duplicate', icon: 'copy', pick: () => begin(() => Breaks.duplicate(id)) }] : []),
+    const run = Runs.active();
+    return [...(host.forSale().length ? [{ id: 'bspots', label: 'Copy spots', icon: 'clip', pick: copySpots }] : []),
       { id: 'bexport', label: 'Export', icon: 'out', pick: () => MyTeams.exportCopy(run ? Runs.exportCode() : Breaks.exportCode(), '#bexport') },
-      { id: 'bdelete', label: run && !run.finished ? 'Delete run' : 'Delete break', icon: 'bin', pick: host.remove }];
+      { id: 'bdelete', label: 'Delete', icon: 'bin', pick: host.remove }];
   }
   function header() {
     const edit = host.editing(), run = Runs.active(), any = !!shown();
@@ -160,7 +164,7 @@
     // Whatnot's column is there while a break listed has a show.
     const synced = page === 'active' && Whatnot.has(rows.filter((e) => e.run).map((e) => e.id));
     const count = (e) => { const n = e.setup && host.spotCount(e.setup); return n ? ` · ${plural(n, 'spot')}` : ''; };
-    const status = (e) => esc(e.status) + count(e) + (!e.done && !only ? `<span class="bprog" role="img" aria-label="${esc(e.money.said)}"><i class="got" style="width:${e.money.got}"></i>${e.money.pending ? `<i class="wait" style="width:${e.money.wait}"></i>` : ''}${e.money.even ? `<i class="bmark" style="left:${e.money.even}"></i>` : ''}${e.money.goal ? `<i class="bmark goal" style="left:${e.money.goal}"></i>` : ''}</span>${e.run ? `<small aria-hidden="true">${e.money.collected} collected${e.money.pending ? ` · ${e.money.pending} pending` : ''}</small>` : ''}` : '');
+    const status = (e) => esc(e.status) + count(e) + (!e.done && !only ? `<span class="bprog" role="img" aria-label="${esc(e.money.said)}"><i class="got" style="width:${e.money.got}"></i>${e.money.pending ? `<i class="wait" style="width:${e.money.wait}"></i>` : ''}${e.money.even ? `<i class="bmark" style="left:${e.money.even}"></i>` : ''}${e.money.goal ? `<i class="bmark goal" style="left:${e.money.goal}"></i>` : ''}</span>${e.run ? `<small aria-hidden="true">${e.money.collected}</small>` : ''}` : '');
     const html = `<div class="bltools">${synced ? Whatnot.toolsHtml() : ''}${only ? '' : '<button class="btn" id="bimport">Import</button>'}</div>` + (rows.length ? `<table class="btable${synced ? ' synced' : ''}${only ? ' only' : ''}"><thead><tr><th scope="col">Break</th><th scope="col">Checklists</th><th scope="col">Status</th>${synced ? '<th scope="col">Whatnot</th>' : ''}${only ? '' : '<th scope="col">Total</th>'}</tr></thead><tbody>${rows.map((e) =>
       `<tr data-open="${esc(e.key)}"><th scope="row"><button>${esc(e.name)}</button><small>${esc(e.about)}</small></th><td>${esc(e.sets.join(', '))}</td><td>${status(e)}</td>${synced ? `<td class="bsync">${e.run ? Whatnot.rowHtml(e.id, e.name) : ''}</td>` : ''}${only ? '' : `<td>${host.money(e.price)}</td>`}</tr>`).join('')}</tbody></table>${failed.length ? host.failed(failed) : ''}`
       : '<div class="empty"><p class="ebig">0 breaks</p></div>');
@@ -198,5 +202,5 @@
     const s = document.createElement('style'); s.id = 'breaknav-styles'; s.textContent = STYLES; document.head.appendChild(s);
     $('#blists').onclick = (e) => { if (Whatnot.listClick(e)) return; if (e.target.closest('#bimport')) return MyTeams.openImport('#bimport, #bmenu'); const r = e.target.closest('[data-open]'); if (r) open(r.dataset.open); };
   }
-  window.BreakNav = { mount, settle, render, copySpots, go, page: () => page, setPage: (p) => { page = p === 'active' || p === 'finished' ? p : null; } };
+  window.BreakNav = { mount, settle, render, canDuplicate, duplicate, go, page: () => page, setPage: (p) => { page = p === 'active' || p === 'finished' ? p : null; } };
 })();

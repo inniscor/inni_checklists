@@ -171,7 +171,7 @@
     ui.ask = null;
     const n = name || typed;
     if (l.players.some((p) => norm(p) === norm(n))) { host.toast(`${n} is already on ${l.name}`); host.changed(); $('#wladd')?.focus(); return; }
-    l.players.push(n); commit('#wladd'); host.toast(`${n} added to ${l.name}${name ? '' : ' (from another set)'}`);
+    l.players.push(n); commit('#wladd'); host.toast(`${n} added to ${l.name}`);
   }
 
   // ---------- the lists' order, on their page ----------
@@ -202,7 +202,7 @@
       <div class="wf"><span id="wlil">Icon</span><div class="wpick" role="group" aria-labelledby="wlil">${Object.keys(ICONS).map((k) => `<button data-wlicon="${k}" aria-label="${ICONS[k][0]}" aria-pressed="${k === l.icon}">${icon({ icon: k, color: l.color }, 19)}</button>`).join('')}</div></div>
       <div class="wf"><span id="wlcl">Color</span><div class="wpick" role="group" aria-labelledby="wlcl">${colors.map(([n, c]) => `<button data-wlcolor="${esc(c)}" aria-label="${n}" aria-pressed="${c.toLowerCase() === l.color.toLowerCase()}"><i style="background:${esc(c)}"></i></button>`).join('')}</div></div></div>
       <div class="wf"><span>Players</span><div class="wchips">${l.players.map(chip).join('') || '<span class="wnone">0</span>'}</div></div>
-      <div class="wend"><span>${ui.del ? '<b>Delete list?</b><button class="btn" id="wlkeep">Keep</button><button class="btn wred" id="wldelyes">Delete</button>' : '<button class="btn ghost" id="wldel">Delete list</button><button class="btn ghost" id="wlexport">Export</button>'}</span><button class="btn dark" id="wldone">Done</button></div></section>`;
+      <div class="wend"><span>${ui.del ? '<b>Delete list?</b><button class="btn" id="wlkeep">Cancel</button><button class="btn wred" id="wldelyes">Delete</button>' : '<button class="btn ghost" id="wldel">Delete list</button><button class="btn ghost" id="wlexport">Export</button>'}</span><button class="btn dark" id="wldone">Done</button></div></section>`;
   }
   // Returns true when the click was on something of a list's.
   function click(e) {
