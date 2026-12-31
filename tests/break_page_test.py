@@ -573,6 +573,13 @@ def test_index_sync(browser, base):
     other = open_page(browser, base, data, keep=ctx); index(other); other.wait_for_timeout(100); was = asked(other); check("index: the same sales in another tab", "$300 collected" in row("One", other).text_content() and "Synced" in row("One", other).text_content())
     i = next(k for k, s in enumerate(runs()["One"]["spots"]) if s["name"] == "Washington Spirit"); sell(pg, i, 100); other.wait_for_function("document.querySelector('#blists').textContent.includes('$400 collected')"); check("index: a sale made there shows here", asked(other) == was); other.close()
 
+    # A break that isn't open in either window is synced from one, while the other sells.
+    beside = open_page(browser, base, data, keep=ctx); open_break(beside, "By hand"); beside.wait_for_selector("#rfinish"); beside.locator('[data-rpick="1"]').check(); beside.fill("#rprice", "77")
+    index(); pg.evaluate("wn.orders = []"); order(4, "Mixer - Houston Dash", 95); row("Two").locator("[data-sync]").click(); settled(); beside.wait_for_timeout(200)
+    dash = lambda name: next(s for s in runs()[name]["spots"] if s["name"] == "Houston Dash"); check("index: a sale synced for a break that isn't open is saved, and stays off the others", dash("Two")["price"] == 95 and dash("One")["price"] == 90 and dash("By hand")["state"] == "open")
+    check("index: what's typed in another window stays", beside.input_value("#rprice") == "77" and beside.is_checked('[data-rpick="1"]')); beside.click("#rsell"); beside.wait_for_timeout(200)
+    check("index: and selling it there keeps what was synced", dash("Two")["price"] == 95 and sum(s["state"] == "sold" for s in runs()["By hand"]["spots"]) == 2); beside.close()
+
     # Something going wrong.
     index(); pg.evaluate("wn.error = 'net'"); row("One").locator("[data-sync]").click(); settled(); check("index: what went wrong is on its row", "Whatnot unreachable" in row("One").text_content() and "unreachable" not in row("Two").text_content())
     pg.evaluate("wn.error = 'token'; wn.token = false"); n = len(asked()); pg.click("#blsync"); pg.wait_for_selector("#bltoken"); check("index: without a token, it stops and asks for one", len(asked()) == n + 1 and pg.locator("[data-sync]").count() == 0 and "Token refused" in pg.text_content(".bltools")); pg.click("#bltoken"); pg.wait_for_timeout(50); check("index: which the extension takes", pg.evaluate("wn.asked.at(-1)[0]") == "token")
@@ -1121,8 +1128,8 @@ def test_loading(browser, base):
     check("loading, editing: and the box says what's in it", pg.locator(".bline[data-prod]", has_text="Crown").locator(".binfo").count() == 1)
     pg.click("#ecancel"); pg.click("#ediscard"); pg.close()
 
-    # A draft whose own box is still on its way.
-    first.evaluate("Breaks.pick(Breaks.list().find((b) => b.label === 'Both').id)"); first.click("#bedit")
+    # A draft whose own box is still on its way, left by a window that was closed.
+    left = open_page(browser, base, data, keep=keep); left.evaluate("Breaks.pick(Breaks.list().find((b) => b.label === 'Both').id)"); left.click("#bedit"); left.close()
     pg = open_page(browser, base, data, keep=keep, hold=ALL, wait=False)
     check("loading, a draft: its boxes are there, on their way", pg.locator(".bline.waits").count() == 2 and "Loading…" in pg.locator(".bline.waits").first.text_content() and pg.locator(".bswap").count() == 0 and pg.text_content("#btotal2") == "$—")
     pg.fill("#bnamein", "Both now"); pg.evaluate("document.querySelector('#bnamein').setSelectionRange(2, 2)"); pg.release(); pg.release()
@@ -1130,7 +1137,7 @@ def test_loading(browser, base):
     pg.click("#ecancel"); pg.click("#ediscard"); pg.close(); first.wait_for_timeout(200)
 
     # A run needs nothing.
-    first.click("#bstart"); first.wait_for_selector("#rfinish"); left = len(both)
+    first.evaluate("Breaks.pick(Breaks.list().find((b) => b.label === 'Both').id)"); first.click("#bstart"); first.wait_for_selector("#rfinish"); left = len(both)
     for how, args in (("held back", {"hold": ALL}), ("offline", {"broken": {ONE, TWO, "list"}})):
         pg = open_page(browser, base, data, keep=keep, wait=False, **args); pg.wait_for_timeout(100)
         check(f"loading, a run, {how}: every spot is there at once", pg.locator("#list .group").count() == left and "Loading" not in pg.text_content("main") and "Both" in pg.text_content("#bmenu"))
@@ -1175,16 +1182,54 @@ def test_loading_back(browser, base):
 
 
 def test_two_tabs(browser, base):
-    """A change in one tab reaches the other, and neither changes it back."""
+    """Two tabs on one break: a change in one reaches the other, and neither changes it back. Opening another break moves only that tab."""
     data = stand_ins(); a = open_page(browser, base, data, w=1280); new_break(a, "One", ("Prizm Black Hobby", 6, 150)); new_break(a, "Two", ("Crown Royale Hobby Box", 4))
     b = open_page(browser, base, data, keep=a.context, w=1280)
-    def same(what, name):
-        a.wait_for_timeout(300); check(f"two tabs: {what} ({NAMED(a)}, {NAMED(b)})", NAMED(a) == NAMED(b) == name and a.is_visible("#rfinish") == b.is_visible("#rfinish") and a.is_visible(".rdoc") == b.is_visible(".rdoc"))
-    same("both show the break saved last", "Two"); a.click("#bstart"); same("started", "Two")
-    a.click("#bmenu"); a.click(".breakmenu .si:has-text('One')"); same("another one opened", "One")
-    b.click("#bmenu"); b.click(".breakmenu .si:has-text('Two')"); same("and back, from the other tab", "Two")
-    a.click("#rfinish"); a.click("#rfinishyes"); same("finished", "Two"); act(a, "delete"); a.click("#rdelyes"); same("deleted", "One")
+    def both(what, one, two=None):
+        a.wait_for_timeout(300); check(f"two tabs: {what} ({NAMED(a)}, {NAMED(b)})", (NAMED(a), NAMED(b)) == (one, two or one) and (two or (a.is_visible("#rfinish") == b.is_visible("#rfinish") and a.is_visible(".rdoc") == b.is_visible(".rdoc"))))
+    both("both show the break saved last", "Two"); a.click("#bstart"); both("started", "Two"); check("two tabs: the other shows the run too", b.is_visible("#rfinish"))
+    open_break(a, "One"); both("another one opened, in that tab only", "One", "Two"); a.reload(); a.wait_for_selector("#bedit"); both("and after a reload", "One", "Two")
+    open_break(a, "Two"); both("and back", "Two")
+    a.click("#rfinish"); a.click("#rfinishyes"); both("finished", "Two"); act(a, "delete"); a.click("#rdelyes"); both("deleted", "One")
     kept = json.loads(a.evaluate("localStorage.getItem('bk:breaks')"))["sets"]["mix"]["list"]; check("two tabs: a deleted break stays deleted", [x["name"] for x in kept] == ["One"]); a.context.close()
+
+
+def open_break(pg, name):
+    pg.click("#bmenu"); pg.click(f".breakmenu .si:has-text('{name}')")
+
+
+def test_side_by_side(browser, base):
+    """Two windows, each with a break of its own."""
+    data = stand_ins(); ctx = browser.new_context(viewport={"width": 1100, "height": 900}); ctx.add_init_script(STAND_IN)
+    a = open_page(browser, base, data, keep=ctx); new_break(a, "One", ("Prizm Black Hobby", 6, 150)); new_break(a, "Two", ("Crown Royale Hobby Box", 4)); open_break(a, "One")
+    b = open_page(browser, base, data, keep=ctx); open_break(b, "Two"); wait = lambda: a.wait_for_timeout(300)
+    kept = lambda k: json.loads(a.evaluate(f"localStorage.getItem('{k}')"))["sets"]["mix"]
+    # Setting up.
+    a.click("#bedit"); wait(); check("side by side: editing one leaves the other as it was", a.is_visible("#beditor") and not b.is_visible("#beditor") and NAMED(b) == "Two")
+    b.click("#bedit"); a.fill("#bnamein", "One A"); b.fill("#bnamein", "Two B"); b.focus("#price"); b.keyboard.type("12"); a.fill("#goal", "50"); wait()
+    check("side by side: each has its own edit, and what's typed stays", (a.input_value("#bnamein"), b.input_value("#bnamein"), b.input_value("#price"), a.input_value("#goal")) == ("One A", "Two B", "12", "50") and b.evaluate("document.activeElement.id") == "price")
+    a.reload(); a.wait_for_selector("#beditor"); check("side by side: a reload brings back that window's edit", a.input_value("#bnamein") == "One A")
+    c = open_page(browser, base, data, keep=ctx); check("side by side: a new window isn't in the others' edits", not c.is_visible("#beditor")); c.close()
+    b.close(); wait(); b = open_page(browser, base, data, keep=ctx); check("side by side: an edit whose window was closed comes back in a new one", b.is_visible("#beditor") and b.input_value("#bnamein") == "Two B")
+    a.click("#esave"); wait(); check("side by side: saving one leaves the other's edit open", NAMED(a) == "One A" and b.is_visible("#beditor") and b.input_value("#bnamein") == "Two B")
+    b.click("#esave"); wait(); check("side by side: both are saved", {x["name"] for x in kept("bk:breaks")["list"]} == {"One A", "Two B"} and not kept("bk:breaks")["drafts"] and (NAMED(a), NAMED(b)) == ("One A", "Two B"))
+    # Selling.
+    a.click("#bstart"); b.click("#bstart"); a.wait_for_selector("#rfinish"); b.wait_for_selector("#rfinish"); wait()
+    b.locator('[data-rpick="1"]').check(); b.fill("#rprice", "77"); sell(a, 0, 100); wait()
+    check("side by side: a sale in one leaves what's selected and typed in the other", b.input_value("#rprice") == "77" and b.is_checked('[data-rpick="1"]') and b.evaluate("document.activeElement.id") == "rprice")
+    b.click("#rsell"); wait(); sold = {r["name"]: [s["price"] for s in r["spots"] if s["state"] == "sold"] for r in kept("cl:runs")["list"]}
+    check(f"side by side: each sale is in its own break ({sold})", sold == {"One A": [100], "Two B": [77]} and (NAMED(a), NAMED(b)) == ("One A", "Two B"))
+    # Both at the same moment, before either has heard of the other's.
+    held = "window.addEventListener('storage', (e) => { if (window.deaf) e.stopImmediatePropagation(); }, true); window.deaf = false;"
+    ctx.add_init_script(held); a.reload(); a.wait_for_selector("#rfinish"); check("side by side: a reload stays with that window's run", NAMED(a) == "One A")
+    a.evaluate("window.deaf = true"); sell(b, 2, 60); wait(); sell(a, 3, 30); wait(); sold = {r["name"]: sum(s["state"] == "sold" for s in r["spots"]) for r in kept("cl:runs")["list"]}
+    check(f"side by side: neither sale is lost when they're made at once ({sold})", sold == {"One A": 2, "Two B": 2}); a.evaluate("window.deaf = false")
+    # Each one's Whatnot show, asked for at the same time.
+    for pg in (a, b): pg.wait_for_selector("#wshow option[value=S1]", state="attached"); pg.select_option("#wshow", "S1")
+    wait(); n = [pg.evaluate("wn.asked.filter((x) => x[0] === 'sales').length") for pg in (a, b)]
+    for pg in (a, b): pg.evaluate("void Whatnot.poll()")
+    wait(); more = [pg.evaluate("wn.asked.filter((x) => x[0] === 'sales').length") for pg in (a, b)]
+    check(f"side by side: both ask Whatnot for their orders ({n}, {more})", more == [x + 1 for x in n]); ctx.close()
 
 
 def test_navigation_fits(browser, base):
@@ -1262,7 +1307,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10, "test_index_sync": 11}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10, "test_index_sync": 11, "test_two_tabs": 11, "test_side_by_side": 11}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -1273,7 +1318,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_bundle, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_bundle, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

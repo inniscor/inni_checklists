@@ -79,7 +79,7 @@
     for (const o of got.orders || []) for (const x of o.items || []) if (!had.has(x.id)) { had.add(x.id); fresh++; s.items.push({ id: x.id, order: o.id, title: x.title, price: x.price, at: o.at, spots: [], wait: true }); }
     if (got.top) s.top = got.top;
     if (!fresh) return [];
-    const sold = settle(r); Runs.commit(); return sold;
+    const sold = settle(r); Runs.commit(r); return sold;
   }
   const tell = (sold) => host.toast(sold.length === 1 ? `${sold[0][0]} · ${usd(sold[0][1])}` : `${sold.length} spots sold`);
   // Another listing is this break's: the sales that came from the last one are undone, and wait like the rest.
@@ -89,12 +89,13 @@
     settle(r); Runs.commit();
   }
 
-  // ---------- asking, from one tab at a time ----------
+  // ---------- asking: one window for each break, and one question at a time ----------
   const on = (r) => r && !r.finished && r.sync && r.sync.on ? r : null, syncing = () => on(Runs.active());
   // When each run was last synced. Those of runs that are gone go too.
   const times = () => { try { return JSON.parse(localStorage.getItem(SYNCED) || 'null') || {}; } catch (e) { return {}; } };
   function stamp(id) { const now = Object.fromEntries(Object.entries(times()).filter(([k]) => Runs.get(k))); now[id] = Date.now(); try { localStorage.setItem(SYNCED, JSON.stringify(now)); } catch (e) {} }
-  // Brings in one run's sales. Returns what sold. While another tab is asking, this one leaves it to that, or with hand, waits.
+  // Brings in one run's sales. Returns what sold. While another window asks about the same run, this one leaves it to that, or with
+  // hand, waits. While one asks about a different run, it waits.
   async function bring(id, hand) {
     let sold = [];
     const one = async (lock) => {
@@ -107,7 +108,8 @@
         const now = on(Runs.get(id)); if (now && now.sync.show.id === show) { stamp(id); sold = take(now, got); }
       } catch (e) { st.bad = e && e.error ? e : { error: 'net' }; st.wrong.set(id, st.bad); if (st.bad.error === 'token') st.token = false; }
     };
-    if (navigator.locks) await navigator.locks.request('brt:whatnot' + (Channel.dev ? ':dev' : ''), hand ? {} : { ifAvailable: true }, one); else await one(true);
+    const name = 'brt:whatnot' + (Channel.dev ? ':dev' : '');
+    if (navigator.locks) await navigator.locks.request(`${name}:${id}`, hand ? {} : { ifAvailable: true }, (lock) => lock && navigator.locks.request(name, one)); else await one(true);
     return sold;
   }
   // The break shown, every 30 seconds.

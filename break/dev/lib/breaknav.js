@@ -71,8 +71,7 @@
   }
 
   // ---------- going places ----------
-  // The run and the break are saved apart, and another tab hears of them one at a time. In this order it never sees a
-  // state it would want to settle itself.
+  // The run and the break are kept apart. In this order there's no state between them to settle.
   function choose(e) {
     busy = true;
     try {
@@ -82,7 +81,8 @@
   }
   function settle() {
     if (busy || host.editing() || shown()) return false;
-    const e = recent()[0];
+    // A break started in another window is shown as its run.
+    const id = Breaks.currentId(), e = entries().find((x) => x.run && x.breakId === id) || recent()[0];
     if (e) choose(e); else if (Breaks.currentId()) Breaks.pick(null); else return false;
     host.render(); return true;
   }

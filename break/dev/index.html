@@ -296,6 +296,7 @@
   async function boot() {
     Object.assign(D, await SetData.load(Sets.fetchTable), { docs: '' });
     applyTeams();
+    await Breaks.claim();
     D.mounted = true;
     MyTeams.mount({ toast });
     // Watchlists and a break's spots open as pages of their own (shared/group.js).
