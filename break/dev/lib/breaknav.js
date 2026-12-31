@@ -7,7 +7,8 @@
 // A break that has a run is shown as that run, not as its setup too. One that was run more than once, before this, has an
 // entry for each run. An entry's key is "b:<break id>" or "r:<run id>".
 //
-// In Active, a run has its sales on a bar, as beside its spots, and its Whatnot show's sales come in when Sync is pressed
+// In Active, every break has a bar of its sales, as beside a run's spots, which is empty until it starts. A run also says what's
+// collected, and its Whatnot show's sales come in when Sync is pressed
 // (lib/whatnot.js).
 //
 //   BreakNav.mount({ doc, editing, docs, failed, reset, render, back, start, remove, money, forSale })   once Breaks and Runs are mounted
@@ -50,7 +51,7 @@
     const runs = runEntries(), started = new Set(runs.map((r) => r.breakId));
     const setups = Breaks.list().filter((b) => !started.has(b.id)).map((b) => {
       const about = `${typeName(b.type)} · ${boxesOf(b.boxes)}`;
-      return { key: 'b:' + b.id, id: b.id, breakId: b.id, run: false, done: false, name: b.label, about, sets: b.sets, status: b.at ? `Set up ${day(b.at)}` : 'Set up', note: about, price: b.price, failed: b.failed, time: b.at || 0 };
+      return { key: 'b:' + b.id, id: b.id, breakId: b.id, run: false, done: false, name: b.label, about, sets: b.sets, status: 'Created', note: about, price: b.price, money: Runs.unsold(b.price, b.even), failed: b.failed, time: b.at || 0 };
     });
     return [...runs, ...setups].sort((a, b) => b.time - a.time);
   }
@@ -153,7 +154,7 @@
     const failed = [...new Set(rows.flatMap((e) => e.failed || []))];
     // Whatnot's column is there while a break listed has a show.
     const synced = page === 'active' && Whatnot.has(rows.filter((e) => e.run).map((e) => e.id));
-    const status = (e) => esc(e.status) + (e.run && !e.done ? `<span class="bprog" role="img" aria-label="${esc(e.money.said)}"><i class="got" style="width:${e.money.got}"></i>${e.money.even ? `<i class="bmark" style="left:${e.money.even}"></i>` : ''}<i class="bmark goal" style="left:${e.money.goal}"></i></span><small aria-hidden="true">${e.money.collected} collected</small>` : '');
+    const status = (e) => esc(e.status) + (!e.done ? `<span class="bprog" role="img" aria-label="${esc(e.money.said)}"><i class="got" style="width:${e.money.got}"></i>${e.money.even ? `<i class="bmark" style="left:${e.money.even}"></i>` : ''}${e.money.goal ? `<i class="bmark goal" style="left:${e.money.goal}"></i>` : ''}</span>${e.run ? `<small aria-hidden="true">${e.money.collected} collected</small>` : ''}` : '');
     const html = `<div class="bltools">${synced ? Whatnot.toolsHtml() : ''}<button class="btn" id="bimport">Import</button></div>` + (rows.length ? `<table class="btable${synced ? ' synced' : ''}"><thead><tr><th scope="col">Break</th><th scope="col">Checklists</th><th scope="col">Status</th>${synced ? '<th scope="col">Whatnot</th>' : ''}<th scope="col">Total</th></tr></thead><tbody>${rows.map((e) =>
       `<tr data-open="${esc(e.key)}"><th scope="row"><button>${esc(e.name)}</button><small>${esc(e.about)}</small></th><td>${esc(e.sets.join(', '))}</td><td>${status(e)}</td>${synced ? `<td class="bsync">${e.run ? Whatnot.rowHtml(e.id, e.name) : ''}</td>` : ''}<td>${host.money(e.price)}</td></tr>`).join('')}</tbody></table>${failed.length ? host.failed(failed) : ''}`
       : '<div class="empty"><p class="ebig">0 breaks</p></div>');
@@ -174,7 +175,7 @@
   .btable tbody td:last-child { font: 800 24px/1 var(--cond); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .btable thead th:nth-child(1) { width: 32%; } .btable thead th:nth-child(2) { width: 27%; }
   .btable.synced thead th:nth-child(1) { width: 26%; } .btable.synced thead th:nth-child(2) { width: 19%; } .btable.synced thead th:nth-child(4) { width: 19%; }
-  /* A run's sales, on the bar that's beside its spots (lib/runs.js), without the labels of its two lines. */
+  /* A break's sales, on the bar that's beside a run's spots (lib/runs.js), without the labels of its two lines. */
   .bprog { position: relative; display: block; height: 10px; max-width: 240px; margin: 9px 0 7px; border-radius: 3px; background: var(--line); } .bprog .got { display: block; height: 100%; border-radius: 3px; }
   .bmark { position: absolute; top: -3px; width: 3px; height: 16px; margin-left: -1.5px; background: var(--ink); } .bmark.goal { background: var(--accent); }
   .bsync .btn { font-size: 14px; color: var(--ink); } .bsync .btn:hover { color: #fff; } .bsync small { display: block; margin-top: 5px; } .bsync .wbad, .bltools .wbad { margin-top: 5px; }

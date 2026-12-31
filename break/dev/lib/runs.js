@@ -32,6 +32,7 @@
 //   Runs.active() → the run shown, or null;  Runs.pick(id|null);  Runs.start({ name, breakId, type, set, boxes, products, spots, plan, out })
 //   Runs.list() → [{ id, breakId, name, label, small, money, current }]   money: { said, collected, got, even, goal }, its sales on
 //     the bar: what it says in words, the sales in dollars, and where they and its two lines are, in %. even is null with one line
+//   Runs.unsold(target, even) → that money for a break that hasn't started. even: null without a target profit; target: null while unknown
 //   Runs.get(id) → a run, or null;  Runs.all() → every run
 //   Runs.summaryHtml(copyButton)             the bar above (Finish break, after the button given while spots are for sale; Print and Reopen once finished)
 //   Runs.askDelete()                         ask in that bar whether to delete the run shown
@@ -249,6 +250,10 @@
   function moneyOf(r, t) {
     const { at } = barOf(t), said = [`Collected ${usd(t.collected)}`, ...(t.even != null ? [`Break even ${usd(Math.round(t.even))}`] : []), `${goalName(r)} ${usd(t.price)}`].join(', ');
     return { said, collected: usd(t.collected), got: at(t.fill), even: t.even != null ? at(t.even) : null, goal: at(t.price) };
+  }
+  function unsold(target, even) {
+    const none = { said: `Collected ${usd(0)}`, collected: usd(0), got: '0%', even: null, goal: null };
+    return target ? moneyOf({ plan: { goal: even != null } }, { price: Math.round(target), even, collected: 0, fill: 0 }) : none;
   }
   const get = (id) => own().list.find((r) => r.id === id) || null;
   function list() {
@@ -538,5 +543,5 @@
   // Those of the run shown. A finished one has none.
   function forSale() { const r = active(); if (!r || r.finished) return []; const c = costsOf(r); return openOf(r).map((i) => [r.spots[i].name, ask(c[i]), r.spots[i].players.map(([n]) => n)]); }
 
-  window.Runs = { askDelete, mount, ready: () => !!host, forSale, ask, sellAt, putBack, commit, active, spot, pick, start, get, all: () => own().list, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
+  window.Runs = { askDelete, mount, ready: () => !!host, forSale, ask, sellAt, putBack, commit, active, spot, pick, start, get, unsold, all: () => own().list, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
 })();
