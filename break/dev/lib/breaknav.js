@@ -15,6 +15,7 @@
 //     doc: where the runs are kept; editing(): in edit mode; docs(): the documents of the sets of the break
 //     shown; failed(names): says that some couldn't be read, with Try again
 //     reset(): clear the search and what's open; render(): redraw the page; back(): from a spot's page to the break
+//     spotCount(b): how many spots a break of Breaks.list() has, or null while that's unknown
 //     start(how): enter edit mode, how being what starts it; remove(): ask whether to delete
 //     the break shown; money(n): a total in words
 //     forSale(): [[name, asking price, players' names]] of the spots for sale in the break shown
@@ -51,7 +52,7 @@
     const runs = runEntries(), started = new Set(runs.map((r) => r.breakId));
     const setups = Breaks.list().filter((b) => !started.has(b.id)).map((b) => {
       const about = `${typeName(b.type)} · ${boxesOf(b.boxes)}`;
-      return { key: 'b:' + b.id, id: b.id, breakId: b.id, run: false, done: false, name: b.label, about, sets: b.sets, status: 'Created', note: about, price: b.price, money: Runs.unsold(b.price, b.even), failed: b.failed, time: b.at || 0 };
+      return { key: 'b:' + b.id, id: b.id, breakId: b.id, run: false, done: false, name: b.label, about, sets: b.sets, status: 'Created', setup: b, note: about, price: b.price, money: Runs.unsold(b.price, b.even), failed: b.failed, time: b.at || 0 };
     });
     return [...runs, ...setups].sort((a, b) => b.time - a.time);
   }
@@ -154,7 +155,8 @@
     const failed = [...new Set(rows.flatMap((e) => e.failed || []))];
     // Whatnot's column is there while a break listed has a show.
     const synced = page === 'active' && Whatnot.has(rows.filter((e) => e.run).map((e) => e.id));
-    const status = (e) => esc(e.status) + (!e.done ? `<span class="bprog" role="img" aria-label="${esc(e.money.said)}"><i class="got" style="width:${e.money.got}"></i>${e.money.pending ? `<i class="wait" style="width:${e.money.wait}"></i>` : ''}${e.money.even ? `<i class="bmark" style="left:${e.money.even}"></i>` : ''}${e.money.goal ? `<i class="bmark goal" style="left:${e.money.goal}"></i>` : ''}</span>${e.run ? `<small aria-hidden="true">${e.money.collected} collected${e.money.pending ? ` · ${e.money.pending} pending` : ''}</small>` : ''}` : '');
+    const count = (e) => { const n = e.setup && host.spotCount(e.setup); return n ? ` · ${plural(n, 'spot')}` : ''; };
+    const status = (e) => esc(e.status) + count(e) + (!e.done ? `<span class="bprog" role="img" aria-label="${esc(e.money.said)}"><i class="got" style="width:${e.money.got}"></i>${e.money.pending ? `<i class="wait" style="width:${e.money.wait}"></i>` : ''}${e.money.even ? `<i class="bmark" style="left:${e.money.even}"></i>` : ''}${e.money.goal ? `<i class="bmark goal" style="left:${e.money.goal}"></i>` : ''}</span>${e.run ? `<small aria-hidden="true">${e.money.collected} collected${e.money.pending ? ` · ${e.money.pending} pending` : ''}</small>` : ''}` : '');
     const html = `<div class="bltools">${synced ? Whatnot.toolsHtml() : ''}<button class="btn" id="bimport">Import</button></div>` + (rows.length ? `<table class="btable${synced ? ' synced' : ''}"><thead><tr><th scope="col">Break</th><th scope="col">Checklists</th><th scope="col">Status</th>${synced ? '<th scope="col">Whatnot</th>' : ''}<th scope="col">Total</th></tr></thead><tbody>${rows.map((e) =>
       `<tr data-open="${esc(e.key)}"><th scope="row"><button>${esc(e.name)}</button><small>${esc(e.about)}</small></th><td>${esc(e.sets.join(', '))}</td><td>${status(e)}</td>${synced ? `<td class="bsync">${e.run ? Whatnot.rowHtml(e.id, e.name) : ''}</td>` : ''}<td>${host.money(e.price)}</td></tr>`).join('')}</tbody></table>${failed.length ? host.failed(failed) : ''}`
       : '<div class="empty"><p class="ebig">0 breaks</p></div>');

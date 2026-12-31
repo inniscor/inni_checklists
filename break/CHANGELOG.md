@@ -4,7 +4,7 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
-- **The Active list shows how each break is selling.** One that's running has a bar that fills with its sales, with the same lines for break even and the target as beside its spots, and what's collected. One that's being set up is Created, with the same bar, empty.
+- **The Active list shows how each break is selling.** One that's running has a bar that fills with its sales, with the same lines for break even and the target as beside its spots, and what's collected. One that's being set up is Created, with how many spots it has and the same bar, empty.
 - **A sale can be pending,** when its payment is still to come. Open the spot in the Sold list and press Pending. It moves to a Pending list above Sold, under a striped heading, and its part of the bar is striped too. Collected counts what's paid for. Paid moves it back. A bundle is pending as one. The Active and Finished lists say how many are pending, and the finished record marks them, with their amount in Sales.
 - **The Sold and Pending headings are alike:** how many spots, and their total. How far the sales are over or under their targets is beside Collected.
 - **Sync, for one break or all of them,** in the Active list. With the BRT extension, each running break that has a Whatnot show has a Sync button, when it was last synced, and how many of its orders match no spot. Sync all is at the top. While the list of breaks is open, orders are read only when one of these is pressed. An open break reads its own every 30 seconds.

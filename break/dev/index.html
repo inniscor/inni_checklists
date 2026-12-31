@@ -284,6 +284,19 @@
     try { Sets.join(docs); Object.assign(D, await SetData.load(Sets.fetchTable)); D.docs = docs.join(); applyTeams(); } finally { D.joining = false; }
     refreshBreakbar(); render();
   }
+  // How many spots a break in the list has, counted as they are when it's opened (applyTeams, M and outNow), from a copy of its
+  // sets' data, which the break shown doesn't use. null without boxes, and until its sets have arrived.
+  const copies = new Map(), spotCounts = new Map();
+  function spotCount({ price, spots: b }) {
+    if (price == null || !b.products.length || Sets.state(b.docs) !== 'ok') return null;
+    const sig = JSON.stringify(b), docs = b.docs.join(), d = copies.get(docs);
+    if (spotCounts.has(sig)) return spotCounts.get(sig);
+    if (!copies.has(docs)) { copies.set(docs, null); SetData.load(Sets.tablesOf(b.docs)).then((x) => { copies.set(docs, x); if (BreakNav.page()) BreakNav.render(); }); }
+    if (!d) return null;
+    MyTeams.assign(d, b.custom, b.type === 'player'); SetData.touch(d);
+    const all = SetData.model(d, b.products, true).team, out = b.out.filter((n) => all.has(n)).length, n = all.size - (out < all.size ? out : 0);
+    spotCounts.set(sig, n); return n;
+  }
   // Something has arrived from Grist, or failed.
   function arrived(what) {
     if (what === 'list') Nav.sets({ years: Sets.years() });
@@ -314,7 +327,7 @@
       imported: () => { BreakNav.setPage(null); Runs.pick(null); },
     });
     Runs.mount({ doc: () => DOC, toast, removed: Breaks.removed, changed: () => { renderBreakbar(); render(); } });
-    BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, remove: askDelete, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
+    BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, remove: askDelete, spotCount, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
       docs: () => running() ? runDocs() : Breaks.docs(), failed: failedHtml,
       forSale: () => Runs.active() ? Runs.forSale() : S.costs && total().price != null ? spotsToSell().map((s) => [s.name, Runs.ask(s.base), s.players.map(([n]) => n)]) : [] });
     bind(); Whatnot.mount({ toast });
