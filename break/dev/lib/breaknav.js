@@ -40,9 +40,9 @@
   function runEntries() {
     const kept = read('cl:runs'), raw = new Map(((kept && kept.sets && kept.sets[host.doc] || {}).list || []).map((r) => [r.id, r]));
     return Runs.list().map((r) => {
-      const x = raw.get(r.id) || {}, [state, sold] = r.small.split(' · '), done = state === 'Finished';
+      const x = raw.get(r.id) || {}, [state, ...sold] = r.small.split(' · '), done = state === 'Finished';
       const boxes = [...String(x.boxes || '').matchAll(/(\d+) × /g)].reduce((n, m) => n + Number(m[1]), 0);
-      const status = `${done && x.finished ? `Finished ${day(x.finished)}` : state} · ${sold}`;
+      const status = `${done && x.finished ? `Finished ${day(x.finished)}` : state} · ${sold.join(' · ')}`;
       return { key: 'r:' + r.id, id: r.id, breakId: r.breakId, run: true, done, name: r.name, about: [typeName(x.type), boxes && boxesOf(boxes)].filter(Boolean).join(' · '),
         sets: String(x.set || '').split(' + ').filter(Boolean), status, note: status, price: (x.spots || []).reduce((n, s) => n + s.base, 0), money: r.money, time: x.finished || x.started || 0 };
     });
@@ -154,7 +154,7 @@
     const failed = [...new Set(rows.flatMap((e) => e.failed || []))];
     // Whatnot's column is there while a break listed has a show.
     const synced = page === 'active' && Whatnot.has(rows.filter((e) => e.run).map((e) => e.id));
-    const status = (e) => esc(e.status) + (!e.done ? `<span class="bprog" role="img" aria-label="${esc(e.money.said)}"><i class="got" style="width:${e.money.got}"></i>${e.money.even ? `<i class="bmark" style="left:${e.money.even}"></i>` : ''}${e.money.goal ? `<i class="bmark goal" style="left:${e.money.goal}"></i>` : ''}</span>${e.run ? `<small aria-hidden="true">${e.money.collected} collected</small>` : ''}` : '');
+    const status = (e) => esc(e.status) + (!e.done ? `<span class="bprog" role="img" aria-label="${esc(e.money.said)}"><i class="got" style="width:${e.money.got}"></i>${e.money.pending ? `<i class="wait" style="width:${e.money.wait}"></i>` : ''}${e.money.even ? `<i class="bmark" style="left:${e.money.even}"></i>` : ''}${e.money.goal ? `<i class="bmark goal" style="left:${e.money.goal}"></i>` : ''}</span>${e.run ? `<small aria-hidden="true">${e.money.collected} collected${e.money.pending ? ` · ${e.money.pending} pending` : ''}</small>` : ''}` : '');
     const html = `<div class="bltools">${synced ? Whatnot.toolsHtml() : ''}<button class="btn" id="bimport">Import</button></div>` + (rows.length ? `<table class="btable${synced ? ' synced' : ''}"><thead><tr><th scope="col">Break</th><th scope="col">Checklists</th><th scope="col">Status</th>${synced ? '<th scope="col">Whatnot</th>' : ''}<th scope="col">Total</th></tr></thead><tbody>${rows.map((e) =>
       `<tr data-open="${esc(e.key)}"><th scope="row"><button>${esc(e.name)}</button><small>${esc(e.about)}</small></th><td>${esc(e.sets.join(', '))}</td><td>${status(e)}</td>${synced ? `<td class="bsync">${e.run ? Whatnot.rowHtml(e.id, e.name) : ''}</td>` : ''}<td>${host.money(e.price)}</td></tr>`).join('')}</tbody></table>${failed.length ? host.failed(failed) : ''}`
       : '<div class="empty"><p class="ebig">0 breaks</p></div>');
@@ -176,7 +176,7 @@
   .btable thead th:nth-child(1) { width: 32%; } .btable thead th:nth-child(2) { width: 27%; }
   .btable.synced thead th:nth-child(1) { width: 26%; } .btable.synced thead th:nth-child(2) { width: 19%; } .btable.synced thead th:nth-child(4) { width: 19%; }
   /* A break's sales, on the bar that's beside a run's spots (lib/runs.js), without the labels of its two lines. */
-  .bprog { position: relative; display: block; height: 10px; max-width: 240px; margin: 9px 0 7px; border-radius: 3px; background: var(--line); } .bprog .got { display: block; height: 100%; border-radius: 3px; }
+  .bprog { position: relative; display: flex; height: 10px; max-width: 240px; margin: 9px 0 7px; border-radius: 3px; background: var(--line); } .bprog :is(.got, .wait) { height: 100%; border-radius: 3px; }
   .bmark { position: absolute; top: -3px; width: 3px; height: 16px; margin-left: -1.5px; background: var(--ink); } .bmark.goal { background: var(--accent); }
   .bsync .btn { font-size: 14px; color: var(--ink); } .bsync .btn:hover { color: #fff; } .bsync small { display: block; margin-top: 5px; } .bsync .wbad, .bltools .wbad { margin-top: 5px; }
   .bltools { flex-wrap: wrap; align-items: center; gap: 10px; } .bltools .wbad { margin: 0 auto 0 0; } .btn[aria-disabled="true"], .btn[aria-disabled="true"]:hover { border-color: var(--line); background: var(--surface); color: var(--muted); cursor: default; }

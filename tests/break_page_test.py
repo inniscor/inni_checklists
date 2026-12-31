@@ -619,6 +619,32 @@ def test_bundle(browser, base):
     pick(0, 2); check("bundle: the bar fits a phone too", pg.is_visible("#rbundle") and pg.evaluate("document.documentElement.scrollWidth <= innerWidth")); pg.context.close()
 
 
+def test_pending(browser, base):
+    """Sales whose payment is still to come: a list and a part of the bar of their own."""
+    pg = open_page(browser, base, stand_ins()); new_break(pg, "Owed", ("Prizm Black Hobby", 6, 150)); pg.click("#bedit"); pg.fill("#goal", "100"); pg.fill("#fee", "10"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
+    spots = lambda: json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]["spots"]
+    heads = lambda: [" ".join(x.split()) for x in pg.locator("#rsold h2").all_text_contents()]
+    width = lambda k: pg.evaluate("(k) => { const x = document.querySelector('.rfill ' + k); return x ? x.getBoundingClientRect().width / x.parentNode.getBoundingClientRect().width : 0; }", k)
+    row = lambda n: pg.locator("#rsold .rrow", has_text=n); s = spots(); n = len(s); sell(pg, 0, "100.10"); sell(pg, 1, "50.20"); full = width(".got")
+    check("pending: a sale starts as paid", len(heads()) == 1 and pg.locator(".wait").count() == 0 and pg.locator("#rpend").count() == 0)
+    row(s[1]["name"]).click(); pg.click("#rpend")
+    check(f"pending: it has a list of its own, with what's owed ({heads()})", heads()[0].startswith("Pending 1 spot") and heads()[0].endswith("$50.20") and heads()[1].startswith(f"Sold 1 of {n}") and pg.locator("#rsold ul").first.locator(".rrow").count() == 1 and s[1]["name"] in pg.locator("#rsold ul").first.inner_text())
+    check("pending: the spot stays open, with the button in focus", pg.text_content("#rpend") == "Paid" and pg.evaluate("document.activeElement.id") == "rpend" and spots()[1]["pending"] is True)
+    check("pending: Collected is what's paid for", dollars(pg.text_content(".rbig")) == [100.10])
+    check("pending: the bar is as full as before, part of it striped", abs(width(".got") + width(".wait") - full) < 0.005 and abs(width(".wait") / full - 50.2 / 150.3) < 0.01 and all("gradient" in pg.evaluate("(k) => getComputedStyle(document.querySelector(k)).backgroundImage", k) for k in (".rfill .wait", "#rsold h2.wait")))
+    fits = lambda: pg.evaluate("() => { const b = document.querySelector('.redit').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.redit .bbtn')].every((x) => x.getBoundingClientRect().right <= b.right - 15); }")
+    for w in (320, 900, 1100): pg.set_viewport_size({"width": w, "height": 800}); check(f"pending: its buttons fit at {w}px", fits())
+    pg.reload(); pg.wait_for_selector("#rfinish"); check("pending: kept after a reload", heads()[0].startswith("Pending 1 spot"))
+    pg.click("#row-breaks"); pg.wait_for_selector("#blists table"); said = pg.text_content("#blists tbody tr"); check(f"pending: the Active list says so ({said})", f"1 of {n} sold · 1 pending" in said and "$100.10 collected · $50.20 pending" in said and "Collected $100.10, Pending $50.20" in pg.get_attribute(".bprog", "aria-label") and pg.locator(".bprog .wait").count() == 1); pg.locator("#blists tbody th button").click(); pg.wait_for_selector("#rfinish")
+    row(s[0]["name"]).click(); pg.click("#rpend"); check(f"pending: with every sale pending, $0 is collected ({heads()})", pg.text_content(".rbig b") == "$0" and heads()[1] == f"Sold 0 of {n}"); pg.click("#rpend")
+    check("pending: Paid moves it back", heads()[0].startswith("Pending 1 spot") and "pending" not in spots()[0] and pg.text_content("#rpend") == "Pending"); pg.click("#rdone")
+    row(s[1]["name"]).click(); pg.click("#rback"); check("pending: Undo sale clears it", "pending" not in spots()[1] and len(heads()) == 1); sell(pg, 1, 60); check("pending: the next sale of that spot is paid", len(heads()) == 1)
+    for i in (2, 3): pg.locator(f'[data-rpick="{i}"]').check()
+    pg.fill("#rprice", "80"); pg.click("#rbundle"); pg.click(".rrow.many"); pg.click("#rpend"); check(f"pending: a bundle is pending as one ({heads()})", heads()[0].startswith("Pending 2 spots") and heads()[0].endswith("$80") and [bool(x.get("pending")) for x in spots()[:4]] == [False, False, True, True])
+    pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); text = pg.text_content(".rsheet"); check(f"pending: the record counts the sales, and marks those ({text})", "Sales 4 spots $80 pending$240.10" in text and pg.locator(".rspots small", has_text="Pending").count() == 2)
+    pg.context.close()
+
+
 def test_own_spot(browser, base):
     """Players taken out of a spot while the break sells."""
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "100"); pg.fill("#fee", "10"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
@@ -1310,7 +1336,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10, "test_index_sync": 11, "test_two_tabs": 11, "test_side_by_side": 11}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10, "test_index_sync": 11, "test_pending": 11, "test_two_tabs": 11, "test_side_by_side": 11}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -1321,7 +1347,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_bundle, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_bundle, test_pending, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
