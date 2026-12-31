@@ -4,7 +4,7 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
-- **The Active list shows how each break is selling.** One that's running has a bar that fills with its sales, with the same lines for break even and the target as beside its spots, and what's collected. One that's being set up is Created, with the same bar, empty.
+- **The Active list shows how each break is selling.** One that's running has a bar that fills with its sales, with the same lines for break even and the target as beside its spots, and what's collected. One that's being set up is Created, with how many spots it has and the same bar, empty.
 - **Sync, for one break or all of them,** in the Active list. With the BRT extension, each running break that has a Whatnot show has a Sync button, when it was last synced, and how many of its orders match no spot. Sync all is at the top. While the list of breaks is open, orders are read only when one of these is pressed. An open break reads its own every 30 seconds.
 - **Two breaks can be open side by side,** each in its own window or tab. Opening, editing or selling a break in one leaves the other on its own break, with what's selected and typed there. Two windows on the same break still show the same thing.
 - **Each window has its own unfinished edit.** It comes back when that window reloads, or in the next new window if that one was closed.

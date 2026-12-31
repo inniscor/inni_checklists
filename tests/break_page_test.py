@@ -547,7 +547,7 @@ def test_index_sync(browser, base):
     row = lambda name, p=pg: p.locator("#blists tbody tr", has_text=name); settled = lambda p=pg: p.wait_for_function("() => !document.querySelector('#blists [aria-disabled]')")
     def index(p=pg): p.click("#row-breaks"); p.wait_for_selector("#blists table")
     new_break(pg, "Setup", ("Prizm Black Hobby", 6, 150)); index()
-    check("index: with no show to sync, there's no column for it", pg.locator("#blsync").count() == 0 and "Whatnot" not in pg.text_content("#blists")); cell = row("Setup").locator("td").nth(1); check(f"index: a break being set up is Created, with an empty bar ({cell.text_content()})", cell.text_content() == "Created" and pg.get_attribute(".bprog", "aria-label") == "Collected $0, Break even $900" and pg.locator(".bmark").count() == 1 and pg.locator(".bprog .got").evaluate("(x) => x.getBoundingClientRect().width") == 0)
+    check("index: with no show to sync, there's no column for it", pg.locator("#blsync").count() == 0 and "Whatnot" not in pg.text_content("#blists")); cell = row("Setup").locator("td").nth(1); pg.wait_for_function("document.querySelector('#blists').textContent.includes(' spots')"); check(f"index: a break being set up is Created, with an empty bar ({cell.text_content()})", cell.text_content() == "Created · 6 spots" and pg.get_attribute(".bprog", "aria-label") == "Collected $0, Break even $900" and pg.locator(".bmark").count() == 1 and pg.locator(".bprog .got").evaluate("(x) => x.getBoundingClientRect().width") == 0)
     pg.click("#bnew"); pg.fill("#bnamein", "Profit"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "100"); pg.fill("#fee", "10"); pg.click("#esave"); index(); look = lambda: row("Profit").locator(".bprog").evaluate("(x) => [x.getAttribute('aria-label'), ...[...x.children].map((c) => c.getAttribute('style'))]"); before = look()
     row("Profit").locator("th button").click(); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); index(); check(f"index: its lines stay where they are once it starts ({before}, {look()})", len(before) == 4 and look() == before and "$0 collected" in row("Profit").text_content())
     row("Profit").locator("th button").click(); act(pg, "delete"); pg.click("#rdelyes"); act(pg, "delete"); pg.locator("#breakbar .bbtn.dark", has_text="Delete").click(); new_break(pg, "Empty"); index(); check("index: with no price there's a bar and no lines", row("Empty").locator(".bprog").count() == 1 and row("Empty").locator(".bmark").count() == 0)
@@ -595,6 +595,26 @@ def test_index_sync(browser, base):
     if os.environ.get("SHOTS"): pg.set_viewport_size({"width": 1280, "height": 800}); pg.wait_for_timeout(3500); pg.screenshot(path=f"{os.environ['SHOTS']}/index-1280.png")
     ctx.close()
     pg = open_page(browser, base, data); new_break(pg, "One", ("Prizm Black Hobby", 6, 150)); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); index(pg); check("index: without the extension, the bar but no Sync", pg.locator(".bprog").count() == 1 and pg.locator("#blsync, [data-sync]").count() == 0); pg.context.close()
+
+
+def test_spot_count(browser, base):
+    """Active: how many spots a break being set up has, the same as when it's opened and once it starts."""
+    pg = open_page(browser, base, stand_ins(), w=1280); P, C = ("Prizm Black Hobby", 6, 150), ("Crown Royale Hobby Box", 4)
+    def make(name, boxes, how=lambda: None):
+        pg.click("#bnew"); pg.fill("#bnamein", name)
+        for b in boxes: add_box(pg, *b)
+        pg.click('[data-btype="team"]'); how(); pg.click("#esave")
+    def pick(*names):
+        for n in names: pg.locator(f'#list [data-selspot="{n}"]').check()
+    def custom(): pick("Angel City FC", "Portland Thorns FC"); pg.click("#eadd"); pg.fill("#ename", "West"); pg.click("#ecreate")
+    def less(): pick("Houston Dash"); pg.click("#etake")
+    make("Teams", [P]); make("Players", [P], lambda: pg.click('[data-btype="player"]')); make("Both sets", [P, C]); make("Custom", [P], custom); make("Fewer", [P], less); make("No boxes", [])
+    pg.click("#row-breaks"); pg.wait_for_function("[...document.querySelectorAll('#blists tbody tr')].filter((r) => / spots?$/.test(r.children[2].textContent)).length === 5"); got = {re.sub(r"(Team|Player) break.*", "", r[0]): r[2] for r in ROWS(pg)}
+    check(f"spot count: without boxes, just Created ({got})", got["No boxes"] == "Created" and got["Custom"] == got["Fewer"] == "Created · 5 spots" and got["Teams"] == "Created · 6 spots")
+    for name in ("Teams", "Players", "Both sets", "Custom", "Fewer"):
+        pg.locator("#blists tbody tr", has_text=name).last.locator("th button").click(); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); n = pg.evaluate("(name) => JSON.parse(localStorage.getItem('cl:runs')).sets.mix.list.find((r) => r.name === name).spots.length", name)
+        check(f"spot count: {name}, as many as it starts with ({n})", got[name] == f"Created · {n} spots"); pg.click("#row-breaks")
+    pg.context.close()
 
 
 def test_bundle(browser, base):
@@ -1029,7 +1049,7 @@ def test_navigation(browser, base):
     pg.click("#bmenu"); check(f"menu: the last three opened, latest first ({MENU(pg)})", MENU(pg) == ["Four", "Three", "Two"])
     check("menu: the one shown is marked", pg.locator('.breakmenu [aria-checked="true"]').text_content().startswith("Four"))
     pg.click('.breakmenu [data-key="active"]'); r = ROWS(pg)
-    check(f"active: every break, with its checklists, status and total ({r[0]})", [x[0][:3] for x in r] == ["Fou", "Thr", "Two", "One"] and r[0][1] == "Prizm Black, Crown Royale" and r[0][2] == "Created" and r[0][3] == "$1,340")
+    check(f"active: every break, with its checklists, status and total ({r[0]})", [x[0][:3] for x in r] == ["Fou", "Thr", "Two", "One"] and r[0][1] == "Prizm Black, Crown Royale" and re.fullmatch(r"Created( · \d+ spots)?", r[0][2]) and r[0][3] == "$1,340")
     check("active: the tab is selected and the break is put away", pg.get_attribute("#tab-active", "aria-selected") == "true" and not pg.is_visible("#breakbar") and not pg.is_visible("#tab-break"))
     pg.click("#blists tr:has-text('One')"); check("active: a row opens its break", NAMED(pg) == "One" and pg.is_visible("#bstart") and not pg.is_visible("#blists"))
     pg.go_back(); pg.wait_for_timeout(100); check("back: returns to the list", pg.is_visible("#blists") and pg.is_visible("#tab-active"))
@@ -1310,7 +1330,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10, "test_index_sync": 11, "test_two_tabs": 11, "test_side_by_side": 11}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10, "test_index_sync": 11, "test_spot_count": 11, "test_two_tabs": 11, "test_side_by_side": 11}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -1321,7 +1341,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_bundle, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_spot_count, test_bundle, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

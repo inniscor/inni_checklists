@@ -43,9 +43,10 @@
 //     takeOut(names), putIn(name)   spots out of the break and back in;  Breaks.out() → their names, removed(id) → another break's
 //     addSpot(name, players), addSpots([{ name, players }], ids of spots to drop first), renameSpot(id, name), deleteSpot(id),
 //     addPlayers(id, names) moves players to a spot that's there, removePlayers(names)
-//   The list: Breaks.list() → [{ id, label, type, boxes, price, even, at, sets }], currentId(), pick(id), duplicate(id), destroy(id)
+//   The list: Breaks.list() → [{ id, label, type, boxes, price, even, at, sets, spots }], currentId(), pick(id), duplicate(id), destroy(id)
 //     price: its total (null while a box is lost or waiting); even: break even, null without a target profit; sets: the names of the sets its boxes come from;
-//     failed: the names of those whose products couldn't be read
+//     spots: what its spots are made from, { docs, products, type, custom, out }: its sets, the ids of its counted products, and its
+//     type, custom spots and spots taken out;  failed: the names of those whose products couldn't be read
 (function () {
   const KEY = 'bk:breaks', MINE = 'bk:window';
   const COLORS = ['#7048E8', '#D6336C', '#1C7ED6', '#F08C00', '#2B8A3E', '#0C8599'];
@@ -273,7 +274,8 @@
     commit();
   }
   function madeAt(id) { const m = /^bk([0-9a-z]{8})/.exec(id), t = m ? parseInt(m[1], 36) : 0; return t > Date.UTC(2026, 0) && t <= Date.now() ? t : null; }
-  const list = () => set().list.map((b) => { const t = totalOf(b); return { id: b.id, label: labelOf(b), type: b.type, boxes: t.boxes, price: t.lost || t.wait ? null : t.price || 0, even: b.goal ? t.even : null, failed: failedOf(b), at: b.at || madeAt(b.id), sets: Sets.named(Object.keys(b.boxes).filter((k) => b.boxes[k].qty)) }; });
+  const list = () => set().list.map((b) => { const t = totalOf(b); return { id: b.id, label: labelOf(b), type: b.type, boxes: t.boxes, price: t.lost || t.wait ? null : t.price || 0, even: b.goal ? t.even : null, failed: failedOf(b), at: b.at || madeAt(b.id), sets: Sets.named(Object.keys(b.boxes).filter((k) => b.boxes[k].qty)),
+    spots: { docs: docsOf(b), products: products().filter((p) => lineOf(b, p).qty).map((p) => p.id), type: b.type, custom: b.spots, out: b.out || [] } }; });
 
   // ---------- share codes ----------
   // "BK3:" + base64 JSON: [{ d: 'mix', n, b: [{ n: break name, t: type, b: [[set and product, count, typed price or null, name]],

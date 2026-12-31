@@ -18,6 +18,7 @@
 //   Sets.join(docs)            the sets that fetchTable gives, all of them 'ok'
 //   Sets.fetchTable(t)         a joined table, in Grist's shape (a list per column), for SetData.load. Products has every
 //                              set's that has arrived
+//   Sets.tablesOf(docs)        the same for other sets, all of them 'ok', leaving the joined ones as they are
 //   await Sets.refreshPulls(docs)   re-reads the pulled 1/1s of some sets; true when they changed
 //   Sets.settingsOf(productId) the value settings (Value_Settings) of that product's own set
 //   Sets.setOf(productId)      { doc, name }
@@ -141,10 +142,11 @@
     if (table === 'Subsets') t.Subset = t.Subset.map((x) => `${s.name} · ${x}`);
     return t;
   }
-  const fetchTable = async (table) => table === 'Value_Settings' ? { id: [] } : together(table);
+  const tablesOf = (docs) => async (table) => table === 'Value_Settings' ? { id: [] } : together(table, docs);
+  const fetchTable = (table) => tablesOf(joined)(table);
   // Each set has its own settings (settingsOf), so there's no joined table of them.
-  function together(table) {
-    const from = table === 'Products' ? sets.filter((s) => s.pstate === 'ok') : sets.filter((s) => joined.includes(s.doc));
+  function together(table, docs = joined) {
+    const from = table === 'Products' ? sets.filter((s) => s.pstate === 'ok') : sets.filter((s) => docs.includes(s.doc));
     const parts = from.map((s) => moved(s, table)), cols = new Set(parts.flatMap(Object.keys)), out = { id: [] };
     for (const k of cols) out[k] = parts.flatMap((p) => p[k] || p.id.map(() => null));
     return out;
@@ -164,6 +166,6 @@
     const has = sets.filter((s) => s.tables), text = (x) => String(x ?? '').trim();
     return { teams: new Set(has.flatMap((s) => s.tables.Cards.Team || []).flatMap((t) => text(t).split(' / ').map(text)).filter(Boolean)), players: new Set(has.flatMap((s) => s.tables.Players.Player_Name || []).map(text).filter(Boolean)) };
   }
-  window.Sets = { start, need, state, productsState, failed, docs: () => sets.map((s) => s.doc), products: () => rows(together('Products')), retry, join: (docs) => { joined = docs; }, fetchTable, refreshPulls, setOf, keyOf, nameOf, docOf, keyState, named, names, years: () => years,
+  window.Sets = { start, need, state, productsState, failed, docs: () => sets.map((s) => s.doc), products: () => rows(together('Products')), retry, join: (docs) => { joined = docs; }, fetchTable, tablesOf, refreshPulls, setOf, keyOf, nameOf, docOf, keyState, named, names, years: () => years,
     settingsOf: (id) => (setOf(id) || {}).settings || {}, localize: (doc, id) => { const s = setBy(doc); return s ? id + s.base : null; } };
 })();
