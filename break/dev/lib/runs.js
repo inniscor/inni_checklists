@@ -294,7 +294,7 @@
   function moneyHtml(r, t) {
     const { full, at } = barOf(t);
     const mark = (k, l, x) => `<i class="rline ${k}" style="left:${at(x)}"></i><span class="rlab ${k}${x < full / 2 ? ' start' : ''}" style="left:${at(x)}">${l} ${usd(Math.round(x))}</span>`;
-    return `<div class="rbig"><small>Collected</small><b>${usd(t.received)}</b></div>
+    return `<div class="rbig"><small>Collected</small><b>${usd(t.received)}</b>${t.sold > t.waiting ? `<span>${gap(t.over)}</span>` : ''}</div>
       <div class="rprog"><div class="rfill"><i class="got" style="width:${at(t.got)}"></i>${t.waiting ? `<i class="wait" style="width:${at(t.wait)}"></i>` : ''}</div>${t.even != null ? mark('even', 'Break even', t.even) : ''}${mark('goal', goalName(r), t.price)}</div>`;
   }
   function renderSide(r, c, view) {
@@ -314,7 +314,7 @@
     // The unsold spots are a line under the sold ones, which opens to list them.
     const kept = inState('kept'), gone = inState('spread'), more = ui.more || (view.q && kept.length + gone.length > 0), said = [kept.length ? `${kept.length} unsold` : '', gone.length ? `${gone.length} removed` : ''].filter(Boolean).join(' · ');
     const paidN = t.sold - t.waiting;
-    $('#rsold').innerHTML = `${t.waiting ? `<h2 class="wait">Pending <small>${plural(t.waiting, 'spot')}</small><b>${usd(t.pending)}</b></h2>${group('', waiting)}` : ''}<h2>Sold <small>${paidN} of ${t.of}</small>${paidN ? `<b>${gap(t.over)}</b>` : ''}</h2>${group('', paidFor)}${said ? `<button class="rmore" id="rmore" aria-expanded="${!!more}"><span>${said}</span><span class="chev">${CHEV}</span></button>${more ? (gone.length ? group('Unsold', kept) + group('Removed', gone) : group('', kept)) : ''}` : ''}`;
+    $('#rsold').innerHTML = `${t.waiting ? `<h2 class="wait">Pending <small>${plural(t.waiting, 'spot')}</small><b>${usd(t.pending)}</b></h2>${group('', waiting)}` : ''}<h2>Sold <small>${plural(paidN, 'spot')}</small><b>${usd(t.received)}</b></h2>${group('', paidFor)}${said ? `<button class="rmore" id="rmore" aria-expanded="${!!more}"><span>${said}</span><span class="chev">${CHEV}</span></button>${more ? (gone.length ? group('Unsold', kept) + group('Removed', gone) : group('', kept)) : ''}` : ''}`;
     const back = at && ui.row != null && $('#' + at[0]);
     if (back) { back.value = at[1]; back.focus({ preventScroll: true }); back.setSelectionRange(at[2], at[3]); }
   }
@@ -490,22 +490,23 @@
   .tfig .rask { margin: 0 auto 0 8px; font-size: 13px; color: var(--muted); }
   /* The money and the sold list. Beside the spots on a wide screen; on a narrow one the money comes first and the list last. */
   .rmoney, .rsold { background: var(--surface); } .rmoney { padding: 16px 16px 12px; border-radius: 8px 8px 0 0; } .rsold { border-radius: 0 0 8px 8px; overflow: hidden; }
-  .rbig small { display: block; font-size: 13px; color: var(--muted); } .rbig b { font: 800 46px/1 var(--cond); font-variant-numeric: tabular-nums; }
+  .rbig { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; } .rbig span { font-size: 17px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; } .rbig small { flex: 0 0 100%; font-size: 13px; color: var(--muted); } .rbig b { font: 800 46px/1 var(--cond); font-variant-numeric: tabular-nums; }
   .rprog { position: relative; height: 58px; margin-top: 10px; } .rfill { position: absolute; left: 0; right: 0; top: 22px; display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: var(--line); } .got { background: var(--sold); }
   /* What's pending is striped, on the bar and over its list. */
-  .wait { background: repeating-linear-gradient(135deg, var(--sold) 0 6px, #0A4733 6px 12px); }
+  .wait { background: repeating-linear-gradient(135deg, var(--sold) 0 6px, #7CC4A6 6px 12px); }
   /* Two lines on the bar. Break even is labeled above it and the target below, so the labels never meet. */
   .rline { position: absolute; top: 18px; width: 3px; height: 22px; margin-left: -1.5px; background: var(--ink); } .rline.goal { background: var(--accent); }
   .rlab { position: absolute; top: 0; transform: translateX(-100%); padding-left: 0; font-size: 13px; line-height: 17px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; } .rlab.start { transform: none; } .rlab.goal { top: 41px; color: var(--accent); }
   .rmore { width: 100%; display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 16px; border: 0; border-top: 1px solid #EFEDE8; background: none; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; } .rmore .chev { transform: rotate(90deg); } .rmore[aria-expanded="true"] .chev { transform: rotate(-90deg); }
   .rsold h2.wait { background: repeating-linear-gradient(135deg, var(--sold) 0 10px, #0B5A40 10px 20px); }
-  .rsold h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 9px 16px; background: var(--sold); color: #fff; font: 800 22px var(--cond); text-transform: uppercase; letter-spacing: .04em; } .rsold h2 small { font: 500 14px var(--body); text-transform: none; letter-spacing: 0; } .rsold h2 b { margin-left: auto; font: inherit; letter-spacing: 0; }
+  .rsold h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 9px 16px; background: var(--sold); color: #fff; font: 800 22px var(--cond); text-transform: uppercase; letter-spacing: .04em; } .rsold h2 small { font: 500 14px var(--body); text-transform: none; letter-spacing: 0; white-space: nowrap; } .rsold h2 b { margin-left: auto; font: inherit; letter-spacing: 0; }
   .rsold h3 { margin: 0; padding: 14px 16px 4px; font-size: 13px; font-weight: 700; color: var(--muted); } .rsold ul { margin: 0; padding: 0; list-style: none; } .rsold li + li { border-top: 1px solid #EFEDE8; }
   .rrow { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 16px; border: 0; background: none; text-align: left; font-size: 15px; color: var(--ink); cursor: pointer; } .rrow:hover { background: #FAF9F6; } .rrow > i { flex: none; width: 6px; height: 26px; border-radius: 3px; } .rrow > span { flex: 1; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; } .rrow span b { font-weight: 600; } .rrow small { display: block; font-size: 13px; color: var(--muted); } .rrow small.rnotet { color: var(--ink); } .rv { font-variant-numeric: tabular-nums; }
   /* Spots sold together: their colors run down the side, and their parts of the price are listed when it's open. */
   .rrow.many > i { align-self: stretch; height: auto; margin: 3px 0; } .rrow.many span b { display: block; } .rrow.many .rv { flex: none; }
   .rparts { width: 100%; margin: 0 0 8px; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; } .rparts :is(th, td) { padding: 5px 0 5px 8px; border-bottom: 1px solid #E3DFD7; font-weight: 400; text-align: right; white-space: nowrap; } .rparts th { padding-left: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; } .rparts td:last-child { font-weight: 600; }
-  .rsold li.on { background: #FAF9F6; } .redit { padding: 2px 16px 14px 32px; } .redit label { display: block; margin: 6px 0 3px; font-size: 13px; color: var(--muted); } .redit :is(input, textarea) { width: 100%; box-sizing: border-box; min-height: 40px; padding: 8px 10px; border: 1px solid #8A857A; border-radius: 6px; background: #fff; color: var(--ink); font: 400 16px/1.35 var(--body); resize: vertical; } .redit > div { display: flex; justify-content: space-between; margin-top: 10px; }
+  .rsold li.on { background: #FAF9F6; } .redit { padding: 2px 16px 14px 32px; } .redit label { display: block; margin: 6px 0 3px; font-size: 13px; color: var(--muted); } .redit :is(input, textarea) { width: 100%; box-sizing: border-box; min-height: 40px; padding: 8px 10px; border: 1px solid #8A857A; border-radius: 6px; background: #fff; color: var(--ink); font: 400 16px/1.35 var(--body); resize: vertical; } .redit > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 4px; margin-top: 10px; }
+  @media (max-width: 360px), (min-width: 900px) and (max-width: 1060px) { .redit > div .bbtn { padding: 0 8px; } }
   @media (min-width: 900px) {
     #rcols.running { display: grid; grid-template-columns: minmax(0, 1fr) clamp(270px, 29%, 316px); gap: 16px; align-items: start; }
     #rcols.running .tgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
