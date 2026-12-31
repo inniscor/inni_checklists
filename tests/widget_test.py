@@ -66,6 +66,7 @@ GEAR = "id: 'custbtn'" in WIDGET.read_text()
 ALL_SETS = "Index" if "label: 'Index'" in WIDGET.read_text() else "All checklists"  # the set menu's last item, renamed after v22
 _view = next((d / "view.js" for d in PARTS.values() if (d / "view.js").is_file()), WIDGET.parent / "lib" / "view.js")
 VALUE = "Value" if "'Value']" in (_view.read_text() if _view.is_file() else "") else "Value %"  # as Sort by names it
+RELICS = "Relics" if VALUE == "Value" else "Memorabilia"  # renamed with it
 PLUGIN_TAG = '<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>'
 TMP = Path(tempfile.mkdtemp(prefix="widget-test-"))
 
@@ -370,7 +371,7 @@ def test_player_table(browser):
     pg = dash_page(browser, demo=d, w=1280, storage={"cl:view": {"groupBy": "player", "sortBy": "cards"}})
     heads = pg.evaluate("() => [...document.querySelectorAll('#list .ptable thead th')].map((t) => (t.querySelector('[aria-label]')?.getAttribute('aria-label') || t.textContent).trim())")
     check(f"player table: columns rank, player, team, value, cards and the four card types ({heads})",
-          heads[1:3] == ["Player", "Team"] and heads[5:] == ["Autographs", "Memorabilia", "Case hits", "Live 1/1s"])
+          heads[1:3] == ["Player", "Team"] and heads[5:] == ["Autographs", RELICS, "Case hits", "Live 1/1s"])
     pg.fill("#q", "Croix")
     kept = pg.evaluate("() => [...document.querySelectorAll('#list thead th.c-k')].length")
     check(f"player table: searching keeps every column the set has ({kept})", kept == 4)
@@ -384,7 +385,7 @@ def test_player_table(browser):
     pg.click('#list [data-psort="mem"]')
     st = pg.evaluate("() => [document.querySelector('#list th[aria-sort]')?.className, document.querySelector('#list th[aria-sort]')?.getAttribute('aria-sort'), document.activeElement.dataset.psort]")
     check(f"player table: clicking a column head sorts by it, marks it and keeps focus there ({st})", st == ["c-k k-relic", "descending", "mem"]
-          and pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view')).sortBy") == "mem" and pg.inner_text("#sortbtn").strip() == "Memorabilia")
+          and pg.evaluate("() => JSON.parse(localStorage.getItem('cl:view')).sortBy") == "mem" and pg.inner_text("#sortbtn").strip() == RELICS)
     pg.click('#list [data-psort="name"]')
     names = [r["name"] for r in dash_rows(pg)]
     check("player table: Player sorts A–Z", names == sorted(names) and pg.get_attribute('#list th.c-name', "aria-sort") == "ascending")
@@ -422,7 +423,7 @@ def test_type_badges(browser):
     check(f"badges: an auto-relic counts as an autograph and a memorabilia card, with live 1/1s ({esther['badges']})",
           [b[0] for b in esther["badges"]] == ["k-auto", "k-relic", "k-ones"] and all(b[4] == "number first" for b in esther["badges"]))
     check("badges: each says what it counts, to screen readers and on hover",
-          esther["badges"][0][2] == esther["badges"][0][3] == "1 autograph" and esther["badges"][2][2] == "1 live 1/1")
+          esther["badges"][0][2] == esther["badges"][0][3] == "1 autograph" and esther["badges"][2][2] == "1 live 1/1" and esther["badges"][1][2] == ("1 relic" if RELICS == "Relics" else "1 memorabilia card"))
     check("badges: names are bold", all(int(r["weight"]) >= 700 for r in rows))
     check("badges: the panel's player list still reads name and number", dash_players(pg, "Gotham FC")[0]["name"] == "Esther Gonzalez")
     pg.close()

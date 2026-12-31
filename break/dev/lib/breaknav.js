@@ -136,7 +136,7 @@
     const run = Runs.active();
     return [...(host.forSale().length ? [{ id: 'bspots', label: 'Copy spots', icon: 'clip', pick: copySpots }] : []),
       { id: 'bexport', label: 'Export', icon: 'out', pick: () => MyTeams.exportCopy(run ? Runs.exportCode() : Breaks.exportCode(), '#bexport') },
-      { id: 'bdelete', label: run && !run.finished ? 'Delete run' : 'Delete break', icon: 'bin', pick: host.remove }];
+      { id: 'bdelete', label: 'Delete', icon: 'bin', pick: host.remove }];
   }
   function header() {
     const edit = host.editing(), run = Runs.active(), any = !!shown();

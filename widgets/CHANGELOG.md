@@ -5,6 +5,7 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 ## Unreleased
 
 - **Index,** at the end of the menu under the set's name, opens the list of every set.
+- **Relics** is the name for memorabilia cards everywhere: the filters, Sort by, Rankings, the icons under ? and the CSV's Types.
 - **Shorter wording** from the shared files: Value in Rankings and Sort by, one list of icons under ?, player names alone in the search suggestions, and Cancel when a watchlist is about to be deleted.
 
 ## v22 — 2026-12-30

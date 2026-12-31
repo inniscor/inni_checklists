@@ -20,7 +20,7 @@
   const plural = (n, w) => `${int(n)} ${w}${Math.round(n) === 1 ? '' : 's'}`;
   const live = (t) => t.ones.all - t.ones.pulled - t.ones.off;
 
-  // Card-type badges (decided Dec 18): autographs (pen nib), memorabilia (kit), case hits (gem), live 1/1s (a card marked 1).
+  // Card-type badges (decided Dec 18): autographs (pen nib), relics (kit), case hits (gem), live 1/1s (a card marked 1).
   // An auto-relic counts as both. Each badge reads "3 autographs" to screen readers and on hover.
   const BADGE_ICONS = {
     auto: '<path fill="currentColor" d="M12 2.5 6.5 9l1.8 8.5h7.4L17.5 9z"/><path class="cut" stroke-width="1.6" stroke-linecap="round" d="M12 12v5.5"/><circle cx="12" cy="10.2" r="1.5" style="fill:var(--kb)"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8.5 21h7"/>',
@@ -28,7 +28,7 @@
     case: '<path fill="currentColor" d="M7 4h10l4 5-9 11L3 9z"/><path class="cut" stroke-width="1.4" stroke-linejoin="round" d="M3 9h18M10 4 8.6 9 12 20l3.4-11L14 4"/>',
     ones: '<rect fill="currentColor" x="5" y="3" width="14" height="18" rx="2.5"/><path class="cut" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M10 9.2 12.6 7.5v9.5M10.2 17h4.8"/>',
   };
-  const BADGE_NAMES = { auto: ['autograph', 'autographs'], relic: ['memorabilia card', 'memorabilia cards'], case: ['case hit', 'case hits'], ones: ['live 1/1', 'live 1/1s'] };
+  const BADGE_NAMES = { auto: ['autograph', 'autographs'], relic: ['relic', 'relics'], case: ['case hit', 'case hits'], ones: ['live 1/1', 'live 1/1s'] };
   function badges(t) {
     const n = { auto: Math.round(t.autos), relic: Math.round(t.mem), case: Math.round(t.hits), ones: Math.round(live(t)) };
     return Object.keys(BADGE_ICONS).filter((k) => n[k] > 0).map((k) => {
@@ -94,7 +94,7 @@
     el.classList.remove('tfocus');
     for (const n of h.open) if (h.spots && !shown.some((p) => p.name === n && h.spots.custom(n))) h.open.delete(n);
     if (!shown.length) return 0;
-    const cols = [['autos', 'auto', 'Autographs', (t) => t.autos], ['mem', 'relic', 'Memorabilia', (t) => t.mem], ['hits', 'case', 'Case hits', (t) => t.hits], ['ones', 'ones', 'Live 1/1s', live]].filter(([key]) => !h.kinds || h.kinds[key]);
+    const cols = [['autos', 'auto', 'Autographs', (t) => t.autos], ['mem', 'relic', 'Relics', (t) => t.mem], ['hits', 'case', 'Case hits', (t) => t.hits], ['ones', 'ones', 'Live 1/1s', live]].filter(([key]) => !h.kinds || h.kinds[key]);
     const th = (key, label, cls, aria) => {
       const on = h.sort === key, sort = on ? ` aria-sort="${key === 'name' ? 'ascending' : 'descending'}"` : '';
       const inner = h.sorts.includes(key) ? `<button class="psort${on ? ' on' : ''}" data-psort="${key}"${aria ? ` aria-label="${aria}" title="${aria}"` : ''}>${label}${on ? `<span class="psar" aria-hidden="true">${key === 'name' ? '▴' : '▾'}</span>` : ''}</button>`

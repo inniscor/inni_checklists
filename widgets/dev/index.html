@@ -154,7 +154,7 @@
   const { $, esc, int, store, demo, inGrist, fetchTable, toast, icons: ICON } = Page;
   const TYPES = ['Base', 'Insert', 'SSP', 'Autograph', 'Memorabilia'];
   // How a type reads on screen and in downloads; SSP subsets are the set's case hits.
-  const typeLabel = (t) => ({ SSP: 'Case hit' })[t] || t;
+  const typeLabel = (t) => ({ SSP: 'Case hit', Memorabilia: 'Relic' })[t] || t;
   // Each tab keeps its own Group by; Sort by is one choice shared by every tab (shared/view.js).
   const GROUPS = ['subset', 'team', 'player'];
   const by = () => View.group(GROUPS);
@@ -303,7 +303,7 @@
   // Filters live in a side rail on wider screens and in a sheet behind the Filters button on phones (decided Dec 17).
   // Subset is grouped by kind, which replaces the old Type filter: a subset in two kinds (an autographed relic) is
   // listed under both, as one choice. Custom teams come first in Team, with the gear. Counts are the whole set's.
-  const KINDS = [['Base', 'Base'], ['Insert', 'Inserts'], ['SSP', 'Case hits'], ['Autograph', 'Autographs'], ['Memorabilia', 'Memorabilia']];
+  const KINDS = [['Base', 'Base'], ['Insert', 'Inserts'], ['SSP', 'Case hits'], ['Autograph', 'Autographs'], ['Memorabilia', 'Relics']];
   const dotOf = (t) => { const c = D.teamTint.get(t); return `<span class="tdot" style="${c ? `background:${c}` : ''}" aria-hidden="true"></span>`; };
   function filterGroups() {
     const ones = S.tab === 'ones';
