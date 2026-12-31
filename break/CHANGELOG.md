@@ -4,6 +4,10 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+- **Two breaks can be open side by side,** each in its own window or tab. Opening, editing or selling a break in one leaves the other on its own break, with what's selected and typed there. Two windows on the same break still show the same thing.
+- **Each window has its own unfinished edit.** It comes back when that window reloads, or in the next new window if that one was closed.
+- **Two breaks can bring in Whatnot sales at the same time,** one in each window.
+
 ## v10 — 2026-12-30
 
 - **Players can get spots of their own while a break sells** (#224). Open a spot, tick the players, and press Own spot, or Spot for each. The spot's target is split between them and the rest, and every other price stays the same. The rest is "Washington Spirit - Others", or the name of the one player left. The new spots are left selected, to sell. **Put back,** with one selected, returns her to the spot she came from while both are for sale.
