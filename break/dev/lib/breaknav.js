@@ -7,6 +7,9 @@
 // A break that has a run is shown as that run, not as its setup too. One that was run more than once, before this, has an
 // entry for each run. An entry's key is "b:<break id>" or "r:<run id>".
 //
+// In Active, a run has its sales on a bar, as beside its spots, and its Whatnot show's sales come in when Sync is pressed
+// (lib/whatnot.js).
+//
 //   BreakNav.mount({ doc, editing, docs, failed, reset, render, back, start, remove, money, forSale })   once Breaks and Runs are mounted
 //     doc: where the runs are kept; editing(): in edit mode; docs(): the documents of the sets of the break
 //     shown; failed(names): says that some couldn't be read, with Try again
@@ -40,7 +43,7 @@
       const boxes = [...String(x.boxes || '').matchAll(/(\d+) × /g)].reduce((n, m) => n + Number(m[1]), 0);
       const status = `${done && x.finished ? `Finished ${day(x.finished)}` : state} · ${sold}`;
       return { key: 'r:' + r.id, id: r.id, breakId: r.breakId, run: true, done, name: r.name, about: [typeName(x.type), boxes && boxesOf(boxes)].filter(Boolean).join(' · '),
-        sets: String(x.set || '').split(' + ').filter(Boolean), status, note: status, price: (x.spots || []).reduce((n, s) => n + s.base, 0), time: x.finished || x.started || 0 };
+        sets: String(x.set || '').split(' + ').filter(Boolean), status, note: status, price: (x.spots || []).reduce((n, s) => n + s.base, 0), money: r.money, time: x.finished || x.started || 0 };
     });
   }
   function entries() {
@@ -143,19 +146,23 @@
 
   // ---------- the lists ----------
   function render() {
-    header();
+    header(); Whatnot.listed(!!page);
     const el = $('#blists'); el.hidden = !page;
     if (!page) { el.innerHTML = ''; if (!host.editing()) touch(); return; }
     const rows = entries().filter((e) => e.done === (page === 'finished'));
     const failed = [...new Set(rows.flatMap((e) => e.failed || []))];
-    const html = '<div class="bltools"><button class="btn" id="bimport">Import</button></div>' + (rows.length ? `<table class="btable"><thead><tr><th scope="col">Break</th><th scope="col">Checklists</th><th scope="col">Status</th><th scope="col">Total</th></tr></thead><tbody>${rows.map((e) =>
-      `<tr data-open="${esc(e.key)}"><th scope="row"><button>${esc(e.name)}</button><small>${esc(e.about)}</small></th><td>${esc(e.sets.join(', '))}</td><td>${esc(e.status)}</td><td>${host.money(e.price)}</td></tr>`).join('')}</tbody></table>${failed.length ? host.failed(failed) : ''}`
+    // Whatnot's column is there while a break listed has a show.
+    const synced = page === 'active' && Whatnot.has(rows.filter((e) => e.run).map((e) => e.id));
+    const status = (e) => esc(e.status) + (e.run && !e.done ? `<span class="bprog" role="img" aria-label="${esc(e.money.said)}"><i class="got" style="width:${e.money.got}"></i>${e.money.even ? `<i class="bmark" style="left:${e.money.even}"></i>` : ''}<i class="bmark goal" style="left:${e.money.goal}"></i></span><small aria-hidden="true">${e.money.collected} collected</small>` : '');
+    const html = `<div class="bltools">${synced ? Whatnot.toolsHtml() : ''}<button class="btn" id="bimport">Import</button></div>` + (rows.length ? `<table class="btable${synced ? ' synced' : ''}"><thead><tr><th scope="col">Break</th><th scope="col">Checklists</th><th scope="col">Status</th>${synced ? '<th scope="col">Whatnot</th>' : ''}<th scope="col">Total</th></tr></thead><tbody>${rows.map((e) =>
+      `<tr data-open="${esc(e.key)}"><th scope="row"><button>${esc(e.name)}</button><small>${esc(e.about)}</small></th><td>${esc(e.sets.join(', '))}</td><td>${status(e)}</td>${synced ? `<td class="bsync">${e.run ? Whatnot.rowHtml(e.id, e.name) : ''}</td>` : ''}<td>${host.money(e.price)}</td></tr>`).join('')}</tbody></table>${failed.length ? host.failed(failed) : ''}`
       : '<div class="empty"><p class="ebig">0 breaks</p></div>');
     // Redrawn only when it changes, and the row in focus stays in focus: checklists and totals arrive after the breaks.
     if (html === el.drawn && el.innerHTML) return;
-    const row = el.contains(document.activeElement) && document.activeElement.closest('[data-open]');
+    const was = el.contains(document.activeElement) ? document.activeElement : null, row = was && was.closest('[data-open]');
     el.innerHTML = el.drawn = html;
-    if (row) el.querySelector(`[data-open="${CSS.escape(row.dataset.open)}"] button`)?.focus({ preventScroll: true });
+    if (row) { const now = el.querySelector(`[data-open="${CSS.escape(row.dataset.open)}"]`); (now && was.matches('[data-sync]') && now.querySelector('[data-sync]') || now && now.querySelector('button'))?.focus({ preventScroll: true }); }
+    else if (was) ((was.id && $('#' + was.id)) || $('#bimport')).focus({ preventScroll: true });
   }
 
   const STYLES = `
@@ -163,19 +170,25 @@
   .btable { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; overflow: hidden; font-size: 14px; }
   .btable :is(th, td) { padding: 12px 8px; text-align: left; font-weight: 400; color: var(--muted); vertical-align: middle; } .btable tr > :first-child { padding-left: 18px; } .btable tr > :last-child { padding-right: 18px; text-align: right; }
   .btable thead th { padding-block: 9px; font-size: 12px; font-weight: 600; } .btable tbody tr { border-top: 1px solid #EFEDE8; cursor: pointer; } .btable tbody tr:hover { background: #FAF9F6; }
-  .btable button { display: block; border: 0; background: none; padding: 0; font: 700 20px/1.25 var(--cond); color: var(--ink); text-align: left; cursor: pointer; overflow-wrap: anywhere; } .btable tr:hover button { text-decoration: underline; text-underline-offset: 3px; } .btable small { font-size: 13px; }
+  .btable th button { display: block; border: 0; background: none; padding: 0; font: 700 20px/1.25 var(--cond); color: var(--ink); text-align: left; cursor: pointer; overflow-wrap: anywhere; } .btable tr:hover th button { text-decoration: underline; text-underline-offset: 3px; } .btable small { font-size: 13px; }
   .btable tbody td:last-child { font: 800 24px/1 var(--cond); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .btable thead th:nth-child(1) { width: 32%; } .btable thead th:nth-child(2) { width: 27%; }
+  .btable.synced thead th:nth-child(1) { width: 26%; } .btable.synced thead th:nth-child(2) { width: 19%; } .btable.synced thead th:nth-child(4) { width: 19%; }
+  /* A run's sales, on the bar that's beside its spots (lib/runs.js), without the labels of its two lines. */
+  .bprog { position: relative; display: block; height: 10px; max-width: 240px; margin: 9px 0 7px; border-radius: 3px; background: var(--line); } .bprog .got { display: block; height: 100%; border-radius: 3px; }
+  .bmark { position: absolute; top: -3px; width: 3px; height: 16px; margin-left: -1.5px; background: var(--ink); } .bmark.goal { background: var(--accent); }
+  .bsync .btn { font-size: 14px; color: var(--ink); } .bsync .btn:hover { color: #fff; } .bsync small { display: block; margin-top: 5px; } .bsync .wbad, .bltools .wbad { margin-top: 5px; }
+  .bltools { flex-wrap: wrap; align-items: center; gap: 10px; } .bltools .wbad { margin: 0 auto 0 0; } .btn[aria-disabled="true"], .btn[aria-disabled="true"]:hover { border-color: var(--line); background: var(--surface); color: var(--muted); cursor: default; }
   .bchip a { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
   @media (max-width: 600px) {
     .bchip a { display: inline-flex; align-items: center; min-height: 44px; }
     .btable, .btable tbody { display: block; } .btable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .btable tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 10px 16px 12px; } .btable tbody tr:first-child { border-top: 0; } .btable tbody tr > :is(th, td):nth-child(n) { padding: 0; grid-column: 1; } .btable button { min-height: 44px; margin-bottom: -6px; } .btable tbody tr > td:nth-child(n):last-child { grid-column: 2; grid-row: 1; padding-top: 10px; }
+    .btable tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 10px 16px 12px; } .btable tbody tr:first-child { border-top: 0; } .btable tbody tr > :is(th, td):nth-child(n) { padding: 0; grid-column: 1; } .btable th button { min-height: 44px; margin-bottom: -6px; } .bprog { max-width: none; } .btable tbody tr > .bsync:nth-child(n):not(:empty) { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding-top: 10px; } .bsync :is(small, .wbad) { margin: 0; } .btable tbody tr > td:nth-child(n):last-child { grid-column: 2; grid-row: 1; padding-top: 10px; }
   }`;
   function mount(h) {
     host = h;
     const s = document.createElement('style'); s.id = 'breaknav-styles'; s.textContent = STYLES; document.head.appendChild(s);
-    $('#blists').onclick = (e) => { if (e.target.closest('#bimport')) return MyTeams.openImport('#bimport, #bmenu'); const r = e.target.closest('[data-open]'); if (r) open(r.dataset.open); };
+    $('#blists').onclick = (e) => { if (Whatnot.listClick(e)) return; if (e.target.closest('#bimport')) return MyTeams.openImport('#bimport, #bmenu'); const r = e.target.closest('[data-open]'); if (r) open(r.dataset.open); };
   }
   window.BreakNav = { mount, settle, render, copySpots, go, page: () => page, setPage: (p) => { page = p === 'active' || p === 'finished' ? p : null; } };
 })();
