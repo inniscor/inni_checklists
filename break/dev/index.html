@@ -167,7 +167,7 @@
   .esel .enames { display: inline-flex; align-items: center; gap: 5px; height: auto; padding: 0; border: 0; font-size: 14px; font-weight: 700; }
   .esel .eclr { border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
   .esel .ex { width: 40px; padding: 0; border-color: transparent; display: grid; place-items: center; } .ex .ico { width: 16px; height: 16px; }
-  #ename { flex: 0 1 200px; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; }
+  :is(#ename, #rname) { flex: 0 1 200px; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; }
   .elow { flex: none; display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; white-space: nowrap; } #elowin { width: 64px; height: 44px; padding: 0 10px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; } .esel button:disabled { opacity: .55; cursor: default; }
   .enamelist { position: absolute; z-index: 7; top: calc(100% + 12px); left: 0; width: 270px; max-width: 86vw; max-height: 300px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; background: var(--surface); color: var(--ink); border-radius: 8px; box-shadow: 0 0 0 1px #D6D2C9, 0 10px 24px rgba(0,0,0,.18); font-size: 14px; }
   .enamelist li { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 12px; } .esel .enamelist button { width: 36px; height: 36px; padding: 0; border: 0; color: var(--muted); display: grid; place-items: center; } .enamelist li:hover { background: #F3F1EC; }
@@ -180,7 +180,7 @@
   @media (max-width: 1000px) {
     .toolbar.editing { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
     .toolbar.editing .search { order: 2; flex: 1; width: auto; min-width: 0; } .esel { order: 4; flex: 1 0 100%; min-height: 44px; flex-wrap: wrap; }
-    .ewhat { flex: 1; } #ename { flex: 1; }
+    .ewhat { flex: 1; } :is(#ename, #rname) { flex: 1; }
     .eaddw { position: static; }
   }
   @media (max-width: 600px) {
@@ -328,7 +328,7 @@
       imported: () => { BreakNav.setPage(null); Runs.pick(null); },
     });
     Streamer.mount({ changed: () => { Runs.closeSide(); if (BreakNav.page() || running()) renderBreakbar(); render(); } });
-    Runs.mount({ doc: () => DOC, toast, removed: Breaks.removed, changed: () => { renderBreakbar(); render(); } });
+    Runs.mount({ doc: () => DOC, toast, mix: midColor, removed: Breaks.removed, changed: () => { renderBreakbar(); render(); } });
     BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, remove: askDelete, spotCount, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
       docs: () => running() ? runDocs() : Breaks.docs(), failed: failedHtml,
       forSale: () => Runs.active() ? Runs.forSale() : S.costs && total().price != null ? spotsToSell().map((s) => [s.name, Runs.ask(s.base), s.players.map(([n]) => n)]) : [] });

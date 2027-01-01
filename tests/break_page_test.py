@@ -45,6 +45,7 @@ DEV_TITLE = " (dev)" if FOLDER == "break/dev" else ""
 ROW = "row: { on:" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()
 # A page's text, apart from which version of a part it loads and from how far up.
 loose = lambda html: re.sub(r"\?v=\w+", "", wt.versions.LOADS.sub(r"\1\3/", html))
+JOINS = "joinPlayers" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: Bundle makes one spot while selling, where it was one sale
 # What a list says of a break's sales: the amount, followed by "collected" up to v10.
 MONEY = lambda x: x if PLAIN else f"{x} collected"
 results, errors = [], []
@@ -620,8 +621,56 @@ def test_spot_count(browser, base):
     pg.context.close()
 
 
+def test_join(browser, base):
+    """Bundle while a break sells: spots or players become one spot for sale, and Return takes it apart."""
+    if not JOINS: return
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900}); ctx.add_init_script(STAND_IN); pg = open_page(browser, base, stand_ins(), keep=ctx)
+    pg.click("#bnew"); pg.fill("#bnamein", "Joined"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "100"); pg.fill("#fee", "10"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
+    run = lambda: json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]; spots = lambda: run()["spots"]; first = spots(); total = sum(s["base"] for s in first)
+    pick = lambda *idx: [pg.locator(f'[data-rpick="{i}"]').check() for i in idx]; cards = lambda: pg.locator("#list [data-rspot]").evaluate_all("l => l.map((x) => Number(x.dataset.rspot))"); toast = lambda: pg.text_content("#toast")
+    shown = lambda: sum(s["base"] for s in spots() if s["state"] != "part"); short = lambda n: re.sub(r" (FC|SC|CF)$", "", n); idle = lambda: [{k: v for k, v in s.items() if k != "note"} for s in spots()]; start = idle()
+    pick(0); check("join: not offered for one spot", pg.locator("#rbundle").count() == 0); pick(2); pg.click("#rbundle")
+    check("join: it's named first, from its spots", pg.input_value("#rname") == f"{short(first[0]['name'])} + {short(first[2]['name'])}" and pg.evaluate("document.activeElement.id") == "rname" and pg.locator("#rsell").count() == 0 and spots() == first)
+    pg.keyboard.press("Escape"); check("join: Escape leaves the name, and keeps what's selected", pg.locator("#rname").count() == 0 and pg.is_visible("#rsell") and pg.evaluate("document.activeElement.id") == "rbundle")
+    pg.click("#rbundle"); pg.fill("#rname", first[1]["name"]); pg.keyboard.press("Enter"); check(f"join: another spot's name is refused ({toast()})", "already in use" in toast() and spots() == first)
+    pg.fill("#rname", ""); pg.click("#rcreate"); check("join: it needs a name", spots() == first and pg.is_visible("#rname"))
+    pg.fill("#rname", "Pair"); pg.click("#rcreate"); s = spots(); j = len(first); want = first[0]["base"] + first[2]["base"]
+    check(f"join: one spot for sale, with both targets and every player ({cards()})", cards() == [j] + [k for k in range(1, j) if k != 2] and s[j]["base"] == want and s[j]["state"] == "open" and sorted(s[j]["players"]) == sorted(first[0]["players"] + first[2]["players"]) and shown() == total)
+    check("join: no other price moves", [x["base"] for x in s[:j]] == [x["base"] for x in first] and f"${round(want * 1.2)}" in pg.inner_text(f'[data-rspot="{j}"]').replace(",", "") and pg.text_content("#btotal").replace(",", "") == f"${total}")
+    check("join: it's selected, ready for a price", pg.locator(f'[data-rpick="{j}"]').is_checked() and pg.evaluate("document.activeElement.id") == "rprice" and pg.text_content("#count") == f"{j - 1} spots")
+    for w in (390, 320, 1280):
+        pg.set_viewport_size({"width": w, "height": 900}); pg.wait_for_timeout(60); check(f"join: Clear is above the price and its actions at {w}px", pg.evaluate("() => document.querySelector('#rclear').getBoundingClientRect().bottom <= document.querySelector('#rprice').getBoundingClientRect().top + 1 && document.documentElement.scrollWidth <= innerWidth"))
+    match = lambda t: pg.evaluate("(t) => Whatnot.match(Runs.active(), t)", t); check("join: a Whatnot order can name the bundle, and not what's in it", match("Mixer - Pair") == {"spot": j, "listing": "Mixer"} and match(f"Mixer - {first[0]['name']}") is None)
+    check("join: Copy spots has the bundle", [x[0] for x in pg.evaluate("Runs.forSale()")] == ["Pair"] + [x["name"] for k, x in enumerate(first) if k not in (0, 2)])
+    pg.fill("#rprice", "300"); pg.click("#rsell"); check("join: it sells as one spot", spots()[j]["price"] == 300 and pg.locator("#rsold .rrow").count() == 1 and pg.text_content("#rsold h2 small") == "1 spot" and f"${want - 300} under" in pg.text_content(".rbig"))
+    pg.reload(); pg.wait_for_selector("#rfinish"); check("join: still one after a reload", spots()[j]["state"] == "sold" and spots()[0]["into"] == j and shown() == total)
+    index = pg.locator("#row-breaks"); index.click(); pg.wait_for_selector("#blists table"); said = pg.text_content("#blists tbody tr"); check(f"join: the Active list counts it once ({said})", f"1 of {j - 1} sold" in said and f"${total}" in said.replace(",", "")); pg.locator("#blists tbody th button").click(); pg.wait_for_selector("#rfinish")
+    pg.click("#rsold .rrow"); pg.fill("#rnotein", "Sam"); pg.click("#rback"); check("join: a sale that's returned leaves the bundle for sale", cards()[0] == j and spots()[j]["state"] == "open")
+    # Bundles in bundles, and a player split from one.
+    pick(j, 1); pg.click("#rbundle"); pg.fill("#rname", "Three"); pg.click("#rcreate"); check("join: a bundle can go in another", spots()[j]["into"] == j + 1 and cards()[0] == j + 1 and shown() == total)
+    pg.click(f'[data-rspot="{j + 1}"] .tmore'); pg.locator(f'[data-rwho="{j + 1}:0"]').check(); pg.click("#rout"); check("join: a player can be split from a bundle, whose name stays", spots()[j + 2]["from"] == j + 1 and spots()[j + 1]["name"] == "Three" and shown() == total)
+    pg.click("#rclear"); pick(j + 1); check("join: Return waits until she's back", pg.locator("#rjoin").count() == 0); pg.click("#rclear"); pick(j + 2); pg.click("#rjoin"); pick(j + 1); pg.click("#rjoin")
+    check(f"join: Return takes one bundle apart, with a message ({toast()})", len(spots()) == j + 1 and spots()[j]["state"] == "open" and spots()[1]["state"] == "open" and "Pair" in toast() and shown() == total)
+    pick(j); pg.click("#rjoin"); check("join: and then the other: every spot is as it started, with the note on the first", idle() == start and spots()[0]["note"] == "Sam" and cards() == list(range(j)))
+    # Players.
+    i = next(k for k, x in enumerate(first) if len(x["players"]) > 2); names = [p[0] for p in first[i]["players"]]; who = lambda *ks: [pg.locator(f'[data-rwho="{i}:{k}"]').check() for k in ks]
+    if not pg.locator(f'[data-rwho="{i}:0"]').count(): pg.click(f'[data-rspot="{i}"] .tmore')
+    who(0); check("join players: not for one", pg.locator("#rbundle").count() == 0); who(1); check("join players: offered with Split for two", pg.is_visible("#rout") and pg.is_visible("#rbundle"))
+    pg.click("#rbundle"); check("join players: named from their last names", pg.input_value("#rname") == " + ".join(n.split(" ")[-1] for n in names[:2])); pg.fill("#rname", "Two"); pg.keyboard.press("Enter"); s = spots(); two = s[-1]
+    check("join players: one spot has them, and the rest is Others", two["name"] == "Two" and sorted(p[0] for p in two["players"]) == sorted(names[:2]) and (s[i]["name"].endswith("- Others") or [s[i]["name"]] == names[2:]) and two["base"] + s[i]["base"] == first[i]["base"] and shown() == total and cards()[cards().index(i) + 1] == len(s) - 1)
+    pg.reload(); pg.wait_for_selector("#rfinish"); pick(len(s) - 1); pg.click("#rjoin"); back = spots(); check(f"join players: Return sends them home ({toast()})", len(back) == j and back[i]["name"] == first[i]["name"] and back[i]["base"] == first[i]["base"] and sorted(p[0] for p in back[i]["players"]) == sorted(names) and "whole" not in back[i])
+    if not pg.locator(f'[data-rwho="{i}:0"]').count(): pg.click("#rclear") if pg.locator("#rclear").count() else None; pg.click(f'[data-rspot="{i}"] .tmore')
+    who(*range(len(names))); check("join players: a whole spot is one already", pg.locator("#rbundle").count() == 0); pg.click("#rclear")
+    for w in (1280, 1001, 920, 768, 390, 320):
+        pg.set_viewport_size({"width": w, "height": 800}); pg.locator("[data-rpick]:checked").count() and pg.click("#rclear"); pick(0, 1); pg.click("#rbundle"); pg.wait_for_timeout(60)
+        check(f"join: the name fits at {w}px", pg.evaluate("() => { const b = document.querySelector('#toolbar').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && document.querySelector('#rname').offsetWidth >= 110 && [...document.querySelectorAll('#rsel > *')].filter((x) => x.offsetParent).every((x) => { const r = x.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom; }); }"))
+    pg.fill("#rname", "Duo"); pg.click("#rcreate"); pg.fill("#rprice", "100"); pg.click("#rsell"); pg.click("#rfinish"); pg.click("#rfinishyes"); doc = pg.text_content(".rdoc")
+    check("join: the record has the bundle, and none of what's in it", "Duo" in doc and not any(first[k]["name"] in pg.text_content(".rspots") for k in (0, 1)) and "$1,000" not in doc and "Sales 1 spot" in doc and f"Unsold {j - 2} spots" in doc); pg.context.close()
+
+
 def test_bundle(browser, base):
     """Spots sold together by hand, as one entry in the sold list."""
+    if JOINS: return
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.fill("#goal", "100"); pg.fill("#fee", "10"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
     spots = lambda: json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]["spots"]
     entries = lambda: [" | ".join(x.split("\n")) for x in pg.locator("#rsold .rrow").all_inner_texts()]
@@ -665,8 +714,10 @@ def test_pending(browser, base):
     check("pending: Paid moves it back", heads()[0].startswith("Pending 1 spot") and "pending" not in spots()[0] and pg.text_content("#rpend") == "Pending"); pg.click("#rdone")
     row(s[1]["name"]).click(); pg.click("#rback"); check("pending: Undo sale clears it", "pending" not in spots()[1] and len(heads()) == 1); sell(pg, 1, 60); check("pending: the next sale of that spot is paid", len(heads()) == 1)
     for i in (2, 3): pg.locator(f'[data-rpick="{i}"]').check()
-    pg.fill("#rprice", "80"); pg.click("#rbundle"); pg.click(".rrow.many"); pg.click("#rpend"); check(f"pending: a bundle is pending as one ({heads()})", heads()[0].startswith("Pending 2 spots") and heads()[0].endswith("$80") and [bool(x.get("pending")) for x in spots()[:4]] == [False, False, True, True])
-    pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); text = pg.text_content(".rsheet"); check(f"pending: the record counts the sales, and marks those ({text})", "Sales 4 spots $80 pending$240.10" in text and pg.locator(".rspots small", has_text="Pending").count() == 2)
+    if JOINS: pg.click("#rbundle"); pg.fill("#rname", "Duo"); pg.click("#rcreate"); pg.fill("#rprice", "80"); pg.click("#rsell"); pg.click("#rsold .rrow:has-text('Duo')")
+    else: pg.fill("#rprice", "80"); pg.click("#rbundle"); pg.click(".rrow.many")
+    pg.click("#rpend"); check(f"pending: a bundle is pending as one ({heads()})", heads()[0].startswith("Pending 1 spot" if JOINS else "Pending 2 spots") and heads()[0].endswith("$80") and [x["name"] for x in spots() if x.get("pending")] == (["Duo"] if JOINS else [x["name"] for x in s[2:4]]))
+    pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); text = pg.text_content(".rsheet"); check(f"pending: the record counts the sales, and marks those ({text})", f"Sales {3 if JOINS else 4} spots $80 pending$240.10" in text and pg.locator(".rspots small", has_text="Pending").count() == (1 if JOINS else 2))
     pg.context.close()
 
 
@@ -1446,7 +1497,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_spot_count, test_bundle, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_spot_count, test_bundle, test_join, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
