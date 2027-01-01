@@ -147,6 +147,8 @@
   .ewhat { display: flex; flex-direction: column; min-width: 0; padding: 0 4px; line-height: 1.3; } .ewhat b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ewhat small { font-size: 13px; color: #D8D3BC; }
   .esel .enames { display: inline-flex; align-items: center; gap: 5px; height: auto; padding: 0; border: 0; font-size: 14px; font-weight: 700; }
   .esel .eclr { border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+  /* Clear is right beside what's selected, and the actions are at the far end. */
+  @media (min-width: 601px) { .toolbar.editing .esel:has(> :is(#rclear, #eclear)) .ewhat { flex: 1 1 0; max-width: max-content; } .esel > :is(#rclear, #eclear) { margin-right: auto; padding: 0 10px; } }
   .esel .ex { width: 40px; padding: 0; border-color: transparent; display: grid; place-items: center; } .ex .ico { width: 16px; height: 16px; }
   :is(#ename, #rname) { flex: 0 1 200px; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; }
   .elow { flex: none; display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; white-space: nowrap; } #elowin { width: 64px; height: 44px; padding: 0 10px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; } .esel button:disabled { opacity: .55; cursor: default; }
@@ -164,13 +166,13 @@
     .ewhat { flex: 1; } :is(#ename, #rname) { flex: 1; }
     .eaddw { position: static; }
   }
-  @media (min-width: 900px) and (max-width: 1060px) { #toolbar.editing:not(.running) .search { width: 190px; } #esel { gap: 8px; } #esel button { padding: 0 11px; } #esel .lg { display: none; } #esel .eaddto { max-width: 190px; } #esel .enames { padding: 0; } }
+  @media (min-width: 900px) and (max-width: 1060px) { #toolbar.editing:not(.running) .search { width: 190px; } #esel { gap: 8px; } #esel button { padding: 0 11px; } #esel .eaddto { max-width: 190px; } #esel .enames { padding: 0; } }
   @media (max-width: 600px) {
     .toolbar.editing.naming .ewhat { display: none; } .toolbar.editing .ewhat b { white-space: normal; line-height: 1.2; }
     .esel .eaddto { max-width: 170px; } .esel #enamelist button { width: 44px; height: 44px; }
     /* A question is over its answers. */
     #toolbar .ewhat:has(+ [data-ekeep]) { flex-basis: 100%; }
-    .esel button { padding: 0 12px; } :is(.esel, .ehead) .lg { display: none; } .ehead { gap: 8px; } .esel .sm { display: inline; } .ewhat { min-width: 70px; } .esel .enames { min-height: 26px; }
+    .esel button { padding: 0 12px; } .ehead { gap: 8px; } .esel .sm { display: inline; } .ewhat { min-width: 70px; } .esel .enames { min-height: 26px; }
     .bform input { height: 44px; font-size: 16px; } .bform .seg button { height: 44px; }
   }
   @media (max-width: 360px) { .esel { gap: 6px; } .esel button { padding: 0 9px; } .esel .ex { width: 34px; } .ewhat { min-width: 52px; padding: 0; } .ewhat b { font-size: 13px; } .elow { font-size: 13px; } #elowin { width: 50px; padding: 0 7px; } }
@@ -945,7 +947,7 @@
     const n = spots.size + players.size, sum = [...spots].reduce((a, x) => a + priceOf('team', x), 0) + [...players].reduce((a, x) => a + priceOf('player', x), 0);
     const info = (a, b, more) => `<span class="ewhat">${more ? `<button class="enames" id="enames" aria-expanded="${S.names}" aria-controls="enamelist">${esc(a)}${CARET}</button>` : `<b>${esc(a)}</b>`}<small>${esc(b)}</small></span>`;
     const line = (...x) => x.filter(Boolean).join(' · ');
-    const X = `<button class="eclr" id="eclear" aria-label="Clear selection">Clear<span class="lg"> selection</span></button>`;
+    const X = `<button class="eclr" id="eclear" aria-label="Clear selection">Clear</button>`;
     const wait = viewState() !== 'ok';
     // A spot being named stays while a set arrives, without its cost.
     if (wait && S.naming && $('#ename')) { const c = $('#esel .ewhat small'); if (c) c.textContent = ''; S.barHtml = null; return; }
@@ -966,7 +968,7 @@
       const what = !players.size ? 'spots' : !spots.size ? 'players' : 'selected';
       const who = chosen().length, count = `${who} player${who === 1 ? '' : 's'}`;
       const sub = one ? line(spots.size && (custom || Breaks.type() === 'team') ? count : spots.size ? teamOf(one) : spotLabel(homeOf(one)), amount(sum)) : n <= 2 ? line(`${n} ${what}`, amount(sum)) : amount(sum);
-      h = info(n <= 2 ? names.join(', ') : `${n} ${what}`, sub, n > 2);
+      h = info(n <= 2 ? names.join(', ') : `${n} ${what}`, sub, n > 2) + (S.naming ? '' : X);
       // Out of the break: its cost goes to the spots that stay.
       const take = spots.size && !players.size && spots.size < M().team.size - S.out.size ? '<button id="etake">Remove</button>' : '';
       if (S.naming) h += `<input id="ename" aria-label="Spot name" placeholder="Spot name" maxlength="40" autocomplete="off" value="${esc(S.naming === 'rename' ? one : nameFor(chosen()))}"><button class="ego" id="ecreate">${S.naming === 'rename' ? 'Rename' : 'Create'}</button><button id="enameno">Cancel</button>`;
@@ -981,7 +983,6 @@
         if (Breaks.type() === 'team' && !spots.size && players.size > 1) h += '<button id="eeach">Split</button>';
         h += take;
       }
-      if (S.eask !== 'spot' && !S.naming) h += X;
       if (S.names && n > 2) h += `<ul class="enamelist" id="enamelist" aria-label="Selected">${[...spots].map((x) => `<li><span>${esc(spotLabel(x))}</span><button data-unspot="${esc(x)}" aria-label="Remove ${esc(spotLabel(x))}">${XI}</button></li>`).join('')}${[...players].map((x) => `<li><span>${esc(x)}</span><button data-unplayer="${esc(x)}" aria-label="Remove ${esc(x)}">${XI}</button></li>`).join('')}</ul>`;
     }
     bar.classList.toggle('naming', !!S.naming);
@@ -1177,8 +1178,8 @@
       else if (e.target.closest('[data-ekeep]')) stay();
     });
     $('#ehead').addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.eask === 'discard') { e.stopPropagation(); stay(); } });
-    // Back to the actions, with the same spots and players selected. stopped: what has the focus after Cancel. Clear comes
-    // back where Cancel was, so the rest of a double click is left out.
+    // Back to the actions, with the same spots and players selected. stopped: what has the focus after Cancel. An action
+    // comes back where Cancel was, so the rest of a double click is left out.
     let stopped = '';
     const stopNaming = () => { const back = S.naming === 'rename' ? '#erename' : '#eadd'; S.naming = null; renderEditbar(); ($(back) || $('#q')).focus(); return back; };
     $('#esel').addEventListener('click', (e) => {

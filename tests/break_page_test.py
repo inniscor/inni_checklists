@@ -971,7 +971,7 @@ def test_sell(browser, base):
     spots = lambda: json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]["spots"]; start = spots(); at = lambda: pg.evaluate("document.activeElement.id")
     pick = lambda *idx: [pg.locator(f'[data-rpick="{i}"]').check() for i in idx]; bar = lambda: pg.locator("#rsel button").all_text_contents(); said = lambda: pg.text_content("#rsel .ewhat small")
     asking = lambda *idx: "$" + format(sum(math.floor(start[i]["base"] * 1.2 + 0.5) for i in idx), ",")
-    pick(0, 1); target = said(); check(f"sell: a spot selected has actions, and no price ({bar()})", bar() == ["Sell", "Bundle", "Remove", "Clear"] and pg.locator("#rprice, #rfee").count() == 0 and "Sold for" not in pg.text_content("#rsel"))
+    pick(0, 1); target = said(); check(f"sell: a spot selected has actions, and no price ({bar()})", bar() == ["Clear", "Sell", "Bundle", "Remove"] and pg.locator("#rprice, #rfee").count() == 0 and "Sold for" not in pg.text_content("#rsel"))
     pg.click("#rsell"); check(f"sell: Sell asks for the price, and sells nothing ({bar()})", bar() == ["Sell", "Cancel"] and pg.input_value("#rprice") == asking(0, 1) and pg.is_checked("#rfee") and at() == "rprice" and pg.evaluate("getSelection().toString()") == asking(0, 1) and spots() == start)
     pg.fill("#rprice", "x"); pg.keyboard.press("Enter"); check("sell: what isn't a price is refused", spots() == start and at() == "rprice" and "Invalid" in pg.text_content("#toast"))
     pg.fill("#rprice", "5"); pg.locator("#rfee").uncheck(); check("sell: the price stays when Fees is cleared", pg.input_value("#rprice") == "5" and said() != target)
@@ -1246,7 +1246,8 @@ def test_for_sale(browser, base):
     pg.keyboard.press("Space"); check("for sale: ticked by keyboard, the spot keeps the focus", at() == "0" and pg.is_visible("#rsel")); pg.keyboard.press("Enter"); check("for sale: Enter goes to its actions", at() == "rsell" and pg.is_checked(card(0)))
     pg.focus("#q"); seen = []
     for _ in range(6): seen.append(at()); pg.keyboard.press("Tab")
-    check(f"for sale: Tab goes as it's seen: Search, the actions, Sort by, the spots ({seen})", seen == ["q", "rsell", "rrem", "rclear", "sortbtn", "0"])
+    check(f"for sale: Tab goes as it's seen: Search, Clear, the actions, Sort by, the spots ({seen})", seen == ["q", "rclear", "rsell", "rrem", "sortbtn", "0"])
+    gaps = pg.evaluate("() => { const n = document.querySelector('#rsel .ewhat').getBoundingClientRect(), c = document.querySelector('#rclear').getBoundingClientRect(), s = document.querySelector('#rsell').getBoundingClientRect(); return [Math.round(c.left - n.right), Math.round(s.left - c.right)]; }"); check(f"for sale: Clear is beside what's selected, and away from the actions ({gaps})", 0 <= gaps[0] <= 20 and gaps[1] > 100)
     pg.focus(card(0)); pg.keyboard.press("Space"); check("for sale: cleared by keyboard, the spot keeps the focus", at() == "0" and pg.is_hidden("#rsel"))
     pg.locator(card(0)).check(); pg.focus("#rsell"); pg.keyboard.press("Escape"); check("for sale: Escape clears what's selected", pg.is_hidden("#rsel") and at() == "q")
     other = open_page(browser, base, data, keep=pg.context); pg.locator(card(0)).check(); pg.click("#rsell"); other.locator(card(0)).check(); sale(other, "90"); pg.wait_for_function("document.querySelector('#count').textContent === '20 spots'")
@@ -1681,10 +1682,11 @@ def test_bundle_two(browser, base):
                 check(f"two at {w}px: naming {what}, {press} keeps what's selected", was and ticked() == was and bar(pg) == acts and "#" + focus(pg) == button)
                 pg.click(button); check(f"two at {w}px: naming {what}, what was typed isn't kept ({press})", pg.input_value("#ename") == start); pg.keyboard.press("Escape")
         def has(what, want, lead=None):
-            got = bar(pg); check(f"two at {w}px: {what} ({got})", got == want + ["Clear"] and (lead is None or main(pg) == lead) and fits(pg))
+            got = bar(pg); check(f"two at {w}px: {what} ({got})", got == ["Clear"] + want and (lead is None or main(pg) == lead) and fits(pg))
         t = order(pg)
         pg.focus(f'#list [data-selspot="{t[0]}"]'); pg.keyboard.press("Space"); has("one team's spot has nothing to bundle with", ["Remove"], []); check(f"two at {w}px: the focus stays on it", focus(pg) == t[0])
-        pg.focus("#etake"); pg.keyboard.press("Tab"); check(f"two at {w}px: Tab goes from Remove to Clear", focus(pg) == "eclear")
+        pg.focus("#eclear"); pg.keyboard.press("Tab"); check(f"two at {w}px: Tab goes from Clear to Remove", focus(pg) == "etake")
+        check(f"two at {w}px: Clear is beside what's selected", pg.evaluate("() => { const n = document.querySelector('#esel .ewhat').getBoundingClientRect(), c = document.querySelector('#eclear').getBoundingClientRect(); return c.left - n.right >= 0 && c.left - n.right <= 20 && c.top < n.bottom; }"))
         sel(t[1]); has("two spots", ["Bundle", "Remove"], ["Bundle"]); cancels("two spots", "#eadd", "Create"); sel(t[1]); has("back to one", ["Remove"], []); pg.click("#eclear")
         pick_players(pg, [(t[0], 1)]); has("one player has Split", ["Split"], ["Split"]); cancels("a player's split", "#eadd", "Create"); pg.click("#eadd"); check(f"two at {w}px: and can be given a name", pg.is_visible("#ename")); pg.keyboard.press("Escape"); check(f"two at {w}px: Escape goes back to Split", focus(pg) == "eadd"); pg.click("#eclear")
         pick_players(pg, [(t[0], 2)]); has("two players of one spot", ["Bundle", "Split"], ["Bundle"]); pg.click("#eclear")
@@ -1703,7 +1705,7 @@ def test_bundle_two(browser, base):
     pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); add_box(pg, "Hobby Box", 2, 100); pg.click('[data-btype="player"]'); l = order(pg)
     for n in (next(x for x in l if x.startswith("Far ")), next(x for x in l if not x.startswith("Far "))): pg.click(f'#list [data-selspot="{n}"]')
     pg.click("#eadd"); line = pg.locator("#breakbar .bline[data-prod]", has_text="Prizm Black"); line.locator("[data-rm]").click(); pg.click("[data-rmyes]")
-    check(f"two: with one left, naming goes back to its actions ({bar(pg)})", pg.locator("#list .ck:checked").count() == 1 and pg.locator("#ename").count() == 0 and bar(pg) == ["Remove", "Clear"]); pg.context.close()
+    check(f"two: with one left, naming goes back to its actions ({bar(pg)})", pg.locator("#list .ck:checked").count() == 1 and pg.locator("#ename").count() == 0 and bar(pg) == ["Clear", "Remove"]); pg.context.close()
 
 
 def test_low_costs(browser, base):
@@ -1977,7 +1979,7 @@ def test_wording(browser, base):
     got = note(line("Autos", 1, "Stated"), line("Inserts", 3, "Estimate"), line("Parallels", 6, "Odds"), line("Case hits", 0.1, "Implied")); check(f"box: only what's guaranteed ({got})", got == "1 auto")
     check("box: nothing guaranteed, nothing shown", note(line("Inserts", 3, "Estimate")) == "")
     new_break(pg, "Friday", ("Prizm Black Hobby", 6, 150)); pg.click("#bedit"); label = lambda: pg.text_content("#eadd").strip()
-    pg.locator("#list [data-selspot]").nth(0).check(); pg.locator("#list [data-selspot]").nth(1).check(); check("bundle: offered for spots", label() == "Bundle" and pg.text_content("#eclear") == "Clear selection")
+    pg.locator("#list [data-selspot]").nth(0).check(); pg.locator("#list [data-selspot]").nth(1).check(); check("bundle: offered for spots", label() == "Bundle" and pg.text_content("#eclear") == "Clear")
     pg.click("#eclear"); check("clear selection: nothing's selected", pg.locator("#list .ck:checked").count() == 0)
     pg.locator("#list [data-toggle]").first.click(); pg.locator("#list [data-selplayer]").first.check(); check("split: offered for one player", label() == "Split"); pg.click("#eclear"); pg.click("#ecancel")
     pg.click("#bcopy"); check("Duplicate: in the summary", pg.input_value("#bnamein") == "Friday copy"); pg.click("#ecancel"); pg.click("#ediscard"); pg.locator(".breakmenu").count() or pg.click("#bstart"); pg.wait_for_selector("#rfinish")
