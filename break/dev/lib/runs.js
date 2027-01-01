@@ -33,9 +33,9 @@
 // breakdown.html draws a run on the Break tab in place of the break:
 //   Runs.mount({ doc, toast, changed, mix }) doc(): this doc's id; changed(): redraw everything; mix([hex]): the color between some
 //   Runs.active() → the run shown, or null;  Runs.pick(id|null);  Runs.start({ name, breakId, type, set, boxes, products, spots, plan, out })
-//   Runs.list() → [{ id, breakId, name, label, small, money, current }]   money: { said, collected, pending, got, wait, even, goal },
-//     its sales on the bar: what it says in words, the sales paid for and pending in dollars ('' with none pending), and how wide
-//     those are and where its two lines are, in %. even is null with one line
+//   Runs.list() → [{ id, breakId, name, label, small, money, current }]   money: { said, sales, pending, got, wait, even, goal },
+//     its sales on the bar: what it says in words, every sale and the pending part of them in dollars ('' with none pending), how
+//     wide the paid and pending parts are, and where its two lines are, in %. even is null with one line
 //   Runs.unsold(target, even) → that money for a break that hasn't started. even: null without a target profit; target: null while unknown
 //   Runs.get(id) → a run, or null;  Runs.all() → every run
 //   Runs.summaryHtml(copyButton)             the bar above (Finish break, after the button given while spots are for sale; Print and Reopen once finished)
@@ -302,14 +302,14 @@
     else acts = `${copy}${r.finished ? '<button class="bbtn" id="rreopen">Reopen</button><button class="bbtn" id="rprint">Print</button>' : '<button class="bbtn" id="rfinish">Finish</button>'}`;
     return `<div class="bsum1">${live() ? '' : `<b id="btotal">${usd(t.price)}</b>`}${small}</div><div class="bchips">${r.boxes ? `<span class="bchip">${esc(r.boxes)}</span>` : ''}</div><div class="racts">${acts}</div>`;
   }
-  // The same bar in a list of breaks: its places, and what it says in words.
+  // The same bar in a list of breaks: its places, and what it says in words. With sales pending, those give the total and its two parts.
   function moneyOf(r, t) {
-    const { at } = barOf(t), said = [`Collected ${usd(t.received)}`, ...(t.waiting ? [`Pending ${usd(t.pending)}`] : []), ...(t.even != null ? [`Break even ${usd(Math.round(t.even))}`] : []), `${goalName(r)} ${usd(t.price)}`].join(', ');
-    return { said, collected: usd(t.received), pending: t.waiting ? usd(t.pending) : '', got: at(t.got), wait: at(t.wait), even: t.even != null ? at(t.even) : null, goal: at(t.price) };
+    const { at } = barOf(t), paid = `Collected ${usd(t.received)}`, said = [t.waiting ? `Sales ${usd(t.collected)} (${paid}, Pending ${usd(t.pending)})` : paid, ...(t.even != null ? [`Break even ${usd(Math.round(t.even))}`] : []), `${goalName(r)} ${usd(t.price)}`].join(', ');
+    return { said, sales: usd(t.collected), pending: t.waiting ? usd(t.pending) : '', got: at(t.got), wait: at(t.wait), even: t.even != null ? at(t.even) : null, goal: at(t.price) };
   }
   function unsold(target, even) {
-    const none = { said: `Collected ${usd(0)}`, collected: usd(0), pending: '', got: '0%', even: null, goal: null };
-    return target ? moneyOf({ plan: { goal: even != null } }, { price: Math.round(target), even, received: 0, fill: 0, got: 0 }) : none;
+    const none = { said: `Collected ${usd(0)}`, sales: usd(0), pending: '', got: '0%', even: null, goal: null };
+    return target ? moneyOf({ plan: { goal: even != null } }, { price: Math.round(target), even, collected: 0, received: 0, fill: 0, got: 0 }) : none;
   }
   const get = (id) => own().list.find((r) => r.id === id) || null;
   function list() {
