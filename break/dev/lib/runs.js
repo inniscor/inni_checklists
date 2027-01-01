@@ -431,23 +431,23 @@
   }
 
   // ---------- the record of a finished break: a balance sheet, printable ----------
-  // Sales, less what the sold spots cost, the fees on them and what the unsold spots cost, is the profit. Then every spot,
-  // the unsold ones under a heading, in columns that add up to those. The spots removed from the break are a list of their own:
-  // the others took on what they'd have cost.
+  // Sales, less what the sold spots cost and the fees on them, is the profit. What the unsold spots cost is apart, under it:
+  // the seller still has them. Then every spot, in columns with a total under the sold ones and one under the unsold, the same
+  // as above. The spots removed from the break are a list of their own: the others took on what they'd have cost.
   function recordHtml(r) {
     const t = totals(r), paid = paidOf(r), p = r.plan, fees = !!(p && p.fee), all = placed(r).map((i) => ({ s: r.spots[i], i })), isSold = (x) => x.s.state === 'sold';
     const cents = (x) => { const n = Math.round(Math.abs(x) * 100) / 100; return !n ? '$—' : (x < 0 ? '−$' : '$') + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-    const profit = t.collected - t.spent - t.fees - t.unsold, sold = all.filter(isSold), left = all.filter((x) => x.s.state === 'open' || x.s.state === 'kept');
+    const profit = t.collected - t.spent - t.fees, sold = all.filter(isSold), left = all.filter((x) => x.s.state === 'open' || x.s.state === 'kept');
     // Spots whose cost was spread during a sale, before v7, are out of the break too.
     const out = [...outOf(r), ...r.spots.filter((s) => s.state === 'spread').map((s) => s.name)];
     const line = (a, b, cls = '') => `<tr class="${cls}"><th scope="row">${a}</th><td>${cents(b)}</td></tr>`, count = (l) => ` <small>${plural(l.length, 'spot')}</small>`;
-    const spotRow = ({ s, i }) => { const got = s.state === 'sold' ? s.price : 0, fee = got ? feeOf(r, s) : 0; return `<tr><th scope="row">${esc(s.name)}${s.pending || s.note ? `<small>${[s.pending ? 'Pending' : '', esc(s.note)].filter(Boolean).join(' · ')}</small>` : ''}</th>${[paid[i], got, ...(fees ? [fee] : []), got - fee - paid[i]].map((x) => `<td>${cents(x)}</td>`).join('')}</tr>`; };
+    const spotRow = ({ s, i }) => { const own = s.state !== 'sold', got = own ? 0 : s.price, fee = got ? feeOf(r, s) : 0; return `<tr><th scope="row">${esc(s.name)}${s.pending || s.note ? `<small>${[s.pending ? 'Pending' : '', esc(s.note)].filter(Boolean).join(' · ')}</small>` : ''}</th>${[paid[i], got, ...(fees ? [fee] : []), own ? 0 : got - fee - paid[i]].map((x) => `<td>${cents(x)}</td>`).join('')}</tr>`; };
+    const sumRow = (name, cost, got, fee, rest) => `<tr class="rsum"><th scope="row">${name}</th>${[cost, got, ...(fees ? [fee] : []), rest].map((x) => `<td>${cents(x)}</td>`).join('')}</tr>`;
     const head = `<h2 class="rh">${esc(r.name)}</h2><p>${esc([r.set, r.boxes, r.type === 'player' ? 'Player break' : 'Team break', day(r.started)].filter(Boolean).join(' · '))}</p>`;
     if (live()) return `<article class="rdoc">${head}<table class="rspots"><thead><tr><th scope="col">Spot</th><th scope="col">Sold for</th></tr></thead><tbody>${sold.map(({ s }) => `<tr><th scope="row">${esc(s.name)}</th><td>${cents(s.price)}</td></tr>`).join('')}</tbody></table></article>`;
     return `<article class="rdoc">${head}
-      <table class="rsheet"><tbody>${line(`Sales${count(sold)}${t.waiting ? ` <small>${usd(t.pending)} pending</small>` : ''}`, t.collected)}${line('Costs', -t.spent)}${fees ? line(`Fees <small>${p.fee}%</small>`, -t.fees) : ''}${left.length ? line(`Unsold${count(left)}`, -t.unsold) : ''}${line('Profit', profit, 'rtotal')}${p && p.goal ? line('Target profit', p.goal, 'rgoal') : ''}</tbody></table>
-      <table class="rspots"><thead><tr>${['Spot', 'Cost', 'Sold for', ...(fees ? ['Fees'] : []), 'Profit'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead>${sold.length ? `<tbody>${sold.map(spotRow).join('')}</tbody>` : ''}${left.length ? `<tbody class="rleft"><tr><th scope="colgroup" colspan="${fees ? 5 : 4}">Unsold</th></tr>${left.map(spotRow).join('')}</tbody>` : ''}
-      <tfoot><tr class="rsum"><th scope="row">Total</th>${[t.spent + t.unsold, t.collected, ...(fees ? [t.fees] : []), profit].map((x) => `<td>${cents(x)}</td>`).join('')}</tr></tfoot></table>${out.length ? `<section class="rout"><h3>Removed <small>${plural(out.length, 'spot')}</small></h3><ul>${out.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}</article>`;
+      <table class="rsheet"><tbody>${line(`Sales${count(sold)}${t.waiting ? ` <small>${usd(t.pending)} pending</small>` : ''}`, t.collected)}${line('Costs', -t.spent)}${fees ? line(`Fees <small>${p.fee}%</small>`, -t.fees) : ''}${line('Profit', profit, 'rtotal')}${p && p.goal ? line('Target profit', p.goal, 'rgoal') : ''}</tbody></table>${left.length ? `<table class="rsheet rapart"><tbody>${line(`Unsold <small>${plural(left.length, 'spot')} at cost</small>`, t.unsold)}</tbody></table>` : ''}
+      <table class="rspots"><thead><tr>${['Spot', 'Cost', 'Sold for', ...(fees ? ['Fees'] : []), 'Profit'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead>${sold.length ? `<tbody>${sold.map(spotRow).join('')}${sumRow('Total sold', t.spent, t.collected, t.fees, profit)}</tbody>` : ''}${left.length ? `<tbody class="rleft"><tr><th scope="colgroup" colspan="${fees ? 5 : 4}">Unsold</th></tr>${left.map(spotRow).join('')}${sumRow('Total unsold', t.unsold, 0, 0, 0)}</tbody>` : ''}</table>${out.length ? `<section class="rout"><h3>Removed <small>${plural(out.length, 'spot')}</small></h3><ul>${out.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}</article>`;
   }
 
   // open: which spots show their players; q: the search; byName: sorted A–Z instead of by cost.
@@ -631,6 +631,9 @@
   /* The balance sheet: a line over each total, and a double one under the profit. */
   .rdoc .rsheet { margin-top: 24px; font-size: 17px; } .rsheet th small { display: inline; margin-left: 6px; } .rsheet .rgoal > * { border: 0; padding-top: 9px; color: var(--muted); font-size: 14px; }
   .rsheet .rtotal > * { border-top: 1px solid var(--ink); border-bottom: 4px double var(--ink); font: 800 28px var(--cond); font-variant-numeric: tabular-nums; }
+  .rdoc tr:has(+ :is(.rtotal, .rsum)) > * { border-bottom-color: var(--ink); }
+  /* What the unsold spots cost is a sheet of its own. */
+  .rdoc .rapart { margin-top: 28px; } .rapart tr > * { border-top: 1px solid #EFEDE8; }
   .rdoc .rspots { margin-top: 36px; } .rdoc .rspots thead th { border-bottom: 2px solid var(--ink); } .rdoc .rsum > * { border-top: 1px solid var(--ink); border-bottom: 0; font-weight: 700; }
   .rspots .rleft tr:first-child th { padding-top: 18px; font-weight: 700; color: var(--muted); } .rout { margin-top: 32px; break-inside: avoid; } .rdoc .rout h3 { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); } .rout h3 small { font: 500 14px Barlow, system-ui, sans-serif; text-transform: none; letter-spacing: 0; color: var(--muted); } .rout ul { margin: 0; padding: 0; list-style: none; } .rout li { padding: 7px 0; border-bottom: 1px solid #EFEDE8; }
   @media (max-width: 600px) { .rdoc .rspots { font-size: 12px; } .rdoc { padding: 24px 14px; } .rdoc .rspots :is(td, th) { padding-left: 5px; } .rdoc .rspots tr > :first-child { padding-left: 0; overflow-wrap: anywhere; } }
