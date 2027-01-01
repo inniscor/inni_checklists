@@ -4,6 +4,8 @@ All changes to the shared navigation, newest first. **Unreleased** describes wha
 
 ## Unreleased
 
+## v6 — 2027-01-01
+
 - A clipboard icon, `clip`, for `icons` in `Nav.header`.
 
 ## v5 — 2026-12-30
