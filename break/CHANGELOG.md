@@ -6,7 +6,7 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 - **A break that's set up is a price sheet** (#248): a list of its spots, each with its Share, its Target and what it will be Asking once the break starts. A break that's selling has cards, so the two look different.
   - A spot opens to its players, in the same columns. What they ask adds up to the spot's. Cards of a spot with none of its players are in a row called Other cards.
-  - What the break costs is in a panel beside the sheet, or over it on a phone: each box with its (i) and a link to its checklist, Miscellaneous, Fees and Profit. Over them is the Target they add up to, with Break even under it. Duplicate, Edit and Start are there too.
+  - What the break costs is in a panel beside the sheet, or over it on a phone: each box with its (i) and a link to its checklist, Miscellaneous, Profit and Fees. Over them is the Target they add up to, with Break even under it. Duplicate, Edit and Start are there too.
   - Search is right over the sheet. How many spots, the pinned players and Sort by are over Search.
   - Player breaks have the same sheet, with each spot's cards by kind where there's room.
   - **Edit keeps the sheet,** with a checkbox on each spot and on each player of an opened one. A press anywhere on a row selects it, and the arrow at its end opens it. A spot with some of its players selected says how many, and its checkbox has a dash.

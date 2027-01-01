@@ -550,7 +550,7 @@
     const out = [...S.out].map((n) => esc(spotLabel(n)));
     const lines = [...boxes.map(({ p, qty, cost }) => line(`${qty} × ${boxName(p.id, pname(p))}${infoHtml(p)}`, usd(cost))),
       ...Breaks.lost().map((x) => line(`${x.qty} × ${esc(x.name)} · ${LOST}`, '$—', 'lost')), ...Breaks.waiting().map((x) => line(`${x.qty} × ${esc(x.name)}`, '$—')),
-      ...(other ? [line('Miscellaneous', usd(other))] : []), ...(Breaks.fee() != null ? [line(`Fees ${Breaks.fee()}%`, known(usd(fees)))] : []), ...(goal ? [line('Profit', usd(goal))] : []),
+      ...(other ? [line('Miscellaneous', usd(other))] : []), ...(goal ? [line('Profit', usd(goal))] : []), ...(Breaks.fee() != null ? [line(`Fees ${Breaks.fee()}%`, known(usd(fees)))] : []),
       ...(out.length ? [line('Removed', out.length > 2 ? `${out.length} spots` : out.join(', '))] : [])];
     return Sheet.plan({ ...top, lines,
       acts: askingDelete() ? '<span class="bq">Delete this break?</span><button class="bbtn" data-dno>Cancel</button><button class="bbtn dark" data-delyes>Delete</button>'
