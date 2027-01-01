@@ -2,15 +2,20 @@
 // this page asks the extension, every 30 seconds. Without the extension, nothing of this shows.
 //
 // An order's title ends with its spot, as in "NWSL Mixer - Gotham FC". What's before it is the listing. An order for a spot
-// that's still for sale, in this break's listing, sells that spot at the order's price. Every other order is listed under Orders,
-// to be given its spot, or several, which it sells as a bundle, or dismissed.
+// that's still for sale, in one of this break's listings, sells that spot at the order's price. When several name the same spot,
+// in one listing or in two, the earliest gets it. Every other order is listed under Orders, to be given its spot, or several, which
+// it sells as a bundle, or dismissed.
 //
 // What came in is kept with the run, as run.sync (lib/runs.js reads and saves it):
-//   { on, show: { id, title, created }, listing, top, items: [{ id, order, title, price, at, spots, hand, off, wait }] }
-//     listing: this break's, or null until it's known or chosen;  top: the newest order there was, for the next question
+//   { on, show: { id, title, created }, listings, listing, top, items: [{ id, order, title, price, at, spots, hand, off, wait, late }] }
+//     listings: this break's, none until they're known or chosen. '' is one: that of an order whose title is only the spot's name
+//     listing: the first of them, or null. Versions up to v10 know one listing, and read and save only this
+//     top: the newest order there was, for the next question
 //     spots: the numbers of the spots it sold, none while it's unmatched;  hand: given by hand;  off: dismissed
-//     wait: it names a spot of this break, but in another listing, so choosing that listing sells it
-//   Each order is matched once, as it arrives. One whose sale is undone stays unmatched.
+//     wait: it names a spot of this break, but in a listing that isn't chosen, so choosing that listing sells it
+//     late: the spot it names was sold or taken off the sale. It waits again when clearing a listing puts that spot back
+//   Each order is matched once, as it arrives or when its listing is chosen: a spot already sold stays sold, even when an earlier
+//   order comes for it then. One whose sale is undone by hand stays unmatched.
 //
 // In the list of breaks nothing is asked until Sync is pressed, for one run or for all of them. They're asked about one at a
 // time. When each was last answered is kept in this browser: localStorage "bk:synced", { <run id>: time }.
@@ -63,14 +68,14 @@
   }
   // The listings that have orders for this break's spots, with how many each has.
   function listings(r) { const n = new Map(); for (const x of r.sync.items) { const m = match(r, x.title); if (m) n.set(m.listing, (n.get(m.listing) || 0) + 1); } return n; }
-  // Sells what's waiting in this break's listing. Returns the names of the spots sold.
+  const keep = (s, names) => { s.listings = names; s.listing = names[0] ?? null; };
+  // Sells what's waiting in this break's listings, the earliest order first. Returns the names and prices of the spots sold.
   function settle(r) {
     const s = r.sync, names = listings(r), sold = [];
-    if (s.listing == null && names.size === 1) s.listing = [...names.keys()][0];
-    if (s.listing == null) return sold;
+    if (!s.listings.length && names.size === 1) keep(s, [...names.keys()]);
     for (const x of s.items.filter((y) => y.wait).sort((a, b) => a.at - b.at)) {
-      const m = match(r, x.title); if (!m) { delete x.wait; continue; } if (m.listing !== s.listing) continue;
-      delete x.wait; if (r.spots[m.spot].state !== 'open') continue;
+      const m = match(r, x.title); if (!m) { delete x.wait; continue; } if (!s.listings.includes(m.listing)) continue;
+      delete x.wait; if (r.spots[m.spot].state !== 'open') { x.late = true; continue; }
       Runs.sellAt(r, [m.spot], x.price, x.at); x.spots = [m.spot]; sold.push([r.spots[m.spot].name, x.price]);
     }
     return sold;
@@ -83,10 +88,14 @@
     const sold = settle(r); Runs.commit(r); return sold;
   }
   const tell = (sold) => host.toast(sold.length === 1 ? `${sold[0][0]} · ${usd(sold[0][1])}` : `${sold.length} spots sold`);
-  // Another listing is this break's: the sales that came from the last one are undone, and wait like the rest.
-  function choose(r, name) {
-    const s = r.sync; s.listing = name;
-    for (const x of s.items) { const m = x.spots.length && !x.hand && match(r, x.title); if (m && m.listing !== name) { Runs.putBack(r, x.spots); x.wait = true; } }
+  // A listing is this break's, or no longer is. Then the sales that came from it are undone and its orders wait, as do those of
+  // other listings that were late for the spots it had.
+  function choose(r, name, on) {
+    const s = r.sync, back = new Set(); keep(s, [...s.listings.filter((n) => n !== name), ...(on ? [name] : [])]);
+    if (!on) {
+      for (const x of s.items) { const m = x.spots.length && !x.hand && match(r, x.title); if (m && m.listing === name) { for (const i of x.spots) back.add(i); Runs.putBack(r, x.spots); x.wait = true; } }
+      for (const x of s.items) { const m = x.late && !x.off && match(r, x.title); if (m && (m.listing === name || back.has(m.spot))) { delete x.late; x.wait = true; } }
+    }
     settle(r); Runs.commit();
   }
 
@@ -156,7 +165,7 @@
     } else {
       const names = listings(r);
       h = `<div class="wrow"><span class="wname"><b>${esc(s.show.title || 'Whatnot')}</b>${bad || `<small>${st.at ? `Synced ${clock(st.at)}` : 'Syncing…'}</small>`}</span>${act || '<button class="link" id="wstop">Stop sync</button>'}</div>`
-        + (names.size > 1 ? `<label class="wl" for="wlisting">Listing</label><select id="wlisting">${s.listing == null ? '<option value="">Choose</option>' : ''}${[...names].map(([n, k], i) => `<option value="${i}"${n === s.listing ? ' selected' : ''}>${esc(n || 'Untitled')} · ${k}</option>`).join('')}</select>` : '');
+        + (names.size > 1 ? `<span class="wl" id="wlistl">Listings</span><div class="wlists" role="group" aria-labelledby="wlistl">${[...names].map(([n, k], i) => `<label><input type="checkbox" class="ck" id="wlist${i}" data-wlist="${i}"${s.listings.includes(n) ? ' checked' : ''}><span>${esc(n || 'Untitled')} · ${k}</span></label>`).join('')}</div>` : '');
     }
     put('#wnhead', h);
   }
@@ -212,7 +221,7 @@
     else if (is('#woff') || is('#wsold')) {
       const x = r.sync.items.find((y) => y.id === st.row), to = boxes(); if (!x) return;
       if (is('#woff')) { const had = x.wait; x.off = true; delete x.wait; Runs.commit(); host.toast('Removed', () => { const now = Runs.active(), y = now && now.sync && now.sync.items.find((z) => z.id === x.id); if (y) { delete y.off; if (had) y.wait = true; Runs.commit(); } }); }
-      else { if (!to.length) return; delete x.wait; x.hand = true; x.spots = to; Runs.sellAt(r, to, x.price, x.at); Runs.commit(); }
+      else { if (!to.length) return; delete x.wait; delete x.late; x.hand = true; x.spots = to; Runs.sellAt(r, to, x.price, x.at); Runs.commit(); }
       ($('[data-wrow]') || $('#q'))?.focus({ preventScroll: true });
     }
   }
@@ -220,12 +229,12 @@
   function change(e) {
     const r = Runs.active(), v = e.target.value; if (!r) return;
     if (e.target.dataset.wspot) { st.pick = boxes(); $('#wsold').disabled = !st.pick.length; }
-    else if (e.target.id === 'wlisting' && v !== '') choose(r, [...listings(r).keys()][Number(v)]);
+    else if (e.target.dataset.wlist) choose(r, [...listings(r).keys()][Number(e.target.dataset.wlist)], e.target.checked);
     else if (e.target.id === 'wshow') {
       const x = (st.shows || []).find((y) => y.id === v); if (!x) return;
       const old = r.sync, same = old && old.show.id === x.id;
       // The orders of another show go, apart from those that sold a spot.
-      r.sync = same ? { ...old, on: true } : { on: true, show: { id: x.id, title: x.title, created: x.created }, listing: null, top: null, items: old ? old.items.filter((y) => y.spots.length) : [] };
+      r.sync = same ? { ...old, on: true } : { on: true, show: { id: x.id, title: x.title, created: x.created }, listings: [], listing: null, top: null, items: old ? old.items.filter((y) => y.spots.length) : [] };
       st.at = 0; Runs.commit(); $('#wstop')?.focus({ preventScroll: true }); poll();
     }
   }
@@ -240,8 +249,9 @@
   #wnlist h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 9px 16px; background: var(--olive); color: #fff; font: 800 22px var(--cond); text-transform: uppercase; letter-spacing: .04em; } #wnlist h2 small { font: 500 14px var(--body); letter-spacing: 0; }
   #wnlist ul { margin: 0; padding: 0; list-style: none; } #wnlist li + li { border-top: 1px solid #EFEDE8; } #wnlist li.on { background: #FAF9F6; } .wedit { padding-left: 16px !important; }
   /* About six spots, and a part of the next, to show there are more. */
-  .redit > .wspots { position: relative; display: block; max-height: 232px; margin: 0; overflow-y: auto; border: 1px solid #8A857A; border-radius: 6px; background: #fff; } .wspots label { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 0; padding: 0 10px; color: var(--ink); font-size: 15px; line-height: 1.2; cursor: pointer; } .wspots label + label { border-top: 1px solid #EFEDE8; } .wspots label:has(:checked) { background: #E8EFF6; } .redit .wspots input { flex: none; width: 20px; height: 20px; min-height: 0; padding: 0; } #wsold:disabled { opacity: .45; cursor: default; }
-  @media (max-width: 899px) { #rcols.running .rsync { order: 2; margin: -10px 0 10px; border-radius: 0 0 8px 8px; overflow: hidden; } #rcols.running .rmoney:has(+ .rsync:not([hidden])) { border-radius: 8px 8px 0 0; } .rsync select, .rsync button, .wspots label { min-height: 44px; } .rsync select { font-size: 16px; } }`;
+  .redit > .wspots { position: relative; display: block; max-height: 232px; margin: 0; overflow-y: auto; border: 1px solid #8A857A; border-radius: 6px; background: #fff; } :is(.wspots, .wlists) label { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 0; padding: 0 10px; color: var(--ink); font-size: 15px; line-height: 1.2; cursor: pointer; } :is(.wspots, .wlists) label + label { border-top: 1px solid #EFEDE8; } :is(.wspots, .wlists) label:has(:checked) { background: #E8EFF6; } :is(.redit .wspots, .wlists) input { flex: none; width: 20px; height: 20px; min-height: 0; padding: 0; } #wsold:disabled { opacity: .45; cursor: default; }
+  .wlists { overflow: hidden; border: 1px solid #8A857A; border-radius: 6px; background: #fff; } .wlists label { padding: 6px 10px; } .wlists span { min-width: 0; overflow-wrap: anywhere; } .wlists input:focus-visible { outline-offset: 1px; }
+  @media (max-width: 899px) { #rcols.running .rsync { order: 2; margin: -10px 0 10px; border-radius: 0 0 8px 8px; overflow: hidden; } #rcols.running .rmoney:has(+ .rsync:not([hidden])) { border-radius: 8px 8px 0 0; } .rsync select, .rsync button, :is(.wspots, .wlists) label { min-height: 44px; } .rsync select { font-size: 16px; } }`;
   function mount(h) {
     host = h;
     const s = document.createElement('style'); s.textContent = STYLES; document.head.appendChild(s);

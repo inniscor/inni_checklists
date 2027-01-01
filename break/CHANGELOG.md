@@ -24,6 +24,7 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 - **Two breaks can be open side by side,** each in its own window or tab. Opening, editing or selling a break in one leaves the other on its own break, with what's selected and typed there. Two windows on the same break still show the same thing.
 - **Each window has its own unfinished edit.** It comes back when that window reloads, or in the next new window if that one was closed.
 - **Two breaks can bring in Whatnot sales at the same time,** one in each window.
+- **A break can have several Whatnot listings** (#243). When a show's orders come from more than one, Listings has a checkbox for each. Ticking one brings in its orders, and clearing it undoes the sales that came from it. When two orders name the same spot, the earliest gets it and the other goes to Orders. A spot that's already sold stays sold when another listing is ticked.
 
 ## v10 — 2026-12-30
 

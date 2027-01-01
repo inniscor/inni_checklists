@@ -173,7 +173,7 @@ Break is released apart from the widgets, in the same way:
 | `background.js` | Holds the seller's token and asks Whatnot's Seller API for shows and orders. It only reads. The messages it answers are listed at its top |
 | `bridge.js` | Carries messages between the Break page and `background.js` |
 | `token.html`, `token.js` | Where the token is entered or removed |
-| `break/dev/lib/whatnot.js` | Break's side: the show, the matching and the Orders list, which has those that match no spot. What came in is saved with the run, as `sync`. An open break is synced every 30 seconds, and those in the Active list when Sync is pressed |
+| `break/dev/lib/whatnot.js` | Break's side: the show, which of its listings are the break's, the matching and the Orders list, which has those that match no spot. What came in is saved with the run, as `sync`. An open break is synced every 30 seconds, and those in the Active list when Sync is pressed |
 
 **To install it,** open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick the `extension` folder. Then reload Break. **To enter the token,** press the extension's button in Chrome's toolbar. The token is a personal access token from Whatnot's developer dashboard, with read access to orders and shows.
 
