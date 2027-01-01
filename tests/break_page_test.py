@@ -52,6 +52,7 @@ HOLDS = "holdsHtml" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v
 SPLITS = "goesTo" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: a player split from a bundle has her own spot again, and a bundle of one ends
 # What a list says of a break's sales, with none pending: the amount, followed by "collected" up to v10.
 MONEY = lambda x: x if PLAIN else f"{x} collected"
+APART_BY = ".rbig span" if PLAIN else "#rsold h2 b"  # how far the sales are over or under their targets: beside the total, or beside Sold up to v10
 ASKS = "ui.selling" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the price is asked for once Sell is pressed
 LISTS_OUT = "outOf" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: spots removed in edit mode are listed while the break sells
 APART = "rapart" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the record has what the unsold spots cost under the profit, not in it
@@ -276,7 +277,7 @@ def test_mixed(browser, base):
     raw = json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]
     check(f"run: it names both sets and keeps the costs ({raw['set']})", raw["set"] == "Prizm Black + Crown Royale" and sum(s["base"] for s in raw["spots"]) == 1340)
     pg.locator("#list .ck").first.check(); sale(pg)
-    check("run: a spot can be sold", "1 spot" in pg.text_content("#rsold h2"))
+    check("run: a spot can be sold", ("1 spot" if PLAIN else "1 of") in pg.text_content("#rsold h2"))
     pg.context.close()
 
 
@@ -321,7 +322,7 @@ def test_target(browser, base):
     where = lambda k: pg.evaluate("(k) => { const b = document.querySelector('.rfill').getBoundingClientRect(), l = document.querySelector(k).getBoundingClientRect(); return (l.left + l.width / 2 - b.left) / b.width; }", k)
     lines = where(".rline.even"), where(".rline.goal")
     check(f"run: the bar has a line at break even and one at the target ({lines})", pg.locator(".rline").count() == 2 and abs(lines[0] / lines[1] - even / total) < 0.01 and [x.strip() for x in pg.locator(".rlab").all_text_contents()] == ["Break even $1,017", "Target $1,220"])
-    check("run: nothing sold, nothing over or under", pg.text_content("#rsold h2").strip() == "Sold 0 spots$0" and pg.locator(".rbig span").count() == 0)
+    check("run: nothing sold, nothing over or under", pg.text_content("#rsold h2").strip() == ("Sold 0 spots$0" if PLAIN else f"Sold 0 of {len(t)}") and pg.locator(".rbig span").count() == 0)
     card = pg.locator('#list [data-rspot="0"]'); said = card.locator(".ttop").text_content()
     check(f"run: a card has its target and break even where its players were ({said})", [x.is_visible() for x in card.locator(".ttop .tp").all()] == [True, True] and dollars(said) == [t[0], math.ceil(t[0] * even / total)] and ("asking" in card.locator(".tfig").text_content()) == (not PLAIN) and "Target" not in card.locator(".tfig").text_content())
     card.locator(".tmore").click(); check("run: its players are listed when it's opened", pg.locator("#list .tpanel .pname").count() > 0); pg.locator('#list [data-rspot="0"] .tmore').click()
@@ -329,7 +330,7 @@ def test_target(browser, base):
     sell(pg, 1, t[1] - 43); sell(pg, 2, t[2])
     rows = pg.locator("#rsold .rv").all_text_contents()
     check(f"run: each sold spot is over, under or on its target ({rows})", sorted(rows) == ["$4 over", "$43 under", "On target"])
-    check("run: and the heading adds them up", pg.text_content(".rbig span") == "$39 under" and dollars(pg.text_content(".rbig b")) == dollars(pg.text_content("#rsold h2")) == [sum(t[:3]) - 39])
+    check("run: and the heading adds them up", pg.text_content(APART_BY) == "$39 under" and dollars(pg.text_content(".rbig b")) == [sum(t[:3]) - 39] and (not PLAIN or dollars(pg.text_content("#rsold h2")) == [sum(t[:3]) - 39]))
     fill = pg.evaluate("document.querySelector('.rfill .got').getBoundingClientRect().width / document.querySelector('.rfill').getBoundingClientRect().width")
     check("run: the bar fills with the sales, and its lines stay put", abs(fill / lines[1] - (sum(t[:3]) - 39) / total) < 0.01 and (where(".rline.even"), where(".rline.goal")) == lines)
     text = pg.text_content("#rside"); check("run: the fees and the profit wait for the record", "ee" not in text.replace("Break even", "") and "rofit" not in text)
@@ -337,13 +338,13 @@ def test_target(browser, base):
     # Remove takes a spot off the sale, as unsold. It's under the sold ones until it's asked for, and no price moves.
     was = pg.locator("#list .ttop").all_text_contents(); pg.locator('[data-rpick="3"]').check(); pg.click("#rrem")
     check("unsold: Remove takes the spot off the sale at once", pg.locator('[data-rpick="3"]').count() == 0 and pg.text_content("#rmore").strip() == ("1 removed" if PLAIN else "1 unsold") and run()["moves"] == [])
-    check("unsold: the sold spots are the only ones listed, and the numbers stay", pg.locator("#rsold .rrow").count() == 3 and "$39 under" in pg.text_content(".rbig") and pg.locator("#list .ttop").all_text_contents() == was[1:] and pg.locator(".rfill > *").count() == 1)
+    check("unsold: the sold spots are the only ones listed, and the numbers stay", pg.locator("#rsold .rrow").count() == 3 and "$39 under" in pg.text_content(APART_BY) and pg.locator("#list .ttop").all_text_contents() == was[1:] and pg.locator(".rfill > *").count() == 1)
     pg.click("#rmore"); own = t[3] * 900 / 1220
     check("unsold: it opens to the spot, at its cost", pg.locator("#rsold .rrow").count() == 4 and abs(dollars(pg.locator("#rsold .rv").last.text_content())[0] - own) <= 1)
     pg.locator("#rsold .rrow").last.click(); pg.click("#rback"); check("unsold: and it can be put back", pg.locator("#rmore").count() == 0 and pg.locator('[data-rpick="3"]').count() == 1)
     pg.locator('[data-rpick="3"]').check(); pg.click("#rrem")
     name = run()["spots"][1]["name"]; pg.locator("#rsold .rrow", has_text=name).click(); pg.click("#rback")
-    check("undo: a sale that fell through leaves the numbers", "$4 over" in pg.text_content(".rbig") and pg.locator('[data-rpick="1"]').count() == 1)
+    check("undo: a sale that fell through leaves the numbers", "$4 over" in pg.text_content(APART_BY) and pg.locator('[data-rpick="1"]').count() == 1)
     sell(pg, 1, t[1] - 43)
     for i in range(5, len(t) - 1): sell(pg, i, t[i])  # the last stays for sale
 
@@ -352,7 +353,7 @@ def test_target(browser, base):
     check("no fees: the price typed stays, and the target is without the fees", pg.input_value("#rprice") == str(bare + 5) and pg.text_content("#rsel .ewhat small") == f"Target ${bare}")
     fill = lambda: pg.evaluate("document.querySelector('.rfill .got').getBoundingClientRect().width / document.querySelector('.rfill').getBoundingClientRect().width")
     was = fill(); pg.click(SELL); row = pg.locator("#rsold .rrow", has_text="$5 over" if PLAIN else "No fees")
-    check("no fees: the sold spot says so, and is $5 over", row.count() == 1 and row.locator(".rv").text_content() == "$5 over" and "$34 under" in pg.text_content(".rbig"))
+    check("no fees: the sold spot says so, and is $5 over", row.count() == 1 and row.locator(".rv").text_content() == "$5 over" and "$34 under" in pg.text_content(APART_BY))
     check("no fees: it goes further on the bar", abs((fill() - was) / lines[1] - (bare + 5) / 0.885 / total) < 0.01)
     row.click(); row = pg.locator("#rsold li.on .rrow"); pg.locator("#rsoldfee").check(); check("no fees: it can be changed after the sale", pg.locator("#rsold li.on .rv").text_content() == f"${t[4] - bare - 5} under" and "No fees" not in pg.text_content("#rsold li.on .rrow") and "free" not in run()["spots"][4])
     pg.locator("#rsoldfee").uncheck(); pg.click("#rdone")
@@ -1001,7 +1002,7 @@ def test_bundle(browser, base):
     pick(0); check("bundle: not offered for one spot", pg.locator("#rbundle").count() == 0); pick(2); check("bundle: offered for two", pg.text_content("#rbundle") == "Bundle")
     pg.fill("#rprice", "300"); pg.click("#rbundle"); s = spots(); under = base_[0] + base_[2] - 300
     check(f"bundle: one entry, with one price and one figure ({entries()})", len(entries()) == 1 and s[0]["name"] in entries()[0] and s[2]["name"] in entries()[0] and ("$300" if PLAIN else "$300 · 2 spots") in entries()[0] and f"${abs(under)} {'under' if under > 0 else 'over'}" in entries()[0])
-    check("bundle: the price is shared by what they were asking", s[0]["price"] + s[2]["price"] == 300 and abs(s[0]["price"] - 300 * asks[0] / (asks[0] + asks[2])) <= 1 and pg.text_content("#rsold h2 small") == "2 spots")
+    check("bundle: the price is shared by what they were asking", s[0]["price"] + s[2]["price"] == 300 and abs(s[0]["price"] - 300 * asks[0] / (asks[0] + asks[2])) <= 1 and pg.text_content("#rsold h2 small") == ("2 spots" if PLAIN else f"2 of {len(s)}"))
     pick(1, 3); sale(pg, "90"); check(f"bundle: Sold keeps the spots apart ({entries()})", len(entries()) == 3 and pg.locator(".rrow.many").count() == 1)
     pg.click(".rrow.many"); check("bundle: opened, each spot's part, and one Undo sale", pg.locator(".rparts tr").count() == 2 and f"${s[0]['price']}" in pg.text_content(".rparts") and pg.locator("#rback").count() == 1)
     pg.fill("#rsoldfor", "400.50"); pg.fill("#rnotein", "Sam"); pg.locator("#rsoldfee").uncheck(); s = spots()
@@ -2049,7 +2050,7 @@ def test_navigation(browser, base):
     check("menu: the one shown is marked", pg.locator('.breakmenu [aria-checked="true"]').text_content().startswith("Four"))
     if PLAIN: names = [pg.locator(f'.breakmenu [data-key="{k}"]').text_content() for k in ("active", "finished")]; check(f"menu: Active breaks and Finished breaks are names alone ({names})", names == ["Active breaks", "Finished breaks"])
     pg.click('.breakmenu [data-key="active"]'); r = ROWS(pg)
-    check(f"active: every break, with its checklists, status and total ({r[0]})", [x[0][:3] for x in r] == ["Fou", "Thr", "Two", "One"] and r[0][1] == "Prizm Black, Crown Royale" and re.fullmatch(r"Created( · \d+ spots)?", r[0][2]) and r[0][3] == "$1,340")
+    check(f"active: every break, with its checklists, status and total ({r[0]})", [x[0][:3] for x in r] == ["Fou", "Thr", "Two", "One"] and r[0][1] == "Prizm Black, Crown Royale" and re.fullmatch(r"Created( · \d+ spots)?" if PLAIN else r"Set up .+", r[0][2]) and r[0][3] == "$1,340")
     check("active: the tab is selected and the break is put away", pg.get_attribute("#tab-active", "aria-selected") == "true" and not pg.is_visible("#breakbar") and not pg.is_visible("#tab-break"))
     pg.click("#blists tr:has-text('One')"); check("active: a row opens its break", NAMED(pg) == "One" and pg.is_visible("#bstart") and not pg.is_visible("#blists"))
     pg.go_back(); pg.wait_for_timeout(100); check("back: returns to the list", pg.is_visible("#blists") and pg.is_visible("#tab-active"))
@@ -2165,7 +2166,7 @@ def test_loading(browser, base):
         pg = open_page(browser, base, data, keep=keep, wait=False, **args); pg.wait_for_timeout(100)
         check(f"loading, a run, {how}: every spot is there at once", pg.locator("#list .group").count() == left and "Loading" not in pg.text_content("main") and "Both" in pg.text_content("#bmenu"))
         pg.locator("#list .ck:not(:checked)").first.click(); sale(pg)
-        check(f"loading, a run, {how}: a spot can be sold", re.search(r"[12] spot", pg.text_content("#rsold h2")) is not None); left -= 1
+        check(f"loading, a run, {how}: a spot can be sold", re.search(r"[12] spot" if PLAIN else r"[12] of", pg.text_content("#rsold h2")) is not None); left -= 1
         if how == "offline":
             out = export_code(pg); check("loading, a run, offline: it can be exported", re.match(r"(RN1|BK3):" if GEAR else "RN1:", out) is not None)
         pg.close()
