@@ -9,7 +9,11 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
   - What the break costs is in a panel beside the sheet, or over it on a phone: each box with its (i) and a link to its checklist, Miscellaneous, Fees and Profit. Over them is the Target they add up to, with Break even under it. Duplicate, Edit and Start are there too.
   - Search is right over the sheet. How many spots, the pinned players and Sort by are over Search.
   - Player breaks have the same sheet, with each spot's cards by kind where there's room.
-  - The editor keeps its cards. A player's target there, and in a sale, is her part of her spot's.
+  - **Edit keeps the sheet,** with a checkbox on each spot and on each player of an opened one. A press anywhere on a row selects it, and the arrow at its end opens it. A spot with some of its players selected says how many, and its checkbox has a dash.
+  - The editor is where the costs were, with the Target and Break even at the top and each product's total beside its name. Its amounts are rounded as they are once the break is saved. What's in view stays where it is on the screen as the editor opens and closes.
+  - While a break is edited, one bar across the page has Search and the actions for what's selected, as while it sells.
+  - A new break starts with the editor and an empty sheet.
+  - A player's target, here and in a sale, is her part of her spot's.
 - **The spots for sale have a heading** (#236), while a break sells: For sale, how many, and Sort by, which phones have too. It's level with Pending and Sold.
   - **One bar across the page** has Search and the actions for what's selected. It stays in view while the page scrolls. The spots stay where they are on the screen as they're selected.
   - Search filters the spots for sale, and the heading says how many it found ("2 of 6 spots"). Pending, Sold and the removed spots stay whole.

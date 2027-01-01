@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <!-- The standalone Break page (owner, Dec 23): a prototype outside Grist, for breaks that mix sets. Its own files: lib/channel.js
      (dev or live, and the saved data of each), lib/sets.js (every set, joined), lib/breaks.js (saved breaks), lib/runs.js (breaks
-     being sold), lib/sheet.js (one being set up), lib/streamer.js (streamer mode) and lib/breaknav.js (the header, its menus, and the Active and Finished lists). What it shares with the checklists
+     being sold), lib/sheet.js (one being set up or edited), lib/streamer.js (streamer mode) and lib/breaknav.js (the header, its menus, and the Active and Finished lists). What it shares with the checklists
      is in shared/, which has versions of its own. Everything is kept in this browser. Changes are made in break/dev/; a release
      copies it to the next numbered folder. The "../../" below is moved up a level where the live copy is made. -->
 <script src="lib/channel.js"></script>
@@ -48,36 +48,14 @@
   .wrap { padding-top: 18px; } #gv .back { margin-top: 0; }
   /* Pinned players show as chips in the summary row, over the search box, like the checklist's filter chips. The toolbar (search and
      chips), the summary row (count, Expand all, Group by, Sort by) and Back to top are shared with the checklist (shared/view.js). */
-  #list .group, #list button { scroll-margin-top: var(--stick-h, 0px); }
-  /* Break tab: the price of the break, split over the teams (or players) by their share of the set's value. */
-  /* The price is the boxes (the doc's Products, each with a count and a box price) plus an Other amount. */
-  .breakbar { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
-  .bhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 6px; }
-  .bhead h2, .bhead h3 { margin: 0; font-family: var(--cond); font-weight: 600; font-size: 17px; }
-  .bhead b { font-family: var(--cond); font-weight: 700; font-size: 26px; font-variant-numeric: tabular-nums; }
-  .bline { display: grid; grid-template-columns: minmax(0, 1fr) 128px 112px 84px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
-  .bname { min-width: 0; position: relative; display: flex; align-items: center; gap: 2px; } .bname strong { font-weight: 600; min-width: 0; }
+  #list :is(.group, .srow, button), #bnamein { scroll-margin-top: var(--stick-h, 0px); } #bnamein { scroll-margin-bottom: 12px; }
   /* What a box holds: an info button beside the product's name, with the list in a tooltip (hover, focus or tap). */
   .binfo { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; margin: -6px 0; border: 0; background: none; border-radius: 50%; color: var(--muted); cursor: pointer; }
   .binfo .ico { width: 16px; height: 16px; }
   .binfo:hover, .binfo[aria-expanded="true"] { color: var(--ink); }
   .btip { position: absolute; left: 0; top: calc(100% + 6px); z-index: 20; width: max-content; max-width: min(340px, 86vw); padding: 7px 10px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 12.5px; line-height: 1.4; box-shadow: 0 6px 18px rgba(20, 33, 46, .2); visibility: hidden; opacity: 0; transition: opacity .12s; pointer-events: none; }
   .binfo:hover:not([data-closed]) + .btip, .binfo:focus-visible:not([data-closed]) + .btip, .binfo[aria-expanded="true"] + .btip { visibility: visible; opacity: 1; }
-  .money { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0 8px; }
-  .money:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
-  .money span { color: var(--muted); }
-  .money input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; padding: 9px 3px; font-size: 16px; font-variant-numeric: tabular-nums; }
-  .step { display: inline-flex; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 999px; }
-  .step button { width: 44px; height: 40px; border: 0; background: none; border-radius: 999px; font-size: 18px; line-height: 1; cursor: pointer; color: var(--ink); }
-  .step button:disabled { color: var(--line); cursor: default; }
-  .step output { min-width: 2ch; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .bsum { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; } .bsum.need { color: #B42318; }
-  /* A counted box without a price: its price box is outlined, and the break price shows $— until it has one. */
-  .money:has(input.need) { border-color: #B42318; box-shadow: 0 0 0 1px #B42318; }
-  .breakbar > small { display: block; color: var(--muted); font-size: 13px; padding-top: 6px; border-top: 1px solid var(--line); }
-  /* Phones: the name on its own line, then price × count = total, left to right as on wider screens. */
-  @media (max-width: 600px) { .bline { grid-template-columns: 112px auto minmax(0, 1fr); } .bline .bname { grid-column: 1 / -1; } }
-  /* ---------- Redesign (Dec 17): team cards, player list, product row, Break summary and box editor ---------- */
+  /* ---------- The break's summary while it sells, and the editor ---------- */
   .summary .vgroup .seg button[aria-pressed="true"] { background: var(--accent); }
   .breakbar { background: none; border: 0; padding: 0; margin: 0 0 12px; }
   .bsummary { display: flex; align-items: center; gap: 18px; padding: 14px 18px; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9; }
@@ -87,61 +65,67 @@
   .bbtn { height: 38px; padding: 0 14px; border: 1px solid var(--ink); background: var(--surface); border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .bbtn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
   .bbtn.dark { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .beditor { margin-top: 10px; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 2px var(--accent); padding: 16px 20px 18px; }
-  .beditor .bhead h2 { font: 800 20px var(--cond); text-transform: uppercase; letter-spacing: .06em; } .beditor .bhead b { font: 800 30px var(--cond); }
-  .bcols, .beditor .bline { display: grid; grid-template-columns: minmax(0, 1fr) 120px 130px 84px 32px; gap: 12px; align-items: center; }
-  .bcols { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 6px 0; } .bcols span:nth-child(3) { text-align: center; }
-  .beditor .bline { padding: 8px 0; border-top: 0; border-bottom: 1px solid #EFEDE8; }
-  .beditor .bline.ask { grid-template-columns: minmax(0, 1fr) auto; }
-  .beditor .step { border-radius: 6px; height: 36px; } .beditor .step button { width: 30px; height: 34px; color: var(--muted); } .beditor .step button:disabled { color: #D6D2C9; }
-  .bqty { width: 48px; border: 0; outline: 0; background: transparent; text-align: center; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .beditor .step:focus-within { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); }
-  .beditor .money input { padding: 7px 3px; }
-  .brm { width: 32px; height: 32px; border: 0; background: none; border-radius: 6px; display: grid; place-items: center; color: var(--muted); cursor: pointer; } .brm:hover { background: #F3F1EC; color: var(--ink); } .brm .ico { width: 13px; height: 13px; }
-  .bfoot { display: flex; align-items: center; gap: 16px; padding-top: 12px; flex-wrap: wrap; } .bfoot .bact { margin-left: auto; }
-  .beditor .baddw { margin-top: 12px; }
-  .beditor .bhead, .btot { padding-right: 44px; } /* past the lines' × */
+  /* The editor: the costs panel (.bplan, lib/sheet.js) with fields in place of its lines. A product has its name and its total
+     on one line, and its price, quantity and × under them. */
+  .beditor { box-shadow: 0 0 0 2px var(--accent); }
+  .bhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 4px; } .bhead h2 { margin: 0; font: 800 20px var(--cond); text-transform: uppercase; letter-spacing: .06em; }
+  .bsub, .bsum { font-weight: 600; text-align: right; }
+  .bline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 9px 0; border-bottom: 1px solid #EFEDE8; font-size: 14px; }
+  .bname { position: relative; display: flex; align-items: center; gap: 2px; min-width: 0; } .bname strong { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .bline > .bname { flex: 1 1 calc(100% - 100px); } .bline > .bname:last-child, .bline.lost > .bname { flex-basis: 100%; } .bline > .bsum { flex: none; }
+  .money, .step { display: inline-flex; align-items: center; height: 38px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+  .money { padding: 0 8px; } .money span { color: var(--muted); } .money input { width: 100%; min-width: 0; height: 36px; padding: 0 3px; border: 0; outline: 0; background: transparent; font-size: 16px; }
+  .bline > .money { flex: 1 1 60px; min-width: 0; } .step { flex: none; }
+  .step button { width: 34px; height: 36px; padding: 0; border: 0; background: none; font-size: 18px; line-height: 1; color: var(--muted); cursor: pointer; } .step button:disabled { color: #D6D2C9; cursor: default; }
+  .bqty { width: 40px; height: 36px; padding: 0; border: 0; outline: 0; background: transparent; text-align: center; font-size: 16px; font-weight: 700; }
+  :is(.money, .step):focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .brm { flex: none; width: 32px; height: 32px; margin-right: -8px; border: 0; background: none; border-radius: 6px; display: grid; place-items: center; color: var(--muted); cursor: pointer; } .brm:hover { background: #F3F1EC; color: var(--ink); } .brm .ico { width: 13px; height: 13px; }
+  /* Miscellaneous, Profit and Fees: their fields line up, and so do their amounts. */
+  .bcosts { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 104px) auto; column-gap: 10px; margin-top: 14px; border-top: 1px solid #EFEDE8; } .bline + .bcosts { margin-top: 0; border-top: 0; }
+  .bcost { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; } .bcost:last-child { padding-bottom: 0; border-bottom: 0; } .bcost label { cursor: pointer; } .bcost .bsum { min-width: 46px; }
   /* The bar's name and total keep their room, and the boxes wrap (.bchip is kept on one line by lib/runs.js). Where the
      bar is narrow, as beside a run's money, the boxes get a row of their own. The menus and the editor's lists can't sit
      inside a size container, so only the bar is one. */
   .bsummary .bsum1 { flex: none; max-width: 100%; } .bsummary .bchips { min-width: 0; } .bsummary .bchip { white-space: normal; }
   .breakbar:has(> .bsummary) { container-type: inline-size; }
   @container (max-width: 760px) { .bsummary { flex-wrap: wrap; } .bsummary .bchips { order: 3; flex: 1 0 100%; } .bsummary .bchips:empty { display: none; } }
-  .bsub { font-weight: 600; font-variant-numeric: tabular-nums; }
-  /* Other costs, Target profit, Fees and the totals: their fields and amounts line up under the boxes' Price and totals. */
-  .bcosts { margin-top: 16px; border-top: 1px solid #EFEDE8; } .bcost label { cursor: pointer; } .bcost .bsum { grid-column: 4; } .bcost .money { padding-right: 10px; }
-  .btot { display: flex; justify-content: space-between; align-items: baseline; padding-top: 12px; } .btot h2 { margin: 0; font: 800 20px var(--cond); text-transform: uppercase; letter-spacing: .06em; } .btot b { font: 800 30px var(--cond); font-variant-numeric: tabular-nums; }
   /* Spots taken out of the break, under the others while it's edited. */
   .bout { margin-top: 18px; padding: 12px 16px 6px; background: var(--surface); border-radius: 8px; } .bout h3 { margin: 0 0 4px; font-size: 13px; color: var(--muted); } .bout > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid #EFEDE8; }
-  .btot.beven { color: var(--muted); } .btot.beven b { font-size: 20px; font-weight: 700; } .btot.beven + .btot { padding-top: 2px; }
-  .baddw { position: relative; width: 260px; max-width: 100%; }
-  #badd { width: 100%; height: 36px; padding: 0 10px; border: 1px solid #D6D2C9; border-radius: 6px; font-size: 14px; background: var(--surface); }
+  .baddw { position: relative; margin-top: 12px; }
+  #badd { width: 100%; height: 38px; padding: 0 10px; border: 1px solid #D6D2C9; border-radius: 6px; font-size: 14px; background: var(--surface); }
   .baddlist { position: absolute; left: 0; right: 0; top: 40px; z-index: 6; margin: 0; padding: 4px 0; list-style: none; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 1px #D6D2C9, 0 10px 24px rgba(0,0,0,.12); }
   .baddlist li { padding: 9px 12px; font-size: 14px; cursor: pointer; } .baddlist li[aria-selected="true"], .baddlist li:hover { background: #F3F1EC; font-weight: 600; }
-  .bact { margin-left: auto; display: flex; align-items: center; gap: 14px; } .bq { font-weight: 600; }
+  .bact { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 14px; } .bq { font-weight: 600; }
   .btip { background: var(--olive); }
   /* A box whose product was renamed or removed in its set. */
   .bsummary .bchip.lost { white-space: normal; }
-  .bchip.lost, .bline.lost small { color: #B42318; font-weight: 600; } .bline:is(.lost, .waits) .bname { display: block; } .bline:is(.lost, .waits) small { display: block; font-size: 13px; } .bline.waits small { color: var(--muted); } .baddlist li.more, .baddlist li.more:hover { background: none; color: var(--muted); font-weight: 400; cursor: default; }
-  .bline.lost .bswap { grid-column: 2 / 5; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid #B42318; border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 14px; } .bline:is(.lost, .waits) .brm { grid-column: 5; }
-  @media (max-width: 600px) { .bline.lost .bswap { grid-column: 1 / 3; height: 44px; font-size: 16px; } .bline:is(.lost, .waits) .brm { grid-column: 3; } }
+  .bchip.lost, .bline.lost small { color: #B42318; font-weight: 600; } .bline:is(.lost, .waits) .bname { display: block; } .bline:is(.lost, .waits) small { display: block; font-size: 13px; } .bline.waits small { color: var(--muted); } .bline.waits > .bname { flex: 1 1 0; }
+  .baddlist li.more, .baddlist li.more:hover { background: none; color: var(--muted); font-weight: 400; cursor: default; }
+  .bswap { flex: 1; min-width: 0; height: 38px; padding: 0 8px; border: 1px solid #B42318; border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 14px; } .bline.lost .brm { margin-left: auto; }
   .link { color: var(--ink); font-weight: 600; }
   @media (max-width: 600px) {
     .bsummary { flex-wrap: wrap; } .bchips { order: 3; flex-basis: 100%; }
-    .bcols { display: none; } .beditor { padding: 12px 14px; } .beditor .bline .bname { grid-column: 1 / -1; } .beditor .bline .bsum { display: none; } .beditor .step, .beditor .money { height: 46px; } .beditor .money input, .bqty { height: 44px; } .beditor .bline { grid-template-columns: 1fr 1fr 44px; } .brm { width: 44px; height: 44px; } #badd { height: 44px; font-size: 16px; } .baddlist { top: 48px; } #bedit { min-height: 44px; }
-    .beditor .bhead, .btot { padding-right: 0; }
-    .beditor .bline.bcost { grid-template-columns: minmax(0, 1fr) 112px 84px; } .beditor .bcost .bname { grid-column: auto; } .beditor .bcost .bsum { display: block; grid-column: auto; }
-    .baddw { width: 100%; } .bact { margin-left: 0; width: 100%; justify-content: flex-end; }
+    #bedit { min-height: 44px; }
+    /* Every control is at least 44px tall to tap (review, Dec 18). */
+    .money, .step { height: 46px; } .money input, .bqty, .step button { height: 44px; } .brm { width: 44px; height: 44px; margin-right: -14px; } :is(#badd, .bswap) { height: 44px; font-size: 16px; } .baddlist { top: 48px; } .bact .link { min-height: 44px; } .binfo { width: 44px; height: 44px; margin: -12px -6px; }
   }
-  /* Phones: every control is at least 44px tall to tap (review, Dec 18). */
-  @media (max-width: 600px) { .beditor .step { height: 46px; } .beditor .step button { width: 40px; height: 44px; } .binfo { width: 44px; height: 44px; margin: -12px -6px; } }
-  /* The break's details in edit mode (Dec 21). */
+  /* Between a phone and two columns there's room for a product on one line. */
+  @media (min-width: 601px) and (max-width: 899px) { .bline[data-prod]:not(.ask) { flex-wrap: nowrap; } .bline > .bname { flex: 1 1 0; } .bline > .bsum { order: 1; width: 84px; } .bline > .brm { order: 2; } .bline > .money { flex: 0 1 120px; } }
+  /* From there the whole break's bar and the one under it are across the page, over the sheet and the editor, and stick for as long as either is in view. */
+  @media (min-width: 900px) {
+    #rcols.edit { grid-template-rows: var(--ehead-h, 60px) calc(var(--stick-h, 128px) - var(--ehead-h, 60px) + 4px) auto; }
+    #rcols.edit > :is(.ehead, .toolbar) { grid-area: 1 / 1 / 4 / 3; align-self: start; margin: 0; } #rcols.edit > .toolbar { grid-row-start: 2; }
+    #rcols.edit .rtop { grid-area: 3 / 2; } #rcols.edit .rlow { grid-area: 3 / 1; }
+    .beditor :is(.baddlist, .btip) { z-index: 4; }
+    /* The bar stays one line, as tall as before, whatever is selected. */
+    #esel .ewhat b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  }
   .bsum1 { min-width: 0; }
   /* With no break to show, and until the sets have loaded: what opens may have no search, as a finished break doesn't. */
   #rcols.none :is(#ehead, #breakbar, #toolbar, #summary) { display: none; }
-  .bform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; padding-bottom: 16px; margin-bottom: 12px; border-bottom: 1px solid #EFEDE8; }
+  .bform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; margin: 14px 0; padding: 14px 0; border: solid #EFEDE8; border-width: 1px 0; }
   .bform label, .bfield { display: flex; flex-direction: column; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-  .bform input { width: 280px; max-width: 100%; height: 40px; padding: 0 11px; border: 1px solid #D6D2C9; border-radius: 6px; background: var(--surface); font-size: 15px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink); }
+  .bform label { flex: 1 0 100%; } .bform input { width: 100%; height: 40px; padding: 0 11px; border: 1px solid #D6D2C9; border-radius: 6px; background: var(--surface); font-size: 15px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink); }
   .bform .seg button { height: 34px; padding: 0 16px; font-weight: 600; letter-spacing: 0; text-transform: none; }
   /* Edit mode: the whole break's bar, light and above everything, sticks to the top. The controls bar sticks under it. */
   .ehead { position: sticky; top: 0; z-index: 7; display: flex; align-items: center; gap: 10px; margin: 0 0 6px; padding: 8px 0; background: var(--bg); }
@@ -152,9 +136,9 @@
   .ehead .bbtn { flex: none; height: 44px; } .bbtn.risk { border-color: #B42318; color: #B42318; } .bbtn.risk:hover { background: #B42318; color: #fff; }
   #toolbar.editing:not(.running) { top: var(--ehead-h, 0px); }
   /* Edit mode: the sticky toolbar becomes the controls bar. Once stuck, its color runs to the window's edges. */
-  .toolbar.editing { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; min-height: 64px; border-radius: 8px; background: var(--olive); color: #fff; transition: none; }
+  .toolbar.editing { display: flex; align-items: center; gap: 10px; border-radius: 8px; background: var(--olive); color: #fff; transition: none; }
   .toolbar.editing:is(.stuck, .docked) { border-radius: 0; box-shadow: -50vw 0 0 var(--olive), -25vw 0 0 var(--olive), 25vw 0 0 var(--olive), 50vw 0 0 var(--olive); }
-  .toolbar.editing .search { flex: none; width: 210px; } .toolbar.editing #q { height: 44px; border: 0; color: var(--ink); }
+  .toolbar.editing #q { height: 44px; border: 0; color: var(--ink); }
   .toolbar.editing :focus-visible { outline-color: var(--mustard); }
   .esel { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
   .esel button { flex: none; height: 44px; padding: 0 15px; border: 1px solid #8D8872; border-radius: 6px; background: none; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
@@ -174,17 +158,20 @@
   .esel[hidden] { display: none; }
   .esel .sm { display: none; }
   /* Narrower screens: Search on one row, the selection and its actions under it. */
-  @media (max-width: 1000px) {
-    .toolbar.editing { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+  @media (max-width: 899px) {
+    .toolbar.editing { flex-wrap: wrap; }
     .toolbar.editing .search { order: 2; flex: 1; width: auto; min-width: 0; } .esel { order: 4; flex: 1 0 100%; min-height: 44px; flex-wrap: wrap; }
     .ewhat { flex: 1; } :is(#ename, #rname) { flex: 1; }
     .eaddw { position: static; }
   }
+  @media (min-width: 900px) and (max-width: 1060px) { #toolbar.editing:not(.running) .search { width: 190px; } #esel { gap: 8px; } #esel button { padding: 0 11px; } #esel .lg { display: none; } #esel .eaddto { max-width: 190px; } #esel .enames { padding: 0; } }
   @media (max-width: 600px) {
     .toolbar.editing.naming .ewhat { display: none; } .toolbar.editing .ewhat b { white-space: normal; line-height: 1.2; }
-    .esel .eaddto { max-width: 170px; }
+    .esel .eaddto { max-width: 170px; } .esel #enamelist button { width: 44px; height: 44px; }
+    /* A name being typed is before Clear, and a question is over its answers. */
+    #toolbar.naming #eclear { order: 3; } #toolbar .ewhat:has(+ [data-ekeep]) { flex-basis: 100%; }
     .esel button { padding: 0 12px; } :is(.esel, .ehead) .lg { display: none; } .ehead { gap: 8px; } .esel .sm { display: inline; } .ewhat { min-width: 70px; } .esel .enames { min-height: 26px; }
-    .bform label { width: 100%; } .bform input { width: 100%; height: 44px; font-size: 16px; } .bform .seg button { height: 44px; }
+    .bform input { height: 44px; font-size: 16px; } .bform .seg button { height: 44px; }
   }
   @media (max-width: 360px) { .esel { gap: 6px; } .esel button { padding: 0 9px; } .esel .ex { width: 34px; } .ewhat { min-width: 52px; padding: 0; } .ewhat b { font-size: 13px; } .elow { font-size: 13px; } #elowin { width: 50px; padding: 0 7px; } }
 </style>
@@ -196,7 +183,7 @@
   <div id="bpanel">
   <!-- While a break sells, this is its summary and money, the bar with Search and the actions, then the spots for sale beside the
        sold ones (lib/runs.js). While it's set up, .rtop has its costs, and the rest is its price sheet, with the bar inside .rmain, right
-       over the list (renderBreak, lib/sheet.js). Otherwise the boxes around these parts have no look of their own. -->
+       over the list (renderBreak, lib/sheet.js). While it's edited, .rtop has the editor, and the bar is across the page again. Otherwise the boxes around these parts have no look of their own. -->
   <div id="rcols" class="none">
   <!-- While a break is edited: what's being edited, and leaving or saving it (renderHead). -->
   <div class="ehead" id="ehead" role="group" aria-label="Break being edited" hidden><span class="ehwhat" id="ehwhat"></span><span class="ehask" id="ehask" hidden></span><button class="bbtn" id="ecancel"></button><button class="bbtn dark" id="esave" aria-label="Save">Save</button></div>
@@ -506,25 +493,22 @@
     const x = M().player.get(name) || D.model.player.get(name);
     return x && x.cards[0] && x.cards[0].teams[0] || '';
   }
-  // A row's number for screen readers: its cost, or its value until there's a price.
-  const said = (r, kind) => S.price != null ? `target ${dollars(costOf(r.name, kind))}, ${pct1(r.share)} of the break's value` : `Value ${pct1(r.share)}`;
-
   // ---------- the break (decided Dec 17 and 21) ----------
   // A panel of what the break costs (planHtml), with Edit and Start. The name is in the header.
-  // In edit mode the break's details take its place: the name, the type, and what it costs, added up in order:
-  //   Boxes        the counted lines only: a price, a Quantity field (type a number; ↑/↓ for one more or fewer), the
+  // In edit mode the editor takes its place: the same Target and Break even at the top, then the name, the type, and the
+  // lines that add up to the target:
+  //   Products       the counted lines only: a price, a Quantity field (type a number; ↑/↓ for one more or fewer), the
   //                line's total and × to remove it (asks first). "Add a product" takes the other products by typing. A box
   //                with no price counts as $0.
   //   Miscellaneous  a flat amount, always there (owner, Dec 21)
   //   Profit         a flat amount, always there
   //   Fees           a percentage of what the spots sell for, always there
-  //   Break even     what the spots have to sell for to pay for the boxes, Other costs and the fees
-  //   Target         the same with the target profit; what the spots split
+  // Break even is what the spots have to sell for to pay for the boxes, Miscellaneous and the fees. Target is the same with
+  // the profit: what the spots split.
   const priced = () => D.products.filter((p) => String(p.Product ?? '').trim());
   const LOST = 'Unable to find product';
   // The break's total, once all of its sets are here.
   const total = () => { const t = Breaks.total(), off = viewState() !== 'ok'; return { ...t, price: off ? null : t.price, off: off || t.lost > 0 }; };
-  const total0 = (t) => t.price != null ? money(t.price) : t.off ? '$—' : '$0';
   const pname = (p) => String(p.Product).trim();
   const fmtPrice = (n) => n == null ? '' : n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
   const counted = () => priced().filter((p) => Breaks.line(p.id).qty > 0);
@@ -552,19 +536,25 @@
     }
     return planHtml();
   }
-  // The costs of a break being set up, adding up to its target: whole dollars, or cents on every line when a cost has some.
-  function planHtml() {
+  // What the break costs, for the panel and the editor, adding up to its target: whole dollars, or cents on every line when a
+  // cost has some. fees: null when they aren't known.
+  function costLines() {
     const t = total(), other = Breaks.other() || 0, goal = Breaks.goal() || 0, boxes = counted().map((p) => ({ p, qty: Breaks.line(p.id).qty, cost: (Breaks.line(p.id).price || 0) * Breaks.line(p.id).qty }));
     const whole = [other, goal, ...boxes.map((x) => x.cost)].every((x) => Number.isInteger(Math.round(x * 100) / 100)), usd = (x) => whole ? dollars(x) : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const fees = whole && t.price != null ? Math.round(t.price) - t.boxCost - other - goal : t.fees, line = (name, value, cls) => ({ name, value, cls }), known = (x) => t.off ? '$—' : x;
+    const known = (x) => t.off ? '$—' : x;
+    return { boxes, other, goal, usd, known, boxCost: t.boxCost, fees: whole && t.price != null ? Math.round(t.price) - t.boxCost - other - goal : t.fees,
+      top: { target: known(dollars(t.price || 0)), even: known(dollars(t.even || 0)), small: `${typeName(Breaks.type())} · ${boxesOf(t.boxes)}` }, price: t.price };
+  }
+  function planHtml() {
+    const { boxes, other, goal, fees, usd, known, top, price } = costLines(), line = (name, value, cls) => ({ name, value, cls });
     const out = [...S.out].map((n) => esc(spotLabel(n)));
     const lines = [...boxes.map(({ p, qty, cost }) => line(`${qty} × ${boxName(p.id, pname(p))}${infoHtml(p)}`, usd(cost))),
       ...Breaks.lost().map((x) => line(`${x.qty} × ${esc(x.name)} · ${LOST}`, '$—', 'lost')), ...Breaks.waiting().map((x) => line(`${x.qty} × ${esc(x.name)}`, '$—')),
       ...(other ? [line('Miscellaneous', usd(other))] : []), ...(Breaks.fee() != null ? [line(`Fees ${Breaks.fee()}%`, known(usd(fees)))] : []), ...(goal ? [line('Profit', usd(goal))] : []),
       ...(out.length ? [line('Removed', out.length > 2 ? `${out.length} spots` : out.join(', '))] : [])];
-    return Sheet.plan({ target: known(dollars(t.price || 0)), even: known(dollars(t.even || 0)), small: `${typeName(Breaks.type())} · ${boxesOf(t.boxes)}`, lines,
+    return Sheet.plan({ ...top, lines,
       acts: askingDelete() ? '<span class="bq">Delete this break?</span><button class="bbtn" data-dno>Cancel</button><button class="bbtn dark" data-delyes>Delete</button>'
-        : `${dup()}<button class="bbtn" id="bedit">Edit</button>${t.price != null ? '<button class="bbtn dark" id="bstart">Start</button>' : ''}` });
+        : `${dup()}<button class="bbtn" id="bedit">Edit</button>${price != null ? '<button class="bbtn dark" id="bstart">Start</button>' : ''}` });
   }
   function resetView() { S.ask = null; S.open = new Set(); S.pins.clear(); S.q = ''; $('#q').value = ''; }
   // Start a run of the current break: its spots as they are now, biggest first, with their costs, players and card counts.
@@ -586,9 +576,20 @@
     clearSel(); S.ask = null; S.addOpen = false; S.order = null; S.pins.clear(); S.q = ''; $('#q').value = '';
     how(); Runs.pick(null); renderBreakbar(); $('#bnamein')?.focus();
   }
+  // The editor takes the costs' place in the panel, or gives it back. What's in view stays where it is on the screen: the first
+  // spot, or, where the panel is over the sheet, the panel until it's been scrolled past.
+  function swapPanel(how) {
+    const panel = $('#breakbar'), bars = $('#toolbar').getBoundingClientRect().bottom, top = (el) => el.getBoundingClientRect().top;
+    const over = !matchMedia('(min-width: 900px)').matches && panel.getBoundingClientRect().bottom > $('#ehead').offsetHeight + 44;
+    const row = over ? null : [...document.querySelectorAll('#list .srow')].find((r) => top(r) >= bars && top(r) < innerHeight);
+    const find = row ? () => $(`#list .srow[data-group="${CSS.escape(row.dataset.group)}"]`) : () => panel, was = top(row || panel);
+    how();
+    const el = find(); if (el) moveTo(el, row ? was : Math.max(was, $('#ehead').offsetHeight + 8));
+    if (editing()) $('#bnamein').scrollIntoView({ block: 'nearest' });
+  }
   // Leave edit mode: the page works as normal again, sorted by the break as it now is.
   function endEdit(how) {
-    clearSel(); S.ask = null; S.order = null; S.q = ''; $('#q').value = '';
+    clearSel(); S.ask = null; S.order = null; S.q = ''; $('#q').value = ''; $('#rcols').style.paddingBottom = '';
     how(); renderBreakbar(); ($('#bedit') || $('#bmenu') || $('#bnew'))?.focus({ preventScroll: true });
   }
   // What a box holds: a button beside its name, and the tooltip it opens.
@@ -600,16 +601,15 @@
     const b = Breaks.line(p.id), name = esc(pname(p));
     if (S.ask === p.id) return `<div class="bline ask" data-prod="${p.id}"><span class="bname"><strong>Remove ${name}?</strong></span><span class="bact"><button class="link" data-keep>Cancel</button><button class="bbtn dark" data-rmyes>Remove</button></span></div>`;
     return `<div class="bline" data-prod="${p.id}">
-      <span class="bname"><strong>${name}</strong>${infoHtml(p)}</span>
+      <span class="bname"><strong>${name}</strong>${infoHtml(p)}</span><span class="bsum"></span>
       <span class="money"><span aria-hidden="true">$</span><input type="text" class="bprice" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="${name} box price" value="${esc(fmtPrice(b.price))}"></span>
       <span class="step"><button type="button" tabindex="-1" data-step="-1" aria-label="One fewer ${name} box">−</button><input class="bqty" inputmode="numeric" autocomplete="off" aria-label="${name} quantity" value="${b.qty}"><button type="button" tabindex="-1" data-step="1" aria-label="One more ${name} box">+</button></span>
-      <span class="bsum"></span><button class="brm" data-rm aria-label="Remove ${name}">${XI}</button></div>`;
+      <button class="brm" data-rm aria-label="Remove ${name}">${XI}</button></div>`;
   }
-  // Other costs, Target profit and Fees: always shown, so there's nothing to add or remove.
+  // Miscellaneous, Profit and Fees: always shown, so there's nothing to add or remove.
   const costHtml = (id, name, label, value, pre, post) => `<div class="bline bcost"><label class="bname" for="${id}"><strong>${name}</strong></label>
       <span class="money">${pre ? `<span aria-hidden="true">${pre}</span>` : ''}<input type="text" id="${id}" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="${label}" value="${esc(value)}">${post ? `<span aria-hidden="true">${post}</span>` : ''}</span>
       <span class="bsum" id="${id}sum"></span></div>`;
-  const money0 = (x) => x ? money(x) : '$0';
   // A box whose product was renamed or removed in its set: to replace with another, or remove. Until then the break has
   // no total, no spot costs and no Start break. A box whose set hasn't arrived is shown the same way, to remove only.
   function lostHtml(x) {
@@ -652,15 +652,14 @@
   function barHtml() {
     if (!Breaks.editing()) return running() ? `<div class="bsummary" id="bsummary">${summaryHtml()}</div>` : `<div class="bplan" id="bsummary" role="group" aria-label="Costs">${summaryHtml()}</div>`;
     const lines = counted().map(lineHtml).join('') + [...Breaks.lost(), ...Breaks.waiting()].map(lostHtml).join(''), more = Sets.productsState() !== 'ok' || priced().some((p) => !Breaks.line(p.id).qty), t = Breaks.type();
-    return `<div class="beditor" id="beditor">
+    return `<div class="bplan beditor" id="beditor">${Sheet.top({ target: '', even: '', small: '' })}
       <div class="bform"><label>Name<input id="bnamein" autocomplete="off" maxlength="60" value="${esc(Breaks.name())}" placeholder="${esc(Breaks.boxLabel())}"></label>
         <span class="bfield"><span id="btypel">Type</span><span class="seg" role="group" aria-labelledby="btypel"><button data-btype="team" aria-pressed="${t === 'team'}">Team</button><button data-btype="player" aria-pressed="${t === 'player'}">Player</button></span></span></div>
       <div class="bhead"><h2 id="bhead">Products</h2><span class="bsub" id="bboxsum"></span></div>
-      ${lines ? `<div class="bcols" aria-hidden="true"><span></span><span>Price</span><span>Quantity</span><span></span><span></span></div>${lines}` : ''}
+      ${lines}
       ${more ? `<div class="baddw"><input id="badd" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="baddlist" autocomplete="off" placeholder="+ Add a product" aria-label="Add a product"><ul class="baddlist" id="baddlist" role="listbox" aria-label="Products to add" hidden></ul></div>` : ''}
       ${Sets.productsState() === 'bad' ? failedHtml(Sets.failed()) : ''}
-      <div class="bcosts">${costHtml('price', 'Miscellaneous', 'Miscellaneous', fmtPrice(Breaks.other()), '$', '')}${costHtml('goal', 'Profit', 'Profit', fmtPrice(Breaks.goal()), '$', '')}${costHtml('fee', 'Fees', 'Fees, percent of sales', fmtPct(), '', '%')}
-        <div class="btot beven"><span>Break even</span><b id="beven"></b></div><div class="btot"><h2>Target</h2><b id="btotal2"></b></div></div>
+      <div class="bcosts">${costHtml('price', 'Miscellaneous', 'Miscellaneous', fmtPrice(Breaks.other()), '$', '')}${costHtml('goal', 'Profit', 'Profit', fmtPrice(Breaks.goal()), '$', '')}${costHtml('fee', 'Fees', 'Fees, percent of sales', fmtPct(), '', '%')}</div>
       </div>`;
   }
   // Recount the lines and the totals (inputs being typed in aren't redrawn, so they keep focus).
@@ -670,14 +669,17 @@
       const b = Breaks.line(Number(line.dataset.prod)), q = line.querySelector('.bqty');
       if (q !== document.activeElement) q.value = b.qty;
       line.querySelector('[data-step="-1"]').disabled = b.qty <= 1;
-      line.querySelector('.bsum').textContent = money((b.price || 0) * b.qty);
     }
     const t = total();
     S.price = running() ? null : t.price; S.boxCount = t.boxes;
     // Redrawn only when it changes, so a button in it keeps its place.
     const sum = $('#bsummary'), html = sum && summaryHtml(); if (sum && sum.drawn !== html && !sum.contains(document.activeElement)) sum.innerHTML = sum.drawn = html;
-    const t2 = $('#btotal2'); if (t2) { t2.textContent = total0(t); $('#beven').textContent = t.off ? '$—' : money0(t.even); }
-    if ($('#pricesum')) { $('#bboxsum').textContent = t.off ? '$—' : money0(t.boxCost); $('#pricesum').textContent = money0(Breaks.other()); $('#goalsum').textContent = money0(Breaks.goal()); $('#feesum').textContent = t.off && Breaks.fee() != null ? '$—' : money0(t.fees); }
+    if (Breaks.editing() && $('#beditor')) {
+      const x = costLines(), put = (q, v) => { $(`#beditor ${q}`).textContent = v; }, usd = (n) => n ? x.usd(n) : '$0';
+      put('#btotal', x.top.target); put('#bplaneven', x.top.even); put('.ptop small', x.top.small);
+      for (const b of x.boxes) { const el = $(`#beditor [data-prod="${b.p.id}"] .bsum`); if (el) el.textContent = usd(b.cost); }
+      put('#bboxsum', x.known(usd(x.boxCost))); put('#pricesum', usd(x.other)); put('#goalsum', usd(x.goal)); put('#feesum', Breaks.fee() != null ? x.known(usd(x.fees)) : '$0');
+    }
     const nm = $('#bnamein'); if (nm) nm.placeholder = Breaks.boxLabel();
     renderHead();
   }
@@ -688,8 +690,9 @@
   }
 
   // ---------- edit mode: selecting spots and players (decided Dec 21) ----------
-  // Cards (or rows) and the players in an opened spot are selectable, and the controls bar offers what fits the
-  // selection. The bar is the sticky toolbar: Search, and what's selected with its actions. Leaving and
+  // The sheet's rows are selectable, spots and the players of an opened one alike: a press anywhere on a row ticks its box. The
+  // arrow at a spot's end opens it. The controls bar offers what fits the selection. It's the sticky toolbar: Search, and what's
+  // selected with its actions. Leaving and
   // saving the break are in a bar of their own above it (renderHead). Both stay put while the break's details scroll away.
   //   Bundle            (two or more spots or players selected) puts every player selected in one named spot
   //   Add to…           moves the players selected to a custom spot chosen from a list; with one custom spot selected too,
@@ -747,19 +750,17 @@
     for (const n of S.sel.players) if (!players.has(n)) S.sel.players.delete(n);
     if (!S.sel.spots.size && !S.sel.players.size) { S.naming = null; S.names = false; S.adding = false; if (S.eask === 'spot') S.eask = null; }
   }
-  function changeSel(f) { f(S.sel); S.naming = null; S.eask = null; S.low = null; S.adding = false; render(); }
+  function changeSel(box, f) { Runs.tick(`#list ${box}`, () => { f(S.sel); S.naming = null; S.eask = null; S.low = null; S.adding = false; render(); }); }
   function toggleSpot(name) {
-    changeSel((x) => { if (x.spots.delete(name)) return; x.spots.add(name); for (const p of [...x.players]) if (homeOf(p) === name) x.players.delete(p); });
-    $(`#list [data-selspot="${CSS.escape(name)}"]`)?.focus({ preventScroll: true });
+    changeSel(`[data-selspot="${CSS.escape(name)}"]`, (x) => { if (x.spots.delete(name)) return; x.spots.add(name); for (const p of [...x.players]) if (homeOf(p) === name) x.players.delete(p); });
   }
   // A player inside a selected spot shows as selected; taking her out leaves the spot's other players selected.
   function togglePlayer(name) {
     const home = homeOf(name);
-    changeSel((x) => {
+    changeSel(`[data-selplayer="${CSS.escape(name)}"]`, (x) => {
       if (x.spots.delete(home)) { for (const p of membersBySpot().get(home) || []) if (p.name !== name) x.players.add(p.name); return; }
       if (!x.players.delete(name)) x.players.add(name);
     });
-    $(`#list [data-selplayer="${CSS.escape(name)}"]`)?.focus({ preventScroll: true });
   }
   // The custom spots the selection can go to: the one selected with others, or, with none selected, every one in the break
   // that doesn't have them all already.
@@ -806,20 +807,24 @@
     let i = 2, to; do { const end = ` (${i++})`; to = old.name.slice(0, 40 - end.length).trim() + end; } while (used(to));
     Breaks.renameSpot(old.id, to);
   }
+  // Scrolls an element to a place on the screen. At the end of the page there's no more to scroll, so while a break is edited
+  // room is added under it.
+  function moveTo(el, y) {
+    const page = $('#rcols'), off = () => el.getBoundingClientRect().top - y, move = () => window.scrollBy({ top: off(), behavior: 'instant' });
+    page.style.paddingBottom = ''; move();
+    if (editing() && off() > 1) { page.style.paddingBottom = `${Math.ceil(off())}px`; move(); }
+  }
   // The next Put back takes the place of the one pressed, so several can be pressed in a row.
   function putBack(b) {
     const x = b.dataset.putin, at = [...document.querySelectorAll('[data-putin]')].indexOf(b), y = b.getBoundingClientRect().top;
     S.order = null; Breaks.putIn(x); toast(`Returned ${spotLabel(x)}`);
     const left = document.querySelectorAll('[data-putin]'), next = left[Math.min(at, left.length - 1)];
     if (next) {
-      const off = () => next.getBoundingClientRect().top - y, move = () => window.scrollBy({ top: off(), behavior: 'instant' });
-      next.focus({ preventScroll: true }); move();
-      // At the end of the page there's no more to scroll, so room is added under the list.
-      if (off() > 1) { next.closest('.bout').style.marginBottom = `${Math.ceil(off())}px`; move(); }
+      next.focus({ preventScroll: true }); moveTo(next, y);
     }
     else $(`#list [data-selspot="${CSS.escape(x)}"]`)?.focus({ preventScroll: true });
   }
-  const showSpot = (name) => { const el = $(`#list [data-selspot="${CSS.escape(name)}"]`); if (el) { el.focus({ preventScroll: true }); el.closest('.group').scrollIntoView({ block: 'nearest' }); } };
+  const showSpot = (name) => { const el = $(`#list [data-selspot="${CSS.escape(name)}"]`); if (el) { el.focus({ preventScroll: true }); el.closest('.srow').scrollIntoView({ block: 'nearest' }); } };
   function submitName() {
     const name = $('#ename').value.replace(/\s+/g, ' ').trim();
     if (!name) { $('#ename').focus(); return; }
@@ -951,7 +956,7 @@
       const k = M().team.size - S.out.size, can = S.price != null && Breaks.type() === 'player' && k > 1;
       if (!can) S.low = null;
       h = S.low != null ? `<span class="ewhat" id="elowwhat" aria-live="polite"></span><label class="elow">Under $<input id="elowin" inputmode="decimal" maxlength="6" autocomplete="off" value="${esc(S.lowLast || '10')}"></label><button class="ego" id="elowgo">Bundle</button><button class="eclr" id="elowx">Cancel</button>`
-        : info(`${k} spot${k === 1 ? '' : 's'}`, S.price != null ? money(S.price) : '') + (can ? '<button id="elow">Bundle under…</button>' : '');
+        : info(`${k} spot${k === 1 ? '' : 's'}`, S.price != null ? dollars(S.price) : '') + (can ? '<button id="elow">Bundle under…</button>' : '');
     }
     else {
       const names = [...[...spots].map(spotLabel), ...players], one = n === 1 && [...spots, ...players][0], custom = one && spots.size && customOf(one);
@@ -979,10 +984,12 @@
     bar.classList.toggle('naming', !!S.naming);
     // Redrawn only when it changes, so a name being typed keeps its text and focus.
     if (h !== S.barHtml) {
-      const a = document.activeElement, was = S.barHtml === null && a && a.id === 'ename' ? [a.value, a.selectionStart, a.selectionEnd] : null, typed = $('#ename')?.value, kept = S.barHtml === null && typed != null;
+      // On narrow screens the bar is taller with something selected. The list keeps its place on the screen.
+      const list = $('#list'), top = list.getBoundingClientRect().top, a = document.activeElement, was = S.barHtml === null && a && a.id === 'ename' ? [a.value, a.selectionStart, a.selectionEnd] : null, typed = $('#ename')?.value, kept = S.barHtml === null && typed != null;
       S.barHtml = h; $('#esel').innerHTML = h;
       if (kept && $('#ename')) { $('#ename').value = typed; if (was) { $('#ename').focus({ preventScroll: true }); $('#ename').setSelectionRange(was[1], was[2]); } }
       if (S.low != null && $('#elowin')) $('#elowin').value = S.low;
+      const off = top < innerHeight ? list.getBoundingClientRect().top - top : 0; if (off) window.scrollBy({ top: off, behavior: 'instant' });
     }
     if (S.low != null) lowNote();
   }
@@ -1007,10 +1014,10 @@
     if (!wait && !(running() && !GroupView.isOpen()) && D.docs !== docs.join()) { join(docs); return; }
     if (!wait && spotSig() !== D.spotSig) applyTeams();
     // A run draws itself: its spots are locked, so nothing here is worked out from the set.
-    const run = running(), setup = !none && !run && !editing(), bar = $('#toolbar'), under = $(setup ? '#list' : '.rlow');
+    const run = running(), setup = !none && !run, bar = $('#toolbar'), under = $(setup && !editing() ? '#list' : '.rlow');
     // Search is right over the sheet. While a break is edited or sells, its bar is across the page.
     if (bar.nextElementSibling !== under) under.before(bar);
-    bar.classList.toggle('running', run); $('#rhead').hidden = !run; $('#rcols').classList.toggle('setup', setup);
+    bar.classList.toggle('running', run); $('#rhead').hidden = !run; $('#rcols').classList.toggle('setup', setup); $('#rcols').classList.toggle('edit', editing());
     if (!run) { $('#toolbar').hidden = $('#summary').hidden = false; $('#rside').hidden = $('#rmoney').hidden = $('#rsel').hidden = true; $('#rcols').classList.remove('running'); }
     if (editing() && !wait) pruneSel();
     S.rest = wait ? new Set() : restTeams();
@@ -1032,30 +1039,15 @@
       if (page && wait) { $('#gv .wstats > div:last-child')?.remove(); $('#gv .gvmain').insertAdjacentHTML('beforeend', stateHtml()); } if (!page) renderControls(); updateScroll(); Steps.sync(); if (page) { $('#list').innerHTML = ''; comeBack(); return; }
     } else { S.held = null; GroupView.render(); }
     if (run) { renderEditbar(); Runs.render({ q: S.q, byName: sortBy() === 'name', open: S.open }); updateScroll(); Steps.sync(); return; }
-    // With no box counted there's nothing to split.
+    // With no box counted there's nothing to split. The editor has an empty sheet beside it.
     if (wait) { $('#count').textContent = ''; $('#list').innerHTML = stateHtml(); }
-    else if (none) $('#list').innerHTML = '<div class="empty"><p class="ebig">0 breaks</p></div>'; else if (counted().length) editing() ? renderRanks() : renderSheet(); else { $('#count').textContent = '0 boxes'; $('#list').innerHTML = ''; }
+    else if (none) $('#list').innerHTML = '<div class="empty"><p class="ebig">0 breaks</p></div>'; else if (counted().length || editing()) renderSheet(); else { $('#count').textContent = '0 boxes'; $('#list').innerHTML = ''; }
     renderEditbar();
     updateScroll(); comeBack(); Steps.sync();
   }
   function comeBack() { if (S.backTo && viewState() === 'ok') { const y = S.backTo; S.backTo = 0; window.scrollTo(0, y); } }
-  const priceNote = () => S.price != null ? ` · ${money(S.price)} break` : '';
-  const countedNote = (n, all, what) => (n === all ? `${all} ${what}` : `${n} of ${all} ${what}`) + priceNote();
   const noMatch = () => { $('#list').innerHTML = '<div class="empty"><p class="ebig">0</p><button class="btn ghost" data-clear-all>Clear filters</button></div>'; };
   const colorOf = (t) => (D.customColor && D.customColor.get(t)) || D.baseColor.get(t) || D.teamTint.get(t) || '#D6D2C9';
-  const tagOf = (t) => D.customNames.has(t) ? '<span class="ctag">Custom</span>' : '';
-  // What shared/ranks.js draws the spots from while they're edited: costs, with each one's share beside it; shares until there's a price.
-  function renderRanks() {
-    const cost = S.price != null, share = (r) => pct1(r.share), money = (r, kind) => dollars(costOf(r.name, kind)), fig = cost ? money : share;
-    const h = { teams: ordered('team'), players: ordered('player'), home: homeOf, q: S.q, pins: S.pins, open: S.open, what: 'spots', big: fig, side: cost ? share : () => '', said, fig,
-      color: colorOf, label: (n) => spotLabel(n) === n ? { name: n } : { name: n, rest: REST.trim() }, mark: () => '', tag: tagOf, counts: false, cost, value: 'Target',
-      link: () => '', select: S.sel, sort: sortBy(), sorts: SORTS, kinds: D.kinds, rookies: D.rookies, spots: { custom: (n) => D.customNames.has(n), team: teamOf } };
-    const n = (Breaks.type() === 'player' ? Ranks.players : Ranks.teams)($('#list'), h);
-    $('#count').textContent = countedNote(n, h.teams.length, 'spots');
-    if (!n) noMatch();
-    if (S.out.size) $('#list').insertAdjacentHTML('beforeend', `<section class="bout" aria-labelledby="bouth"><h3 id="bouth">${S.out.size} removed</h3>${[...S.out].map((x) => `<div><b>${esc(spotLabel(x))}</b><button class="bbtn" data-putin="${esc(x)}" aria-label="Return ${esc(spotLabel(x))}">Return</button></div>`).join('')}</section>`);
-  }
-
   // The rows of the price sheet (lib/sheet.js). A search or a pin leaves the spots it matches, opened to the players it matches.
   function sheetRows() {
     const by = membersBySpot(), q = MyTeams.norm(S.q), has = (x) => MyTeams.norm(x).includes(q), priced = S.price != null, usd = (x) => dollars(x), rows = [], type = Breaks.type();
@@ -1064,26 +1056,29 @@
       const list = S.pins.size ? all.filter((p) => S.pins.has(p.name)) : !q || has(r.name) || own && has(team) ? all : all.filter((p) => has(p.name)), forced = list !== all;
       if (forced && !list.length) continue;
       const base = priced ? costOf(r.name, 'team') : 0, parts = priced ? all.map((p) => costOf(p.name, 'player')) : [], asks = priced ? Runs.asks({ base, players: all.map((p, i) => [p.name, parts[i]]) }) : [];
+      // Some of its players are selected, and not the spot.
+      const some = editing() && !S.sel.spots.has(r.name) ? all.filter((p) => S.sel.players.has(p.name)).length : 0;
       const row = (p) => { const i = all.indexOf(p); return { name: p.name, full: p.full, share: pct1(base ? r.share * parts[i] / base : p.share), target: usd(parts[i]), asking: usd(asks[i]) }; }, rest = base - parts.reduce((a, x) => a + x, 0);
       const open = !own && (forced || S.open.has(r.name)), names = all.slice(0, 3).map((p) => p.name).join(', ') + (all.length > 3 ? ` +${all.length - 3}` : '');
       rows.push({ name: r.name, label: label === r.name ? { name: label } : { name: r.name, rest: REST.trim() }, color: own && (D.baseColor.get(team) || D.baseTint.get(team)) || colorOf(r.name), rank: r.rank, custom, rookie: own && D.rookies.has(r.name), full: r.full,
-        where: own ? team : open ? Ranks.plural(all.length, 'player') : names, share: pct1(r.share), target: usd(base), asking: usd(Runs.ask(base)), size: all.length, open, forced,
+        some, where: own ? team : open || some ? Ranks.plural(all.length, 'player') : names, share: pct1(r.share), target: usd(base), asking: usd(Runs.ask(base)), size: all.length, open, forced,
         players: own ? null : list.map(row), other: !forced && asks.length > all.length ? { name: 'Other cards', share: pct1(rest / S.price), target: usd(rest), asking: usd(asks[all.length]) } : null });
     }
     return rows;
   }
   function renderSheet() {
-    const rows = sheetRows(), n = rows.length, all = ordered('team').length;
+    const any = counted().length > 0, rows = any ? sheetRows() : [], n = rows.length, all = any ? ordered('team').length : 0, edit = editing();
     for (const x of S.open) if (!rows.some((r) => r.name === x && r.players)) S.open.delete(x);
     $('#count').textContent = n === all ? Ranks.plural(all, 'spot') : `${n} of ${Ranks.plural(all, 'spot')}`;
-    if (!n) { noMatch(); return; }
-    Sheet.draw($('#list'), { rows, player: Breaks.type() === 'player', opens: Breaks.type() === 'team' || D.customNames.size > 0, priced: S.price != null, kinds: D.kinds, sort: sortBy(), link: (x) => GroupView.openButton(`spot:${x}`, spotLabel(x)) });
+    if (any && !n) noMatch();
+    else Sheet.draw($('#list'), { rows, player: Breaks.type() === 'player', opens: Breaks.type() === 'team' || D.customNames.size > 0, priced: S.price != null || !any, kinds: D.kinds, sort: sortBy(), select: edit ? S.sel : null, link: (x) => edit ? '' : GroupView.openButton(`spot:${x}`, spotLabel(x)) });
+    if (edit && S.out.size) $('#list').insertAdjacentHTML('beforeend', `<section class="bout" aria-labelledby="bouth"><h3 id="bouth">${S.out.size} removed</h3>${[...S.out].map((x) => `<div><b>${esc(spotLabel(x))}</b><button class="bbtn" data-putin="${esc(x)}" aria-label="Return ${esc(spotLabel(x))}">Return</button></div>`).join('')}</section>`);
   }
 
   // Pinned players show as chips over the search box, with Clear all (which also clears the search).
   function renderChips() {
     const none = !(S.pins.size || S.q.trim()) || editing() || running();
-    $('#clear').hidden = none; $('#viewsheet').hidden = editing() || running();
+    $('#clear').hidden = none; $('#viewsheet').hidden = running();
     $('#chips').innerHTML = [...S.pins].map((n) => `<button class="chip" data-player="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}<span aria-hidden="true">${XI}</span></button>`).join('');
   }
   function bind() {
@@ -1093,7 +1088,7 @@
     View.bind($('#viewbar'), () => { S.order = null; render(); });
     // Phones: Group by, Sort by and Expand all in one View sheet (shared/view.js).
     updateViewBtn = View.sheetButton($('#viewsheet'), {
-      offered, changed: () => { render(); }, actions: () => [], onAction: () => {},
+      offered, changed: () => { S.order = null; render(); }, actions: () => [], onAction: () => {},
     });
     View.onChange(() => render());
     // The box editor: prices, Quantity fields and Other update the list as they change; inputs keep focus.
@@ -1142,7 +1137,7 @@
         if (gone != null) { if (!Runs.list().some((r) => r.breakId === gone)) Breaks.destroy(gone); toast('Break deleted'); $('#bmenu')?.focus(); }
         return;
       }
-      if (t.closest('#bedit')) { startEdit(Breaks.edit); return; }
+      if (t.closest('#bedit')) { swapPanel(() => startEdit(Breaks.edit)); return; }
       const ty = t.closest('[data-btype]');
       if (ty) { if (ty.dataset.btype !== Breaks.type()) { clearSel(); resort(); S.open = new Set(); Breaks.setType(ty.dataset.btype); bar.querySelector(`[data-btype="${ty.dataset.btype}"]`)?.focus(); } return; }
       const opt = t.closest('[data-add]'); if (opt) { addBox(opt.dataset.add); return; }
@@ -1166,14 +1161,16 @@
     for (const el of [$('#rsel'), $('#rside')]) { el.addEventListener('click', Runs.click); el.addEventListener('input', Runs.input); el.addEventListener('keydown', Runs.keydown); }
     $('#list').addEventListener('keydown', (e) => { if (e.key === 'Enter' && running()) Runs.keydown(e); });
     // Edit mode's two bars: the whole break's, then the controls bar.
-    $('#esave').onclick = () => { endEdit(Breaks.save); toast('Break saved'); };
+    $('#esave').onclick = () => { swapPanel(() => endEdit(Breaks.save)); toast('Break saved'); };
+    // A new break that's dropped leaves another in its place, from the top.
+    const leave = () => Breaks.isNew() ? endEdit(Breaks.cancel) : swapPanel(() => endEdit(Breaks.cancel));
     $('#ecancel').onclick = () => {
-      if (!Breaks.dirty()) { endEdit(Breaks.cancel); return; }
+      if (!Breaks.dirty()) { leave(); return; }
       S.eask = 'discard'; S.naming = null; S.names = false; S.adding = false; renderEditbar(); $('#ehead [data-ekeep]').focus();
     };
     const stay = () => { S.eask = null; renderEditbar(); $('#ecancel').focus(); };
     $('#ehead').addEventListener('click', (e) => {
-      if (e.target.closest('#ediscard')) { const fresh = Breaks.isNew(); endEdit(Breaks.cancel); if (fresh) toast('Break deleted'); }
+      if (e.target.closest('#ediscard')) { const fresh = Breaks.isNew(); leave(); if (fresh) toast('Break deleted'); }
       else if (e.target.closest('[data-ekeep]')) stay();
     });
     $('#ehead').addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.eask === 'discard') { e.stopPropagation(); stay(); } });
@@ -1210,14 +1207,14 @@
       const put = e.target.closest('[data-putin]'); if (put) { putBack(put); return; }
       const badge = e.target.closest('.tbadge'); if (badge) { toast(badge.title); return; }
       if (e.target.closest('[data-clear-all]')) { $('#clear').click(); $('#q').focus(); return; }
-      const t = e.target.closest('[data-toggle]');
+      // While spots are selected by their rows, all of the arrow's column opens one.
+      const t = e.target.closest('[data-toggle]') || editing() && e.target.closest('.c-more')?.querySelector('[data-toggle]');
       if (t && t.getAttribute('aria-disabled') !== 'true') { const n = t.dataset.toggle; toggleOpen(n); return; }
       if (running()) { Runs.click(e); return; }
-      // Edit mode: a click on a card, a row or a player in an opened spot selects it.
+      // Edit mode: a click on a spot's row or a player's selects it.
       if (editing()) {
-        const pl = e.target.closest('.tpanel .tp'), g = e.target.closest('.tpanel') ? null : e.target.closest('.group');
-        if (pl) { const c = pl.querySelector('.ck'); if (c) togglePlayer(c.dataset.selplayer); }
-        else if (g && !e.target.closest('.tmore')) toggleSpot(g.dataset.group);
+        const pl = e.target.closest('.sub')?.querySelector('.ck'), g = e.target.closest('.srow');
+        if (pl) togglePlayer(pl.dataset.selplayer); else if (g && !t) toggleSpot(g.dataset.group);
         return;
       }
       // The whole row opens a spot's players.

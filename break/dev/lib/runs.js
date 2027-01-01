@@ -481,10 +481,11 @@
   // ---------- events ----------
   const focus = (s) => { const el = $(s); if (el) { el.focus({ preventScroll: true }); if (el.select && el.type !== 'checkbox') el.select(); } };
   const show = (i) => { const el = $(`#list [data-rspot="${i}"]`); if (el) el.scrollIntoView({ block: 'nearest' }); };
-  // A spot or a player is ticked or cleared. Where the bar grows over its box, the box moves down to just under it.
-  function tick(box) {
+  // A spot or a player is ticked or cleared, here or while a break is edited, which passes its own change. Where the bar grows
+  // over its box, the box moves down to just under it.
+  function tick(box, change = () => { ui.asking = null; ui.naming = false; host.changed(); }) {
     const gap = () => $(box).getBoundingClientRect().top - $('#toolbar').getBoundingClientRect().bottom, was = gap();
-    ui.asking = null; ui.naming = false; host.changed(); focus(box);
+    change(); focus(box);
     const now = gap(); if (was >= 0 && now < 0) window.scrollBy({ top: now - 28, behavior: 'instant' });
   }
   // After a sale or removal the search box is ready for the next team.
@@ -598,11 +599,11 @@
 
   const STYLES = `
   .toolbar[hidden], .summary[hidden] { display: none !important; }
-  /* While a break sells, the toolbar is one bar across the page, with Search and what acts on the spots selected. Beside the two
+  /* While a break sells, and while it's edited, the toolbar is one bar across the page, with Search and what acts on what's selected. Beside the two
      columns it's one line, as tall with nothing selected. On narrower screens the actions are under Search. */
-  .toolbar.running { min-height: 60px; margin-bottom: 12px; padding: 4px 14px 4px 10px; gap: 16px; }
-  @media (min-width: 900px) { .toolbar.running { flex-wrap: nowrap; } .toolbar.running .search { flex: none; width: 260px; } .toolbar.running .esel { flex: 1; flex-wrap: nowrap; } .toolbar.running #rname { flex: 0 1 200px; } }
-  @media (max-width: 899px) { .toolbar.running { gap: 8px; padding: 8px 10px; } }
+  .toolbar.editing { min-height: 60px; margin-bottom: 12px; padding: 4px 14px 4px 10px; gap: 16px; }
+  @media (min-width: 900px) { .toolbar.editing { flex-wrap: nowrap; } .toolbar.editing .search { flex: none; width: 260px; } .toolbar.editing .esel { flex: 1; flex-wrap: nowrap; } .toolbar.editing #rname { flex: 0 1 200px; } }
+  @media (max-width: 899px) { .toolbar.editing { gap: 8px; padding: 8px 10px; } }
   /* The summary is a heading like Pending and Sold, and level with them. */
   :root { --for-sale: #6B3A5B; }
   #rcols.running .summary { flex-wrap: nowrap; min-height: 44px; margin: 0 0 6px; padding: 4px 6px 4px 16px; border-radius: 8px; background: var(--for-sale); color: #fff; } #rcols.running .summary .left { flex: 1; gap: 0 8px; }
@@ -610,12 +611,12 @@
   @media (max-width: 600px) { #rcols.running .summary .right { display: flex !important; } #rcols.running .summary .seglabel { display: none; } #rcols.running .summary .sortbtn { min-height: 44px; } }
   .rprice { width: 88px; height: 44px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; }
   .rsync:not([hidden]) { border-radius: 8px 8px 0 0; overflow: hidden; } .rsync:not([hidden]) + .rsold { border-radius: 0 0 8px 8px; }
-  .racts { flex: none; } .bchip { white-space: nowrap; } .toolbar.running .ewhat { flex: 1 1 auto; } .toolbar.running .ewhat small { line-height: 1.25; }
+  .racts { flex: none; } .bchip { white-space: nowrap; } .toolbar.editing .ewhat { flex: 1 1 auto; } .toolbar.editing .ewhat small { line-height: 1.25; }
   .rfor { display: inline-flex; align-items: center; gap: 8px; flex: none; }
   .rfee { display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 44px; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; } .redit .rfee { margin: 0; color: var(--ink); display: flex; } .redit .rfee input { width: 22px; min-height: 0; height: 22px; padding: 0; }
   /* The name of what's being sold in full, on two lines if it needs them. */
-  .toolbar.running .ewhat b { white-space: normal; line-height: 1.2; }
-  @media (max-width: 600px) { .toolbar.running .rpl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #rcols.running .ttop .tp { display: flex; } }
+  .toolbar.editing .ewhat b { white-space: normal; line-height: 1.2; }
+  @media (max-width: 600px) { .toolbar.editing .rpl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #rcols.running .ttop .tp { display: flex; } }
   .rphone { display: none; } @media (max-width: 600px) { .rphone { display: inline; } .rtable .c-even { display: none; } }
   .rpl { font-size: 13px; color: #D8D3BC; white-space: nowrap; }
   .racts { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -669,11 +670,11 @@
   .rspots .rleft tr:first-child th { padding-top: 18px; font-weight: 700; color: var(--muted); } .rout { margin-top: 32px; break-inside: avoid; } .rdoc .rout h3 { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); } .rout h3 small { font: 500 14px Barlow, system-ui, sans-serif; text-transform: none; letter-spacing: 0; color: var(--muted); } .rout ul { margin: 0; padding: 0; list-style: none; } .rout li { padding: 7px 0; border-bottom: 1px solid #EFEDE8; }
   @media (max-width: 600px) { .rdoc .rspots { font-size: 12px; } .rdoc { padding: 24px 14px; } .rdoc .rspots :is(td, th) { padding-left: 5px; } .rdoc .rspots tr > :first-child { padding-left: 0; overflow-wrap: anywhere; } }
   @media (max-width: 360px) { .rdoc .rspots { font-size: 10.5px; } .rdoc .rspots thead th { font-size: 10px; } .rdoc .rspots :is(td, th) { padding-left: 3px; } .rsheet { font-size: 14px; } .rdoc { padding: 24px 14px; } .rsheet th { overflow-wrap: anywhere; } }
-  @media (max-width: 600px) { .toolbar.running .esel { flex-wrap: wrap; } .toolbar.running .esel > * { order: 2; } .toolbar.running .esel > .ewhat { order: 0; } .toolbar.running .esel > :is(.eclr, #rsellno) { order: 1; } .toolbar.running .ewhat { flex: 1 0 calc(100% - 92px); } .racts { margin-left: 0; width: 100%; } .racts .bbtn, .racts .link { min-height: 44px; } .rdoc { padding: 24px 18px; } }
-  @media (min-width: 601px) and (max-width: 899px) { .toolbar.running .ewhat { flex-basis: 120px; } }
-  @media (max-width: 899px) { .toolbar.running.naming .ewhat { flex: 1 1 90px; } .toolbar.running #rname { flex: 2 1 160px; } }
+  @media (max-width: 600px) { .toolbar.editing .esel { flex-wrap: wrap; } .toolbar.editing .esel > * { order: 2; } .toolbar.editing .esel > .ewhat { order: 0; } .toolbar.editing .esel > :is(.eclr, #rsellno) { order: 1; } .toolbar.editing .ewhat { flex: 1 0 calc(100% - 92px); } .racts { margin-left: 0; width: 100%; } .racts .bbtn, .racts .link { min-height: 44px; } .rdoc { padding: 24px 18px; } }
+  @media (min-width: 601px) and (max-width: 899px) { .toolbar.editing .ewhat { flex-basis: 120px; } }
+  @media (max-width: 899px) { .toolbar.editing.naming .ewhat { flex: 1 1 90px; } .toolbar.editing #rname { flex: 2 1 160px; } }
   /* With Return too, what's selected is on a line of its own over the actions, as on a phone. */
-  @media (min-width: 601px) and (max-width: 760px) { .toolbar.running .esel:has(#rjoin) { flex-wrap: wrap; } .esel:has(#rjoin) > * { order: 2; } .esel:has(#rjoin) > .ewhat { order: 0; flex: 1 0 calc(100% - 92px); } .esel:has(#rjoin) > .eclr { order: 1; } }
+  @media (min-width: 601px) and (max-width: 760px) { .toolbar.editing .esel:has(#rjoin) { flex-wrap: wrap; } .esel:has(#rjoin) > * { order: 2; } .esel:has(#rjoin) > .ewhat { order: 0; flex: 1 0 calc(100% - 92px); } .esel:has(#rjoin) > .eclr { order: 1; } }
   @media print { .band, .breakbar, .rmoney, .toolbar, .summary, .prodrow, .rside, .foot, .fab, .toast { display: none !important; } body { background: #fff; } .wrap { max-width: none; padding: 0; margin: 0; } .rdoc { max-width: none; padding: 0; } }`;
   function mount(h) {
     host = h;
@@ -692,5 +693,5 @@
   // Those of the run shown. A finished one has none.
   function forSale() { const r = active(); if (!r || r.finished) return []; const c = costsOf(r); return openOf(r).map((i) => [r.spots[i].name, ask(c[i]), r.spots[i].players.map(([n]) => n)]); }
 
-  window.Runs = { askDelete, closeSide, mount, ready: () => !!host, forSale, ask, asks: asksAt, split, sellAt, putBack, commit, active, spot, pick, start, get, unsold, all: () => own().list, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
+  window.Runs = { askDelete, closeSide, mount, ready: () => !!host, forSale, tick, ask, asks: asksAt, split, sellAt, putBack, commit, active, spot, pick, start, get, unsold, all: () => own().list, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
 })();
