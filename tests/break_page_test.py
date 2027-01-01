@@ -741,25 +741,42 @@ def test_pending(browser, base):
     width = lambda k: pg.evaluate("(k) => { const x = document.querySelector('.rfill ' + k); return x ? x.getBoundingClientRect().width / x.parentNode.getBoundingClientRect().width : 0; }", k)
     row = lambda n: pg.locator("#rsold .rrow", has_text=n); s = spots(); n = len(s); sell(pg, 0, "100.10"); sell(pg, 1, "50.20"); full = width(".got"); top = pg.text_content(".rbig b"), pg.text_content(".rbig span")
     check("pending: a sale starts as paid", len(heads()) == 1 and pg.locator(".wait").count() == 0 and pg.locator("#rpend").count() == 0)
-    row(s[1]["name"]).click(); pg.click("#rpend")
+    row(s[1]["name"]).click(); check("pending: a checkbox with that label, beside Fees and like it", pg.get_by_role("checkbox", name="Pending", exact=True).count() == 1 and not pg.is_checked("#rpend") and pg.evaluate("() => { const [a, b] = ['#rsoldfee', '#rpend'].map((x) => document.querySelector(x).closest('label').getBoundingClientRect()); return a.top === b.top && a.right < b.left && a.height === b.height && b.height >= 44; }") and pg.locator(".redit .bbtn").all_text_contents() == ["Return", "Done"]); pg.click("#rpend")
     check(f"pending: it has a list of its own, with what's owed ({heads()})", heads()[0].startswith("Pending 1 spot") and heads()[0].endswith("$50.20") and heads()[1] == "Sold 1 spot$100.10" and pg.locator("#rsold ul").first.locator(".rrow").count() == 1 and s[1]["name"] in pg.locator("#rsold ul").first.inner_text())
-    check("pending: the spot stays open, with the button in focus", pg.text_content("#rpend") == "Paid" and pg.evaluate("document.activeElement.id") == "rpend" and spots()[1]["pending"] is True)
+    check("pending: the spot stays open, with the checkbox ticked and in focus", pg.is_checked("#rpend") and pg.evaluate("document.activeElement.id") == "rpend" and spots()[1]["pending"] is True)
+    pg.keyboard.press("Space"); off = not pg.is_checked("#rpend") and len(heads()) == 1 and "pending" not in spots()[1] and pg.evaluate("document.activeElement.id") == "rpend"
+    pg.keyboard.press("Space"); check("pending: Space clears it and ticks it again, in focus each time", off and pg.is_checked("#rpend") and len(heads()) == 2 and spots()[1]["pending"] is True and pg.evaluate("document.activeElement.id") == "rpend")
+    pg.fill("#rnotein", "Sam"); pg.fill("#rsoldfor", ""); pg.click("#rpend"); kept = pg.input_value("#rsoldfor"), pg.input_value("#rnotein"); pg.click("#rsoldfee"); pg.click("#rsoldfee"); check(f"pending: a price being typed and a note stay as they are ({kept})", kept == ("", "Sam") == (pg.input_value("#rsoldfor"), pg.input_value("#rnotein")) and spots()[1]["price"] == 50.2 and spots()[1]["note"] == "Sam")
+    pg.fill("#rsoldfor", "50.20"); pg.fill("#rnotein", ""); pg.locator(".redit label", has_text="Pending").click(); check("pending: its label ticks it too", pg.is_checked("#rpend") and pg.evaluate("document.activeElement.id") == "rpend")
     check("pending: the number at the top is every sale, and so is over or under", (pg.text_content(".rbig b"), pg.text_content(".rbig span")) == top == ("$150.30", top[1]) and pg.locator(".rbig small").evaluate("(x) => x.offsetWidth") <= 1)
     check("pending: the bar is as full as before, part of it orange", abs(width(".got") + width(".wait") - full) < 0.005 and abs(width(".wait") / full - 50.2 / 150.3) < 0.01 and all(pg.evaluate("(k) => getComputedStyle(document.querySelector(k)).backgroundColor", k) == "rgb(184, 90, 34)" for k in (".rfill .wait", "#rsold h2.wait")))
-    fits = lambda: pg.evaluate("() => { const b = document.querySelector('.redit').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.redit .bbtn')].every((x) => x.getBoundingClientRect().right <= b.right - 15); }")
+    fits = lambda: pg.evaluate("() => { const b = document.querySelector('.redit').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.redit :is(.bbtn, .rfee)')].every((x) => x.getBoundingClientRect().right <= b.right - 15); }")
     pg.add_style_tag(content=".redit * { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }")  # wider than its own fonts, which may not load
     settle = lambda: pg.evaluate("() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))")
-    for w in (320, 900, 1100): pg.set_viewport_size({"width": w, "height": 800}); settle(); paid = fits(); pg.click("#rpend"); settle(); check(f"pending: its buttons stay inside at {w}px, either way, in a wide font", paid and fits()); pg.click("#rpend")
+    for w in (320, 900, 1100): pg.set_viewport_size({"width": w, "height": 800}); settle(); paid = fits(); pg.click("#rpend"); settle(); check(f"pending: its checkboxes and buttons stay inside at {w}px, either way, in a wide font", paid and fits()); pg.click("#rpend")
     pg.reload(); pg.wait_for_selector("#rfinish"); check("pending: kept after a reload", heads()[0].startswith("Pending 1 spot"))
     pg.click("#row-breaks"); pg.wait_for_selector("#blists table"); said = pg.text_content("#blists tbody tr"); check(f"pending: the Active list says so ({said})", f"1 of {n} sold · 1 pending" in said and ("$150.30" in said and "$100.10" not in said and "$50.20" not in said if PLAIN else "$100.10 collected · $50.20 pending" in said) and ("Sales $150.30 (Collected $100.10, Pending $50.20), " if PLAIN else "Collected $100.10, Pending $50.20") in pg.get_attribute(".bprog", "aria-label") and pg.locator(".bprog .wait").count() == 1); pg.locator("#blists tbody th button").click(); pg.wait_for_selector("#rfinish")
     row(s[0]["name"]).click(); pg.click("#rpend"); check(f"pending: with every sale pending, Sold is $0 and the top stays ({heads()})", heads()[1] == "Sold 0 spots$0" and (pg.text_content(".rbig b"), pg.text_content(".rbig span")) == top); pg.click("#rpend")
-    check("pending: Paid moves it back", heads()[0].startswith("Pending 1 spot") and "pending" not in spots()[0] and pg.text_content("#rpend") == "Pending"); pg.click("#rdone")
-    row(s[1]["name"]).click(); pg.click("#rback"); check("pending: Undo sale clears it", "pending" not in spots()[1] and len(heads()) == 1); sell(pg, 1, 60); check("pending: the next sale of that spot is paid", len(heads()) == 1)
+    check("pending: clearing it moves it back", heads()[0].startswith("Pending 1 spot") and "pending" not in spots()[0] and not pg.is_checked("#rpend")); pg.click("#rdone")
+    row(s[1]["name"]).click(); pg.click("#rback"); check("pending: Return clears it", "pending" not in spots()[1] and len(heads()) == 1); sell(pg, 1, 60); check("pending: the next sale of that spot is paid", len(heads()) == 1)
     for i in (2, 3): pg.locator(f'[data-rpick="{i}"]').check()
     if JOINS: pg.click("#rbundle"); pg.fill("#rname", "Duo"); pg.click("#rcreate"); sale(pg, "80"); pg.click("#rsold .rrow:has-text('Duo')")
     else: pg.fill("#rprice", "80"); pg.click("#rbundle"); pg.click(".rrow.many")
     pg.click("#rpend"); check(f"pending: a bundle is pending as one ({heads()})", heads()[0].startswith("Pending 1 spot" if JOINS else "Pending 2 spots") and heads()[0].endswith("$80") and [x["name"] for x in spots() if x.get("pending")] == (["Duo"] if JOINS else [x["name"] for x in s[2:4]]))
     pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); text = pg.text_content(".rsheet"); check(f"pending: the record counts the sales, and marks those ({text})", f"Sales {3 if JOINS else 4} spots $80 pending$240.10" in text and pg.locator(".rspots small", has_text="Pending").count() == (1 if JOINS else 2))
+    pg.context.close()
+
+    # A sale of two spots in one entry, as a Whatnot order makes, and a list longer than the window.
+    pg = open_page(browser, base, stand_ins()); new_break(pg, "Order", ("Prizm Black Hobby", 6, 150)); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); n = len(spots())
+    pg.evaluate("""() => { const all = JSON.parse(localStorage.getItem('cl:runs')); all.sets.mix.list[0].spots.forEach((x, i) => Object.assign(x, { state: 'sold', price: 30, at: 1000 - i }, i < 2 ? { bundle: 'two' } : { pending: true })); localStorage.setItem('cl:runs', JSON.stringify(all)); }"""); pg.reload(); pg.wait_for_selector("#rfinish")
+    first = lambda: [x.get("pending", False) for x in spots()[:2]]; pg.click(".rrow.many"); pg.locator("#rpend").focus(); one = pg.locator("#rpend").count() == 1 and not pg.is_checked("#rpend"); pg.keyboard.press("Space"); ticked = first(), pg.is_checked("#rpend"), heads()[0], pg.locator("#rsold ul").first.locator(".rrow.many").count()
+    pg.keyboard.press("Space"); check(f"pending: one checkbox sets every spot of an order, and clears them ({ticked})", one and ticked[:2] == ([True, True], True) and ticked[2].startswith(f"Pending {n} spots") and ticked[3] == 1 and first() == [False, False] and heads()[1].startswith("Sold 2 spots") and not any("pending" in x for x in spots()[:2]))
+    for w, h in ((1280, 420), (390, 640), (320, 640)):
+        pg.set_viewport_size({"width": w, "height": h}); settle(); seen = []
+        for _ in range(2):
+            pg.locator("#rpend").focus(); pg.keyboard.press("Space"); settle()
+            seen.append(pg.evaluate("() => { const x = document.querySelector('#rpend'), seen = (y) => { const b = y.getBoundingClientRect(), at = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!at && y.contains(at); }; return document.activeElement === x && seen(x) && seen(document.querySelector('#rsold li.on .rrow')); }"))
+        check(f"pending: the sale is in view in either list at {w}px ({seen})", seen == [True, True])
     pg.context.close()
 
 
@@ -793,7 +810,8 @@ def test_streamer(browser, base):
 
     # Selling, and what's in the Sold list, work as before.
     pg.locator(f'[data-rpick="{big}"]').check(); private("a spot selected"); sale(pg, "90"); check("streamer: a spot is sold", spots()[big]["price"] == 90)
-    pg.locator("#rsold .rrow", has_text=s[b]["name"]).click(); check("streamer: a sale opens on its price, without its note", pg.evaluate("document.activeElement.id") == "rsoldfor" and pg.locator("#rnotein").count() == 0 and pg.text_content("#rpend") == "Paid")
+    pg.locator("#rsold .rrow", has_text=s[b]["name"]).click(); check("streamer: a sale opens on its price, without its note", pg.evaluate("document.activeElement.id") == "rsoldfor" and pg.locator("#rnotein").count() == 0 and pg.is_checked("#rpend"))
+    for on in (False, True): pg.locator("#rpend").focus(); pg.keyboard.press("Space"); check(f"streamer: Pending {'ticked' if on else 'cleared'} in the one list, still open and in focus", pg.is_checked("#rpend") is on and spots()[b].get("pending", False) is on and pg.locator("#rsold h2").count() == 1 and pg.evaluate("document.activeElement.id") == "rpend")
     pg.fill("#rsoldfor", "50"); pg.click("#rdone"); check("streamer: its price is changed, and the note kept", spots()[b]["price"] == 50 and spots()[b]["note"] == "Secret buyer")
 
     # The mode is this window's.
