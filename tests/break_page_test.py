@@ -41,6 +41,8 @@ BRAND = "Nav.pageTitle(" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()
 # Whether what acts on the break is by its name, as icons (from v9). Up to v8 it's in the menu under the name.
 PLAIN = "canDuplicate" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()  # after v10: shorter wording, Duplicate is a button and Copy spots an icon
 ICONS = PLAIN or 'id="bspots"' in (wt.ROOT / FOLDER / "index.html").read_text()
+WHATNOT = wt.ROOT / FOLDER / "lib/whatnot.js"
+LISTS = WHATNOT.exists() and "wlists" in WHATNOT.read_text()  # after v10: a break can have several Whatnot listings
 DEV_TITLE = " (dev)" if FOLDER == "break/dev" else ""
 ROW = "row: { on:" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()
 # A page's text, apart from which version of a part it loads and from how far up.
@@ -49,6 +51,7 @@ JOINS = "joinPlayers" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after
 # What a list says of a break's sales, with none pending: the amount, followed by "collected" up to v10.
 MONEY = lambda x: x if PLAIN else f"{x} collected"
 ASKS = "ui.selling" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the price is asked for once Sell is pressed
+LISTS_OUT = "outOf" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: spots removed in edit mode are listed while the break sells
 APART = "rapart" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the record has what the unsold spots cost under the profit, not in it
 PAIRS = "many = !here && (n > 1" in (wt.ROOT / FOLDER / "index.html").read_text()  # after v10: the editor's Bundle is for two or more spots or players
 SELL = "#rsellyes" if ASKS else "#rsell"  # what makes the sale
@@ -373,7 +376,9 @@ def test_target(browser, base):
     check("before v7: once saved, Other costs stay Other costs", [pg.input_value(x) for x in ("#price", "#goal")] == ["20", "180"]); pg.click("#ecancel")
     pg.click("#row-breaks"); pg.locator("#blists", has_text="Older").get_by_text("Older").first.click(); pg.wait_for_selector("#rfinish")
     check("before v7: a run has the target line only", pg.locator(".rline").count() == 1 and pg.text_content(".rlab") == "Target $600")
-    sell(pg, 0, 90); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); check("before v7: a cost that was spread stays spread", pg.text_content("#rmore").strip() == ("2 removed" if PLAIN else "1 unsold · 1 removed") and "$200" in pg.text_content("#list")); pg.click("#rfinish"); pg.click("#rfinishyes")
+    sell(pg, 0, 90); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); check("before v7: a cost that was spread stays spread", pg.text_content("#rmore").strip() == ("2 removed" if PLAIN else "1 unsold · 1 removed") and "$200" in pg.text_content("#list"))
+    if LISTS_OUT: pg.click("#rmore"); rows = pg.locator("#rsold h3, #rmore ~ ul .rrow span b").all_text_contents(); check(f"before v7: it's under Removed, as in the record ({rows})", rows == ["Unsold", "Bb", "Removed", "Dd"]); pg.locator("#rsold .rrow", has_text="Dd").click(); check("before v7: and can be returned", pg.locator("#rback").count() == 1); pg.click("#rdone")
+    pg.click("#rfinish"); pg.click("#rfinishyes")
     text = pg.text_content(".rdoc"); check(f"before v7: and its record has the break price as its cost ({text})", "Costs−$200.00" in text and ("Unsold 2 spots at cost$400.00" if APART else "Unsold 2 spots−$400.00") in text and ("Profit−$110.00" if APART else "Profit−$510.00") in text and "Fees" not in text and pg.locator(".rout li").all_text_contents() == ["Dd"] and "Dd" not in pg.text_content(".rspots")); pg.context.close()
 
     # Without a target profit the spots only have to break even: one line. The labels fit at every width.
@@ -388,6 +393,30 @@ def test_target(browser, base):
             pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); pg.add_style_tag(content=".rdoc, .rdoc * { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }")  # wider than its own fonts, which may not load
             bar = bar and pg.evaluate("() => { const b = document.querySelector('.rdoc').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.rdoc :is(td, th)')].every((x) => x.getBoundingClientRect().right <= b.right && x.scrollWidth <= x.clientWidth + 1); }")
             check(f"target at {w}px, ${goal}: the fields, the controls, the bar, its labels and the record fit", wide and bar and inside); pg.context.close()
+
+
+def check_removed(pg, gone):
+    """While a break sells, the line under the Sold list has the spots removed in edit mode too (#240). Leaves the run as it was."""
+    run = lambda: json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]
+    line = lambda: pg.text_content("#rmore").strip()
+    # What the line opens: each heading with its spots, and whether they're buttons.
+    groups = lambda: pg.evaluate("""() => { const out = []; for (let x = document.querySelector('#rmore').nextElementSibling; x; x = x.nextElementSibling) if (x.tagName === 'H3') out.push([x.textContent]); else for (const li of x.children) out.at(-1).push([(li.querySelector('.rrow span b') || li).textContent, !!li.querySelector('button')]); return out; }""")
+    was, money = run(), pg.inner_text("#rmoney")
+    check(f"removed before the sale: counted with no other removed ({line()})", line() == "1 removed" and groups() == [])
+    pg.click("#rmore"); check(f"removed before the sale: by name alone, under Removed ({groups()})", groups() == [["Removed", [gone, False]]] and "$" not in pg.inner_text(".rgone"))
+    pg.locator(".rgone li").click(); check("removed before the sale: a click opens and selects nothing", pg.locator("#rsold .redit, #rback").count() == 0 and pg.locator("#list .ck:checked").count() == 0 and run() == was)
+    other = was["spots"][1]["name"]; pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); pg.locator("#rmore[aria-expanded=true]").count() or pg.click("#rmore")
+    check(f"removed: both kinds are counted, each under its heading ({line()}, {groups()})", line() == "2 removed" and groups() == [["Unsold", [other, True]], ["Removed", [gone, False]]] and pg.inner_text("#rmoney") == money)
+    pg.fill("#q", gone); pg.wait_for_timeout(250); check(f"removed: search finds the one removed before ({groups()})", line() == "1 removed" and groups() == [["Removed", [gone, False]]])
+    pg.fill("#q", other); pg.wait_for_timeout(250); check(f"removed: and the one taken off the sale ({groups()})", line() == "1 removed" and groups() == [["Unsold", [other, True]]])
+    pg.fill("#q", ""); pg.wait_for_timeout(250)
+    pg.click("#stream"); check("removed: streamer mode leaves both out", pg.locator("#rmore, .rgone").count() == 0 and gone not in pg.inner_text("main")); pg.click("#stream")
+    pg.locator("#rmore[aria-expanded=true]").count() or pg.click("#rmore"); pg.locator("#rsold .rrow", has_text=other).click(); pg.click("#rback")
+    check("removed: Return is for the one taken off the sale", line() == "1 removed" and run()["spots"] == was["spots"])
+    # A run from before it kept the names has its break's.
+    pg.evaluate("() => { const x = JSON.parse(localStorage.getItem('cl:runs')); delete x.sets.mix.list[0].out; localStorage.setItem('cl:runs', JSON.stringify(x)); }"); pg.reload(); pg.wait_for_selector("#rfinish")
+    check("removed: a run without the names has its break's", line() == "1 removed"); pg.click("#rmore"); check("removed: and lists them", groups() == [["Removed", [gone, False]]])
+    pg.evaluate("(out) => { const x = JSON.parse(localStorage.getItem('cl:runs')); x.sets.mix.list[0].out = out; localStorage.setItem('cl:runs', JSON.stringify(x)); }", was["out"]); pg.reload(); pg.wait_for_selector("#rfinish")
 
 
 def test_unsold_apart(browser, base):
@@ -434,6 +463,7 @@ def test_take_out(browser, base):
     copied = open_page(browser, base, stand_ins()); import_code(copied, export_code(pg)); check("remove: a code carries it", costs(copied) == after); copied.context.close()
     pg.click("#bstart"); pg.wait_for_selector("#rfinish"); spots = json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]["spots"]
     check("remove: the sale starts without it", {s["name"]: s["base"] for s in spots} == after and sum(s["base"] for s in spots) == 1220)
+    if LISTS_OUT: check_removed(pg, gone)
     sell(pg, 0, 400); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc")
     listed = lambda: [pg.locator(".rout h3").inner_text().lower(), pg.locator(".rout li").all_text_contents()]
     check(f"remove: the record lists it apart from the spots that were for sale ({listed()})", listed() == ["removed 1 spot", [gone]] and gone not in pg.text_content(".rspots") and pg.locator(".rleft tr").count() == len(after) + APART)
@@ -572,15 +602,72 @@ def test_whatnot(browser, base):
     pg.click("#wstop"); pg.wait_for_selector("#wshow"); n = pg.evaluate("wn.asked.filter((x) => x[0] === 'sales').length"); poll(); check("whatnot: Stop sync stops it, and the orders go", pg.evaluate("wn.asked.filter((x) => x[0] === 'sales').length") == n and odd() == [])
     pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); check("whatnot: not on a finished break", not pg.is_visible("#rsync")); pg.close()
 
-    # Two breaks in one show, and a phone.
-    pg = open_page(browser, base, data, keep=ctx); pg.set_viewport_size({"width": 320, "height": 800}); act(pg, "copy"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#wshow:not([disabled])")
-    order(1, "Break 1 - Gotham FC", 50); order(2, "Break 2 - Gotham FC", 70); order(3, "Break 2 - Washington Spirit", 90, 1); pg.select_option("#wshow", "S1"); pg.wait_for_selector("#wlisting")
-    check(f"whatnot: two listings, so nothing sells until one is chosen ({odd()})", set(state().values()) == {"open"} and len(odd()) == 3 and pg.locator("#wlisting option").all_text_contents() == ["Choose", "Break 1 · 1", "Break 2 · 2"])
-    pg.select_option("#wlisting", label="Break 1 · 1"); check("whatnot: the chosen listing's orders sell", state()["Gotham FC"] == 50 and state()["Washington Spirit"] == "open" and len(odd()) == 2)
-    pg.select_option("#wlisting", label="Break 2 · 2"); check(f"whatnot: another choice replaces them ({state()})", state()["Gotham FC"] == 70 and state()["Washington Spirit"] == 90 and odd() == ["Break 1 - Gotham FC"])
-    pg.click("#wnlist .rrow"); check("whatnot: fits a phone", pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and all(h >= 44 for h in pg.locator("#rsync :is(select, button)").evaluate_all("(x) => x.map((y) => Math.round(y.getBoundingClientRect().height))")))
-    pg.context.close()
+    # Two breaks in one show, and a phone. Up to v10 a break has one listing; test_listings has the rest.
+    if not LISTS:
+        pg = open_page(browser, base, data, keep=ctx); pg.set_viewport_size({"width": 320, "height": 800}); act(pg, "copy"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#wshow:not([disabled])")
+        order(1, "Break 1 - Gotham FC", 50); order(2, "Break 2 - Gotham FC", 70); order(3, "Break 2 - Washington Spirit", 90, 1); pg.select_option("#wshow", "S1"); pg.wait_for_selector("#wlisting")
+        check(f"whatnot: two listings, so nothing sells until one is chosen ({odd()})", set(state().values()) == {"open"} and len(odd()) == 3 and pg.locator("#wlisting option").all_text_contents() == ["Choose", "Break 1 · 1", "Break 2 · 2"])
+        pg.select_option("#wlisting", label="Break 1 · 1"); check("whatnot: the chosen listing's orders sell", state()["Gotham FC"] == 50 and state()["Washington Spirit"] == "open" and len(odd()) == 2)
+        pg.select_option("#wlisting", label="Break 2 · 2"); check(f"whatnot: another choice replaces them ({state()})", state()["Gotham FC"] == 70 and state()["Washington Spirit"] == 90 and odd() == ["Break 1 - Gotham FC"])
+        pg.click("#wnlist .rrow"); check("whatnot: fits a phone", pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and all(h >= 44 for h in pg.locator("#rsync :is(select, button)").evaluate_all("(x) => x.map((y) => Math.round(y.getBoundingClientRect().height))")))
+    ctx.close()
     pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); check("whatnot: without the extension, nothing of it shows", not pg.is_visible("#rsync")); pg.context.close()
+
+
+def test_listings(browser, base):
+    """A break with several of a show's Whatnot listings."""
+    data = stand_ins(); ctx = browser.new_context(viewport={"width": 320, "height": 900}); ctx.add_init_script(STAND_IN); pg = open_page(browser, base, data, keep=ctx)
+    order = lambda n, title, price, at: pg.evaluate("([n, t, p, a]) => { wn.orders.push({ id: 'o' + n, at: 1.7e12 + a * 60000, items: [{ id: 'i' + n, title: t, price: p }] }); }", [n, title, price, at])
+    poll = lambda p=pg: [p.evaluate("Whatnot.poll()"), p.wait_for_timeout(60)]
+    run = lambda p=pg: json.loads(p.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][-1]
+    sold = lambda p=pg: {s["name"]: s["price"] for s in run(p)["spots"] if s["state"] == "sold"}
+    odd = lambda p=pg: p.locator("#wnlist .rrow b:first-child").all_text_contents()
+    boxes = lambda: pg.locator(".wlists label").evaluate_all("(x) => x.map((l) => [l.textContent, l.querySelector('input').checked])")
+    tick = lambda name, p=pg: p.click(f".wlists label:has-text('{name}')")
+    def start(show="S1"): pg.evaluate("wn.orders = []"); new_break(pg, "Listings", ("Prizm Black Hobby", 6, 150)); pg.click("#bstart"); pg.wait_for_selector("#wshow:not([disabled])"); return lambda: [pg.select_option("#wshow", show), pg.wait_for_selector("#wstop"), pg.wait_for_timeout(100)]
+
+    # The same spot in two listings. What arrives first isn't the earliest.
+    go = start(); order(1, "Break 1 - Gotham FC", 50, 9); order(2, "Break 2 - Gotham FC", 70, 4); order(3, "Break 2 - Washington Spirit", 90, 5); order(4, "Break 1 - Houston Dash", 40, 6); order(5, "Houston Dash", 45, 7); go()
+    check(f"listings: several, so nothing sells until one is ticked ({boxes()})", boxes() == [["Break 1 · 2", False], ["Break 2 · 2", False], ["Untitled · 1", False]] and sold() == {} and len(odd()) == 5)
+    check("listings: a labelled group of checkboxes", pg.get_by_role("group", name="Listings", exact=True).get_by_role("checkbox", name="Break 1 · 2", exact=True).count() == 1)
+    pg.focus("#wlist0"); pg.keyboard.press("Space"); check(f"listings: ticked from the keyboard, its orders sell ({sold()})", sold() == {"Gotham FC": 50, "Houston Dash": 40} and pg.evaluate("document.activeElement.id") == "wlist0")
+    pg.keyboard.press("Tab"); pg.keyboard.press("Space"); check(f"listings: another joins it, and a spot already sold stays sold ({sold()}, {odd()})", sold() == {"Gotham FC": 50, "Houston Dash": 40, "Washington Spirit": 90} and sorted(odd()) == ["Break 2 - Gotham FC", "Houston Dash"] and pg.evaluate("document.activeElement.id") == "wlist1")
+    tick("Break 1"); check(f"listings: cleared, its sales are undone, and the other's order gets the spot ({sold()})", sold() == {"Gotham FC": 70, "Washington Spirit": 90} and boxes()[0][1] is False)
+    tick("Untitled"); check("listings: an order that's only the spot's name has a listing too", sold()["Houston Dash"] == 45 and run()["sync"]["listings"] == ["Break 2", ""]); pg.reload(); pg.wait_for_selector(".wlists")
+    check("listings: kept through a reload", [c for _, c in boxes()] == [False, True, True] and sold() == {"Gotham FC": 70, "Washington Spirit": 90, "Houston Dash": 45})
+    tick("Break 2"); tick("Untitled"); check("listings: with none ticked, nothing is sold and every order waits", sold() == {} and run()["sync"]["listing"] is None and all(x.get("wait") for x in run()["sync"]["items"]))
+
+    # By hand, and orders that come in while two are ticked.
+    tick("Break 1"); tick("Break 2"); pg.click("#rsold .rrow:has-text('Washington Spirit')"); pg.click("#rback"); pg.click("#wnlist .rrow:has-text('Washington Spirit')"); pg.click("#wsold")
+    tick("Break 2"); check(f"listings: a spot given by hand stays when its listing is cleared ({sold()})", sold() == {"Gotham FC": 50, "Houston Dash": 40, "Washington Spirit": 90}); tick("Break 2")
+    spare = [s["name"] for s in run()["spots"] if s["state"] == "open"][:2]; pg.evaluate("wn.orders = []"); order(11, f"Break 1 - {spare[0]}", 31, 30); order(12, f"Break 2 - {spare[0]}", 32, 20); poll()
+    check(f"listings: of two that arrive together, the earliest order gets the spot ({sold()})", sold()[spare[0]] == 32 and f"Break 1 - {spare[0]}" in odd())
+    pg.evaluate("wn.orders = []"); order(13, f"Break 1 - {spare[0]}", 33, 10); poll(); check("listings: an earlier one that arrives later goes to Orders", sold()[spare[0]] == 32 and odd().count(f"Break 1 - {spare[0]}") == 2)
+    pg.click(f"#rsold .rrow:has-text('{spare[0]}')"); pg.click("#rback"); poll(); tick("Break 1"); check("listings: a sale undone by hand stays undone when a listing is cleared", spare[0] not in sold()); tick("Break 1")
+
+    # Long names, on a phone.
+    long = "NWSL Prizm Black " + "Hobby" * 14; pg.evaluate("wn.orders = []"); order(14, f"{long} - {spare[1]}", 20, 40); poll()
+    check("listings: long names fit a phone", pg.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.wlists label')].every((l) => l.scrollWidth <= l.clientWidth && l.getBoundingClientRect().height >= 44)") and len(boxes()) == 4)
+
+    # Synced from the Active list, by the same rule.
+    pg.evaluate("wn.orders = []"); order(15, f"Break 2 - {spare[1]}", 22, 60); order(16, f"Break 1 - {spare[1]}", 21, 50); n = len(odd()); pg.click("#row-breaks") if pg.is_visible("#row-breaks") else act(pg, "active"); pg.wait_for_selector("#blists table")
+    at = pg.locator("#blists tbody tr", has_text="Listings"); at.locator("[data-sync]").click(); pg.wait_for_function("() => !document.querySelector('#blists [aria-disabled]')"); pg.wait_for_timeout(60)
+    check(f"listings: Sync in the list sells to the earliest, and counts the other ({at.text_content()})", sold()[spare[1]] == 21 and f"{n + 1}\u00a0orders" in at.text_content())
+
+    # Saved before a break could have several, and opened by v10 after.
+    at.locator("th button").click(); pg.wait_for_selector(".wlists"); kept = sold(); raw = pg.evaluate("localStorage.getItem('cl:runs')")
+    def save(p, listing):
+        p.evaluate("""([raw, listing]) => { const x = JSON.parse(raw); if (listing !== false) for (const s of Object.values(x.sets)) for (const r of s.list) if (r.sync) { delete r.sync.listings; r.sync.listing = listing; for (const i of r.sync.items) delete i.late; }
+            localStorage.setItem('cl:runs', JSON.stringify(x)); }""", [raw, listing]); p.reload(); p.wait_for_selector("#wstop"); p.wait_for_timeout(100)
+        # An order that names no spot, so that it's saved again.
+        p.evaluate("wn.orders = [{ id: 'o' + Math.random(), at: 1.8e12, items: [{ id: 'i' + Math.random(), title: 'Slab', price: 5 }] }]"); poll(p)
+    for listing, on in (("Break 2", ["Break 2"]), ("", ["Untitled"]), (None, [])):
+        save(pg, listing); check(f"listings: a break saved with one listing opens with it ({listing!r})", [n.split(" · ")[0] for n, c in boxes() if c] == on and sold() == kept)
+    save(pg, False); first = run()["sync"]["listings"]
+    old = open_page(browser, base, data, keep=ctx, at="break/v10"); save(old, False)
+    check(f"listings: v10 opens it with every sale, and the first listing ({first})", len(first) == 2 and sold(old) == kept and old.locator("#wlisting option:checked").text_content().startswith(first[0]))
+    raw = old.evaluate("localStorage.getItem('cl:runs')"); back = json.loads(raw)["sets"]["mix"]["list"][-1]["sync"]; save(pg, False)
+    check("listings: saved by v10 and opened again, every sale is there", "listings" not in back and len(back["items"]) == len(run()["sync"]["items"]) - 1 and sold() == kept and run()["sync"]["listings"] == first[:1]); ctx.close()
 
 
 def test_index_sync(browser, base):
@@ -1611,7 +1698,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10, "test_index_sync": 11, "test_spot_count": 11, "test_pending": 11, "test_streamer": 11, "test_two_tabs": 11, "test_side_by_side": 11}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10, "test_index_sync": 11, "test_listings": 11, "test_spot_count": 11, "test_pending": 11, "test_streamer": 11, "test_two_tabs": 11, "test_side_by_side": 11}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -1622,7 +1709,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_listings, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

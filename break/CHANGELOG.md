@@ -10,7 +10,7 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 - **The finished record's profit is Sales less Costs and Fees** (#242). What the unsold spots cost is under it, on its own, with how many there are. The list of spots has a total for the sold ones and one for the unsold, whose Profit is $—. Breaks that are already finished show it this way too.
 - **Duplicate is a button in the break's summary,** and Copy spots is the clipboard icon by the break's name, while there are spots for sale.
 - **A box's (i) lists what its listing guarantees.**
-- **While selling,** the bar's lines reach towards their labels, a sale lists its price, and notes and Fees are in the opened sale. Spots taken off the sale are counted as removed.
+- **While selling,** the bar's lines reach towards their labels, a sale lists its price, and notes and Fees are in the opened sale. The line under the Sold list counts the spots taken off the sale and those removed while editing (#240). It opens to list the first under Unsold, with their costs, and the second under Removed, by name.
 - **The Active list** gives each running break's total sales as an amount, pending sales included (#247), as on the break's page.
 - **The menu under the name** ends with Active breaks and Finished breaks, by name alone (#250).
 - **The Whatnot extension (0.1.1)** links to where a token is made, and says which permissions it needs. An order that matches no spot can be removed.
@@ -25,6 +25,7 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 - **Two breaks can be open side by side,** each in its own window or tab. Opening, editing or selling a break in one leaves the other on its own break, with what's selected and typed there. Two windows on the same break still show the same thing.
 - **Each window has its own unfinished edit.** It comes back when that window reloads, or in the next new window if that one was closed.
 - **Two breaks can bring in Whatnot sales at the same time,** one in each window.
+- **A break can have several Whatnot listings** (#243). When a show's orders come from more than one, Listings has a checkbox for each. Ticking one brings in its orders, and clearing it undoes the sales that came from it. When two orders name the same spot, the earliest gets it and the other goes to Orders. A spot that's already sold stays sold when another listing is ticked.
 
 ## v10 — 2026-12-30
 
