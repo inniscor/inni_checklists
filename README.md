@@ -19,7 +19,7 @@ Each set has three views, along the top of the page:
 | 1/1s | Which one-of-ones are still out there |
 | Rankings | How teams and players compare |
 
-Your search, pinned players and product stay with you as you move between views. In a set with several products, choose one under **Product**, first in the filters on the Checklist and 1/1s; in Rankings, the choice is above the search, or beside View on a phone. The set's name at the top opens a menu with the sets you opened last and **Index**, which lists every set. In the row above it, **Checklists** also lists every set, **Watchlists** opens your lists, and **?** names every icon. On a phone, filters and grouping are behind the Filters and View buttons. With a keyboard, the first press of Tab on the Checklist or 1/1s offers **Skip to cards**.
+Your search, pinned players and product stay with you as you move between views. The set's name at the top opens a menu with the sets you opened last and **Index**, which lists every set. In the row above it, **Checklists** also lists every set, **Watchlists** opens your lists, and **?** names every icon. On a phone, filters and grouping are behind the Filters and View buttons. With a keyboard, the first press of Tab on the Checklist or 1/1s offers **Skip to cards**.
 
 ### Checklist
 
@@ -173,7 +173,7 @@ Break is released apart from the widgets, in the same way:
 | `background.js` | Holds the seller's token and asks Whatnot's Seller API for shows and orders. It only reads. The messages it answers are listed at its top |
 | `bridge.js` | Carries messages between the Break page and `background.js` |
 | `token.html`, `token.js` | Where the token is entered or removed |
-| `break/dev/lib/whatnot.js` | Break's side: the show, which of its listings are the break's, the matching and the Orders list, which has those that match no spot. What came in is saved with the run, as `sync`. An open break is synced every 30 seconds, and those in the Active list when Sync is pressed |
+| `break/dev/lib/whatnot.js` | Break's side: the show, which of its listings are the break's, the matching and the Orders list, which has those that match no spot. **Ignore,** on an opened order, moves it to Ignored, in the removed section under the Sold list, and **Return** brings it back. What came in is saved with the run, as `sync`. An open break is synced every 30 seconds, and those in the Active list when Sync is pressed |
 
 **To install it,** open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick the `extension` folder. Then reload Break. **To enter the token,** press the extension's button in Chrome's toolbar. The token is a personal access token from Whatnot's developer dashboard, with read access to orders and shows.
 

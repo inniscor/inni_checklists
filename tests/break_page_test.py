@@ -580,7 +580,7 @@ def test_whatnot(browser, base):
     check("whatnot: the show and when it synced", re.search(r"Friday mixer\s*Synced \d+:\d\d [AP]M", pg.text_content("#wnhead")) is not None)
     poll(); check("whatnot: asked again, it says what it has and nothing is counted twice", pg.evaluate("wn.asked.at(-1)") == ["sales", {"show": "S1", "since": 5, "to": "o3", "known": ["o1", "o2", "o3"]}] and state() == got and len(run()["sync"]["items"]) == 3)
 
-    # By hand, undone and dismissed.
+    # By hand, undone and dismissed (Ignore, after v10).
     i = next(k for k, s in enumerate(run()["spots"]) if s["name"] == "Washington Spirit"); sell(pg, i, 200); order(4, "NWSL Mixer PYT - Washington Spirit", 210); poll()
     check(f"whatnot: a spot sold by hand keeps its price, and its order is unmatched ({odd()})", state()["Washington Spirit"] == 200 and odd() == ["NWSL Mixer PYT - Washington Spirit", "Rodman auto /25"])
     pg.click("#rsold .rrow:has-text('Gotham FC')"); pg.click("#rback"); poll()
@@ -677,6 +677,76 @@ def test_listings(browser, base):
     check(f"listings: v10 opens it with every sale, and the first listing ({first})", len(first) == 2 and sold(old) == kept and old.locator("#wlisting option:checked").text_content().startswith(first[0]))
     raw = old.evaluate("localStorage.getItem('cl:runs')"); back = json.loads(raw)["sets"]["mix"]["list"][-1]["sync"]; save(pg, False)
     check("listings: saved by v10 and opened again, every sale is there", "listings" not in back and len(back["items"]) == len(run()["sync"]["items"]) - 1 and sold() == kept and run()["sync"]["listings"] == first[:1]); ctx.close()
+
+
+def test_ignored(browser, base):
+    """Whatnot orders that are ignored: listed with the removed spots, and brought back to Orders (#241)."""
+    data = stand_ins(); ctx = browser.new_context(viewport={"width": 1280, "height": 900}); ctx.add_init_script(STAND_IN); pg = open_page(browser, base, data, keep=ctx)
+    def arrive(*orders): pg.evaluate("(l) => { wn.orders = l.map(([n, t, p]) => ({ id: 'o' + n, at: 1.7e12 + n * 60000, items: [{ id: 'i' + n, title: t, price: p }] })); }", [list(o) for o in orders]); pg.evaluate("Whatnot.poll()"); pg.wait_for_timeout(60)
+    run = lambda: json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][-1]
+    item = lambda n: {k: v for k, v in next(x for x in run()["sync"]["items"] if x["id"] == f"i{n}").items() if k in ("off", "wait", "late", "hand")}
+    sold = lambda: {s["name"]: s["price"] for s in run()["spots"] if s["state"] == "sold"}
+    odd = lambda: pg.locator("#wnlist .rrow b:first-child").all_text_contents(); rows = lambda: pg.locator("#rsold .wign li span b").all_text_contents()
+    line = lambda: pg.text_content("#rmore").strip() if pg.locator("#rmore").count() else ""
+    focus = lambda: pg.evaluate("(({ dataset, id, ariaLabel, textContent }) => dataset.wrow ? textContent : ariaLabel || id)(document.activeElement)")
+    tick = lambda name: pg.click(f".wlists label:has-text('{name}')")
+    def ignore(title): pg.click(f"#wnlist .rrow:has-text('{title}')"); pg.click("#woff")
+    def opened(): pg.locator("#rmore[aria-expanded=true]").count() or pg.click("#rmore")
+    def back(title): opened(); pg.click(f"#rsold .wign li:has-text('{title}') button")
+    def stored(change): pg.evaluate("(f) => { const x = JSON.parse(localStorage.getItem('cl:runs')); new Function('r', f)(x.sets.mix.list.at(-1)); localStorage.setItem('cl:runs', JSON.stringify(x)); }", change); pg.reload(); pg.wait_for_selector("#wstop"); pg.wait_for_timeout(100)
+    new_break(pg, "Mixed", ("Prizm Black Hobby", 6, 150)); pg.click("#bstart"); pg.wait_for_selector("#wshow:not([disabled])"); pg.select_option("#wshow", "S1"); pg.wait_for_selector("#wstop")
+
+    # Ignored, and where it's listed.
+    arrive((1, "Slab", 80), (2, "Rodman auto", 12.5), (3, "Break 1 - Gotham FC", 50), (4, "Break 2 - Washington Spirit", 90)); every = ["Break 2 - Washington Spirit", "Break 1 - Gotham FC", "Rodman auto", "Slab"]
+    check("ignored: nothing is, at first", odd() == every and line() == ""); pg.click("#wnlist .rrow:has-text('Rodman')"); check("ignored: an opened order has Ignore in place of Remove", pg.text_content("#woff") == "Ignore"); pg.click("#woff")
+    check(f"ignored: it leaves Orders, and the next has the focus ({focus()})", odd() == every[:2] + ["Slab"] and pg.text_content("#wnlist h2") == "Orders 3" and "Slab" in focus() and pg.text_content("#toast") == "IgnoredUndo")
+    check(f"ignored: the line is there with no removed spot ({line()})", line() == "1 ignored"); pg.click(".tundo"); check(f"ignored: Undo brings it back, with the focus ({focus()})", odd() == every and line() == "" and "Rodman" in focus())
+    ignore("Rodman"); ignore("Slab"); pg.locator('[data-rpick="0"]').check(); pg.click("#rrem"); check(f"ignored: counted apart from the spots ({line()})", line() == "1 removed · 2 ignored")
+    opened(); check("ignored: after Unsold, under a heading, with title and price", pg.locator("#rsold h3").all_text_contents() == ["Unsold", "Ignored"] and pg.locator(".wign li span").all_inner_texts() == ["Rodman auto\n$12.50", "Slab\n$80"])
+    pg.fill("#q", "zzz"); pg.wait_for_timeout(250); check("ignored: search leaves them there", rows() == ["Rodman auto", "Slab"] and line() == "1 removed · 2 ignored"); pg.fill("#q", ""); pg.wait_for_timeout(250)
+    pg.click("#stream"); check("ignored: streamer mode leaves them out", pg.locator("#rmore, .wign").count() == 0); pg.click("#stream")
+    stored(""); pg.evaluate("wn.orders = [{ id: 'again', at: 1.7e12, items: [{ id: 'i1', title: 'Slab', price: 80 }, { id: 'i2', title: 'Rodman auto', price: 12.5 }, { id: 'i5', title: 'Topps', price: 5 }] }]; Whatnot.poll()"); pg.wait_for_timeout(60); opened()
+    check(f"ignored: read again from Whatnot, and after a reload, they stay so ({rows()})", rows() == ["Rodman auto", "Slab"] and "Slab" not in odd() and "Topps" in odd())
+    pg.get_by_role("button", name="Return Rodman auto", exact=True).press("Enter"); check(f"ignored: Return, from the keyboard, goes on to the next ({focus()})", "Rodman auto" in odd() and rows() == ["Slab"] and focus() == "Return Slab" and pg.text_content("#toast") == "Returned to Orders")
+    pg.keyboard.press("Enter"); check(f"ignored: after the last, to the line that opens the section ({focus()})", rows() == [] and focus() == "rmore" and line() == "1 removed")
+    pg.click("#rsold .rrow:has-text('$')"); pg.click("#rback"); ignore("Slab"); back("Slab"); check(f"ignored: and with no line, to the order ({focus()})", line() == "" and "Slab" in focus())
+
+    # What Return does to an order that names a spot. Neither listing is ticked.
+    ignore("Gotham"); check("ignored: what waited no longer does", item(3) == {"off": True, "late": True}); back("Gotham")
+    check("ignored: back, it waits for its listing as it did", item(3) == {"wait": True} and sold() == {}); tick("Break 1"); check("ignored: which sells it", sold() == {"Gotham FC": 50}); tick("Break 1")
+    ignore("Gotham"); tick("Break 1"); check("ignored: its listing ticked, it stays ignored", sold() == {} and item(3) == {"off": True, "late": True} and line() == "1 ignored")
+    tick("Break 1"); tick("Break 1"); check("ignored: and cleared, and ticked again", sold() == {} and line() == "1 ignored")
+    back("Gotham"); arrive((6, "Hobby case", 9)); tick("Break 2"); check(f"ignored: back while its listing is ticked, it sells nothing by itself ({sold()})", sold() == {"Washington Spirit": 90} and "Break 1 - Gotham FC" in odd())
+    pg.click("#wnlist .rrow:has-text('Gotham')"); check("ignored: opened, it has the spot it names", pg.locator("#wspots label:has(:checked)").all_text_contents() == ["Gotham FC"]); pg.click("#wsold"); check("ignored: which it's given by hand", sold()["Gotham FC"] == 50 and item(3) == {"hand": True})
+    pg.click("#rsold .rrow:has-text('Gotham')"); pg.click("#rback"); tick("Break 1"); ignore("Gotham"); back("Gotham"); tick("Break 1"); check("ignored: one whose sale was undone by hand stays undone when its listing is ticked", "Gotham FC" not in sold() and item(3) == {})
+    # Undo, once its listing was ticked meanwhile.
+    arrive((7, "Break 3 - Houston Dash", 30)); ignore("Houston"); tick("Break 3"); pg.click(".tundo"); arrive((8, "Box", 1)); check("ignored: Undo sells nothing either, with its listing ticked since", "Houston Dash" not in sold() and "Break 3 - Houston Dash" in odd())
+    tick("Break 3"); tick("Break 3"); check("ignored: cleared and ticked again, it does sell", sold()["Houston Dash"] == 30)
+    # One that came late for its spot, which is for sale again by the time it's back.
+    arrive((9, "Break 2 - Houston Dash", 31)); ignore("Break 2 - Houston"); tick("Break 3"); check("ignored: a spot that's for sale again isn't sold to it", "Houston Dash" not in sold()); back("Break 2 - Houston"); arrive((10, "Pack", 2))
+    check("ignored: nor once it's back", "Houston Dash" not in sold() and "Break 2 - Houston Dash" in odd())
+
+    # Saved before this, when they were removed. And v10, which shares live's breaks, opens what this saves.
+    stored("const x = r.sync.items.find((y) => y.id === 'i10'); x.off = true;"); opened(); check(f"ignored: orders removed before this are listed ({rows()})", rows() == ["Pack"])
+    kept, n = sold(), len(odd()); old = open_page(browser, base, data, keep=ctx, at="break/v10"); old.evaluate("(x) => localStorage.setItem('cl:runs', x)", pg.evaluate("localStorage.getItem('cl:runs')")); old.reload(); old.wait_for_selector("#wnlist .rrow")
+    check("ignored: v10 opens it, without them", kept == {s["name"]: s["price"] for s in json.loads(old.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][-1]["spots"] if s["state"] == "sold"} and old.locator("#wnlist .rrow").count() == n); old.close()
+
+    # Long titles, and rows that fit.
+    arrive((20, "NWSL Prizm Black " + "Hobby" * 14, 1234.5), (21, "NWSL Mixer PYT - a player or a team to be named", 20)); ignore("NWSL Prizm"); ignore("NWSL Mixer")
+    for w in (1280, 900, 390, 320):
+        pg.set_viewport_size({"width": w, "height": 900}); opened(); pg.wait_for_timeout(200); look = pg.evaluate("""() => ({ page: document.documentElement.scrollWidth <= innerWidth, rows: [...document.querySelectorAll('.wign li')].every((l) => l.scrollWidth <= l.clientWidth && [...l.children].every((c) => c.scrollWidth <= c.clientWidth + 1 && c.getBoundingClientRect().right <= l.getBoundingClientRect().right)), tall: Math.min(...[...document.querySelectorAll('.wign button, #rmore')].map((b) => b.getBoundingClientRect().height)) })""")
+        check(f"ignored: rows fit at {w}px ({look})", look["page"] and look["rows"] and look["tall"] >= (44 if w < 900 else 38))
+    pg.set_viewport_size({"width": 1280, "height": 900})
+
+    # When they show: as Orders does.
+    pg.click("#row-breaks"); pg.wait_for_selector("#blists table"); at = pg.locator("#blists tbody tr", has_text="Mixed"); check(f"ignored: left out of the Active list's count ({at.text_content()})", f"{n}\u00a0orders" in at.text_content()); at.locator("th button").click(); pg.wait_for_selector("#rmore")
+    pg.click("#wstop"); pg.wait_for_selector("#wshow:not([disabled])"); check("ignored: with the sync stopped, they go with Orders", line() == "" and odd() == [])
+    pg.select_option("#wshow", "S1"); pg.wait_for_selector("#wstop"); check(f"ignored: the same show brings them back ({line()})", line() == "3 ignored")
+    bare = browser.new_context(viewport={"width": 1280, "height": 900}); alone = open_page(browser, base, data, keep=bare); alone.evaluate("(x) => localStorage.setItem('cl:runs', x)", pg.evaluate("localStorage.getItem('cl:runs')")); alone.reload(); alone.wait_for_selector("#rfinish"); alone.wait_for_timeout(200)
+    check("ignored: without the extension, nothing of them shows", alone.locator("#rsold h2").count() == 1 and alone.locator("#rmore").count() == 0); bare.close()
+    pg.click("#wstop"); pg.wait_for_selector("#wshow:not([disabled])"); pg.select_option("#wshow", "S2"); pg.wait_for_selector("#wstop"); pg.wait_for_timeout(100); pg.evaluate("wn.orders = []"); check("ignored: another show drops them, as it does Orders", line() == "" and not any(x.get("off") for x in run()["sync"]["items"]))
+    arrive((30, "Mystery", 3)); ignore("Mystery"); pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); said = pg.inner_text("main"); pg.click("#bmenu"); pg.click('.breakmenu [data-key="finished"]'); pg.wait_for_selector("#blists table")
+    check("ignored: neither the record nor the Finished list mentions them", "Mystery" not in said and "ignored" not in said.lower() and "order" not in pg.inner_text("#blists")); ctx.close()
 
 
 def test_index_sync(browser, base):
@@ -1958,7 +2028,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 # What a version brought. An older one, tested before a rollback to it, is spared these.
-SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10, "test_index_sync": 11, "test_listings": 11, "test_spot_count": 11, "test_pending": 11, "test_streamer": 11, "test_two_tabs": 11, "test_side_by_side": 11, "test_sheet": 11}
+SINCE = {"test_headings": 4, "test_failure": 3, "test_loading": 3, "test_target": 7, "test_take_out": 7, "test_copy_spots": 8, "test_whatnot": 8, "test_bundle": 8, "test_edit_bars": 9, "test_icons": 9, "test_put_back": 9, "test_add_to_spot": 9, "test_spot_names": 9, "test_own_spot": 10, "test_index_sync": 11, "test_listings": 11, "test_ignored": 11, "test_spot_count": 11, "test_pending": 11, "test_streamer": 11, "test_two_tabs": 11, "test_side_by_side": 11, "test_sheet": 11}
 NUMBER = re.search(r"/v(\d+)$", FOLDER)
 
 
@@ -1969,7 +2039,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_listings, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_for_sale, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_sheet, test_edit_sheet, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_listings, test_ignored, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_for_sale, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_sheet, test_edit_sheet, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
