@@ -388,8 +388,9 @@
   function renderBar(r) {
     const c = costsOf(r), idx = [...ui.sel], n = idx.length;
     const cost = idx.reduce((a, i) => a + c[i], 0), asking = idx.reduce((a, i) => a + ask(c[i]), 0);
-    const what = (a, b, more = '') => `<span class="ewhat"><b>${esc(a)}</b><small>${esc(b)}${more}</small></span>`, name = n <= 2 ? idx.map((i) => r.spots[i].name).join(', ') : `${n} spots`;
-    const clear = `<button class="eclr" id="rclear" aria-label="Clear selection">Clear</button>`;
+    // What's selected, with Clear beside it. While naming or selling, Cancel is after those instead.
+    const clear = () => ui.selling || ui.naming ? '' : `<button class="eclr" id="rclear" aria-label="Clear selection">Clear</button>`;
+    const what = (a, b, more = '') => `<span class="ewhat"><b>${esc(a)}</b><small>${esc(b)}${more}</small></span>${clear()}`, name = n <= 2 ? idx.map((i) => r.spots[i].name).join(', ') : `${n} spots`;
     // Bundling is for what isn't all one spot already. A run from before v7 whose targets moved keeps its spots.
     const from = new Set([...ui.who].map((x) => x.split(':')[0])), whole = from.size === 1 && ui.who.size === r.spots[[...from][0]].players.length;
     const bundles = !r.moves.length && (n > 1 || ui.who.size > 1 && !whole); if (!bundles) ui.naming = false;
@@ -400,10 +401,10 @@
     let h = '';
     if (ui.who.size) {
       const l = [...ui.who].map((x) => { const [i, k] = x.split(':').map(Number), s = r.spots[i]; return [s.players[k][0], live() ? asks(s, c[i])[k] : s.base ? s.players[k][1] * c[i] / s.base : 0]; }), m = l.length;
-      h = what(m <= 2 ? l.map(([x]) => x).join(', ') : `${m} players`, `${live() ? 'Asking' : 'Target'} ${usd(Math.round(l.reduce((a, [, x]) => a + x, 0)))}`) + (ui.naming ? naming() : `<button class="ego" id="rout">Split</button>${bundles ? '<button id="rbundle">Bundle</button>' : ''}${clear}`);
+      h = what(m <= 2 ? l.map(([x]) => x).join(', ') : `${m} players`, `${live() ? 'Asking' : 'Target'} ${usd(Math.round(l.reduce((a, [, x]) => a + x, 0)))}`) + (ui.naming ? naming() : `<button class="ego" id="rout">Split</button>${bundles ? '<button id="rbundle">Bundle</button>' : ''}`);
     }
     else if (n) h = what(name, live() ? `Asking ${usd(asking)}` : `Target ${usd(ui.free ? idx.reduce((a, i) => a + goalOf(r, { free: true }, c[i]), 0) : cost)}`, !live() && r.plan && r.plan.goal && r.type === 'player' ? `<span class="rphone"> · Break even ${usd(Math.ceil(part(r, cost, ui.free ? spentOf : evenOf)))}</span>` : '')
-      + (ui.selling ? pricing() : ui.naming ? naming() : `<button class="ego" id="rsell">Sell</button>${bundles ? '<button id="rbundle">Bundle</button>' : ''}${canReturn(r, idx) ? `<button id="rjoin" title="${esc(`Return ${idx.some((i) => r.spots[i].from == null) ? '' : 'to '}${goesTo(r, idx).join(', ')}`)}">Return</button>` : ''}<button id="rrem">Remove</button>${clear}`);
+      + (ui.selling ? pricing() : ui.naming ? naming() : `<button class="ego" id="rsell">Sell</button>${bundles ? '<button id="rbundle">Bundle</button>' : ''}${canReturn(r, idx) ? `<button id="rjoin" title="${esc(`Return ${idx.some((i) => r.spots[i].from == null) ? '' : 'to '}${goesTo(r, idx).join(', ')}`)}">Return</button>` : ''}<button id="rrem">Remove</button>`);
     $('#toolbar').classList.toggle('naming', ui.naming);
     // Redrawn only when it changes, so a price or a name being typed keeps its text and focus.
     // What had the focus keeps it, or passes it to the first action, or to Search when they go.
@@ -575,7 +576,7 @@
     const r = active(); if (!r) return false;
     const t = e.target, is = (s) => t.closest(s), redraw = () => host.changed();
     // The price opens under the pointer, so the rest of a double click on Sell would land on Fees or a button. Where
-    // the bar grows and shrinks, actions come and go there too, over a spot. Clear comes back where Cancel was.
+    // the bar grows and shrinks, actions come and go there too, over a spot. An action comes back where Cancel was.
     const place = is('#rsel') ? 'bar' : is('#list') ? 'list' : '';
     if (e.detail > 1 && ui.pressed && ui.pressed !== place) { e.preventDefault(); if (ui.pressed[0] === '#') focus(ui.pressed); return true; }
     ui.pressed = is('#rsell') ? '#rprice' : is('#rsellno') ? '#rsell' : is('#rnameno') ? '#rbundle' : place;
