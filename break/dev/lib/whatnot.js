@@ -4,16 +4,17 @@
 // An order's title ends with its spot, as in "NWSL Mixer - Gotham FC". What's before it is the listing. An order for a spot
 // that's still for sale, in one of this break's listings, sells that spot at the order's price. When several name the same spot,
 // in one listing or in two, the earliest gets it. Every other order is listed under Orders, to be given its spot, or several, which
-// it sells as a bundle, or dismissed.
+// it sells as a bundle, or ignored. The ignored ones are listed with the removed spots (lib/runs.js), where Return brings them back.
 //
 // What came in is kept with the run, as run.sync (lib/runs.js reads and saves it):
 //   { on, show: { id, title, created }, listings, listing, top, items: [{ id, order, title, price, at, spots, hand, off, wait, late }] }
 //     listings: this break's, none until they're known or chosen. '' is one: that of an order whose title is only the spot's name
 //     listing: the first of them, or null. Versions up to v10 know one listing, and read and save only this
 //     top: the newest order there was, for the next question
-//     spots: the numbers of the spots it sold, none while it's unmatched;  hand: given by hand;  off: dismissed
+//     spots: the numbers of the spots it sold, none while it's unmatched;  hand: given by hand;  off: ignored, and never with wait
 //     wait: it names a spot of this break, but in a listing that isn't chosen, so choosing that listing sells it
-//     late: the spot it names was sold or taken off the sale. It waits again when clearing a listing puts that spot back
+//     late: the spot it names was sold or taken off the sale, or it waited when it was ignored. It waits again when clearing a
+//       listing puts that spot back, or its own listing is cleared
 //   Each order is matched once, as it arrives or when its listing is chosen: a spot already sold stays sold, even when an earlier
 //   order comes for it then. One whose sale is undone by hand stays unmatched.
 //
@@ -26,6 +27,7 @@
 //
 //   Whatnot.mount({ toast, changed })   once Runs is mounted;  Whatnot.render()   draws #rsync, beside the sold list
 //   Whatnot.match(run, title) → { spot, listing } or null
+//   Whatnot.ignored(run) → { count, html }   its ignored orders, for the removed section. Pressing Return there is handled here
 (function () {
   const { $, esc } = Page, EVERY = 30000, SYNCED = 'bk:synced';
   const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -52,7 +54,9 @@
   window.addEventListener('message', (e) => { if (e.source === window && e.origin === location.origin && e.data && e.data.brt === 'answer') waiting.get(e.data.id)?.(e.data); });
   async function hello() {
     let got = null; try { got = await ask('hello', null, 3000); } catch (e) {}
-    if (got) { st.here = true; if (got.token && !st.token) st.bad = null; st.token = !!got.token; } else if (st.here) st.bad = { error: 'gone' };
+    const first = got && !st.here; if (got) { st.here = true; if (got.token && !st.token) st.bad = null; st.token = !!got.token; } else if (st.here) st.bad = { error: 'gone' };
+    // The removed section has the ignored orders only once the extension is there.
+    if (first && ignored(Runs.active()).count) host.changed();
     draw(); return !!got && st.token;
   }
   async function loadShows() { if (st.loading) return; st.loading = true; try { st.shows = await ask('shows'); st.bad = null; } catch (e) { st.bad = e; if (e.error === 'token') st.token = false; } st.loading = false; render(); }
@@ -97,6 +101,16 @@
       for (const x of s.items) { const m = x.late && !x.off && match(r, x.title); if (m && (m.listing === name || back.has(m.spot))) { delete x.late; x.wait = true; } }
     }
     settle(r); Runs.commit();
+  }
+  // An ignored order is no longer waiting, so nothing sells it. late remembers that it was.
+  function ignore(x) { x.off = true; if (x.wait) x.late = true; delete x.wait; }
+  // Back to Orders. Where its listing isn't this break's now, it waits for that as it did. Where it is, or is about to be as
+  // the only one, its turn has passed: it's given its spot by hand.
+  function unignore(r, id) {
+    const s = r && r.sync, x = s && s.items.find((y) => y.id === id && y.off); if (!x) return false;
+    const m = match(r, x.title), names = listings(r), ours = m && (s.listings.includes(m.listing) || !s.listings.length && names.size === 1);
+    delete x.off; if (x.late && m && !ours) { delete x.late; x.wait = true; }
+    Runs.commit(r); return true;
   }
 
   // ---------- asking: one window for each break, and one question at a time ----------
@@ -169,10 +183,23 @@
     }
     put('#wnhead', h);
   }
-  // The orders under Orders: those that sold nothing.
+  // The orders under Orders: those that sold nothing, and aren't ignored.
   const unmatched = (r) => r.sync.items.filter((x) => !x.spots.length && !x.off);
   // The ticked spots that are still unsold. Until one is ticked, that's the spot the order names.
   const ticked = (m, free) => (st.pick || (m ? [m.spot] : [])).filter((i) => free.some(([, k]) => k === i));
+  // Those that are ignored, while Orders would list the others.
+  function ignored(r) {
+    const list = st.here && on(r) ? r.sync.items.filter((x) => x.off).sort((a, b) => b.at - a.at) : [];
+    return { count: list.length, html: list.length ? `<h3>Ignored</h3><ul class="wign">${list.map((x) => { const t = esc(x.title || 'Untitled'); return `<li><span><b>${t}</b><small>${usd(x.price)}</small></span><button class="bbtn" data-wback="${esc(x.id)}" aria-label="Return ${t}">Return</button></li>`; }).join('')}</ul>` : '' };
+  }
+  // Return, in the removed section. The next one gets the focus, then the line that opens the section, then the order.
+  function back(e) {
+    const b = e.target.closest('[data-wback]'); if (!b) return;
+    const id = b.dataset.wback, k = [...document.querySelectorAll('[data-wback]')].indexOf(b); if (!unignore(Runs.active(), id)) return;
+    host.toast('Returned to Orders'); (near('[data-wback]', k) || $('#rmore') || orderRow(id))?.focus({ preventScroll: true });
+  }
+  const near = (s, k) => { const all = document.querySelectorAll(s); return all[Math.min(k, all.length - 1)]; };
+  const orderRow = (id) => $(`[data-wrow="${CSS.escape(id)}"]`) || $('#q');
   function renderList() {
     const el = $('#wnlist'), r = Runs.active(); if (!el) return;
     const list = r && !r.finished && st.here && r.sync && r.sync.on ? unmatched(r).sort((a, b) => b.at - a.at) : [];
@@ -182,7 +209,7 @@
     put('#wnlist', `<h2>Orders <small>${list.length}</small></h2><ul>${list.map((x, k) => {
       const open = st.row === x.id, m = open && match(r, x.title), chosen = open ? ticked(m, free) : [];
       return `<li${open ? ' class="on"' : ''}><button class="rrow" id="wrow${k}" data-wrow="${esc(x.id)}" aria-expanded="${open}"><span><b>${esc(x.title || 'Untitled')}</b><small>${esc(when(x.at))}</small></span><b class="rv">${usd(x.price)}</b></button>${open ? `<div class="redit wedit"><span class="wl" id="wspotl">Spots</span><div class="wspots" id="wspots" role="group" aria-labelledby="wspotl">${free.map(([n, i]) => `<label><input type="checkbox" class="ck" id="wspot${i}" data-wspot="${i}"${chosen.includes(i) ? ' checked' : ''}>${esc(n)}</label>`).join('')}</div>
-        <div><button class="bbtn" id="woff">Remove</button><button class="bbtn dark" id="wsold"${chosen.length ? '' : ' disabled'}>Sold</button></div></div>` : ''}</li>`;
+        <div><button class="bbtn" id="woff">Ignore</button><button class="bbtn dark" id="wsold"${chosen.length ? '' : ' disabled'}>Sold</button></div></div>` : ''}</li>`;
     }).join('')}</ul>`);
   }
   function render() { if (!host) return; renderHead(); renderList(); }
@@ -219,10 +246,10 @@
     else if (is('#wstop')) { r.sync.on = false; st.at = 0; st.bad = null; Runs.commit(); $('#wshow')?.focus({ preventScroll: true }); loadShows(); }
     else if (is('[data-wrow]')) { const id = is('[data-wrow]').dataset.wrow; st.row = st.row === id ? null : id; st.pick = null; renderList(); if (st.row) { const c = $('#wspots :checked') || $('#wspots input'); if (c) { c.focus({ preventScroll: true }); $('#wspots').scrollTop = c.closest('label').offsetTop; } } }
     else if (is('#woff') || is('#wsold')) {
-      const x = r.sync.items.find((y) => y.id === st.row), to = boxes(); if (!x) return;
-      if (is('#woff')) { const had = x.wait; x.off = true; delete x.wait; Runs.commit(); host.toast('Removed', () => { const now = Runs.active(), y = now && now.sync && now.sync.items.find((z) => z.id === x.id); if (y) { delete y.off; if (had) y.wait = true; Runs.commit(); } }); }
+      const x = r.sync.items.find((y) => y.id === st.row), to = boxes(), k = [...document.querySelectorAll('[data-wrow]')].findIndex((b) => b.dataset.wrow === st.row); if (!x) return;
+      if (is('#woff')) { ignore(x); Runs.commit(); host.toast('Ignored', () => { unignore(Runs.get(r.id), x.id); orderRow(x.id)?.focus({ preventScroll: true }); }); }
       else { if (!to.length) return; delete x.wait; delete x.late; x.hand = true; x.spots = to; Runs.sellAt(r, to, x.price, x.at); Runs.commit(); }
-      ($('[data-wrow]') || $('#q'))?.focus({ preventScroll: true });
+      (near('[data-wrow]', k) || $('#q'))?.focus({ preventScroll: true });
     }
   }
   const boxes = () => [...document.querySelectorAll('#wspots :checked')].map((c) => Number(c.dataset.wspot));
@@ -251,11 +278,12 @@
   /* About six spots, and a part of the next, to show there are more. */
   .redit > .wspots { position: relative; display: block; max-height: 232px; margin: 0; overflow-y: auto; border: 1px solid #8A857A; border-radius: 6px; background: #fff; } :is(.wspots, .wlists) label { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 0; padding: 0 10px; color: var(--ink); font-size: 15px; line-height: 1.2; cursor: pointer; } :is(.wspots, .wlists) label + label { border-top: 1px solid #EFEDE8; } :is(.wspots, .wlists) label:has(:checked) { background: #E8EFF6; } :is(.redit .wspots, .wlists) input { flex: none; width: 20px; height: 20px; min-height: 0; padding: 0; } #wsold:disabled { opacity: .45; cursor: default; }
   .wlists { overflow: hidden; border: 1px solid #8A857A; border-radius: 6px; background: #fff; } .wlists label { padding: 6px 10px; } .wlists span { min-width: 0; overflow-wrap: anywhere; } .wlists input:focus-visible { outline-offset: 1px; }
-  @media (max-width: 899px) { #rcols.running .rsync { margin-bottom: 10px; border-radius: 8px; } .rsync select, .rsync button, :is(.wspots, .wlists) label { min-height: 44px; } .rsync select { font-size: 16px; } }`;
+  .wign li { display: flex; align-items: center; gap: 12px; padding: 6px 16px 6px 32px; } .wign span { flex: 1; min-width: 0; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; } .wign b { font-weight: 600; } .wign small { display: block; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; } .wign .bbtn { flex: none; }
+  @media (max-width: 899px) { .wign .bbtn { min-height: 44px; } #rcols.running .rsync { margin-bottom: 10px; border-radius: 8px; } .rsync select, .rsync button, :is(.wspots, .wlists) label { min-height: 44px; } .rsync select { font-size: 16px; } }`;
   function mount(h) {
     host = h;
     const s = document.createElement('style'); s.textContent = STYLES; document.head.appendChild(s);
-    const el = $('#rsync'); el.addEventListener('click', click); el.addEventListener('change', change); el.addEventListener('keydown', keydown);
+    const el = $('#rsync'); el.addEventListener('click', click); el.addEventListener('change', change); el.addEventListener('keydown', keydown); $('#rsold').addEventListener('click', back);
     const wake = async () => { if (await hello() && !st.list) { if (!syncing()) loadShows(); else poll(); } };
     wake(); setInterval(() => { if (!st.list) next(); }, EVERY);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
@@ -265,5 +293,5 @@
   }
   // The spots ticked are kept by number, which a run changes when a spot goes back into another.
   const forget = () => { st.pick = null; };
-  window.Whatnot = { mount, render, match, poll, forget, listed, has, toolsHtml, rowHtml, listClick };
+  window.Whatnot = { mount, render, match, poll, forget, ignored, listed, has, toolsHtml, rowHtml, listClick };
 })();
