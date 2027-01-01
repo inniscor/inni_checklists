@@ -48,6 +48,7 @@ ROW = "row: { on:" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()
 # A page's text, apart from which version of a part it loads and from how far up.
 loose = lambda html: re.sub(r"\?v=\w+", "", wt.versions.LOADS.sub(r"\1\3/", html))
 JOINS = "joinPlayers" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: Bundle makes one spot while selling, where it was one sale
+HOLDS = "holdsHtml" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: a bundle says what it holds, under its name
 # What a list says of a break's sales, with none pending: the amount, followed by "collected" up to v10.
 MONEY = lambda x: x if PLAIN else f"{x} collected"
 ASKS = "ui.selling" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the price is asked for once Sell is pressed
@@ -877,7 +878,77 @@ def test_join(browser, base):
         pg.set_viewport_size({"width": w, "height": 800}); pg.locator("[data-rpick]:checked").count() and pg.click("#rclear"); pick(0, 1); pg.click("#rbundle"); pg.wait_for_timeout(60)
         check(f"join: the name fits at {w}px", pg.evaluate("() => { const b = document.querySelector('#toolbar').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && document.querySelector('#rname').offsetWidth >= 110 && [...document.querySelectorAll('#rsel > *')].filter((x) => x.offsetParent).every((x) => { const r = x.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom; }); }"))
     pg.fill("#rname", "Duo"); pg.click("#rcreate"); sale(pg, "100"); pg.click("#rfinish"); pg.click("#rfinishyes"); doc = pg.text_content(".rdoc")
-    check("join: the record has the bundle, and none of what's in it", "Duo" in doc and not any(first[k]["name"] in pg.text_content(".rspots") for k in (0, 1)) and "$1,000" not in doc and "Sales 1 spot" in doc and f"Unsold {j - 2} spots" in doc); pg.context.close()
+    check("join: the record has the bundle as one spot, with what's in it under its name", "Duo" in doc and not any(first[k]["name"] in [x.split("\n")[0].strip() for x in pg.locator(".rspots th").all_inner_texts()] for k in (0, 1)) and "$1,000" not in doc and "Sales 1 spot" in doc and f"Unsold {j - 2} spots" in doc); pg.context.close()
+
+
+def test_holds(browser, base):
+    """A bundle says what it holds, under its name: for sale, sold, pending, unsold and on the record (#267)."""
+    if not HOLDS: return
+    def spot(name, base, *players, rest=0, **x):
+        each = [(base - rest) // len(players)] * len(players) if players else []; each = [t - k for k, t in enumerate(each)]; each[:1] = [base - rest - sum(each[1:])] if each else []
+        return {"name": name, "color": "#336699", "base": base, "players": [list(x) for x in zip(players, each)], "state": "open", **x}
+    def opened(spots, kind="team", w=1280):
+        run = {"id": "r1", "breakId": "zz", "name": "Held", "type": kind, "set": "Prizm Black", "boxes": "", "started": 1766000000000, "finished": None, "moves": [], "plan": {"boxes": sum(s["base"] for s in spots) * 8 // 10, "other": 0, "goal": 50, "fee": 10}, "out": ["Chicago Stars FC"], "spots": spots}
+        return open_page(browser, base, stand_ins(), w=w, storage={"cl:runs": {"sets": {"mix": {"current": "r1", "list": [run]}}}})
+    spots = lambda: pg.evaluate("Runs.active().spots"); at = lambda name: next(i for i, s in reversed(list(enumerate(spots()))) if s["name"] == name)
+    def said(name, where="#list [data-rspot]"):
+        """The lines under a name, in the list or another place."""
+        return pg.locator(where).evaluate_all("(l, n) => l.filter((x) => { const b = x.querySelector('h2, .pn, span > b') || x.querySelector('th'); return b && (b.querySelector('small') ? b.firstChild.textContent : b.textContent).trim() === n; }).flatMap((x) => [...x.querySelectorAll('.rholds')].map((y) => y.textContent))", name)
+    def clear(): pg.locator("#rclear").count() and pg.click("#rclear")
+    def make(name, *names):
+        clear(); [pg.locator(f'[data-rpick="{at(n)}"]').check() for n in names]; pg.click("#rbundle"); pg.fill("#rname", name); pg.click("#rcreate"); clear()
+    def tick(*picks):
+        clear()
+        for n, who in picks:
+            i, more = at(n), pg.locator(f'#list [data-toggle="r{at(n)}"]:visible')
+            if more.get_attribute("aria-expanded") == "false": more.click()
+            pg.locator(f'[data-rwho="{i}:{[p[0] for p in spots()[i]["players"]].index(who)}"]').check()
+    def split(n, who): tick((n, who)); pg.click("#rout"); clear()
+    def give(n): clear(); pg.locator(f'[data-rpick="{at(n)}"]').check(); pg.click("#rjoin"); clear()
+    close = lambda: [pg.locator("#list [aria-expanded=true]").first.click() for _ in range(pg.locator("#list [aria-expanded=true]").count())]
+    teams = lambda: [spot("Gotham FC", 200, "Ann A", "Bea B", "Cat C"), spot("Washington Spirit", 180, "Dee D", "Eve E", "Fay F"), spot("Kansas City Current", 160, "Gia G", "Hal H", rest=40), spot("Seattle Reign FC", 140, "Ida I"), spot("Angel City FC", 120, "Joy J", "Kim K"),
+                     spot("Racing Louisville FC", 100, "Liv L", "Mia M"), spot("Houston Dash", 80, "Nia N", "Oda O"), spot("Utah Royals", 60, "Pia P", "Quinn Q"),
+                     spot("Veterans", 90, "Rae R", "Sue S", custom=True), spot("Portland Thorns FC - Others", 40, "Tia T", "Una U", custom=True), spot("Viv V", 30, "Viv V", custom=True), spot("Star", 20, "Wen W", custom=True)]
+    pg = opened(teams()); before = spots()
+    check(f"holds: a spot made in the editor has its players, and a team, a player and Others have nothing ({pg.locator('#list .rholds').all_text_contents()})", pg.locator("#list .rholds").count() == 2 and said("Veterans") == ["Rae R, Sue S"] and said("Star") == ["Wen W"])
+    make("Duo", "Kansas City Current", "Gotham FC"); check(f"holds: teams by name, highest target first ({said('Duo')})", said("Duo") == ["Gotham FC, Kansas City Current"])
+    check("holds: it's between the name and the price, and read once", pg.evaluate("(i) => { const c = document.querySelector(`[data-rspot=\"${i}\"]`), [a, b, d] = ['h2', '.rholds', '.tfig b'].map((q) => c.querySelector(q).getBoundingClientRect()); return a.bottom <= b.top && b.bottom <= d.top && !c.getAttribute('aria-label').includes('Gotham') && c.querySelectorAll('.rholds').length === 1; }", at("Duo")))
+    split("Duo", "Ann A"); check(f"holds: a team that a player left is its Others ({said('Duo')})", said("Duo") == ["Kansas City Current, Gotham FC - Others"] and said("Ann A") == [])
+    split("Duo", "Bea B"); check(f"holds: with one player left, it's her name ({said('Duo')})", said("Duo") == ["Kansas City Current, Cat C"])
+    split("Duo", "Gia G"); split("Duo", "Hal H"); check(f"holds: with none, a team with other cards is still its Others ({said(spots()[12]['name'])})", spots()[12]["players"][0][0] == "Cat C" and "Kansas City Current - Others" in said(spots()[12]["name"])[0] and "Cat C" in said(spots()[12]["name"])[0])
+    i = at("Ann A"); pg.locator(f'[data-rpick="{i}"]').check(); sale(pg, "50"); check("holds: a player who's sold isn't in it", not any("Ann A" in x for x in pg.locator("#list .rholds").all_text_contents())); pg.click("#rsold .rrow"); pg.click("#rback")
+    for n in ("Ann A", "Bea B", "Gia G", "Hal H"): give(n)
+    check(f"holds: with everyone back, they're whole ({said('Duo')})", said("Duo") == ["Gotham FC, Kansas City Current"])
+    make("All", "Duo", "Veterans", "Viv V", "Star", "Portland Thorns FC - Others", "Seattle Reign FC"); short, every = "Gotham FC, Kansas City Current, Seattle Reign FC, Rae R, Sue S, Portland Thorns FC - Others", ", Viv V, Wen W"
+    check(f"holds: a bundle in it is what that one holds, and past six it's how many more ({said('All')})", said("All") == [short + " +2"])
+    pg.click(f'#list [data-toggle="r{at("All")}"]'); check("holds: an opened card has them all", said("All") == [short + every]); close(); check("holds: and a closed one six", said("All") == [short + " +2"])
+    split("All", "Ann A"); check(f"holds: a player split from the outer one left her team in the inner one ({said('All')})", "Gotham FC - Others" in said("All")[0]); make("Again", "All", "Ann A"); pg.click(f'#list [data-toggle="r{at("Again")}"]')
+    check(f"holds: back in a third with her own name, she's there once, and her team isn't whole ({said('Again')})", "Ann A" in said("Again")[0] and "Gotham FC - Others" in said("Again")[0] and "Ann A (2)" not in said("Again")[0]); pg.context.close()
+    # Players picked from two teams, with a whole one.
+    pg = opened(teams()); tick(("Washington Spirit", "Dee D"), ("Angel City FC", "Joy J")); pg.click("#rbundle"); pg.fill("#rname", "Pair"); pg.click("#rcreate"); check(f"holds: players picked are their own names ({said('Pair')})", said("Pair") == ["Dee D, Joy J"] and said("Washington Spirit - Others") == [])
+    make("Mix", "Pair", "Gotham FC"); check(f"holds: with a whole team ({said('Mix')})", said("Mix") == ["Gotham FC, Dee D, Joy J"])
+    tick(("Kansas City Current", "Gia G"), ("Kansas City Current", "Hal H"), ("Houston Dash", "Nia N")); pg.click("#rbundle"); pg.fill("#rname", "Every"); pg.click("#rcreate"); clear(); check(f"holds: every player of a team picked is each of them ({said('Every')})", sorted(said("Every")[0].split(", ")) == ["Gia G", "Hal H", "Nia N"])
+    split("Veterans", "Rae R"); check("holds: a spot from the editor with one player left has her name alone", said("Sue S") == [] and not said("Veterans")); give("Rae R"); check("holds: and its players when she's back", said("Veterans") == ["Rae R, Sue S"])
+    close(); saved = spots(); check("holds: nothing is saved for it", {k for s in saved for k in s} <= {"name", "color", "custom", "base", "players", "state", "price", "at", "note", "from", "into", "picked", "whole"})
+    code = pg.evaluate("Runs.exportCode()"); pg.evaluate("localStorage.removeItem('cl:runs')"); pg.reload(); pg.wait_for_selector("#bnew"); pg.evaluate("(c) => Runs.importCode(c)", code); pg.wait_for_selector("#rfinish"); check(f"holds: an export code carries it ({said('Mix')})", said("Mix") == ["Gotham FC, Dee D, Joy J"])
+    # Sold, pending, unsold and the record, here and in streamer mode.
+    row = "#rsold li"; pg.locator(f'[data-rpick="{at("Mix")}"]').check(); sale(pg, "300"); check(f"holds: in Sold ({said('Mix', row)})", said("Mix", row) == ["Gotham FC, Dee D, Joy J"] and pg.locator("#rsold .rrow").get_attribute("aria-label") is None)
+    pg.click("#rsold .rrow"); pg.locator("#rpend").check(); pg.click("#rdone"); check("holds: in Pending", said("Mix", row) == ["Gotham FC, Dee D, Joy J"] and pg.locator("#rsold h2.wait + ul .rholds").count() == 1)
+    pg.locator(f'[data-rpick="{at("Every")}"]').check(); pg.click("#rrem"); pg.locator("#rmore[aria-expanded=true]").count() or pg.click("#rmore"); check("holds: among the unsold", len(said("Every", row)) == 1)
+    pg.click("#stream"); check("holds: streamer mode has it, for sale and sold, and not the unsold", said("Mix", row) == ["Gotham FC, Dee D, Joy J"] and said("Veterans") == ["Rae R, Sue S"] and not any("Hal H" in x for x in pg.locator(".rholds").all_text_contents()) and "Chicago" not in pg.inner_text("main")); pg.click("#stream")
+    # Two spots that one order sold: each keeps its name, with the line for the one that needs it.
+    pg.evaluate("([a, b]) => { const r = Runs.active(); Runs.sellAt(r, [a, b], 200, 1.7e12); Runs.commit(r); }", [at("Veterans"), at("Utah Royals")]); many = pg.locator("#rsold .rrow.many span").evaluate("x => [...x.children].map((y) => y.textContent)"); check(f"holds: spots sold together keep their names ({many})", many[:3] == (["Utah Royals", "Veterans", "Rae R, Sue S"] if many[0] == "Utah Royals" else ["Veterans", "Rae R, Sue S"] + many[2:3]) and "Utah Royals" in many)
+    pg.click("#rfinish"); pg.click("#rfinishyes"); rec = ".rspots tbody tr"; check("holds: on the record, sold and unsold", said("Mix", rec) == ["Gotham FC, Dee D, Joy J"] and said("Veterans", rec) == ["Rae R, Sue S"] and len(said("Every", rec)) == 1 and pg.locator(".rspots .rholds").count() == 4)
+    for w in (390, 320): pg.set_viewport_size({"width": w, "height": 900}); pg.wait_for_timeout(60); check(f"holds: on the record at {w}px it's under the figures, across the page", pg.evaluate("() => { const d = document.querySelector('.rspots').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.rspots .rholds')].every((x) => { const r = x.getBoundingClientRect(); return Math.abs(r.width - d.width) < 2 && [...x.closest('tr').querySelectorAll('td')].every((y) => { const t = document.createRange(); t.selectNodeContents(y); return t.getBoundingClientRect().bottom <= r.top + 1; }); }); }"))
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    pg.emulate_media(media="print"); check("holds: and printed", pg.locator(".rspots .rholds").first.is_visible()); pg.emulate_media(media="screen")
+    pg.click("#stream"); check("holds: the streamer's record has the sold ones", said("Mix", ".rspots tr") == ["Gotham FC, Dee D, Joy J"] and pg.locator(".rdoc .rholds").count() == 2); pg.context.close()
+    # A player break.
+    names = ["Ann A", "Bea B", "Cat C", "Dee D", "Eve E", "Fay F", "Gia G", "Hal H"]; pg = opened([spot(n, 90 - 5 * k, n) for k, n in enumerate(names)] + [spot("Low", 30, "Ida I", "Joy J", custom=True)], "player")
+    check("holds: in a player break, the spot from the editor alone", pg.locator("#list .rholds").count() == 1 and said("Low") == ["Ida I, Joy J"]); make("Trio", "Cat C", "Ann A", "Bea B"); check(f"holds: its players ({said('Trio')})", said("Trio") == ["Ann A, Bea B, Cat C"])
+    split("Trio", "Ann A"); check(f"holds: one split from it has left ({said('Trio')})", said("Trio") == ["Bea B, Cat C"]); make("Seven", "Dee D", "Eve E", "Fay F", "Gia G", "Trio", "Hal H"); check(f"holds: seven ({said('Seven')})", said("Seven") == ["Bea B, Cat C, Dee D, Eve E, Fay F, Gia G +1"])
+    for w in (1280, 900, 390, 320): pg.set_viewport_size({"width": w, "height": 900}); pg.wait_for_timeout(60); check(f"holds: fits at {w}px", pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.rholds')].every((x) => x.offsetParent && x.scrollWidth <= x.clientWidth + 1)"))
+    pg.context.close()
 
 
 def test_sell(browser, base):
@@ -2011,7 +2082,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_listings, test_ignored, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_for_sale, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_sheet, test_edit_sheet, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_listings, test_ignored, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_holds, test_for_sale, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_sheet, test_edit_sheet, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
