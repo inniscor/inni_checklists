@@ -702,7 +702,7 @@
   //   Bundle            (two or more spots or players selected) puts every player selected in one named spot
   //   Add to…           moves the players selected to a custom spot chosen from a list; with one custom spot selected too,
   //                     the button is "Add to" its name, and they go there (#210)
-  //   Split             (team breaks) gives every player selected a spot of her own, named after her; one player's can be given another name
+  //   Split             (team breaks) gives every player selected a spot of her own, named after her. Rename changes it afterwards
   //   Return            sends players back to their default spots. In a player break those are their own, so it says Split
   //   Rename, Delete    a custom spot; deleting it sends all its players back
   //   Bundle under…     (player breaks, with nothing selected) puts the players under an amount in their teams' Others
@@ -867,8 +867,9 @@
     clearSel(); S.open = new Set(); S.q = ''; $('#q').value = '';
     names.forEach((p) => freeName(p));
     if (names.length) Breaks.addSpots(names.map((p) => ({ name: p, players: [p] }))); else render();
-    showSpot(names[0] || customWith(all[0]).name);
-    toast(`${all.length} spots`);
+    const first = names[0] || customWith(all[0]).name;
+    showSpot(first);
+    toast(all.length === 1 ? `${first} · 1 player` : `${all.length} spots`);
   }
   // Low-cost players grouped by team (owner, Dec 23): each one whose own spot costs less than the amount goes to her
   // team's Others, "Washington Spirit - Others". A team with only one keeps her as she is. Others spots made before,
@@ -951,9 +952,9 @@
     const wait = viewState() !== 'ok';
     // A spot being named stays while a set arrives, without its cost.
     if (wait && S.naming && $('#ename')) { const c = $('#esel .ewhat small'); if (c) c.textContent = ''; S.barHtml = null; return; }
-    // Bundle is for two or more spots or players, and a team break's one player has Split in its place. With one custom spot
+    // Bundle is for two or more spots or players, and a team break's one player has Split (solo) in its place. With one custom spot
     // among them, they're added to it. A spot being named goes back to the actions when a change to the boxes leaves too few.
-    const to = n ? addTargets() : [], here = to.length && [...spots].some(customOf), many = !here && (n > 1 || Breaks.type() === 'team' && players.size === 1);
+    const to = n ? addTargets() : [], here = to.length && [...spots].some(customOf), many = !here && n > 1, solo = n === 1 && players.size === 1 && Breaks.type() === 'team';
     if (!wait && S.naming === 'new' && !many) S.naming = null;
     let h;
     if (wait) h = '<span class="ewhat"></span>';
@@ -978,8 +979,9 @@
         const inCustom = !spots.size && [...players].every(customWith);
         if (here) h += `<button class="ego eaddto" data-addto="${esc(to[0].id)}" title="Add to ${esc(to[0].name)}">Add to ${esc(to[0].name)}</button>`;
         if (inCustom) h += '<button class="ego" id="eremove">' + (Breaks.type() === 'player' ? 'Split' : 'Return') + '</button>';
-        if (many) h += `<button${inCustom ? '' : ' class="ego"'} id="eadd">${n === 1 ? 'Split' : 'Bundle'}</button>`;
-        if (to.length && !here) h += `<span class="eaddw"><button${many || inCustom ? '' : ' class="ego"'} id="emore" aria-label="Add to…" aria-expanded="${S.adding}" aria-controls="eaddlist">Add to…${CARET}</button>${S.adding ? `<ul class="enamelist eaddlist" id="eaddlist" aria-label="Add to">${to.map((c) => `<li><button data-addto="${esc(c.id)}">${GroupView.dot(colorOf(c.name))(12)}<b>${esc(c.name)}</b><small>${c.players.length} player${c.players.length === 1 ? '' : 's'}</small></button></li>`).join('')}</ul>` : ''}</span>`;
+        if (many) h += `<button${inCustom ? '' : ' class="ego"'} id="eadd">Bundle</button>`;
+        if (solo) h += `<button${inCustom ? '' : ' class="ego"'} id="eeach">Split</button>`;
+        if (to.length && !here) h += `<span class="eaddw"><button${many || solo || inCustom ? '' : ' class="ego"'} id="emore" aria-label="Add to…" aria-expanded="${S.adding}" aria-controls="eaddlist">Add to…${CARET}</button>${S.adding ? `<ul class="enamelist eaddlist" id="eaddlist" aria-label="Add to">${to.map((c) => `<li><button data-addto="${esc(c.id)}">${GroupView.dot(colorOf(c.name))(12)}<b>${esc(c.name)}</b><small>${c.players.length} player${c.players.length === 1 ? '' : 's'}</small></button></li>`).join('')}</ul>` : ''}</span>`;
         if (Breaks.type() === 'team' && !spots.size && players.size > 1) h += '<button id="eeach">Split</button>';
         h += take;
       }
