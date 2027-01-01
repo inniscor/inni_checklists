@@ -285,7 +285,7 @@
 
   // ---------- what's selected and asked ----------
   // row: the sold or unsold spot opened in the side list.
-  // asking: 'finish' or 'delete', a question in the bar above. more: the unsold and removed spots are listed.
+  // asking: 'finish' or 'delete', a question in the bar above. more: the unsold and removed spots, and the ignored orders, are listed.
   // naming: a bundle is being named. free: the sale being entered has no fees. of: the spots its price was typed for.
   // selling: Sell was pressed, and the price is asked for. pressed: where the last click was: 'sell', or else 'bar' or 'list'.
   // who: the players ticked in an opened spot, as 'spot:player'. Ticking one lets go of the spots selected, and the reverse.
@@ -381,8 +381,9 @@
     const el = document.activeElement, at = el && el.closest('.redit') && el.id && /^(INPUT|TEXTAREA)$/.test(el.tagName) && el.type !== 'checkbox' ? [el.id, el.value, el.selectionStart, el.selectionEnd] : null;
     // The unsold and removed spots are a line under the sold ones, which opens to list them under the record's headings.
     // Those removed in edit mode are names alone: the others took on their targets before the sale.
-    const kept = inState('kept'), gone = inState('spread'), names = outOf(r), off = kept.length + gone.length + names.length, more = ui.more, said = off ? `${off} removed` : '';
-    const offHtml = () => (kept.length ? `<h3>Unsold</h3>${group(kept)}` : '') + (gone.length + names.length ? `<h3>Removed</h3>${group(gone)}${names.length ? `<ul class="rgone">${names.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}` : '');
+    // Whatnot orders that are ignored are counted apart, and come after them (lib/whatnot.js).
+    const kept = inState('kept'), gone = inState('spread'), names = outOf(r), off = kept.length + gone.length + names.length, more = ui.more, orders = window.Whatnot ? Whatnot.ignored(r) : { count: 0, html: '' }, said = [off && `${off} removed`, orders.count && `${orders.count} ignored`].filter(Boolean).join(' · ');
+    const offHtml = () => (kept.length ? `<h3>Unsold</h3>${group(kept)}` : '') + (gone.length + names.length ? `<h3>Removed</h3>${group(gone)}${names.length ? `<ul class="rgone">${names.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}` : '') + orders.html;
     const paidN = t.sold - t.waiting;
     $('#rsold').innerHTML = live() ? `<h2>Sold <small>${plural(t.sold, 'spot')}</small></h2>${group(sold)}` : `${t.waiting ? `<h2 class="wait">Pending <small>${plural(t.waiting, 'spot')}</small><b>${usd(t.pending)}</b></h2>${group(waiting)}` : ''}<h2>Sold <small>${plural(paidN, 'spot')}</small><b>${usd(t.received)}</b></h2>${group(paidFor)}${said ? `<button class="rmore" id="rmore" aria-expanded="${more}"><span>${said}</span><span class="chev">${CHEV}</span></button>${more ? offHtml() : ''}` : ''}`;
     const back = at && ui.row != null && $('#' + at[0]);
