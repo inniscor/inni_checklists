@@ -4,6 +4,8 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+- **Product is in the filters** on the Checklist and 1/1s (#257): one choice, first in the rail, with the number of cards or 1/1s in each. On a phone it's first in the Filters sheet, and the chosen product shows as the first chip beside Filters. In Rankings its buttons sit above the search. The search is right above the list on every tab.
+- **Chips on a phone** are 44px tall and follow the Filters or View button on the same row.
 - **Index,** at the end of the menu under the set's name, opens the list of every set.
 - **Relics** is the name for memorabilia cards everywhere: the filters, Sort by, Rankings, the icons under ? and the CSV's Types.
 - **Shorter wording** from the shared files: Value in Rankings and Sort by, one list of icons under ?, player names alone in the search suggestions, and Cancel when a watchlist is about to be deleted.

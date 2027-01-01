@@ -67,6 +67,8 @@ ALL_SETS = "Index" if "label: 'Index'" in WIDGET.read_text() else "All checklist
 _view = next((d / "view.js" for d in PARTS.values() if (d / "view.js").is_file()), WIDGET.parent / "lib" / "view.js")
 VALUE = "Value" if "'Value']" in (_view.read_text() if _view.is_file() else "") else "Value %"  # as Sort by names it
 RELICS = "Relics" if VALUE == "Value" else "Memorabilia"  # renamed with it
+RAIL_PRODUCT = "Breakdown.productSection(" in WIDGET.read_text()  # after v22: the Checklist's and 1/1s' product choice is in the filters
+PRODUCTS, PRODUCT_ON = ("#rail", "aria-checked") if RAIL_PRODUCT else ("#prodrow", "aria-pressed")
 PLUGIN_TAG = '<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>'
 TMP = Path(tempfile.mkdtemp(prefix="widget-test-"))
 
@@ -260,11 +262,11 @@ def test_dashboard(browser):
     # What carries across the tabs, with no page load: the product, the search and the pinned players. Team doesn't.
     pg.fill("#q", "temwa"); pg.press("#q", "ArrowDown"); pg.press("#q", "Enter"); pg.evaluate("() => { window.__same = 1; }")
     pg.click("#tab-checklist")
-    check("tabs: the product and the pinned player carry to the Checklist", pg.is_visible('#chips [data-player="Temwa Chawinga"]') and pg.get_attribute('#prodrow [data-prodpick="2"]', "aria-pressed") == "true" and pg.is_visible("#prodrow") and pg.query_selector('#rail [data-f="product"]') is None)
+    check("tabs: the product and the pinned player carry to the Checklist", pg.is_visible('#chips [data-player="Temwa Chawinga"]') and pg.get_attribute(f'{PRODUCTS} [data-prodpick="2"]', PRODUCT_ON) == "true" and pg.is_visible(f'{PRODUCTS} [data-prodpick="2"]') and pg.is_visible("#prodrow") != RAIL_PRODUCT)
     pg.click("#tab-ones"); live, all_ = (int(x) for x in re.match(r"(\d+) of (\d+) live", pg.inner_text("#count")).groups())
     check(f"tabs: 1/1s are counted live, there and in the headings ({live} of {all_})", 0 < live <= all_ and all(x.endswith(" live") for x in pg.evaluate("() => [...document.querySelectorAll('#list .gcount')].map((x) => x.textContent)")))
-    check("tabs: one product at a time, and the 1/1s tab has the same choice", (pg.click("#tab-ones"), pg.click('#prodrow [data-prodpick="1"]'))[1] is None and pg.evaluate("() => [...document.querySelectorAll('#prodrow [aria-pressed=\"true\"]')].map((b) => b.dataset.prodpick)") == ["1"])
-    pg.click('#prodrow [data-prodpick="2"]')
+    check("tabs: one product at a time, and the 1/1s tab has the same choice", (pg.click("#tab-ones"), pg.click(f'{PRODUCTS} [data-prodpick="1"]'))[1] is None and pg.evaluate("([at, on]) => [...document.querySelectorAll(`${at} [data-prodpick][${on}=\"true\"]`)].map((b) => b.dataset.prodpick)", [PRODUCTS, PRODUCT_ON]) == ["1"])
+    pg.click(f'{PRODUCTS} [data-prodpick="2"]')
     pg.click("#tab-ones"); pg.click("#tab-breakdown")
     check("tabs: and back, on the same page", pg.evaluate("() => window.__same") == 1 and [r["name"] for r in dash_rows(pg)] == ["Kansas City Current"] and pg.get_attribute('#prodrow [data-prodpick="2"]', "aria-pressed") == "true")
     pg.click("#clear"); check("tabs: Clear all on the Breakdown leaves the product", len(dash_rows(pg)) == 3)
@@ -729,6 +731,61 @@ def test_remaining(browser):
     pg.click("#list .ghead >> nth=0")
     check("editors: the status menus stay", pg.query_selector("#list button.stat .car") is not None)
     pg.close()
+
+
+def products_demo():
+    """fotl_demo with four products, one with a long name. Base is in all of them, the autographs in the long one only."""
+    d = fotl_demo()
+    d["Products"] = {"id": [1, 2, 3, 4], "Product": ["Hobby", "Prizm Black Hobby First Off The Line", "Blaster", "International Hobby"], "Box_Price": [150, 350, 40, 120]}
+    d["Parallels"]["ParallelProducts_Product"] = [["L", 1, 2, 3, 4] if s == 1 else ["L", 2] if s == 3 else ["L", 1, 4] for s in d["Parallels"]["Subset"]]
+    return d
+
+
+def test_product_choice(browser):
+    """After v22 (#257): the product is a single choice, first in the filters on the Checklist and 1/1s and above the search in Rankings."""
+    if not RAIL_PRODUCT:
+        return
+    names = ["All products", "Hobby", "Prizm Black Hobby First Off The Line", "Blaster", "International Hobby"]
+    radios = lambda pg, at: pg.evaluate("(at) => [...document.querySelectorAll(`${at} [role=radio]`)].map((b) => [b.querySelector('.rl').textContent, b.getAttribute('aria-checked'), b.tabIndex, +b.querySelector('.rn').textContent])", at)
+    top = lambda pg, sel: pg.query_selector(sel).bounding_box()["y"]
+    focus = lambda pg: pg.evaluate("() => [document.activeElement.closest('#rail, #filters')?.id, document.activeElement.dataset.prodpick]")
+    chosen = lambda pg, at="#rail": [r[0] for r in radios(pg, at) if r[1] == "true"]
+    shown = lambda pg: int(re.search(r"(\d+) (?:cards?|live)", pg.inner_text("#count"))[1])
+    for tab in ("checklist", "ones"):
+        pg = demo_page(browser, tab, by="team", w=1280, demo=products_demo()); got = radios(pg, "#rail")
+        check(f"product, {tab}: first in the rail, one choice by full name, All products chosen ({got})", [r[0] for r in got] == names and [r[1:3] for r in got] == [["true", 0]] + [["false", -1]] * 4
+              and pg.evaluate("() => document.querySelector('#rail .rsec [role=radiogroup]').getAttribute('aria-labelledby') === document.querySelector('#rail h2').id && document.querySelector('#rail h2').textContent === 'Product'"))
+        check(f"product, {tab}: nothing but the search stands above the count", pg.is_hidden("#prodrow") and pg.is_hidden("#prodbtn") and top(pg, "#summary") - top(pg, "#q") < 80)
+        check(f"product, {tab}: a long name wraps inside the rail", pg.evaluate("() => { const r = document.querySelector('#rail').getBoundingClientRect(), b = document.querySelector('#rail [data-prodpick=\"2\"]'); return b.offsetHeight > 35 && b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= r.right + 1; }"))
+        ns = []
+        for i in range(5):
+            pg.click(f"#rail [role=radio] >> nth={i}"); ns.append(shown(pg) if tab == "checklist" else int(re.search(r"of (\d+)", pg.inner_text("#count"))[1]))
+        check(f"product, {tab}: the number beside each is what choosing it lists ({ns})", ns == [r[3] for r in got] and len(set(ns)) > 1)
+        pg.click('#rail [data-prodpick=""]'); pg.keyboard.press("ArrowDown"); a = chosen(pg), focus(pg); pg.keyboard.press("ArrowUp"); pg.keyboard.press("ArrowLeft"); b = chosen(pg), focus(pg); pg.keyboard.press("ArrowRight")
+        check(f"product, {tab}: arrow keys choose, round the ends, and keep the focus ({a}, {b})", a == (["Hobby"], ["rail", "1"]) and b == (["International Hobby"], ["rail", "4"]) and chosen(pg) == ["All products"])
+        pg.keyboard.press("Tab"); check(f"product, {tab}: Tab leaves the group for the next filter", pg.evaluate("() => !!document.activeElement.dataset.f"))
+        pg.click('#rail [data-prodpick="3"]'); check(f"product, {tab}: alone it offers no Clear all", pg.is_hidden("#clear") and not pg.is_visible(".prodchip"))
+        pg.click("#rail [data-f=team] >> nth=0"); pg.click("#clear"); check(f"product, {tab}: Clear all leaves it", chosen(pg) == ["Blaster"] and pg.query_selector('#rail [data-f][aria-checked="true"]') is None)
+        pg.click("#tab-breakdown"); check(f"product, {tab}: in Rankings its buttons are above the search, before it for the keyboard", pg.get_attribute('#prodrow [data-prodpick="3"]', "aria-pressed") == "true" and top(pg, "#prodrow") + 32 <= top(pg, "#q")
+              and pg.evaluate("() => !!(document.querySelector('#prodrow').compareDocumentPosition(document.querySelector('#q')) & 4)"))
+        pg.set_viewport_size({"width": 1280, "height": 420}); pg.evaluate("() => scrollTo(0, 320)"); pg.wait_for_timeout(150)
+        check(f"product, {tab}: the search still sticks there, without the buttons", abs(top(pg, "#toolbar")) < 1 and top(pg, "#prodrow") < -30 and pg.evaluate("() => document.querySelector('#toolbar').classList.contains('stuck')"))
+        pg.go_back(); pg.wait_for_timeout(200); check(f"product, {tab}: Back keeps it", chosen(pg) == ["Blaster"] and pg.is_hidden("#prodrow")); pg.close()
+
+        for w in (820, 390, 320):
+            pg = demo_page(browser, tab, by="team", w=w, demo=products_demo()); pg.focus("#fbtn"); pg.keyboard.press("Enter")
+            check(f"product, {tab} at {w}px: first in the Filters sheet, with the focus on the choice", pg.is_hidden("#prodbtn") and pg.is_hidden("#prodrow") and pg.inner_text("#filters h2 >> nth=0").upper() == "PRODUCT" and focus(pg) == ["filters", ""])
+            pg.keyboard.press("Shift+Tab"); last = pg.evaluate("() => 'fdone' in document.activeElement.dataset"); pg.keyboard.press("Tab"); check(f"product, {tab} at {w}px: the focus stays in the sheet", last and focus(pg) == ["filters", ""])
+            pg.keyboard.press("ArrowDown"); pg.keyboard.press("ArrowDown"); check(f"product, {tab} at {w}px: the arrow keys choose there too", chosen(pg, "#filters") == [names[2]] and focus(pg) == ["filters", "2"])
+            pg.click("#filters [data-f=team] >> nth=0"); pg.click("#filters [data-rclear]"); check(f"product, {tab} at {w}px: Clear all in the sheet leaves it", chosen(pg, "#filters") == [names[2]])
+            pg.click("#filters [data-f=team] >> nth=0"); pg.click("#filters [data-fdone]"); chips = pg.evaluate("() => [...document.querySelectorAll('#chips .chip')].map((c) => [c.textContent, c.getAttribute('aria-label')])")
+            check(f"product, {tab} at {w}px: with the sheet closed it's the first chip, named ({chips})", chips[0] == [f"Product: {names[2]}", f"Remove Product: {names[2]}"] and len(chips) == 2 and pg.inner_text("#fcount").strip() == "1")
+            check(f"product, {tab} at {w}px: the chips fit and are 44px tall", pg.evaluate("() => document.documentElement.scrollWidth") == w and pg.evaluate("() => [...document.querySelectorAll('#activebar button')].filter((b) => b.offsetParent).every((b) => b.offsetHeight >= 44)"))
+            pg.click("#clear"); check(f"product, {tab} at {w}px: Clear all leaves its chip", pg.is_visible(".prodchip") and len(pg.query_selector_all("#chips .chip")) == 1 and pg.is_hidden("#clear"))
+            pg.click(".prodchip"); check(f"product, {tab} at {w}px: its chip goes back to all products", pg.query_selector(".prodchip") is None and chosen(pg) == ["All products"] and pg.evaluate("() => document.activeElement.id") == "fbtn"); pg.close()
+    for w in (1280, 390):
+        pg = demo_page(browser, "checklist", by="team", w=w); n = len(pg.query_selector_all("#rail [role=radio]")); pg.click("#tab-breakdown")
+        check(f"product: with one in the set, nothing is shown at {w}px", n == 0 and pg.is_hidden("#prodrow") and pg.is_hidden("#prodbtn")); pg.close()
 
 
 def test_row_and_sheet(browser):
@@ -1414,8 +1471,8 @@ def test_quick_filter(browser):
     pg.click(f'[data-gvfig="{k}"]'); check("filter: pressing it again shows every card", ids() == all_)
     pg.click(f'[data-gvfig="{k}"]'); pg.click("#gvback"); pg.click('.tpanel .gstripe'); check("filter: a list opened again starts with none", ids() == all_)
     pg.close()
-    pg = demo_page(browser, "checklist", by="team", w=390, demo=fotl_demo())
-    check("product: on a phone it's one button beside Filters", pg.is_visible("#prodbtn") and pg.is_hidden("#prodrow") and pg.inner_text("#prodbtn").strip() == "All products" and abs(pg.query_selector("#prodbtn").bounding_box()["y"] - pg.query_selector("#fbtn").bounding_box()["y"]) < 1)
+    pg = dash_page(browser, w=390, demo=fotl_demo()) if RAIL_PRODUCT else demo_page(browser, "checklist", by="team", w=390, demo=fotl_demo())
+    check("product: on a phone it's one button beside Filters, or View in Rankings", pg.is_visible("#prodbtn") and pg.is_hidden("#prodrow") and pg.inner_text("#prodbtn").strip() == "All products" and abs(pg.query_selector("#prodbtn").bounding_box()["y"] - pg.query_selector("#viewsheet" if RAIL_PRODUCT else "#fbtn").bounding_box()["y"]) < 1)
     pg.click("#prodbtn"); check("product: it opens a sheet of them, one chosen", pg.is_visible(".sheet.prodmenu") and pg.evaluate("() => [...document.querySelectorAll('.prodmenu .mi')].map((b) => [b.textContent.trim(), b.getAttribute('aria-checked')])") == [["All products", "true"], ["Hobby", "false"], ["Hobby FOTL", "false"]])
     pg.click('.prodmenu [data-prodpick="2"]'); check("product: a choice closes it, back on the button", pg.query_selector(".prodmenu") is None and pg.inner_text("#prodbtn").strip() == "Hobby FOTL" and pg.evaluate("() => document.activeElement.id") == "prodbtn")
     pg.click("#tab-breakdown"); check("product: the Breakdown has it beside View", pg.inner_text("#prodbtn").strip() == "Hobby FOTL" and pg.is_visible("#viewsheet") and len(pg.query_selector_all("#list .tcard")) == 3)
@@ -1987,6 +2044,7 @@ def main():
         ("shared view", test_shared_view, ()),
         ("quick wins", test_quick_wins, ()),
         ("remaining review fixes", test_remaining, ()),
+        ("product choice", test_product_choice, ()),
         ("row style and View sheet", test_row_and_sheet, ()),
         ("card sequence", test_sequence, ()),
         ("1/1 bonus", test_one_of_one_bonus, ()),
