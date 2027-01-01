@@ -8,8 +8,10 @@
 // asking price (20% over, fixed) and a note, and is one of:
 //   open    for sale
 //   sold    for a price, the asking price unless changed; free: a sale with no fees, such as one made by hand
-//           bundle: an id that the spots sold together for one price share. They're one entry in the sold list, and undone together
+//           bundle: an id that the spots one Whatnot order sold share. They're one entry in the sold list, and undone together
 //           pending: the payment is still to come. It's sold in every other way
+//   part    in a bundle: into is the number of the spot made of it and others. It counts for nothing until that spot is taken
+//           apart, and keeps its number, so what refers to it still does. picked: a player's, who left her spot to be in it
 //   kept    taken off the sale: unsold, as one still open when the break finishes is
 //   spread  only in runs from before v7: removed, its target spread over the spots that were open at the time
 // Those spreads are kept as a list of moves replayed from the starting targets, so they can be undone and the targets still
@@ -29,7 +31,7 @@
 // sync: the Whatnot show whose sales come into this run, and its orders (lib/whatnot.js).
 //
 // breakdown.html draws a run on the Break tab in place of the break:
-//   Runs.mount({ doc, toast, changed })      doc(): this doc's id; changed(): redraw everything
+//   Runs.mount({ doc, toast, changed, mix }) doc(): this doc's id; changed(): redraw everything; mix([hex]): the color between some
 //   Runs.active() → the run shown, or null;  Runs.pick(id|null);  Runs.start({ name, breakId, type, set, boxes, products, spots, plan, out })
 //   Runs.list() → [{ id, breakId, name, label, small, money, current }]   money: { said, collected, pending, got, wait, even, goal },
 //     its sales on the bar: what it says in words, the sales paid for and pending in dollars ('' with none pending), and how wide
@@ -68,8 +70,10 @@
     const spots = (Array.isArray(r && r.spots) ? r.spots : []).map((s) => ({
       name: text(s && s.name, 80) || 'Spot', color: /^#[0-9a-f]{6}$/i.test(s && s.color) ? s.color : '#D6D2C9', custom: !!(s && s.custom), base: Math.round(amount(s && s.base)),
       players: (Array.isArray(s && s.players) ? s.players : []).filter(Array.isArray).map((p) => [text(p[0], 80), Math.round(amount(p[1]))]),
-      state: ['sold', 'kept', 'spread'].includes(s && s.state) ? s.state : 'open', price: amount(s && s.price), at: Number(s && s.at) || 0, note: text(s && s.note, 500), ...(s && s.free && s.state === 'sold' ? { free: true } : {}), ...(s && s.pending && s.state === 'sold' ? { pending: true } : {}) }));
+      state: ['sold', 'kept', 'spread', 'part'].includes(s && s.state) ? s.state : 'open', price: amount(s && s.price), at: Number(s && s.at) || 0, note: text(s && s.note, 500), ...(s && s.free && s.state === 'sold' ? { free: true } : {}), ...(s && s.pending && s.state === 'sold' ? { pending: true } : {}) }));
     const ok = (i) => Number.isInteger(i) && i >= 0 && i < spots.length;
+    // A bundle comes after what's in it. A part without one is for sale.
+    spots.forEach((s, i) => { if (s.state !== 'part') return; const x = r.spots[i]; if (ok(x.into) && x.into > i) { s.into = x.into; if (x.picked) s.picked = true; } else s.state = 'open'; });
     const moves = (Array.isArray(r && r.moves) ? r.moves : []).map((m) => ({ from: m && m.from, to: (Array.isArray(m && m.to) ? m.to : []).filter((i) => ok(i) && i !== m.from) }))
       .filter((m, i, all) => ok(m.from) && m.to.length && spots[m.from].state === 'spread' && all.findIndex((x) => x.from === m.from) === i);
     // A removed spot with nowhere recorded for its cost would lose it: it counts as unsold.
@@ -135,15 +139,19 @@
     for (const m of moves) { const add = split(c[m.from], m.to.map((i) => c[i])); m.to.forEach((i, k) => { c[i] += add[k]; }); }
     return c;
   }
-  // A spot taken out of another comes right after it.
-  const placed = (r) => { const at = (i) => r.spots[i].from ?? i; return r.spots.map((_, i) => i).sort((a, b) => at(a) - at(b) || (r.spots[a].from != null) - (r.spots[b].from != null) || a - b); };
+  // The spots in a bundle, by number.
+  const partsOf = (r, i) => r.spots.map((_, k) => k).filter((k) => r.spots[k].state === 'part' && r.spots[k].into === i);
+  // A spot taken out of another comes right after it, and a bundle where the first of its spots was.
+  const placed = (r) => { const at = (i) => r.spots[i].from != null ? at(r.spots[i].from) : Math.min(i, ...partsOf(r, i).map(at)); return r.spots.map((_, i) => i).sort((a, b) => at(a) - at(b) || (r.spots[a].from != null) - (r.spots[b].from != null) || a - b); };
   const openOf = (r) => placed(r).filter((i) => r.spots[i].state === 'open');
+  // The break's total. A bundle's parts are in the bundle.
+  const priceOf = (r) => r.spots.reduce((a, s) => a + (s.state === 'part' ? 0 : s.base), 0), counts = (s) => s.state !== 'spread' && s.state !== 'part';
   // Break even: what the spots have to sell for to pay the costs and the fees.
   const spentOf = (p) => p.boxes + p.other, evenOf = (p) => spentOf(p) / (1 - p.fee / 100);
   // What a part of the target cost, and what it breaks even at.
   const part = (r, target, f) => r.plan ? target * f(r.plan) / (evenOf(r.plan) + r.plan.goal / (1 - r.plan.fee / 100)) : target;
   // What each spot cost: the break's costs split by the targets, adding up to them. A spread spot's went to the others.
-  function paidOf(r, c = costsOf(r)) { return split(r.plan ? spentOf(r.plan) : r.spots.reduce((a, s) => a + s.base, 0), r.spots.map((s, i) => s.state === 'spread' ? 0 : c[i])); }
+  function paidOf(r, c = costsOf(r)) { return split(r.plan ? spentOf(r.plan) : priceOf(r), r.spots.map((s, i) => counts(s) ? c[i] : 0)); }
   const feeOf = (r, s) => r.plan && !s.free ? Math.round(s.price * r.plan.fee) / 100 : 0;
   // What a sold spot had to bring in: its target, or that without the fees for a sale with none. Whole dollars.
   const goalOf = (r, s, target) => s.free && r.plan ? Math.round(target * (1 - r.plan.fee / 100)) : target;
@@ -153,9 +161,9 @@
   // spots and the others cost.
   function totals(r) {
     const c = costsOf(r), paid = paidOf(r, c), sum = (st, f) => r.spots.reduce((a, s, i) => a + (s.state === st ? f(s, i) : 0), 0);
-    const price = r.spots.reduce((a, s) => a + s.base, 0), collected = sum('sold', (s) => s.price), long = (s) => s.free && r.plan ? s.price / (1 - r.plan.fee / 100) : s.price;
+    const price = priceOf(r), collected = sum('sold', (s) => s.price), long = (s) => s.free && r.plan ? s.price / (1 - r.plan.fee / 100) : s.price;
     return { price, even: r.plan && r.plan.goal ? evenOf(r.plan) : null, collected, received: sum('sold', (s) => s.pending ? 0 : s.price), fill: sum('sold', long), got: sum('sold', (s) => s.pending ? 0 : long(s)), wait: sum('sold', (s) => s.pending ? long(s) : 0), pending: sum('sold', (s) => s.pending ? s.price : 0), waiting: r.spots.filter((s) => s.pending).length, over: collected - sum('sold', (s, i) => goalOf(r, s, c[i])), fees: sum('sold', (s) => feeOf(r, s)), spent: sum('sold', (s, i) => paid[i]), unsold: sum('open', (s, i) => paid[i]) + sum('kept', (s, i) => paid[i]),
-      sold: r.spots.filter((s) => s.state === 'sold').length, open: openOf(r).length, of: r.spots.filter((s) => s.state !== 'spread').length };
+      sold: r.spots.filter((s) => s.state === 'sold').length, open: openOf(r).length, of: r.spots.filter(counts).length };
   }
   // "$43 under", "$4 over" or "On target".
   const gap = (x) => Math.abs(x) < 0.005 ? 'On target' : `${usd(Math.abs(x))} ${x < 0 ? 'under' : 'over'}`;
@@ -168,12 +176,12 @@
   const pick = (id) => { if (own().current === id) return; own().current = id; clearSel(); commit(); };
   // One price for some spots, shared between them by their asking prices.
   const shareOut = (r, idx, total) => { const c = costsOf(r); return split(total, idx.map((i) => ask(c[i]))); };
-  // The spots sold together with this one, itself included.
+  // The spots one order sold with this one, itself included.
   const bundleOf = (r, i) => r.spots[i].bundle ? r.spots.map((_, k) => k).filter((k) => r.spots[k].bundle === r.spots[i].bundle) : [i];
-  // A bundle's note is kept on its first spot.
+  // Their note is kept on the first.
   function bundle(r, idx) { const id = newId(), [first, ...rest] = [...idx].sort((a, b) => a - b), notes = [first, ...rest].map((i) => r.spots[i].note).filter(Boolean); for (const i of idx) r.spots[i].bundle = id; for (const i of rest) r.spots[i].note = ''; r.spots[first].note = notes.join(' · ').slice(0, 500); }
   function sell(r, idx, total, free) { const p = shareOut(r, idx, total); const at = Date.now(); idx.forEach((i, k) => { Object.assign(r.spots[i], { state: 'sold', price: p[k], at }); if (free) r.spots[i].free = true; }); }
-  // For one Whatnot order: several spots are a bundle.
+  // For one Whatnot order. The spots it sold are one entry, and are apart again when it's undone.
   function sellAt(r, idx, price, at) { sell(r, idx, amount(price)); for (const i of idx) r.spots[i].at = at; if (idx.length > 1) bundle(r, idx); }
   // Take spots off the sale, as unsold.
   function removeSpots(r, idx) { for (const i of idx) r.spots[i].state = 'kept'; }
@@ -200,6 +208,24 @@
     }
     return got;
   }
+  const notesOf = (l) => l.map((s) => s.note).filter(Boolean).join(' · ').slice(0, 500);
+  // Spots for sale become one, with their players, targets and notes. They stay in the run as its parts. Returns its number.
+  function join(r, idx, name) {
+    const l = [...idx].sort((a, b) => a - b), of = l.map((i) => r.spots[i]), j = r.spots.length;
+    r.spots.push({ name, color: host.mix([...new Set(of.map((s) => s.color))]), custom: true, base: of.reduce((a, s) => a + s.base, 0), players: of.flatMap((s) => s.players.map((p) => [...p])).sort((a, b) => b[1] - a[1]),
+      state: 'open', price: 0, at: 0, note: notesOf(of) });
+    for (const s of of) { s.state = 'part'; s.into = j; }
+    return j;
+  }
+  // The same for players of spots for sale, who leave those first.
+  function joinPlayers(r, picks, name) { const got = takeOut(r, picks); for (const i of got) if (r.spots[i].from != null) r.spots[i].picked = true; return join(r, got, name); }
+  // A name to start from: the spots' or the players' names joined, or none when that's too long.
+  function nameFor(r) {
+    const l = ui.who.size ? [...ui.who].map((x) => { const [i, k] = x.split(':'); return r.spots[i].players[k][0].split(' ').pop(); }) : [...ui.sel].map((i) => r.type === 'player' && r.spots[i].players.length === 1 ? r.spots[i].name.split(' ').pop() : r.spots[i].name.replace(/ (FC|SC|CF)$/, ''));
+    const name = l.join(' + '); return l.length <= 3 && name.length <= 40 ? name : '';
+  }
+  // Whether another spot has a name. What's going into the bundle can give it its own.
+  const taken = (r, name, idx) => { const mine = (i) => idx.includes(i) || r.spots[i].state === 'part' && mine(r.spots[i].into); return r.spots.some((s, i) => !mine(i) && norm(s.name) === norm(name)); };
   const freeName = (r, name, but) => { const has = (x) => r.spots.some((s, k) => k !== but && norm(s.name) === norm(x)); let x = name, n = 2; while (has(x)) x = `${name} (${n++})`; return x; };
   // The name of a spot that players were taken out of, or came back to.
   function rename(r, i) {
@@ -207,19 +233,42 @@
     if (!r.spots.some((x) => x.from === i)) { s.name = s.whole; delete s.whole; return; }
     s.name = freeName(r, left ? s.players[0][0] : s.custom || s.whole.endsWith(REST) ? s.whole : s.whole + REST, i);
   }
-  // The spots that can go back where they came from: both have to be for sale.
-  const canReturn = (r, idx) => idx.length > 0 && idx.every((i) => { const f = r.spots[i].from; return f != null && r.spots[f].state === 'open'; });
+  // What Return can take: a player's own spot while the one she left is for sale, and a bundle that no player has left.
+  const isBundle = (r, i) => partsOf(r, i).length > 0;
+  const canReturn = (r, idx) => idx.length > 0 && idx.every((i) => { const f = r.spots[i].from; return f != null ? r.spots[f].state === 'open' : isBundle(r, i) && !r.spots.some((s) => s.from === i); });
+  // Takes a spot out of the run. The numbers of the spots after it move up.
+  function drop(r, i) {
+    const to = (k) => k > i ? k - 1 : k;
+    r.spots.splice(i, 1);
+    for (const x of r.spots) { if (x.from != null) x.from = to(x.from); if (x.into != null) x.into = to(x.into); }
+    for (const m of r.moves) { m.from = to(m.from); m.to = m.to.filter((k) => k !== i).map(to); }
+    if (r.sync) for (const x of r.sync.items) x.spots = x.spots.filter((k) => k !== i).map(to);
+  }
+  // A bundle is its spots again, and players picked for it go back to theirs. Their notes are as they were, unless
+  // the bundle's was changed: then the first has it.
+  function takeApart(r, i) {
+    const s = r.spots[i], of = partsOf(r, i).map((k) => r.spots[k]);
+    for (const x of of) { x.state = 'open'; delete x.into; }
+    if (s.note !== notesOf(of)) of.forEach((x, k) => { x.note = k ? '' : s.note; });
+    drop(r, i);
+    const at = (x) => r.spots.indexOf(x), back = of.filter((x) => x.picked).map((x) => { delete x.picked; return x; }).filter((x) => canReturn(r, [at(x)])), homes = back.map((x) => r.spots[x.from]);
+    if (back.length) giveBack(r, back.map(at));
+    return [...new Set([...of.filter((x) => !back.includes(x)), ...homes])].map(at);
+  }
+  // Returns the numbers of the spots that have what went back.
+  function returnAll(r, idx) {
+    const all = idx.map((i) => r.spots[i]), at = (x) => r.spots.indexOf(x), own = all.filter((s) => s.from != null), got = own.length ? giveBack(r, own.map(at)).map((i) => r.spots[i]) : [];
+    for (const s of all.filter((x) => !own.includes(x))) got.push(...takeApart(r, at(s)).map((i) => r.spots[i]));
+    return [...new Set(got)].map(at).filter((i) => i >= 0);
+  }
   // Players go back with their targets. The numbers of the spots after theirs move up.
   function giveBack(r, idx) {
     const homes = [...new Set(idx.map((i) => r.spots[i].from))].map((f) => r.spots[f]);
     for (const i of [...idx].sort((a, b) => b - a)) {
-      const s = r.spots[i], home = r.spots[s.from], to = (k) => k > i ? k - 1 : k;
+      const s = r.spots[i], home = r.spots[s.from];
       home.base += s.base; home.players.push(...s.players); home.players.sort((a, b) => b[1] - a[1]);
       if (s.note) home.note = [home.note, s.note].filter(Boolean).join(' · ').slice(0, 500);
-      r.spots.splice(i, 1);
-      for (const x of r.spots) if (x.from != null) x.from = to(x.from);
-      for (const m of r.moves) { m.from = to(m.from); m.to = m.to.filter((k) => k !== i).map(to); }
-      if (r.sync) for (const x of r.sync.items) x.spots = x.spots.filter((k) => k !== i).map(to);
+      drop(r, i);
     }
     for (const h of homes) rename(r, r.spots.indexOf(h));
     return homes.map((h) => r.spots.indexOf(h));
@@ -233,12 +282,12 @@
   // ---------- what's selected and asked ----------
   // row: the sold or unsold spot opened in the side list.
   // asking: 'finish' or 'delete', a question in the bar above. more: the unsold spots are listed.
-  // free: the sale being entered has no fees. of: the spots its price was typed for.
+  // naming: a bundle is being named. free: the sale being entered has no fees. of: the spots its price was typed for.
   // who: the players ticked in an opened spot, as 'spot:player'. Ticking one lets go of the spots selected, and the reverse.
-  const ui = { sel: new Set(), who: new Set(), asking: null, bar: '', row: null, more: false, free: false, of: '' };
+  const ui = { sel: new Set(), who: new Set(), asking: null, bar: '', row: null, more: false, free: false, naming: false, of: '' };
   // What's opened in the side list may have no place there once the mode changes.
   function closeSide() { ui.row = null; ui.more = false; }
-  function clearSel() { ui.sel = new Set(); ui.who = new Set(); ui.asking = null; ui.row = null; ui.more = false; ui.free = false; }
+  function clearSel() { ui.sel = new Set(); ui.who = new Set(); ui.asking = null; ui.row = null; ui.more = false; ui.free = false; ui.naming = false; }
 
   const CHEV = Page.icons.chev;
   // In streamer mode (lib/streamer.js) this window has asking and sold prices, and nothing of targets, totals or notes.
@@ -274,14 +323,19 @@
     const cost = idx.reduce((a, i) => a + c[i], 0), asking = idx.reduce((a, i) => a + ask(c[i]), 0);
     const what = (a, b, more = '') => `<span class="ewhat"><b>${esc(a)}</b><small>${esc(b)}${more}</small></span>`, name = n <= 2 ? idx.map((i) => r.spots[i].name).join(', ') : `${n} spots`;
     const clear = `<button class="eclr" id="rclear" aria-label="Clear selection">Clear</button>`;
+    // Bundling is for what isn't all one spot already. A run from before v7 whose targets moved keeps its spots.
+    const from = new Set([...ui.who].map((x) => x.split(':')[0])), whole = from.size === 1 && ui.who.size === r.spots[[...from][0]].players.length;
+    const bundles = !r.moves.length && (n > 1 || ui.who.size > 1 && !whole); if (!bundles) ui.naming = false;
+    const naming = () => `<input id="rname" aria-label="Spot name" placeholder="Spot name" maxlength="40" autocomplete="off" value="${esc(nameFor(r))}"><button class="ego" id="rcreate">Create</button>`;
     let h = '';
     if (ui.who.size) {
       const l = [...ui.who].map((x) => { const [i, k] = x.split(':').map(Number), s = r.spots[i]; return [s.players[k][0], live() ? asks(s, c[i])[k] : s.base ? s.players[k][1] * c[i] / s.base : 0]; }), m = l.length;
-      h = what(m <= 2 ? l.map(([x]) => x).join(', ') : `${m} players`, `${live() ? 'Asking' : 'Target'} ${usd(Math.round(l.reduce((a, [, x]) => a + x, 0)))}`) + `<button class="ego" id="rout">Split</button>` + clear;
+      h = what(m <= 2 ? l.map(([x]) => x).join(', ') : `${m} players`, `${live() ? 'Asking' : 'Target'} ${usd(Math.round(l.reduce((a, [, x]) => a + x, 0)))}`) + (ui.naming ? naming() : `<button class="ego" id="rout">Split</button>${bundles ? '<button id="rbundle">Bundle</button>' : ''}`) + clear;
     }
     else if (n) h = what(name, live() ? `Asking ${usd(asking)}` : `Target ${usd(ui.free ? idx.reduce((a, i) => a + goalOf(r, { free: true }, c[i]), 0) : cost)}`, !live() && r.plan && r.plan.goal && r.type === 'player' ? `<span class="rphone"> · Break even ${usd(Math.ceil(part(r, cost, ui.free ? spentOf : evenOf)))}</span>` : '')
-      + `<span class="rfor"><label class="rpl" for="rprice">Sold for</label><input id="rprice" class="rprice" inputmode="decimal" autocomplete="off" value="${esc(usd(asking))}"></span>${feeBox('rfee', r, ui.free)}<button class="ego" id="rsell">Sell</button>${n > 1 ? '<button id="rbundle">Bundle</button>' : ''}${canReturn(r, idx) ? `<button id="rjoin" title="Return to ${esc([...new Set(idx.map((i) => r.spots[r.spots[i].from].whole))].join(', '))}">Return</button>` : ''}<button id="rrem">Remove</button>` + clear;
-    // Redrawn only when it changes, so a price being typed keeps its text and focus.
+      + (ui.naming ? naming() : `<span class="rfor"><label class="rpl" for="rprice">Sold for</label><input id="rprice" class="rprice" inputmode="decimal" autocomplete="off" value="${esc(usd(asking))}"></span>${feeBox('rfee', r, ui.free)}<button class="ego" id="rsell">Sell</button>${bundles ? '<button id="rbundle">Bundle</button>' : ''}${canReturn(r, idx) ? `<button id="rjoin" title="${esc(`Return ${idx.some((i) => r.spots[i].from == null) ? '' : 'to '}${[...new Set(idx.flatMap((i) => r.spots[i].from != null ? [r.spots[r.spots[i].from].whole] : partsOf(r, i).map((k) => r.spots[k].name)))].join(', ')}`)}">Return</button>` : ''}<button id="rrem">Remove</button>`) + clear;
+    $('#toolbar').classList.toggle('naming', ui.naming);
+    // Redrawn only when it changes, so a price or a name being typed keeps its text and focus.
     if (h !== ui.bar || !$('#rsel').innerHTML) {
       const typed = $('#rprice') && ui.of === idx.join() ? $('#rprice').value : null;
       ui.bar = h; $('#rsel').innerHTML = h; ui.of = idx.join();
@@ -409,10 +463,18 @@
   const show = (i) => { const el = $(`#list [data-rspot="${i}"]`); if (el) el.scrollIntoView({ block: 'nearest' }); };
   // After a sale or removal the search box is ready for the next team.
   function finishChange() { clearSel(); commit(); focus('#q'); }
-  function trySell(together) {
+  // A bundle is left selected, ready for a price, as a split is.
+  function create() {
+    const r = active(), el = $('#rname'), name = el.value.replace(/\s+/g, ' ').trim(); if (!name) { focus('#rname'); return; }
+    const who = [...ui.who], idx = who.length ? [] : [...ui.sel];
+    if (taken(r, name, idx)) { host.toast(`“${name}” is already in use`); focus('#rname'); return; }
+    const j = who.length ? joinPlayers(r, who, name) : join(r, idx, name);
+    clearSel(); ui.sel = new Set([j]); ui.open.clear(); if (window.Whatnot) Whatnot.forget(); commit(); host.toast(`${name} · ${plural(r.spots[j].players.length, 'player')}`); show(j); focus('#rprice');
+  }
+  function trySell() {
     const r = active(), v = parse($('#rprice').value);
     if (v == null) { host.toast('Invalid entry'); focus('#rprice'); return; }
-    const idx = [...ui.sel]; sell(r, idx, v, ui.free); if (together) bundle(r, idx); finishChange();
+    const idx = [...ui.sel]; sell(r, idx, v, ui.free); finishChange();
   }
   // The answer in focus keeps the run, so Enter pressed twice doesn't delete it.
   function askDelete() { if (!active()) return; ui.asking = 'delete'; host.changed(); focus('#bsummary [data-rno]'); }
@@ -428,11 +490,12 @@
     if (is('#rfee')) { ui.free = !ui.free; redraw(); focus('#rfee'); return true; }
     if (is('#rsoldfee')) { const free = !r.spots[ui.row].free; for (const i of bundleOf(r, ui.row)) if (free) r.spots[i].free = true; else delete r.spots[i].free; commit(); focus('#rsoldfee'); return true; }
     if (is('#rsell')) { trySell(); return true; }
-    if (is('#rbundle')) { trySell(true); return true; }
+    if (is('#rbundle')) { ui.naming = true; redraw(); focus('#rname'); return true; }
+    if (is('#rcreate')) { create(); return true; }
     if (is('#rrem')) { removeSpots(r, [...ui.sel]); finishChange(); return true; }
     // The new spots are left selected, ready for a price.
     if (is('#rout')) { const got = takeOut(r, [...ui.who]); clearSel(); ui.sel = new Set(got); ui.open.clear(); commit(); host.toast(got.length === 1 ? `${r.spots[got[0]].name} · 1 spot` : `${got.length} spots`); show(got[0]); focus('#rprice'); return true; }
-    if (is('#rjoin')) { const homes = giveBack(r, [...ui.sel]); clearSel(); ui.open.clear(); if (window.Whatnot) Whatnot.forget(); commit(); host.toast(`Returned to ${homes.map((i) => r.spots[i].name).join(', ')}`); show(homes[0]); focus(`[data-rpick="${homes[0]}"]`); return true; }
+    if (is('#rjoin')) { const own = [...ui.sel].every((i) => r.spots[i].from != null), homes = returnAll(r, [...ui.sel]); clearSel(); ui.open.clear(); if (window.Whatnot) Whatnot.forget(); commit(); host.toast(`Returned ${own ? 'to ' : ''}${homes.map((i) => r.spots[i].name).join(', ')}`); show(homes[0]); focus(`[data-rpick="${homes[0]}"]`); return true; }
     if (is('[data-rrow]')) { const i = Number(is('[data-rrow]').dataset.rrow); ui.row = ui.row === i ? null : i; redraw(); if (ui.row == null) focus(`[data-rrow="${i}"]`); else { const n = $('#rnotein') || $('#rsoldfor'); n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); } return true; }
     if (is('#rback')) { putBack(r, [ui.row]); ui.row = null; commit(); focus('#q'); return true; }
     // The spot moves to the other list, still open.
@@ -441,13 +504,13 @@
     if (is('#rmore')) { ui.more = !ui.more; if (!ui.more && r.spots[ui.row] && r.spots[ui.row].state !== 'sold') ui.row = null; redraw(); focus('#rmore'); return true; }
     if (is('#rclear')) { clearSel(); redraw(); focus('#q'); return true; }
     const one = is('#list .tpanel .tp'), ck = one && one.querySelector('[data-rwho]');
-    if (ck) { const k = ck.dataset.rwho; if (!ui.who.delete(k)) ui.who.add(k); ui.sel = new Set(); ui.asking = null; redraw(); focus(`[data-rwho="${k}"]`); return true; }
+    if (ck) { const k = ck.dataset.rwho; if (!ui.who.delete(k)) ui.who.add(k); ui.sel = new Set(); ui.asking = null; ui.naming = false; redraw(); focus(`[data-rwho="${k}"]`); return true; }
     const g = is('#list .group');
     if (g && !is('.tmore, .pmore')) {
       const i = Number(g.dataset.rspot);
       if (!ui.sel.delete(i)) ui.sel.add(i);
       ui.who = new Set();
-      ui.asking = null; redraw(); focus(`[data-rpick="${i}"]`);
+      ui.asking = null; ui.naming = false; redraw(); focus(`[data-rpick="${i}"]`);
       return true;
     }
     return !!is('#list');
@@ -466,6 +529,8 @@
   }
   function keydown(e) {
     if (e.target.id === 'rprice' && e.key === 'Enter') { e.preventDefault(); trySell(); }
+    else if (e.target.id === 'rname' && e.key === 'Enter') { e.preventDefault(); create(); }
+    else if (e.key === 'Escape' && ui.naming) { e.stopPropagation(); ui.naming = false; host.changed(); focus('#rbundle'); }
     else if (e.key === 'Enter' && !e.shiftKey && e.target.closest('.redit') && e.target.tagName !== 'BUTTON') { e.preventDefault(); closeRow(); }
     else if (e.key === 'Escape' && ui.row != null && e.target.closest('#rside')) { e.stopPropagation(); closeRow(); }
     else if (e.key === 'Escape' && (ui.sel.size || ui.who.size) && e.target.closest('#toolbar')) { e.stopPropagation(); clearSel(); host.changed(); focus('#q'); }
@@ -544,9 +609,10 @@
   .rspots .rleft tr:first-child th { padding-top: 18px; font-weight: 700; color: var(--muted); } .rout { margin-top: 32px; break-inside: avoid; } .rdoc .rout h3 { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); } .rout h3 small { font: 500 14px Barlow, system-ui, sans-serif; text-transform: none; letter-spacing: 0; color: var(--muted); } .rout ul { margin: 0; padding: 0; list-style: none; } .rout li { padding: 7px 0; border-bottom: 1px solid #EFEDE8; }
   @media (max-width: 600px) { .rdoc .rspots { font-size: 12px; } .rdoc { padding: 24px 14px; } .rdoc .rspots :is(td, th) { padding-left: 5px; } .rdoc .rspots tr > :first-child { padding-left: 0; overflow-wrap: anywhere; } }
   @media (max-width: 360px) { .rdoc .rspots { font-size: 10.5px; } .rdoc .rspots thead th { font-size: 10px; } .rdoc .rspots :is(td, th) { padding-left: 3px; } .rsheet { font-size: 14px; } .rdoc { padding: 24px 14px; } .rsheet th { overflow-wrap: anywhere; } }
-  @media (max-width: 600px) { .toolbar.running .esel { flex-wrap: wrap; } .toolbar.running .esel > * { order: 2; } .toolbar.running .esel > .ewhat { order: 0; } .toolbar.running .esel > .eclr { order: 1; } .toolbar.running .ewhat { flex: 1 0 calc(100% - 60px); } .racts { margin-left: 0; width: 100%; } .racts .bbtn, .racts .link { min-height: 44px; } .rdoc { padding: 24px 18px; } }
-  /* With Put back too, what's selected is on a line of its own over the actions, as on a phone. */
-  @media (min-width: 601px) { .toolbar.running .esel:has(#rjoin) { flex-wrap: wrap; } .esel:has(#rjoin) > * { order: 2; } .esel:has(#rjoin) > .ewhat { order: 0; flex: 1 0 calc(100% - 60px); } .esel:has(#rjoin) > .eclr { order: 1; } }
+  @media (max-width: 600px) { .toolbar.running .esel { flex-wrap: wrap; } .toolbar.running .esel > * { order: 2; } .toolbar.running .esel > .ewhat { order: 0; } .toolbar.running .esel > .eclr { order: 1; } .toolbar.running .ewhat { flex: 1 0 calc(100% - 92px); } .racts { margin-left: 0; width: 100%; } .racts .bbtn, .racts .link { min-height: 44px; } .rdoc { padding: 24px 18px; } }
+  @media (max-width: 1000px) { .toolbar.running.naming .ewhat { flex: 1 1 90px; } .toolbar.running #rname { flex: 2 1 160px; } }
+  /* With Return too, what's selected is on a line of its own over the actions, as on a phone. */
+  @media (min-width: 601px) { .toolbar.running .esel:has(#rjoin) { flex-wrap: wrap; } .esel:has(#rjoin) > * { order: 2; } .esel:has(#rjoin) > .ewhat { order: 0; flex: 1 0 calc(100% - 92px); } .esel:has(#rjoin) > .eclr { order: 1; } }
   @media print { .band, .breakbar, .toolbar, .summary, .prodrow, .rside, .foot, .fab, .toast { display: none !important; } body { background: #fff; } .wrap { max-width: none; padding: 0; margin: 0; } .rdoc { max-width: none; padding: 0; } }`;
   function mount(h) {
     host = h;

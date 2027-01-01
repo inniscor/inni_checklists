@@ -54,8 +54,9 @@
 
   // ---------- matching ----------
   // The spot is what follows a dash, with the longest name first: "Mixer - Washington Spirit - Others" is that team's Others.
+  // The spots in a bundle can't be sold by themselves, so an order that names one is unmatched.
   function match(r, title) {
-    const names = new Map(r.spots.map((s, i) => [norm(s.name), i])), t = String(title);
+    const names = new Map(r.spots.map((s, i) => [norm(s.name), i, s.state]).filter(([, , state]) => state !== 'part')), t = String(title);
     if (names.has(norm(t))) return { spot: names.get(norm(t)), listing: '' };
     for (const m of t.matchAll(/\s[-–—]\s/g)) { const i = names.get(norm(t.slice(m.index + m[0].length))); if (i != null) return { spot: i, listing: t.slice(0, m.index).trim() }; }
     return null;

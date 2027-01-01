@@ -45,7 +45,7 @@
       const boxes = [...String(x.boxes || '').matchAll(/(\d+) × /g)].reduce((n, m) => n + Number(m[1]), 0);
       const status = `${done && x.finished ? `Finished ${day(x.finished)}` : state} · ${sold.join(' · ')}`;
       return { key: 'r:' + r.id, id: r.id, breakId: r.breakId, run: true, done, name: r.name, about: [typeName(x.type), boxes && boxesOf(boxes)].filter(Boolean).join(' · '),
-        sets: String(x.set || '').split(' + ').filter(Boolean), status, note: status, price: (x.spots || []).reduce((n, s) => n + s.base, 0), money: r.money, time: x.finished || x.started || 0 };
+        sets: String(x.set || '').split(' + ').filter(Boolean), status, note: status, price: (x.spots || []).reduce((n, s) => n + (s.state === 'part' ? 0 : s.base), 0), money: r.money, time: x.finished || x.started || 0 };
     });
   }
   function entries() {
