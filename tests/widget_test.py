@@ -754,7 +754,7 @@ def test_product_choice(browser):
     for tab in ("checklist", "ones"):
         pg = demo_page(browser, tab, by="team", w=1280, demo=products_demo()); got = radios(pg, "#rail")
         check(f"product, {tab}: first in the rail, one choice by full name, All products chosen ({got})", [r[0] for r in got] == names and [r[1:3] for r in got] == [["true", 0]] + [["false", -1]] * 4
-              and pg.evaluate("() => document.querySelector('#rail .rsec [role=radiogroup]').getAttribute('aria-labelledby') === document.querySelector('#rail h2').id && document.querySelector('#rail h2').textContent === 'Product'"))
+              and pg.evaluate("() => document.querySelector('#rail .rsec [role=radiogroup]').ariaLabel === 'Product' && document.querySelector('#rail h2').textContent === 'Product'"))
         check(f"product, {tab}: nothing but the search stands above the count", pg.is_hidden("#prodrow") and pg.is_hidden("#prodbtn") and top(pg, "#summary") - top(pg, "#q") < 80)
         check(f"product, {tab}: a long name wraps inside the rail", pg.evaluate("() => { const r = document.querySelector('#rail').getBoundingClientRect(), b = document.querySelector('#rail [data-prodpick=\"2\"]'); return b.offsetHeight > 35 && b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= r.right + 1; }"))
         ns = []

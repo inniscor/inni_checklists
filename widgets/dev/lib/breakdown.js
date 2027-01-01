@@ -31,7 +31,7 @@
   function productSection(count) {
     const ps = named(), on = host.state.products; if (ps.length < 2) return '';
     const radio = (id, label, chosen, n) => `<button class="ropt" role="radio" data-prodpick="${id}" aria-checked="${chosen}" tabindex="${chosen ? 0 : -1}"><span class="rbox" aria-hidden="true"></span><span class="rl">${esc(label)}</span><span class="rn">${int(n)}</span></button>`;
-    return `<div class="rsec"><h2 class="rh" id="rh-product">Product</h2><div role="radiogroup" aria-labelledby="rh-product">${radio('', 'All products', !on.size, count(null))}${ps.map((p) => radio(p.id, name(p), on.has(String(p.id)), count(p))).join('')}</div></div>`;
+    return `<div class="rsec"><h2 class="rh">Product</h2><div role="radiogroup" aria-label="Product">${radio('', 'All products', !on.size, count(null))}${ps.map((p) => radio(p.id, name(p), on.has(String(p.id)), count(p))).join('')}</div></div>`;
   }
   function productPick(e, box) {
     let b = e.target.closest('[role="radio"][data-prodpick]'); if (!b) return false;
