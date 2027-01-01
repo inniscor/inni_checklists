@@ -197,11 +197,12 @@
 <main class="wrap" id="main">
   <!-- What the tabs show: a break, or one of the lists (lib/breaknav.js). -->
   <div id="bpanel">
-  <!-- While a break runs, its money and sold spots sit in a second column (lib/runs.js). -->
-  <div id="rcols" class="none"><div class="rmain">
+  <!-- While a break sells, this is its summary and money, the bar with Search and the actions, then the spots for sale beside the
+       sold ones (lib/runs.js). Otherwise the boxes around these parts (.rtop, .rlow, .rmain) have no look of their own. -->
+  <div id="rcols" class="none">
   <!-- While a break is edited: what's being edited, and leaving or saving it (renderHead). -->
   <div class="ehead" id="ehead" role="group" aria-label="Break being edited" hidden><span class="ehwhat" id="ehwhat"></span><span class="ehask" id="ehask" hidden></span><button class="bbtn" id="ecancel"></button><button class="bbtn dark" id="esave" aria-label="Save">Save</button></div>
-  <section class="breakbar" id="breakbar" aria-labelledby="bhead" hidden></section>
+  <div class="rtop"><section class="breakbar" id="breakbar" aria-labelledby="bhead" hidden></section><div class="rmoney" id="rmoney" role="group" aria-label="Money" hidden></div></div>
   <div class="toolbar" id="toolbar">
   <div class="search">
     <input type="search" id="q" placeholder="Search players or teams" aria-label="Search players or teams" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" autocomplete="off">
@@ -211,12 +212,14 @@
   <div class="esel" id="esel" role="group" aria-label="Selection" hidden></div>
   <div class="esel" id="rsel" role="group" aria-label="Selected spots" hidden></div>
   </div>
+  <div class="rlow"><div class="rmain">
+  <!-- While a break sells, this is the heading over the spots for sale. -->
   <div class="summary" id="summary">
-    <span class="left"><span id="count" aria-live="polite"></span></span>
+    <span class="left"><h2 id="rhead" hidden>For sale</h2><span id="count" aria-live="polite"></span></span>
     <span class="right"><span id="viewbar"></span></span>
   </div>
   <div id="list"><div class="empty">Loading…</div></div>
-  </div><aside class="rside" id="rside" aria-label="Break so far" hidden><div class="rmoney" id="rmoney" role="group" aria-label="Money"></div><div class="rsync" id="rsync" role="group" aria-label="Whatnot" hidden><div id="wnhead"></div><div id="wnlist"></div></div><div class="rsold" id="rsold"></div></aside></div>
+  </div><aside class="rside" id="rside" aria-label="Break so far" hidden><div class="rsync" id="rsync" role="group" aria-label="Whatnot" hidden><div id="wnhead"></div><div id="wnlist"></div></div><div class="rsold" id="rsold"></div></aside></div></div>
   <div id="blists" hidden></div>
   </div>
   <footer class="pfoot"><div class="foot" id="foot" hidden><button class="btn ghost totop"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4m0 0L4.5 7.5M8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to top</button></div><button class="stream" id="stream" aria-label="Streamer mode" title="Streamer mode" aria-pressed="false" hidden></button></footer>
@@ -890,18 +893,18 @@
     put($('#ehask'), !ask ? '' : `<span class="bq">${fresh ? 'Delete break?' : 'Discard changes?'}</span><button class="bbtn" data-ekeep>Cancel</button><button class="bbtn risk" id="ediscard">${fresh ? 'Delete' : 'Discard'}</button>`);
     $('#ehask').hidden = !ask; $('#ehwhat').hidden = $('#ecancel').hidden = $('#esave').hidden = ask;
   }
-  // Both bars' heights: where the second one sticks, and where a row scrolled into view stops.
+  // Both bars' heights: where the second one sticks, and where a row scrolled into view stops. While a break sells there's one.
   function placeBars() {
     const on = editing(), h = on ? $('#ehead').offsetHeight : 0, page = document.querySelector('#rcols');
-    if (on) { page.style.setProperty('--ehead-h', h + 'px'); page.style.setProperty('--stick-h', h + $('#toolbar').offsetHeight + 8 + 'px'); }
-    else { page.style.removeProperty('--ehead-h'); page.style.removeProperty('--stick-h'); }
+    if (on) page.style.setProperty('--ehead-h', h + 'px'); else page.style.removeProperty('--ehead-h');
+    if (on || running()) page.style.setProperty('--stick-h', h + $('#toolbar').offsetHeight + 8 + 'px'); else page.style.removeProperty('--stick-h');
     $('#ehead').classList.toggle('stuck', on && scrollY > 0 && $('#ehead').getBoundingClientRect().top <= 0);
     $('#toolbar').classList.toggle('docked', on && scrollY > 0 && $('#toolbar').getBoundingClientRect().top <= h);
   }
   function renderEditbar() {
     const on = editing(), bar = $('#toolbar');
     bar.classList.toggle('editing', on || running());
-    $('#q').placeholder = on || running() ? 'Search' : 'Search players or teams';
+    $('#q').placeholder = on || running() ? 'Search' : 'Search players or teams'; $('#q').setAttribute('aria-label', running() ? 'Search spots for sale' : 'Search players or teams');
     $('#esel').hidden = !on; renderHead();
     if (!on) { S.barHtml = ''; $('#esel').innerHTML = ''; return; }
     const { spots, players } = S.sel, priceOf = (kind, n) => S.costs ? S.costs[kind].get(n) || 0 : 0;
@@ -980,8 +983,8 @@
     if (!wait && spotSig() !== D.spotSig) applyTeams();
     // A run draws itself: its spots are locked, so nothing here is worked out from the set.
     const run = running();
-    $('#toolbar').classList.toggle('running', run); $('#rsel').hidden = !run;
-    if (!run) { $('#toolbar').hidden = $('#summary').hidden = false; $('#rside').hidden = true; $('#rcols').classList.remove('running'); }
+    $('#toolbar').classList.toggle('running', run); $('#rhead').hidden = !run;
+    if (!run) { $('#toolbar').hidden = $('#summary').hidden = false; $('#rside').hidden = $('#rmoney').hidden = $('#rsel').hidden = true; $('#rcols').classList.remove('running'); }
     if (editing() && !wait) pruneSel();
     S.rest = wait ? new Set() : restTeams();
     if (!document.querySelector('#viewsheet[aria-expanded="true"]')) Nav.closeMenu();
@@ -1108,8 +1111,9 @@
       else if (e.target.classList.contains('bprice')) { const id = prodOf(e.target); if (id != null) e.target.value = fmtPrice(Breaks.line(id).price); }
       else if (e.target.classList.contains('bqty')) { const id = prodOf(e.target); if (id != null) e.target.value = Breaks.line(id).qty; }
     });
-    // A run's controls bar.
+    // A run's actions, and its side.
     for (const el of [$('#rsel'), $('#rside')]) { el.addEventListener('click', Runs.click); el.addEventListener('input', Runs.input); el.addEventListener('keydown', Runs.keydown); }
+    $('#list').addEventListener('keydown', (e) => { if (e.key === 'Enter' && running()) Runs.keydown(e); });
     // Edit mode's two bars: the whole break's, then the controls bar.
     $('#esave').onclick = () => { endEdit(Breaks.save); toast('Break saved'); };
     $('#ecancel').onclick = () => {

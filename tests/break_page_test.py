@@ -54,6 +54,7 @@ ASKS = "ui.selling" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v
 LISTS_OUT = "outOf" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: spots removed in edit mode are listed while the break sells
 APART = "rapart" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the record has what the unsold spots cost under the profit, not in it
 PAIRS = "many = !here && (n > 1" in (wt.ROOT / FOLDER / "index.html").read_text()  # after v10: the editor's Bundle is for two or more spots or players
+BAR = "--for-sale" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the spots for sale have a heading, and Search is only for them, in one bar with the actions
 SELL = "#rsellyes" if ASKS else "#rsell"  # what makes the sale
 results, errors = [], []
 
@@ -407,9 +408,8 @@ def check_removed(pg, gone):
     pg.locator(".rgone li").click(); check("removed before the sale: a click opens and selects nothing", pg.locator("#rsold .redit, #rback").count() == 0 and pg.locator("#list .ck:checked").count() == 0 and run() == was)
     other = was["spots"][1]["name"]; pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); pg.locator("#rmore[aria-expanded=true]").count() or pg.click("#rmore")
     check(f"removed: both kinds are counted, each under its heading ({line()}, {groups()})", line() == "2 removed" and groups() == [["Unsold", [other, True]], ["Removed", [gone, False]]] and pg.inner_text("#rmoney") == money)
-    pg.fill("#q", gone); pg.wait_for_timeout(250); check(f"removed: search finds the one removed before ({groups()})", line() == "1 removed" and groups() == [["Removed", [gone, False]]])
-    pg.fill("#q", other); pg.wait_for_timeout(250); check(f"removed: and the one taken off the sale ({groups()})", line() == "1 removed" and groups() == [["Unsold", [other, True]]])
-    pg.fill("#q", ""); pg.wait_for_timeout(250)
+    both = groups(); pg.fill("#q", other); pg.wait_for_timeout(250); check(f"removed: search leaves both there ({groups()})", line() == "2 removed" and groups() == both)
+    pg.click("#rmore"); check("removed: and the line can be closed", groups() == []); pg.click("#rmore"); pg.fill("#q", ""); pg.wait_for_timeout(250)
     pg.click("#stream"); check("removed: streamer mode leaves both out", pg.locator("#rmore, .rgone").count() == 0 and gone not in pg.inner_text("main")); pg.click("#stream")
     pg.locator("#rmore[aria-expanded=true]").count() or pg.click("#rmore"); pg.locator("#rsold .rrow", has_text=other).click(); pg.click("#rback")
     check("removed: Return is for the one taken off the sale", line() == "1 removed" and run()["spots"] == was["spots"])
@@ -767,8 +767,14 @@ def test_join(browser, base):
     check(f"join: one spot for sale, with both targets and every player ({cards()})", cards() == [j] + [k for k in range(1, j) if k != 2] and s[j]["base"] == want and s[j]["state"] == "open" and sorted(s[j]["players"]) == sorted(first[0]["players"] + first[2]["players"]) and shown() == total)
     check("join: no other price moves", [x["base"] for x in s[:j]] == [x["base"] for x in first] and f"${round(want * 1.2)}" in pg.inner_text(f'[data-rspot="{j}"]').replace(",", "") and pg.text_content("#btotal").replace(",", "") == f"${total}")
     check("join: it's selected, ready for a price", pg.locator(f'[data-rpick="{j}"]').is_checked() and pg.evaluate("document.activeElement.id") == ("rsell" if ASKS else "rprice") and pg.text_content("#count") == f"{j - 1} spots")
+    if BAR:
+        rows = []
+        for w in (601, 700, 760, 820, 900, 1000):
+            pg.set_viewport_size({"width": w, "height": 900}); pg.evaluate("scrollTo(0, 0)"); pg.wait_for_timeout(60); rows.append(pg.evaluate("() => { const b = document.querySelector('#toolbar').getBoundingClientRect(), l = ['#q', '#rsel .ewhat', '#rsell', '#rjoin', '#rrem', '#rclear'].map((x) => document.querySelector(x).getBoundingClientRect()); return l.every((x, i) => x.left >= b.left && x.right <= b.right && x.bottom <= b.bottom && l.slice(i + 1).every((y) => x.right <= y.left + 1 || x.bottom <= y.top + 1 || y.right <= x.left + 1 || y.bottom <= x.top + 1)) && (innerWidth < 900 || b.height <= 61); }"))
+        check(f"join: with Return, the actions fit from 601 to 1000px ({rows})", all(rows))
     for w in (390, 320, 1280):
-        pg.set_viewport_size({"width": w, "height": 900}); pg.wait_for_timeout(60); check(f"join: Clear is above the actions at {w}px", pg.evaluate("() => document.querySelector('#rclear').getBoundingClientRect().bottom <= document.querySelector('#rsell').getBoundingClientRect().top + 1 && document.documentElement.scrollWidth <= innerWidth"))
+        pg.set_viewport_size({"width": w, "height": 900}); pg.wait_for_timeout(60)
+        if w < 601 or not BAR: check(f"join: Clear is above the actions at {w}px", pg.evaluate("() => document.querySelector('#rclear').getBoundingClientRect().bottom <= document.querySelector('#rsell').getBoundingClientRect().top + 1 && document.documentElement.scrollWidth <= innerWidth"))
     match = lambda t: pg.evaluate("(t) => Whatnot.match(Runs.active(), t)", t); check("join: a Whatnot order can name the bundle, and not what's in it", match("Mixer - Pair") == {"spot": j, "listing": "Mixer"} and match(f"Mixer - {first[0]['name']}") is None)
     check("join: Copy spots has the bundle", [x[0] for x in pg.evaluate("Runs.forSale()")] == ["Pair"] + [x["name"] for k, x in enumerate(first) if k not in (0, 2)])
     sale(pg, "300"); check("join: it sells as one spot", spots()[j]["price"] == 300 and pg.locator("#rsold .rrow").count() == 1 and pg.text_content("#rsold h2 small") == "1 spot" and f"${want - 300} under" in pg.text_content(".rbig"))
@@ -840,10 +846,84 @@ def test_bundle(browser, base):
     pg.fill("#rsoldfor", "400.50"); pg.fill("#rnotein", "Sam"); pg.locator("#rsoldfee").uncheck(); s = spots()
     check("bundle: a new price is shared again, and Fees is for them all", round(s[0]["price"] + s[2]["price"], 2) == 400.5 and s[0].get("free") and s[2].get("free") and pg.input_value("#rsoldfor") == "$400.50"); pg.click("#rdone")
     check(f"bundle: its note shows once, or only when it's open ({entries()})", sum(e.count("Sam") for e in entries()) == (0 if PLAIN else 1) and ("No fees" in pg.locator(".rrow.many").inner_text()) == (not PLAIN)); pg.reload(); pg.wait_for_selector("#rfinish"); check("bundle: still one after a reload", pg.locator(".rrow.many").count() == 1)
-    pg.fill("#q", s[2]["name"]); pg.wait_for_timeout(100); check("bundle: found by either name", pg.locator(".rrow.many").count() == 1); pg.fill("#q", ""); pg.wait_for_timeout(100)
+    if not BAR: pg.fill("#q", s[2]["name"]); pg.wait_for_timeout(100); check("bundle: found by either name", pg.locator(".rrow.many").count() == 1); pg.fill("#q", ""); pg.wait_for_timeout(100)
     pg.set_viewport_size({"width": 320, "height": 800}); pg.click(".rrow.many"); check("bundle: fits a phone", pg.evaluate("document.documentElement.scrollWidth <= innerWidth"))
     pg.click("#rback"); s = spots(); check("bundle: Undo sale undoes them all, and only them", s[0]["state"] == s[2]["state"] == "open" and "bundle" not in s[0] and s[1]["state"] == s[3]["state"] == "sold" and len(entries()) == 2)
     pick(0, 2); check("bundle: the bar fits a phone too", pg.is_visible("#rbundle") and pg.evaluate("document.documentElement.scrollWidth <= innerWidth")); pg.context.close()
+
+
+def selling(kind="team", n=24):
+    """A break that's being sold, with enough spots to scroll: three are sold, one of those pending, and one was removed."""
+    names = ["Racing Louisville Football Club", "Washington Spirit - Others", "Gotham FC"]
+    spots = [{"name": names[i] if i < 3 else f"Spot {i + 1}", "color": "#336699", "base": 200 - 5 * i, "players": [[f"Player {i}-{k}", (200 - 5 * i) // 3] for k in range(3 if kind == "team" else 1)], "state": "open"} for i in range(n)]
+    for i in (3, 4, 5): spots[i].update(state="sold", price=100 + i, at=i, **({"pending": True} if i == 5 else {}))
+    return {"cl:runs": {"sets": {"mix": {"current": "r1", "list": [{"id": "r1", "breakId": "zz", "name": "Long", "type": kind, "set": "Prizm Black", "boxes": "6 × Prizm Black Hobby", "started": 1766000000000, "finished": None, "moves": [], "plan": {"boxes": 2900, "other": 0, "goal": 100, "fee": 10}, "out": ["Chicago Stars FC"], "spots": spots}]}}}}
+
+
+def test_for_sale(browser, base):
+    """While a break sells, the spots for sale have a heading with Sort by, and one bar has Search and what acts on those selected (#236)."""
+    if not BAR: return
+    data = stand_ins(); at = lambda: pg.evaluate("document.activeElement.id || document.activeElement.dataset.rpick"); flat = lambda k: " ".join(pg.inner_text(k).split())
+    top = lambda k: pg.evaluate("(k) => document.querySelector(k).getBoundingClientRect().top", k); end = lambda k: pg.evaluate("(k) => document.querySelector(k).getBoundingClientRect().bottom", k); near = lambda a, b: abs(a - b) < 1
+    card = lambda i: f'[data-rpick="{i}"]'; cards = lambda: pg.locator("#list [data-rspot]").evaluate_all("l => l.map((x) => Number(x.dataset.rspot))")
+    pg = open_page(browser, base, data, storage=selling())
+    check(f"for sale: a heading with how many, and Sort by ({flat('#summary')})", flat("#summary").upper() == "FOR SALE 21 SPOTS SORT BY TARGET" and pg.get_by_role("heading", name="For sale", exact=True).count() == 1 and pg.get_attribute("#count", "aria-live") == "polite")
+    check("for sale: with nothing selected the bar has Search alone, named for what it searches", pg.get_by_role("combobox", name="Search spots for sale", exact=True).is_visible() and pg.get_attribute("#q", "placeholder") == "Search" and pg.is_hidden("#rsel"))
+    side = pg.inner_text("#rside"); pg.fill("#q", "player 1"); check(f"for sale: a search says how many of them ({flat('#count')})", flat("#count") == "11 of 21 spots" and len(cards()) == 11)
+    check("for sale: and leaves Pending, Sold and the removed whole", pg.inner_text("#rside") == side and pg.locator("#rmore[aria-expanded=false]").count() == 1)
+    # A selection the search hides stays selected, with its actions.
+    pg.locator(card(1)).check(); pg.fill("#q", "gotham"); check("for sale: what a search hides stays selected", cards() == [2] and "Washington" in pg.inner_text("#rsel") and pg.is_visible("#rsell"))
+    pg.fill("#q", "zzz"); check("for sale: with 0 found the heading stays", flat("#count") == "0 of 21 spots" and pg.is_visible("#rhead") and pg.is_visible("#rsell")); pg.click("#list [data-clear-all]")
+    check("for sale: and the search can be cleared", pg.input_value("#q") == "" and len(cards()) == 21 and at() == "q"); pg.click("#rclear"); check("for sale: Clear leaves Search alone, and in focus", pg.is_hidden("#rsel") and at() == "q")
+    pg.click("#sortbtn"); pg.click('.sortmenu [data-sort="name"]'); check("for sale: Sort by sorts them, and keeps the focus", cards()[0] == 2 and at() == "sortbtn" and flat("#sortbtn") == "A–Z"); pg.reload(); pg.wait_for_selector("#rfinish"); check("for sale: and is remembered", cards()[0] == 2); pg.click("#sortbtn"); pg.click('.sortmenu [data-sort="value"]')
+    pg.click("#stream"); pg.evaluate("scrollTo(0, 0)"); check("for sale: in streamer mode, sorted by what's asked, with the Sold heading beside it", flat("#count") == "21 spots" and flat("#sortbtn") == "Asking" and near(top("#summary"), top("#rsold h2"))); pg.click("#stream")
+    # By keyboard, and where the focus goes. The actions come before the spots, as they're seen, and Enter on a spot goes to them.
+    pg.focus(card(0)); pg.keyboard.press("Enter"); check("for sale: Enter does nothing with nothing selected", at() == "0" and pg.is_hidden("#rsel"))
+    pg.keyboard.press("Space"); check("for sale: ticked by keyboard, the spot keeps the focus", at() == "0" and pg.is_visible("#rsel")); pg.keyboard.press("Enter"); check("for sale: Enter goes to its actions", at() == "rsell" and pg.is_checked(card(0)))
+    pg.focus("#q"); seen = []
+    for _ in range(6): seen.append(at()); pg.keyboard.press("Tab")
+    check(f"for sale: Tab goes as it's seen: Search, the actions, Sort by, the spots ({seen})", seen == ["q", "rsell", "rrem", "rclear", "sortbtn", "0"])
+    pg.focus(card(0)); pg.keyboard.press("Space"); check("for sale: cleared by keyboard, the spot keeps the focus", at() == "0" and pg.is_hidden("#rsel"))
+    pg.locator(card(0)).check(); pg.focus("#rsell"); pg.keyboard.press("Escape"); check("for sale: Escape clears what's selected", pg.is_hidden("#rsel") and at() == "q")
+    other = open_page(browser, base, data, keep=pg.context); pg.locator(card(0)).check(); pg.click("#rsell"); other.locator(card(0)).check(); sale(other, "90"); pg.wait_for_function("document.querySelector('#count').textContent === '20 spots'")
+    check("for sale: when another window sells the spot, the focus goes to Search", pg.is_hidden("#rsel") and at() == "q"); pg.context.close()
+
+    tap = lambda i: (pg.evaluate("(k) => document.querySelector(k).click()", card(i)), pg.wait_for_timeout(80)); to = lambda i, y: (pg.evaluate("([k, y]) => scrollBy(0, document.querySelector(k).getBoundingClientRect().top - y)", [card(i), y]), pg.wait_for_timeout(80))
+    for kind in ("team", "player"):
+        for w in (1280, 900, 700, 390, 320):
+            pg = open_page(browser, base, data, w=w, storage=selling(kind)); pg.set_viewport_size({"width": w, "height": 800}); tag = f"for sale, {kind}, {w}px"; level = lambda: near(top("#summary"), top("#rsold h2"))
+            # The actions come and go without moving the spots. Beside two columns nothing moves at all. On narrower screens the bar grows.
+            where = lambda: (top(card(1)), top("#summary"), end("#toolbar"), pg.evaluate("scrollY")); held = slice(None) if w >= 900 else slice(2)
+            was, beside = where(), level(); tap(1); now = where(); beside = beside and level(); tap(1); then = where()
+            check(f"{tag}: the spot and the heading stay where they are as the actions come and go ({was}, {now}, {then})", all(near(a, b) and near(a, c) for a, b, c in zip(was[held], now[held], then[held])))
+            if w >= 900: check(f"{tag}: the headings are level and as tall, with the actions and without them", beside and near(end("#summary") - top("#summary"), 44) and near(end("#rsold h2") - top("#rsold h2"), 44) and near(was[2] - top("#toolbar"), 60))
+            to(16, 500); a = top(card(16)); tap(16); b = top(card(16)); tap(16); check(f"{tag}: and the spot far down the page ({a}, {b})", near(a, b) and near(a, top(card(16)))); tap(16)
+            box = {k: (top(k), end(k)) for k in ("#toolbar", "#q", "#rsel", "#summary")}; check(f"{tag}: the bar stays in view, whole, and the heading scrolls away ({box})", near(box["#toolbar"][0], 0) and box["#q"][0] >= 0 and box["#rsel"][1] <= box["#toolbar"][1] and box["#summary"][1] < 0 and (box["#rsel"][0] >= box["#q"][1]) == (w < 900))
+            stick = pg.evaluate("parseFloat(getComputedStyle(document.querySelector('#rcols')).getPropertyValue('--stick-h'))"); check(f"{tag}: what's scrolled into view stops under it ({stick})", abs(stick - box["#toolbar"][1] - 8) < 1.5); tap(16)
+            to(16, end("#toolbar") + 5); tap(16); check(f"{tag}: a spot right under the bar comes out from under it", top(card(16)) >= end("#toolbar")); tap(16)
+            pg.evaluate("scrollTo(0, 0)"); [pg.locator(card(i)).check() for i in (0, 1)]
+            fits = "() => { scrollTo(0, 0); const b = document.querySelector('#rcols').getBoundingClientRect(), l = [...document.querySelectorAll('#rhead, #count, #sortbtn, .toolbar .search, #rsel > *')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect()); return document.documentElement.scrollWidth <= innerWidth && l.every((x, i) => x.left >= b.left && x.right <= b.right && l.slice(i + 1).every((y) => x.right <= y.left + 1 || y.right <= x.left + 1 || x.bottom <= y.top + 1 || y.bottom <= x.top + 1)); }"
+            ok = [pg.evaluate(fits)]; pg.click("#rsell"); ok.append(pg.evaluate(fits)); pg.click("#rsellno"); pg.click("#rbundle"); ok.append(pg.evaluate(fits)); pg.keyboard.press("Escape"); pg.fill("#q", "player"); ok.append(pg.evaluate(fits)); pg.fill("#q", "")
+            check(f"{tag}: the bar and the actions fit, with long names ({ok})", all(ok))
+            if w <= 600:
+                tall = pg.evaluate("[...document.querySelectorAll(':is(#toolbar, #summary) :is(button, #q)')].filter((x) => x.offsetParent).every((x) => x.getBoundingClientRect().height >= 44)"); tops = [top(k) for k in ("#breakbar", "#rmoney", "#toolbar", "#rsel", "#summary", "#list", "#rsold")]; check(f"{tag}: controls are 44px, and the parts are in order", tall and tops == sorted(tops))
+            pg.context.close()
+    # On a narrow screen, a double click where the bar grows or shrinks does one thing.
+    pg = open_page(browser, base, data, w=700, storage=selling()); pg.evaluate("scrollTo(0, 900)"); pg.wait_for_timeout(60); pg.locator(card(16)).check(); pg.dblclick("#rclear"); check("for sale: a double click on Clear selects nothing under it", pg.locator("#list .ck:checked").count() == 0 and pg.is_hidden("#rsel"))
+    # An opened sale's fields stop under the bar.
+    pg.evaluate("scrollTo(0, 0)"); pg.locator(card(0)).check(); pg.locator("#rsold .rrow").last.click(); pg.evaluate("scrollBy(0, document.querySelector('#rpend').getBoundingClientRect().top - 20)"); pg.wait_for_timeout(80); pg.evaluate("document.querySelector('#rpend').click()"); pg.wait_for_timeout(80)
+    check("for sale: an opened sale comes into view under the bar", top("#rpend") >= end("#toolbar") and at() == "rpend"); pg.click("#rdone"); pg.evaluate("scrollTo(0, 0)")
+    # A spot's page, and back. Then the last ones are removed.
+    pg.click('[data-toggle="r1"]'); pg.click('#list .tpanel [data-gvopen^="spot:"]'); pg.wait_for_selector("#gv:visible"); gone = pg.is_hidden("#toolbar"); pg.click("#gvback"); pg.wait_for_selector("#rhead:visible")
+    check("for sale: a spot's page has no Search, and what's selected is there after it", gone and pg.is_visible("#rsell") and pg.locator("#sortbtn").count() == 1); pg.context.close()
+    pg = open_page(browser, base, data, storage=selling(n=7)); [pg.locator(card(i)).check() for i in (0, 1, 2, 6)]; pg.click("#rrem")
+    check("for sale: with nothing left the heading stays, at 0 spots", flat("#count") == "0 spots" and pg.is_hidden("#rsel") and pg.inner_text("#list") == "" and at() == "q")
+    pg.click("#rfinish"); pg.wait_for_selector(".rdoc"); check("for sale: a finished break has neither", pg.is_hidden("#toolbar") and pg.is_hidden("#summary") and pg.is_hidden("#rmoney"))
+    # With the Whatnot extension, its panel is level with the heading, and on a phone it's under the money.
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900}); ctx.add_init_script(STAND_IN); wn = pg; pg = open_page(browser, base, data, keep=ctx, storage=selling()); pg.wait_for_selector("#wshow"); pg.locator(card(0)).check(); pg.evaluate("scrollTo(0, 0)"); wide = near(top("#rsync"), top("#summary")) and end("#rsync") <= top("#rsold") + 1
+    pg.set_viewport_size({"width": 390, "height": 900}); pg.wait_for_timeout(80); tops = [top(k) for k in ("#rmoney", "#rsync", "#toolbar", "#summary", "#rsold")]; check("for sale: the Whatnot panel is beside the heading, and on a phone under the money", wide and tops == sorted(tops)); ctx.close(); pg = wn
+    # Setup and the editor keep their own.
+    pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); check("for sale: not in the editor", pg.is_hidden("#rhead") and pg.is_visible("#toolbar #q") and pg.is_visible("#viewbar #sortbtn")); pg.click("#esave"); check("for sale: nor in a break being set up", pg.is_hidden("#rhead") and pg.is_visible("#count") and pg.get_attribute("#q", "aria-label") == "Search players or teams"); pg.context.close()
 
 
 def test_pending(browser, base):
@@ -1709,7 +1789,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_listings, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_listings, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_for_sale, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
