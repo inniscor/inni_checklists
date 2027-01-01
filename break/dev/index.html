@@ -168,8 +168,8 @@
   @media (max-width: 600px) {
     .toolbar.editing.naming .ewhat { display: none; } .toolbar.editing .ewhat b { white-space: normal; line-height: 1.2; }
     .esel .eaddto { max-width: 170px; } .esel #enamelist button { width: 44px; height: 44px; }
-    /* A name being typed is before Clear, and a question is over its answers. */
-    #toolbar.naming #eclear { order: 3; } #toolbar .ewhat:has(+ [data-ekeep]) { flex-basis: 100%; }
+    /* A question is over its answers. */
+    #toolbar .ewhat:has(+ [data-ekeep]) { flex-basis: 100%; }
     .esel button { padding: 0 12px; } :is(.esel, .ehead) .lg { display: none; } .ehead { gap: 8px; } .esel .sm { display: inline; } .ewhat { min-width: 70px; } .esel .enames { min-height: 26px; }
     .bform input { height: 44px; font-size: 16px; } .bform .seg button { height: 44px; }
   }
@@ -226,9 +226,9 @@
   const INFO_ICON = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/></svg>';
   // There's no Group by: a break is by team or by player (lib/breaks.js).
   const GROUPS = () => [running() ? Runs.active().type : Breaks.type()];
-  // Spots sort by Target or A–Z, so their ranks always follow their costs; a saved Autos or Cards sort from the
-  // Breakdown shows here as Target.
-  const SORTS = ['name', 'value'], sortBy = () => View.sort(SORTS), offered = () => ({ groups: GROUPS(), sorts: SORTS, labels: { value: running() && Streamer.on() ? 'Asking' : 'Target' } });
+  // Spots sort by Price or A–Z, so their ranks always follow their costs; a saved Autos or Cards sort from the
+  // Breakdown shows here as Price. A spot's target, break even and asking price all give the same order.
+  const SORTS = ['name', 'value'], sortBy = () => View.sort(SORTS), offered = () => ({ groups: GROUPS(), sorts: SORTS, labels: { value: 'Price' } });
 
   // ---------- data ----------
   const D = {};
@@ -966,7 +966,7 @@
       h = info(n <= 2 ? names.join(', ') : `${n} ${what}`, sub, n > 2);
       // Out of the break: its cost goes to the spots that stay.
       const take = spots.size && !players.size && spots.size < M().team.size - S.out.size ? '<button id="etake">Remove</button>' : '';
-      if (S.naming) h += `<input id="ename" aria-label="Spot name" placeholder="Spot name" maxlength="40" autocomplete="off" value="${esc(S.naming === 'rename' ? one : nameFor(chosen()))}"><button class="ego" id="ecreate">${S.naming === 'rename' ? 'Rename' : 'Create'}</button>`;
+      if (S.naming) h += `<input id="ename" aria-label="Spot name" placeholder="Spot name" maxlength="40" autocomplete="off" value="${esc(S.naming === 'rename' ? one : nameFor(chosen()))}"><button class="ego" id="ecreate">${S.naming === 'rename' ? 'Rename' : 'Create'}</button><button id="enameno">Cancel</button>`;
       else if (S.eask === 'spot') h = `<span class="ewhat"><b>Delete ${esc(one)}?</b></span><button data-ekeep>Cancel</button><button class="ego" id="edelyes">Delete</button>`;
       else if (custom) h += '<button class="ego" id="erename">Rename</button><button id="edel">Delete</button>' + take;
       else {
@@ -978,7 +978,7 @@
         if (Breaks.type() === 'team' && !spots.size && players.size > 1) h += '<button id="eeach">Split</button>';
         h += take;
       }
-      if (S.eask !== 'spot') h += X;
+      if (S.eask !== 'spot' && !S.naming) h += X;
       if (S.names && n > 2) h += `<ul class="enamelist" id="enamelist" aria-label="Selected">${[...spots].map((x) => `<li><span>${esc(spotLabel(x))}</span><button data-unspot="${esc(x)}" aria-label="Remove ${esc(spotLabel(x))}">${XI}</button></li>`).join('')}${[...players].map((x) => `<li><span>${esc(x)}</span><button data-unplayer="${esc(x)}" aria-label="Remove ${esc(x)}">${XI}</button></li>`).join('')}</ul>`;
     }
     bar.classList.toggle('naming', !!S.naming);
@@ -1174,10 +1174,17 @@
       else if (e.target.closest('[data-ekeep]')) stay();
     });
     $('#ehead').addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.eask === 'discard') { e.stopPropagation(); stay(); } });
+    // Back to the actions, with the same spots and players selected. stopped: what has the focus after Cancel. Clear comes
+    // back where Cancel was, so the rest of a double click is left out.
+    let stopped = '';
+    const stopNaming = () => { const back = S.naming === 'rename' ? '#erename' : '#eadd'; S.naming = null; renderEditbar(); ($(back) || $('#q')).focus(); return back; };
     $('#esel').addEventListener('click', (e) => {
       const t = e.target, is = (x) => t.closest(x);
+      if (e.detail > 1 && stopped) { $(stopped)?.focus(); return; }
+      stopped = '';
       if (is('#eadd') || is('#erename')) { S.naming = is('#eadd') ? 'new' : 'rename'; S.names = false; S.adding = false; renderEditbar(); $('#ename').focus(); $('#ename').select(); }
       else if (is('#ecreate')) submitName();
+      else if (is('#enameno')) stopped = stopNaming();
       else if (is('[data-addto]')) addToSpot(is('[data-addto]').dataset.addto);
       else if (is('#emore')) { S.adding = !S.adding; S.names = false; renderEditbar(); $('#emore').focus(); }
       else if (is('#eeach')) spotForEach();
@@ -1198,7 +1205,8 @@
     $('#esel').addEventListener('keydown', (e) => {
       if (S.low != null && (e.key === 'Escape' || (e.target.id === 'elowin' && e.key === 'Enter'))) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Enter') groupLow(); else { S.low = null; renderEditbar(); $('#elow')?.focus(); } return; }
       if (e.target.id === 'ename' && e.key === 'Enter') { e.preventDefault(); submitName(); }
-      else if (e.key === 'Escape' && (S.naming || S.names || S.adding || S.eask)) { e.stopPropagation(); const back = S.naming === 'new' ? '#eadd' : S.naming ? '#erename' : S.names ? '#enames' : S.adding ? '#emore' : '#edel'; S.naming = null; S.names = false; S.adding = false; S.eask = null; renderEditbar(); $(back)?.focus(); }
+      else if (e.key === 'Escape' && S.naming) { e.stopPropagation(); stopNaming(); }
+      else if (e.key === 'Escape' && (S.names || S.adding || S.eask)) { e.stopPropagation(); const back = S.names ? '#enames' : S.adding ? '#emore' : '#edel'; S.names = false; S.adding = false; S.eask = null; renderEditbar(); $(back)?.focus(); }
     });
     document.addEventListener('click', (e) => { if ((S.names || S.adding) && !e.composedPath().includes($('#esel'))) { S.names = S.adding = false; renderEditbar(); } });
     $('#list').addEventListener('click', (e) => {
