@@ -89,6 +89,13 @@ def main():
         check("sync: after that, one page of orders and the new one's items", [a[1] for a in asked[n:]] == ["/orders", "/orders/o4/items"] and "Slab" in pg.text_content("#wnlist"))
         n = len(asked); pg.wait_for_timeout(30500); check("sync: again every 30 seconds, by itself", len([a for a in asked[n:] if a[1] == "/orders"]) == 1)
 
+        # A second listing, and then an order for the same spot in each.
+        orders.insert(0, order(6, "S1", "Late night - Angel City FC", 33, 4100)); pg.evaluate("Whatnot.poll()"); pg.wait_for_selector(".wlists")
+        check("listings: the first stays ticked when a second comes in", pg.locator(".wlists label:has(:checked)").all_text_contents() == ["Mixer · 2"] and "Angel City" not in str(sold()))
+        pg.click(".wlists label:has-text('Late night')"); check(f"listings: ticked, its order sells ({sold()})", sold() == ["Angel City FC $33", "Houston Dash $21", "Gotham FC $56.50"])
+        orders[:0] = [order(11, "S1", "Mixer - Washington Spirit", 80, 4300), order(10, "S1", "Late night - Washington Spirit", 75, 4200)]; pg.evaluate("Whatnot.poll()"); pg.wait_for_function("document.querySelector('#rsold').textContent.includes('Washington')")
+        check(f"listings: the earliest order gets a spot that both have ({sold()})", sold()[0] == "Washington Spirit $75" and "Mixer - Washington Spirit" in pg.text_content("#wnlist"))
+
         seen = pg.evaluate("""async () => { const all = []; window.addEventListener('message', (e) => all.push(JSON.stringify(e.data)));
             const say = (what, args) => new Promise((r) => { const id = 'x' + Math.random(); const f = (e) => { if (e.data.brt === 'answer' && e.data.id === id) { removeEventListener('message', f); r(e.data); } }; addEventListener('message', f); window.postMessage({ brt: 'ask', id, what, args }, location.origin); setTimeout(() => r('none'), 6000); });
             const got = []; for (const w of ['has', 'remove', 'save', 'constructor']) got.push(await say(w, { token: 'x' })); await say('sales', { show: 'S1', since: SINCE }); return { got, all: all.join(), saved: JSON.stringify(localStorage) }; }""".replace("SINCE", str(T0 * 1000)))
