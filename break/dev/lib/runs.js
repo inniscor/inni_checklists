@@ -44,6 +44,8 @@
 //   Runs.click(e) / input(e) / keydown(e)    from the page's handlers; true when handled
 //   Runs.spot(i)                             a spot for sale, for its page (shared/group.js), or null
 //   Runs.forSale() → [[name, asking price, players' names]] of the spots still for sale;  Runs.ask(target) → its asking price
+//   Runs.asks({ base, players: [[name, target]] }) → what each player of a spot is asked for, adding up to its asking price; one more
+//     amount at the end is for what the spot has beyond them.  Runs.split(total, weights) → whole dollars that add up to it
 //   Runs.sellAt(run, [i], price, at), putBack(run, [i]), commit(run)   for lib/whatnot.js: changes to a run, then save it and redraw; the run shown
 //     unless another is given. Changes to any other run aren't saved
 //   Runs.importCode(code)
@@ -394,6 +396,8 @@
   // What each of a spot's players is asked for: its asking price split by their targets, adding up to it. What the spot has
   // beyond its players, such as a team's cards, keeps its part; a dollar or two is only from rounding.
   function asks(s, cost) { const rest = s.base - s.players.reduce((a, [, p]) => a + p, 0); return split(ask(cost), [...s.players.map(([, p]) => p), ...(rest > 2 ? [rest] : [])]); }
+  // The same for a break that hasn't started. s: { base, players: [[name, target]] }, as start() takes its spots.
+  const asksAt = (s) => asks(s, s.base);
   const figures = (s, cost) => live() ? asks(s, cost).map(usd) : s.players.map(([, p]) => share(s, cost, p));
   function panel(s, cost, i) {
     const figs = figures(s, cost);
@@ -600,7 +604,7 @@
   :root { --for-sale: #6B3A5B; }
   :is(.actrow, .toolbar.running) { color: #fff; } :is(.actrow, .toolbar.running) :focus-visible { outline-color: var(--mustard); }
   .actrow { position: sticky; top: 0; z-index: 6; margin-bottom: 8px; padding: 8px 14px; border-radius: 8px; background: var(--olive); } .actrow.stuck { border-radius: 0; box-shadow: -50vw 0 0 var(--olive), -25vw 0 0 var(--olive), 25vw 0 0 var(--olive), 50vw 0 0 var(--olive); }
-  .toolbar.running { top: var(--act-h, 0px); margin-bottom: 6px; padding: 0; background: none; box-shadow: none; transition: none; } .toolbar.running #activebar { display: none; }
+  .toolbar.running { top: var(--act-h, 0px); margin-bottom: 6px; padding: 0; background: none; box-shadow: none; transition: none; }
   .toolbar.running .tbar { display: flex; align-items: center; gap: 14px; padding: 8px 10px 8px 16px; border-radius: 8px; background: var(--for-sale); }
   #rhead { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; flex: none; margin: 0; font: 800 24px/1.2 var(--cond); text-transform: uppercase; letter-spacing: .04em; } #rhead small { font: 500 15px var(--body); text-transform: none; letter-spacing: 0; white-space: nowrap; }
   .toolbar.running .search { flex: 0 1 250px; min-width: 0; } .toolbar.running #q { height: 44px; border: 0; color: var(--ink); } .tsort { flex: none; margin-left: auto; } .tsort .seglabel { color: inherit; } .tsort .sortbtn { min-height: 36px; border-color: transparent; }
@@ -694,5 +698,5 @@
   // Those of the run shown. A finished one has none.
   function forSale() { const r = active(); if (!r || r.finished) return []; const c = costsOf(r); return openOf(r).map((i) => [r.spots[i].name, ask(c[i]), r.spots[i].players.map(([n]) => n)]); }
 
-  window.Runs = { askDelete, closeSide, mount, ready: () => !!host, forSale, ask, sellAt, putBack, commit, active, spot, pick, start, get, unsold, all: () => own().list, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
+  window.Runs = { askDelete, closeSide, mount, ready: () => !!host, forSale, ask, asks: asksAt, split, sellAt, putBack, commit, active, spot, pick, start, get, unsold, all: () => own().list, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
 })();

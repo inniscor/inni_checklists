@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <!-- The standalone Break page (owner, Dec 23): a prototype outside Grist, for breaks that mix sets. Its own files: lib/channel.js
      (dev or live, and the saved data of each), lib/sets.js (every set, joined), lib/breaks.js (saved breaks), lib/runs.js (breaks
-     being sold), lib/streamer.js (streamer mode) and lib/breaknav.js (the header, its menus, and the Active and Finished lists). What it shares with the checklists
+     being sold), lib/sheet.js (one being set up), lib/streamer.js (streamer mode) and lib/breaknav.js (the header, its menus, and the Active and Finished lists). What it shares with the checklists
      is in shared/, which has versions of its own. Everything is kept in this browser. Changes are made in break/dev/; a release
      copies it to the next numbered folder. The "../../" below is moved up a level where the live copy is made. -->
 <script src="lib/channel.js"></script>
@@ -39,18 +39,16 @@
 <script src="lib/breaks.js"></script>
 <script src="lib/streamer.js"></script>
 <script src="lib/runs.js"></script>
+<script src="lib/sheet.js"></script>
 <script src="lib/breaknav.js"></script>
 <script src="lib/whatnot.js"></script>
 <style>
   /* Dev says so in the header and with a line along the top of the window, which stays while the page scrolls. */
   .isdev body::before { content: ""; position: fixed; z-index: 60; top: 0; left: 0; right: 0; height: 5px; background: var(--orange, #B85A22); pointer-events: none; }
   .wrap { padding-top: 18px; } #gv .back { margin-top: 0; }
-  /* Pinned players show as chips under the search box, like the checklist's filter chips. The toolbar (search and
+  /* Pinned players show as chips in the summary row, over the search box, like the checklist's filter chips. The toolbar (search and
      chips), the summary row (count, Expand all, Group by, Sort by) and Back to top are shared with the checklist (shared/view.js). */
   #list .group, #list button { scroll-margin-top: var(--stick-h, 0px); }
-  /* Phones: the toolbar's second row always shows, for the View button. */
-  #activebar.bare { display: none; }
-  @media (max-width: 600px) { #activebar.bare { display: flex; } }
   /* Break tab: the price of the break, split over the teams (or players) by their share of the set's value. */
   /* The price is the boxes (the doc's Products, each with a count and a box price) plus an Other amount. */
   .breakbar { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
@@ -157,7 +155,6 @@
   /* Edit mode: the sticky toolbar becomes the controls bar. Once stuck, its color runs to the window's edges. */
   .toolbar.editing { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; min-height: 64px; border-radius: 8px; background: var(--olive); color: #fff; transition: none; }
   .toolbar.editing:is(.stuck, .docked) { border-radius: 0; box-shadow: -50vw 0 0 var(--olive), -25vw 0 0 var(--olive), 25vw 0 0 var(--olive), 50vw 0 0 var(--olive); }
-  .toolbar.editing #activebar { display: none; }
   .toolbar.editing .search { flex: none; width: 210px; } .toolbar.editing #q { height: 44px; border: 0; color: var(--ink); }
   .toolbar.editing :focus-visible { outline-color: var(--mustard); }
   .esel { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
@@ -199,25 +196,26 @@
   <!-- What the tabs show: a break, or one of the lists (lib/breaknav.js). -->
   <div id="bpanel">
   <!-- While a break sells, this is its summary and money, then the actions for what's selected, then the spots for sale beside
-       the sold ones (lib/runs.js). Otherwise the boxes around these parts (.rtop, .rlow, .rmain) have no look of their own. -->
+       the sold ones (lib/runs.js). While it's set up, .rtop has its costs and .rlow its price sheet (lib/sheet.js). Otherwise the
+       boxes around these parts (.rtop, .rlow, .rmain) have no look of their own. -->
   <div id="rcols" class="none">
   <!-- While a break is edited: what's being edited, and leaving or saving it (renderHead). -->
   <div class="ehead" id="ehead" role="group" aria-label="Break being edited" hidden><span class="ehwhat" id="ehwhat"></span><span class="ehask" id="ehask" hidden></span><button class="bbtn" id="ecancel"></button><button class="bbtn dark" id="esave" aria-label="Save">Save</button></div>
   <div class="rtop"><section class="breakbar" id="breakbar" aria-labelledby="bhead" hidden></section><div class="rmoney" id="rmoney" role="group" aria-label="Money" hidden></div></div>
   <div class="esel actrow" id="rsel" role="group" aria-label="Selected spots" hidden></div>
   <div class="rlow"><div class="rmain">
+  <!-- How many spots, what they're narrowed to, and Sort by. Over Search, and under the controls bar while a break is edited (renderBreak). -->
+  <div class="summary" id="summary">
+    <span class="left"><span id="count" aria-live="polite"></span></span><span id="chips"></span><button class="link" id="clear">Clear all</button>
+    <button class="vsheetbtn" id="viewsheet" aria-haspopup="menu" aria-expanded="false"><span class="vsh-lab">View</span><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" style="width:12px;height:12px"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="right"><span id="viewbar"></span></span>
+  </div>
   <div class="toolbar" id="toolbar">
   <!-- Search. While a break sells, this is the For sale bar, with the heading and Sort by; otherwise its box isn't drawn (.tbar). -->
   <div class="tbar"><h2 id="rhead" hidden>For sale <small id="rcount" aria-live="polite"></small></h2><div class="search">
     <input type="search" id="q" placeholder="Search players or teams" aria-label="Search players or teams" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" autocomplete="off">
     <ul class="suggest" id="suggest" role="listbox" aria-label="Pin a player" hidden></ul>
   </div><span class="tsort" id="rview" hidden></span></div>
-  <div class="row bare" id="activebar"><button class="vsheetbtn" id="viewsheet" aria-haspopup="menu" aria-expanded="false"><span class="vsh-lab">View</span><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" style="width:12px;height:12px"><path d="M3 4.6 6 7.6l3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="row" id="chips" style="margin:0"></span><button class="link" id="clear">Clear all</button></div>
   <div class="esel" id="esel" role="group" aria-label="Selection" hidden></div>
-  </div>
-  <div class="summary" id="summary">
-    <span class="left"><span id="count" aria-live="polite"></span></span>
-    <span class="right"><span id="viewbar"></span></span>
   </div>
   <div id="list"><div class="empty">Loading…</div></div>
   </div><aside class="rside" id="rside" aria-label="Break so far" hidden><div class="rsync" id="rsync" role="group" aria-label="Whatnot" hidden><div id="wnhead"></div><div id="wnlist"></div></div><div class="rsold" id="rsold"></div></aside></div></div>
@@ -230,9 +228,9 @@
 
 <script>
 (() => {
-  if (!window.Channel || !window.Page || !window.Nav || !Nav.header || !window.SetData || !window.Search || !window.Ranks || !window.Steps) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
+  if (!window.Channel || !window.Page || !window.Nav || !Nav.header || !window.SetData || !window.Search || !window.Ranks || !window.Sheet || !window.Steps) { document.querySelector('#list').innerHTML = '<div class="empty">Reload the page to finish loading</div>'; return; }
   Nav.mount(document.querySelector('#band'), { tools: [{ id: 'lgbtn', label: 'Icons', text: '?', controls: 'legend' }],
-    // The break's checklists are in the header while they fit, and in the summary bar otherwise.
+    // The break's checklists are in the header while they fit, and in a run's summary bar otherwise.
     fitted: () => { if (D.mounted && !BreakNav.page()) renderBreakbar(); } });
   Nav.header({ title: 'Break', badge: Channel.dev && 'Dev' });
   const { $, esc, toast } = Page, pct1 = Page.pct, { x: XI, caret: CARET } = Page.icons;
@@ -245,7 +243,7 @@
   const GROUPS = () => [running() ? Runs.active().type : Breaks.type()];
   // Spots sort by Target or A–Z, so their ranks always follow their costs; a saved Autos or Cards sort from the
   // Breakdown shows here as Target.
-  const SORTS = ['name', 'value'], sortBy = () => View.sort(SORTS), offered = () => ({ groups: GROUPS(), sorts: SORTS, labels: { value: !running() ? 'Price' : Streamer.on() ? 'Asking' : 'Target' } });
+  const SORTS = ['name', 'value'], sortBy = () => View.sort(SORTS), offered = () => ({ groups: GROUPS(), sorts: SORTS, labels: { value: running() && Streamer.on() ? 'Asking' : 'Target' } });
 
   // ---------- data ----------
   const D = {};
@@ -446,6 +444,7 @@
     for (const n of [...out.keys()]) if (kind === 'team' ? S.out.has(n) : !shownPlayer(n)) out.delete(n);
     const sum = [...out.values()].reduce((a, v) => a + v, 0);
     for (const [n, v] of out) out.set(n, sum > 0 ? S.price * v / sum : 0);
+    out.sum = sum;
     return out;
   }
   // Spot costs in whole dollars that add up to the break price (rounded to the dollar): each spot's exact cost (its
@@ -458,6 +457,20 @@
     for (let i = 0; left > 0 && rows.length; i = (i + 1) % rows.length, left--) out.set(rows[i].name, out.get(rows[i].name) + 1);
     return out;
   }
+  // Each player's part of her spot's target, so that a spot's players add up to it. What the spot has beyond them, such as a
+  // team's cards, is apart; a few dollars of that are only from rounding. The rest of the page reads it as her cost.
+  const EXTRA = 3.5;
+  function playerParts() {
+    const { team, player } = S.exact || {}, out = new Map(); if (!team || !player) return S.costs.player;
+    // Cards with no players count for teams only, so the players' costs, which add up to the whole target, are more than their parts.
+    const scale = team.sum > 0 ? player.sum / team.sum : 1;
+    for (const [n, l] of membersBySpot()) {
+      const costs = l.map((p) => (player.get(p.name) || 0) * scale), more = (team.get(n) || 0) - costs.reduce((a, x) => a + x, 0);
+      Runs.split(S.costs.team.get(n) || 0, [...costs, more > EXTRA ? more : 0]).forEach((x, i) => { if (l[i]) out.set(l[i].name, x); });
+    }
+    return out;
+  }
+  const costOf = (name, kind) => (kind === 'team' ? S.costs.team : S.costs.part).get(name) || 0;
   const dollars = (n) => '$' + Math.round(n).toLocaleString('en-US');
 
   // ---------- order ----------
@@ -496,10 +509,10 @@
     return x && x.cards[0] && x.cards[0].teams[0] || '';
   }
   // A row's number for screen readers: its cost, or its value until there's a price.
-  const said = (r, kind) => S.price != null ? `price ${dollars(S.costs[kind].get(r.name) || 0)}, ${pct1(r.share)} of the break's value` : `Value ${pct1(r.share)}`;
+  const said = (r, kind) => S.price != null ? `target ${dollars(costOf(r.name, kind))}, ${pct1(r.share)} of the break's value` : `Value ${pct1(r.share)}`;
 
   // ---------- the break (decided Dec 17 and 21) ----------
-  // A summary bar (the break's total; a chip per counted line; Edit break, Start break). The name is in the header.
+  // A panel of what the break costs (planHtml), with Edit and Start. The name is in the header.
   // In edit mode the break's details take its place: the name, the type, and what it costs, added up in order:
   //   Boxes        the counted lines only: a price, a Quantity field (type a number; ↑/↓ for one more or fewer), the
   //                line's total and × to remove it (asks first). "Add a product" takes the other products by typing. A box
@@ -519,9 +532,9 @@
   const counted = () => priced().filter((p) => Breaks.line(p.id).qty > 0);
   const boxesOf = (n) => `${n} box${n === 1 ? '' : 'es'}`;
   const typeName = (t) => t === 'player' ? 'Player break' : 'Team break';
-  // A box's name. Where the header has no room for the break's checklists, it's the link to its own.
+  // A box's name, as the link to its checklist. A run has the link only where the header has no room for the break's checklists.
   function boxName(id, name) {
-    const set = Nav.tight() && Sets.setOf(id), at = set && Sets.years().flatMap((y) => y.sets).find((x) => x.doc === set.doc);
+    const set = (!running() || Nav.tight()) && Sets.setOf(id), at = set && Sets.years().flatMap((y) => y.sets).find((x) => x.doc === set.doc);
     return at ? `<a href="${esc(at.url)}" target="_top">${esc(name)}</a>` : esc(name);
   }
   // Copying its spots, exporting and deleting it are icons by its name (lib/breaknav.js).
@@ -539,20 +552,30 @@
       // A run keeps its boxes as one line of text, in its products' order.
       return ids.length !== lines.length ? html : html.replace(`<span class="bchip">${esc(r.boxes)}</span>`, () => lines.map((x, i) => { const [, n, name] = /^(\d+ × )(.*)$/.exec(x) || [0, '', x]; return `<span class="bchip">${n}${boxName(ids[i], name)}</span>`; }).join(''));
     }
-    const t = total(), o = Breaks.other();
-    const chips = counted().map((p) => { const b = Breaks.line(p.id); return `<span class="bchip">${b.qty} × ${boxName(p.id, pname(p))} · ${money((b.price || 0) * b.qty)}</span>`; }).join('') + Breaks.lost().map((x) => `<span class="bchip lost">${x.qty} × ${esc(x.name)} · ${LOST}</span>`).join('') + Breaks.waiting().map((x) => `<span class="bchip">${x.qty} × ${esc(x.name)}</span>`).join('') + (o != null ? `<span class="bchip">Misc. · ${money(o)}</span>` : '') + (Breaks.goal() != null ? `<span class="bchip">Profit · ${money(Breaks.goal())}</span>` : '') + (Breaks.fee() != null ? `<span class="bchip">Fees ${Breaks.fee()}%${t.off ? '' : ` · ${money(t.fees)}`}</span>` : '') + (S.out.size ? `<span class="bchip">Removed · ${S.out.size > 2 ? `${S.out.size} spots` : [...S.out].map((n) => esc(spotLabel(n))).join(', ')}</span>` : '');
-    return `<div class="bsum1"><b id="btotal">${total0(t)}</b><small>${typeName(Breaks.type())} · ${boxesOf(t.boxes)}</small></div>
-      <div class="bchips">${chips}</div><div class="racts">${askingDelete() ? '<span class="bq">Delete this break?</span><button class="bbtn" data-dno>Cancel</button><button class="bbtn dark" data-delyes>Delete</button>'
-        : `${dup()}<button class="bbtn" id="bedit">Edit</button>${t.price != null ? '<button class="bbtn dark" id="bstart">Start</button>' : ''}`}</div>`;
+    return planHtml();
+  }
+  // The costs of a break being set up, adding up to its target: whole dollars, or cents on every line when a cost has some.
+  function planHtml() {
+    const t = total(), other = Breaks.other() || 0, goal = Breaks.goal() || 0, boxes = counted().map((p) => ({ p, qty: Breaks.line(p.id).qty, cost: (Breaks.line(p.id).price || 0) * Breaks.line(p.id).qty }));
+    const whole = [other, goal, ...boxes.map((x) => x.cost)].every((x) => Number.isInteger(Math.round(x * 100) / 100)), usd = (x) => whole ? dollars(x) : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fees = whole && t.price != null ? Math.round(t.price) - t.boxCost - other - goal : t.fees, line = (name, value, cls) => ({ name, value, cls }), known = (x) => t.off ? '$—' : x;
+    const out = [...S.out].map((n) => esc(spotLabel(n)));
+    const lines = [...boxes.map(({ p, qty, cost }) => line(`${qty} × ${boxName(p.id, pname(p))}${infoHtml(p)}`, usd(cost))),
+      ...Breaks.lost().map((x) => line(`${x.qty} × ${esc(x.name)} · ${LOST}`, '$—', 'lost')), ...Breaks.waiting().map((x) => line(`${x.qty} × ${esc(x.name)}`, '$—')),
+      ...(other ? [line('Miscellaneous', usd(other))] : []), ...(Breaks.fee() != null ? [line(`Fees ${Breaks.fee()}%`, known(usd(fees)))] : []), ...(goal ? [line('Profit', usd(goal))] : []),
+      line('Break even', known(usd(t.even || 0)), 'even'), ...(out.length ? [line('Removed', out.length > 2 ? `${out.length} spots` : out.join(', '))] : [])];
+    return Sheet.plan({ target: known(dollars(t.price || 0)), small: `${typeName(Breaks.type())} · ${boxesOf(t.boxes)}`, lines,
+      acts: askingDelete() ? '<span class="bq">Delete this break?</span><button class="bbtn" data-dno>Cancel</button><button class="bbtn dark" data-delyes>Delete</button>'
+        : `${dup()}<button class="bbtn" id="bedit">Edit</button>${t.price != null ? '<button class="bbtn dark" id="bstart">Start</button>' : ''}` });
   }
   function resetView() { S.ask = null; S.open = new Set(); S.pins.clear(); S.q = ''; $('#q').value = ''; }
   // Start a run of the current break: its spots as they are now, biggest first, with their costs, players and card counts.
   // The saved break's spots as a sale takes them, highest target first.
   function spotsToSell() {
-    const by = membersBySpot(), cost = (k, n) => S.costs[k].get(n) || 0;
+    const by = membersBySpot();
     return ordered('team').map((r) => { return {
-      name: spotLabel(r.name), color: colorOf(r.name), custom: D.customNames.has(r.name), base: cost('team', r.name),
-      players: (by.get(r.name) || []).map((p) => [p.name, cost('player', p.name)]) }; }).sort((a, b) => b.base - a.base);
+      name: spotLabel(r.name), color: colorOf(r.name), custom: D.customNames.has(r.name), base: costOf(r.name, 'team'),
+      players: (by.get(r.name) || []).map((p) => [p.name, costOf(p.name, 'player')]) }; }).sort((a, b) => b.base - a.base);
   }
   function startRun() {
     if (!S.costs) return;
@@ -570,13 +593,16 @@
     clearSel(); S.ask = null; S.order = null; S.q = ''; $('#q').value = '';
     how(); renderBreakbar(); ($('#bedit') || $('#bmenu') || $('#bnew'))?.focus({ preventScroll: true });
   }
+  // What a box holds: a button beside its name, and the tooltip it opens.
+  function infoHtml(p) {
+    const note = SetStats.boxNote(boxOf(p.id)).replaceAll(Sets.setOf(p.id).name + ' · ', '');
+    return note ? `<button type="button" class="binfo" aria-label="${esc(pname(p))} box" aria-expanded="false" aria-describedby="btip-${p.id}">${INFO_ICON}</button><span class="btip" role="tooltip" id="btip-${p.id}">${esc(note)}</span>` : '';
+  }
   function lineHtml(p) {
     const b = Breaks.line(p.id), name = esc(pname(p));
-    const note = SetStats.boxNote(boxOf(p.id)).replaceAll(Sets.setOf(p.id).name + ' · ', '');
-    const info = note ? `<button type="button" class="binfo" aria-label="${name} box" aria-expanded="false" aria-describedby="btip-${p.id}">${INFO_ICON}</button><span class="btip" role="tooltip" id="btip-${p.id}">${esc(note)}</span>` : '';
     if (S.ask === p.id) return `<div class="bline ask" data-prod="${p.id}"><span class="bname"><strong>Remove ${name}?</strong></span><span class="bact"><button class="link" data-keep>Cancel</button><button class="bbtn dark" data-rmyes>Remove</button></span></div>`;
     return `<div class="bline" data-prod="${p.id}">
-      <span class="bname"><strong>${name}</strong>${info}</span>
+      <span class="bname"><strong>${name}</strong>${infoHtml(p)}</span>
       <span class="money"><span aria-hidden="true">$</span><input type="text" class="bprice" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="${name} box price" value="${esc(fmtPrice(b.price))}"></span>
       <span class="step"><button type="button" tabindex="-1" data-step="-1" aria-label="One fewer ${name} box">−</button><input class="bqty" inputmode="numeric" autocomplete="off" aria-label="${name} quantity" value="${b.qty}"><button type="button" tabindex="-1" data-step="1" aria-label="One more ${name} box">+</button></span>
       <span class="bsum"></span><button class="brm" data-rm aria-label="Remove ${name}">${XI}</button></div>`;
@@ -626,7 +652,7 @@
     updatePrice();
   }
   function barHtml() {
-    if (!Breaks.editing()) return `<div class="bsummary" id="bsummary">${summaryHtml()}</div>`;
+    if (!Breaks.editing()) return running() ? `<div class="bsummary" id="bsummary">${summaryHtml()}</div>` : `<div class="bplan" id="bsummary" role="group" aria-label="Costs">${summaryHtml()}</div>`;
     const lines = counted().map(lineHtml).join('') + [...Breaks.lost(), ...Breaks.waiting()].map(lostHtml).join(''), more = Sets.productsState() !== 'ok' || priced().some((p) => !Breaks.line(p.id).qty), t = Breaks.type();
     return `<div class="beditor" id="beditor">
       <div class="bform"><label>Name<input id="bnamein" autocomplete="off" maxlength="60" value="${esc(Breaks.name())}" placeholder="${esc(Breaks.boxLabel())}"></label>
@@ -711,10 +737,10 @@
     }
     if (wait) return { label: 'Spots', items: [], id, name: id, mark: GroupView.dot('#D6D2C9'), nums: [], count: '', players: [], cards: [], plain: true };
     const spots = ordered('team'), me = spots.find((r) => r.name === id); if (!me) return null;
-    const fig = (r, kind) => S.price != null ? dollars(S.costs[kind].get(r.name) || 0) : pct1(r.share), n = counted();
+    const fig = (r, kind) => S.price != null ? dollars(costOf(r.name, kind)) : pct1(r.share), n = counted();
     const product = n.length ? new Set(n.map((p) => p.id)) : null;
     return { label: 'Spots', items: spots.map((r) => ({ id: r.name, name: spotLabel(r.name), mark: GroupView.dot(colorOf(r.name)), figure: fig(r, 'team') })), id, name: spotLabel(id), mark: GroupView.dot(colorOf(id)),
-      nums: S.price != null ? [[fig(me, 'team'), 'price'], [pct1(me.share), 'of break']] : [[fig(me, 'team'), 'of value']], players: (membersBySpot().get(id) || []).map((p) => ({ name: p.name, figure: fig(p, 'player') })),
+      nums: S.price != null ? [[fig(me, 'team'), 'target'], [pct1(me.share), 'of break']] : [[fig(me, 'team'), 'of value']], players: (membersBySpot().get(id) || []).map((p) => ({ name: p.name, figure: fig(p, 'player') })),
       cards: GroupView.cardsIn((c) => c.teams.includes(id), product), product, team: Breaks.type() === 'team' && !D.customNames.has(id), plain: true };
   }
   // Drop anything selected that this break no longer shows.
@@ -918,7 +944,7 @@
     $('#q').placeholder = on || running() ? 'Search' : 'Search players or teams';
     $('#esel').hidden = !on; renderHead();
     if (!on) { S.barHtml = ''; $('#esel').innerHTML = ''; return; }
-    const { spots, players } = S.sel, priceOf = (kind, n) => S.costs ? S.costs[kind].get(n) || 0 : 0;
+    const { spots, players } = S.sel, priceOf = (kind, n) => S.costs ? costOf(n, kind) : 0;
     const amount = (n) => S.costs ? dollars(n) : '';
     const n = spots.size + players.size, sum = [...spots].reduce((a, x) => a + priceOf('team', x), 0) + [...players].reduce((a, x) => a + priceOf('player', x), 0);
     const info = (a, b, more) => `<span class="ewhat">${more ? `<button class="enames" id="enames" aria-expanded="${S.names}" aria-controls="enamelist">${esc(a)}${CARET}</button>` : `<b>${esc(a)}</b>`}<small>${esc(b)}</small></span>`;
@@ -993,8 +1019,11 @@
     if (!wait && !(running() && !GroupView.isOpen()) && D.docs !== docs.join()) { join(docs); return; }
     if (!wait && spotSig() !== D.spotSig) applyTeams();
     // A run draws itself: its spots are locked, so nothing here is worked out from the set.
-    const run = running();
-    $('#toolbar').classList.toggle('running', run); $('#rhead').hidden = $('#rview').hidden = !run; if (!run) $('#rsel').hidden = true;
+    const run = running(), bar = $('#toolbar'), sum = $('#summary');
+    bar.classList.toggle('running', run); $('#rhead').hidden = $('#rview').hidden = !run; if (!run) $('#rsel').hidden = true;
+    // The editor's controls bar comes before how many spots there are. Otherwise Search is right over what it searches.
+    if (editing() === (bar.previousElementSibling === sum)) bar[editing() ? 'after' : 'before'](sum);
+    $('#rcols').classList.toggle('setup', !none && !run && !editing());
     if (!run) { $('#toolbar').hidden = $('#summary').hidden = false; $('#rside').hidden = $('#rmoney').hidden = true; $('#rcols').classList.remove('running'); }
     if (editing() && !wait) pruneSel();
     S.rest = wait ? new Set() : restTeams();
@@ -1006,6 +1035,7 @@
     const ex = S.price != null ? { team: exactCosts('team'), player: exactCosts('player') } : null;
     S.exact = ex && ex.team ? ex : null;
     S.costs = S.price != null ? { team: spotCosts('team', S.exact && S.exact.team), player: spotCosts('player', S.exact && S.exact.player) } : null;
+    if (S.costs) S.costs.part = playerParts();
     if (GroupView.isOpen()) {
       // The card and the filter opened on a spot's page come back with its cards.
       const at = GroupView.at();
@@ -1017,7 +1047,7 @@
     if (run) { renderEditbar(); Runs.render({ q: S.q, byName: sortBy() === 'name', open: S.open }); updateScroll(); Steps.sync(); return; }
     // With no box counted there's nothing to split.
     if (wait) { $('#count').textContent = ''; $('#list').innerHTML = stateHtml(); }
-    else if (none) $('#list').innerHTML = '<div class="empty"><p class="ebig">0 breaks</p></div>'; else if (counted().length) renderRanks(); else { $('#count').textContent = '0 boxes'; $('#list').innerHTML = ''; }
+    else if (none) $('#list').innerHTML = '<div class="empty"><p class="ebig">0 breaks</p></div>'; else if (counted().length) editing() ? renderRanks() : renderSheet(); else { $('#count').textContent = '0 boxes'; $('#list').innerHTML = ''; }
     renderEditbar();
     updateScroll(); comeBack(); Steps.sync();
   }
@@ -1027,23 +1057,46 @@
   const noMatch = () => { $('#list').innerHTML = '<div class="empty"><p class="ebig">0</p><button class="btn ghost" data-clear-all>Clear filters</button></div>'; };
   const colorOf = (t) => (D.customColor && D.customColor.get(t)) || D.baseColor.get(t) || D.teamTint.get(t) || '#D6D2C9';
   const tagOf = (t) => D.customNames.has(t) ? '<span class="ctag">Custom</span>' : '';
-  // What shared/ranks.js draws the spots from: costs, with each one's share beside it; shares until there's a price.
+  // What shared/ranks.js draws the spots from while they're edited: costs, with each one's share beside it; shares until there's a price.
   function renderRanks() {
-    const cost = S.price != null, share = (r) => pct1(r.share), money = (r, kind) => dollars(S.costs[kind].get(r.name) || 0), fig = cost ? money : share;
+    const cost = S.price != null, share = (r) => pct1(r.share), money = (r, kind) => dollars(costOf(r.name, kind)), fig = cost ? money : share;
     const h = { teams: ordered('team'), players: ordered('player'), home: homeOf, q: S.q, pins: S.pins, open: S.open, what: 'spots', big: fig, side: cost ? share : () => '', said, fig,
-      color: colorOf, label: (n) => spotLabel(n) === n ? { name: n } : { name: n, rest: REST.trim() }, mark: () => '', tag: tagOf, counts: false, cost,
-      link: (n) => GroupView.openButton(`spot:${n}`, spotLabel(n)), select: editing() ? S.sel : null, sort: sortBy(), sorts: SORTS, kinds: D.kinds, rookies: D.rookies, spots: { custom: (n) => D.customNames.has(n), team: teamOf } };
+      color: colorOf, label: (n) => spotLabel(n) === n ? { name: n } : { name: n, rest: REST.trim() }, mark: () => '', tag: tagOf, counts: false, cost, value: 'Target',
+      link: () => '', select: S.sel, sort: sortBy(), sorts: SORTS, kinds: D.kinds, rookies: D.rookies, spots: { custom: (n) => D.customNames.has(n), team: teamOf } };
     const n = (Breaks.type() === 'player' ? Ranks.players : Ranks.teams)($('#list'), h);
     $('#count').textContent = countedNote(n, h.teams.length, 'spots');
     if (!n) noMatch();
-    if (editing() && S.out.size) $('#list').insertAdjacentHTML('beforeend', `<section class="bout" aria-labelledby="bouth"><h3 id="bouth">${S.out.size} removed</h3>${[...S.out].map((x) => `<div><b>${esc(spotLabel(x))}</b><button class="bbtn" data-putin="${esc(x)}" aria-label="Return ${esc(spotLabel(x))}">Return</button></div>`).join('')}</section>`);
+    if (S.out.size) $('#list').insertAdjacentHTML('beforeend', `<section class="bout" aria-labelledby="bouth"><h3 id="bouth">${S.out.size} removed</h3>${[...S.out].map((x) => `<div><b>${esc(spotLabel(x))}</b><button class="bbtn" data-putin="${esc(x)}" aria-label="Return ${esc(spotLabel(x))}">Return</button></div>`).join('')}</section>`);
   }
 
-  // Pinned players show as chips under the search box, with Clear all (which also clears the search).
+  // The rows of the price sheet (lib/sheet.js). A search or a pin leaves the spots it matches, opened to the players it matches.
+  function sheetRows() {
+    const by = membersBySpot(), q = MyTeams.norm(S.q), has = (x) => MyTeams.norm(x).includes(q), priced = S.price != null, usd = (x) => dollars(x), rows = [], type = Breaks.type();
+    for (const r of ordered('team')) {
+      const all = by.get(r.name) || [], custom = D.customNames.has(r.name), own = type === 'player' && !custom, team = own ? teamOf(r.name) : '', label = spotLabel(r.name);
+      const list = S.pins.size ? all.filter((p) => S.pins.has(p.name)) : !q || has(r.name) || own && has(team) ? all : all.filter((p) => has(p.name)), forced = list !== all;
+      if (forced && !list.length) continue;
+      const base = priced ? costOf(r.name, 'team') : 0, parts = priced ? all.map((p) => costOf(p.name, 'player')) : [], asks = priced ? Runs.asks({ base, players: all.map((p, i) => [p.name, parts[i]]) }) : [];
+      const row = (p) => { const i = all.indexOf(p); return { name: p.name, full: p.full, share: pct1(base ? r.share * parts[i] / base : p.share), target: usd(parts[i]), asking: usd(asks[i]) }; }, rest = base - parts.reduce((a, x) => a + x, 0);
+      const open = !own && (forced || S.open.has(r.name)), names = all.slice(0, 3).map((p) => p.name).join(', ') + (all.length > 3 ? ` +${all.length - 3}` : '');
+      rows.push({ name: r.name, label: label === r.name ? { name: label } : { name: r.name, rest: REST.trim() }, color: own && (D.baseColor.get(team) || D.baseTint.get(team)) || colorOf(r.name), rank: r.rank, custom, rookie: own && D.rookies.has(r.name), full: r.full,
+        where: own ? team : open ? Ranks.plural(all.length, 'player') : names, share: pct1(r.share), target: usd(base), asking: usd(Runs.ask(base)), size: all.length, open, forced,
+        players: own ? null : list.map(row), other: !forced && asks.length > all.length ? { name: 'Other cards', share: pct1(rest / S.price), target: usd(rest), asking: usd(asks[all.length]) } : null });
+    }
+    return rows;
+  }
+  function renderSheet() {
+    const rows = sheetRows(), n = rows.length, all = ordered('team').length;
+    for (const x of S.open) if (!rows.some((r) => r.name === x && r.players)) S.open.delete(x);
+    $('#count').textContent = n === all ? Ranks.plural(all, 'spot') : `${n} of ${Ranks.plural(all, 'spot')}`;
+    if (!n) { noMatch(); return; }
+    Sheet.draw($('#list'), { rows, player: Breaks.type() === 'player', opens: Breaks.type() === 'team' || D.customNames.size > 0, priced: S.price != null, kinds: D.kinds, sort: sortBy(), link: (x) => GroupView.openButton(`spot:${x}`, spotLabel(x)) });
+  }
+
+  // Pinned players show as chips over the search box, with Clear all (which also clears the search).
   function renderChips() {
     const none = !(S.pins.size || S.q.trim()) || editing() || running();
-    $('#activebar').classList.toggle('bare', none);
-    $('#clear').hidden = none;
+    $('#clear').hidden = none; $('#viewsheet').hidden = editing();
     $('#chips').innerHTML = [...S.pins].map((n) => `<button class="chip" data-player="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)}<span aria-hidden="true">${XI}</span></button>`).join('');
   }
   function bind() {
@@ -1182,10 +1235,8 @@
         else if (g && !e.target.closest('.tmore')) toggleSpot(g.dataset.group);
         return;
       }
-      // The whole card opens a spot's players, as on the Breakdown.
-      const card = e.target.closest('.tcard:not(.open)'), more = card && card.querySelector('.tmore'); if (more) { if (more.getAttribute('aria-disabled') !== 'true') toggleOpen(more.dataset.toggle); return; }
-      // One is open at a time and the rest fades; a click anywhere else in the list closes it.
-      if (S.open.size && !e.target.closest('.tcard.open, .tpanel')) closeTeam();
+      // The whole row opens a spot's players.
+      const row = e.target.closest('.srow.opens'); if (row && !e.target.closest('button')) toggleOpen(row.dataset.group);
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.open.size && !GroupView.isOpen() && !MyTeams.isOpen() && !Nav.menuOpen()) closeTeam(); });
     // The footer is as tall without Back to top as with it (lib/streamer.js), so it counts for nothing in the page's length.
@@ -1197,7 +1248,12 @@
     if (window.ResizeObserver) { const seen = new ResizeObserver(placeBars); seen.observe($('#ehead')); seen.observe($('#rsel')); seen.observe($('#toolbar')); }
   }
 
-  function toggleOpen(n) { S.open = S.open.has(n) ? new Set() : new Set([n]); render(); [...document.querySelectorAll(`[data-toggle="${CSS.escape(n)}"]`)].find((x) => x.offsetParent)?.focus({ preventScroll: true }); Ranks.reveal(); }
+  // One spot is open at a time. In the sheet, the row pressed stays where it is as the one over it closes.
+  function toggleOpen(n) {
+    const button = () => [...document.querySelectorAll(`[data-toggle="${CSS.escape(n)}"]`)].find((x) => x.offsetParent), sheet = !!button()?.closest('.psheet'), top = () => button()?.getBoundingClientRect().top || 0, was = top();
+    S.open = S.open.has(n) ? new Set() : new Set([n]); render(); button()?.focus({ preventScroll: true });
+    if (sheet) { const off = top() - was; if (off) window.scrollBy({ top: off, behavior: 'instant' }); Sheet.reveal(); } else Ranks.reveal();
+  }
   function closeTeam() { const n = [...S.open][0]; S.open = new Set(); render(); if (n) document.querySelector(`[data-toggle="${CSS.escape(n)}"]`)?.focus({ preventScroll: true }); }
   // ---------- codes from a set's own Break page ----------
   // The drawer (shared/teams.js) knows BK2: and RN1:. A BK3: code is passed to it as BK2:, which lib/breaks.js here reads

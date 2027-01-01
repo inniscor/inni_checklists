@@ -12,9 +12,10 @@
 //     h.link(name)         the button that opens its list; h.counts: true for the cards' counts line
 //     h.select             { spots, players } (Sets) while spots are being selected, else null
 //     for the table: h.sort, h.sorts, h.kinds, h.rookies, and h.spots when its rows are a break's: { custom(name) → is
-//     it a custom spot, team(name) }; h.cost: true when the numbers are costs
+//     it a custom spot, team(name) }; h.cost: true when the numbers are costs; h.value: (optional) that column's heading
 //   Ranks.playerButton(name) → for h.player; Ranks.reveal() after opening a card: scrolls its players into view
 //   Ranks.card({ … }), Ranks.panel({ … })       one card, and one opened list of players, from plain values
+//   Ranks.badges(full) → a player's card-type badges, as HTML
 (function () {
   const { esc, int, pct, icons } = Page;
   const plural = (n, w) => `${int(n)} ${w}${Math.round(n) === 1 ? '' : 's'}`;
@@ -102,7 +103,7 @@
       return `<th scope="col" class="${cls}"${sort}>${inner}</th>`;
     };
     const head = (h.select ? '<td class="c-ck"></td>' : '') + '<th scope="col" class="c-rank"><span aria-hidden="true">#</span><span class="vh">Rank</span></th>' + th('name', h.spots ? 'Spot' : 'Player', 'c-name') + th('', h.spots ? 'Players' : 'Team', 'c-team')
-      + th('value', h.cost ? 'Price' : 'Value', 'c-num c-val') + th('cards', 'Cards', 'c-num c-cards')
+      + th('value', h.value || (h.cost ? 'Price' : 'Value'), 'c-num c-val') + th('cards', 'Cards', 'c-num c-cards')
       + cols.map(([key, k, name]) => th(key, `<span class="ksq k-${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_ICONS[k]}</svg></span>`, `c-k k-${k}`, name)).join('') + (h.player ? '<td class="c-go"></td>' : '');
     el.innerHTML = `<table class="ptable"><thead><tr>${head}</tr></thead><tbody>${shown.map((p) => {
       const custom = !!h.spots && h.spots.custom(p.name), names = inside(p), n = names.length, open = custom && h.open.has(p.name), on = !!h.select && h.select.spots.has(p.name);
@@ -225,5 +226,5 @@
   .tmore .chev, .pmore .chev { color: inherit; } .tcard.group:not(.open, .sel) { box-shadow: 0 1px 0 #D6D2C9, 0 4px 12px rgba(0,0,0,.05); }
   .tcard.group { margin-top: 0; border: 0; border-radius: 8px; overflow: hidden; } .ptable tr.prow2.group { margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }`;
   const s = document.createElement('style'); s.id = 'rank-styles'; s.textContent = STYLES; document.head.appendChild(s);
-  window.Ranks = { icon: (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_ICONS[k]}</svg>`, teams, players, card, panel, ranked, counts, plural, playerButton, reveal };
+  window.Ranks = { icon: (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${BADGE_ICONS[k]}</svg>`, teams, players, card, panel, badges, ranked, counts, plural, playerButton, reveal };
 })();
