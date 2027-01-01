@@ -51,6 +51,7 @@ JOINS = "joinPlayers" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after
 # What a list says of a break's sales, with none pending: the amount, followed by "collected" up to v10.
 MONEY = lambda x: x if PLAIN else f"{x} collected"
 ASKS = "ui.selling" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the price is asked for once Sell is pressed
+LISTS_OUT = "outOf" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: spots removed in edit mode are listed while the break sells
 PAIRS = "many = !here && (n > 1" in (wt.ROOT / FOLDER / "index.html").read_text()  # after v10: the editor's Bundle is for two or more spots or players
 SELL = "#rsellyes" if ASKS else "#rsell"  # what makes the sale
 results, errors = [], []
@@ -374,7 +375,9 @@ def test_target(browser, base):
     check("before v7: once saved, Other costs stay Other costs", [pg.input_value(x) for x in ("#price", "#goal")] == ["20", "180"]); pg.click("#ecancel")
     pg.click("#row-breaks"); pg.locator("#blists", has_text="Older").get_by_text("Older").first.click(); pg.wait_for_selector("#rfinish")
     check("before v7: a run has the target line only", pg.locator(".rline").count() == 1 and pg.text_content(".rlab") == "Target $600")
-    sell(pg, 0, 90); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); check("before v7: a cost that was spread stays spread", pg.text_content("#rmore").strip() == ("2 removed" if PLAIN else "1 unsold · 1 removed") and "$200" in pg.text_content("#list")); pg.click("#rfinish"); pg.click("#rfinishyes")
+    sell(pg, 0, 90); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); check("before v7: a cost that was spread stays spread", pg.text_content("#rmore").strip() == ("2 removed" if PLAIN else "1 unsold · 1 removed") and "$200" in pg.text_content("#list"))
+    if LISTS_OUT: pg.click("#rmore"); rows = pg.locator("#rsold h3, #rmore ~ ul .rrow span b").all_text_contents(); check(f"before v7: it's under Removed, as in the record ({rows})", rows == ["Unsold", "Bb", "Removed", "Dd"]); pg.locator("#rsold .rrow", has_text="Dd").click(); check("before v7: and can be returned", pg.locator("#rback").count() == 1); pg.click("#rdone")
+    pg.click("#rfinish"); pg.click("#rfinishyes")
     text = pg.text_content(".rdoc"); check(f"before v7: and its record has the break price as its cost ({text})", "Costs−$200.00" in text and "Unsold 2 spots−$400.00" in text and "Profit−$510.00" in text and "Fees" not in text and pg.locator(".rout li").all_text_contents() == ["Dd"] and "Dd" not in pg.text_content(".rspots")); pg.context.close()
 
     # Without a target profit the spots only have to break even: one line. The labels fit at every width.
@@ -389,6 +392,30 @@ def test_target(browser, base):
             pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); pg.add_style_tag(content=".rdoc, .rdoc * { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }")  # wider than its own fonts, which may not load
             bar = bar and pg.evaluate("() => { const b = document.querySelector('.rdoc').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.rdoc :is(td, th)')].every((x) => x.getBoundingClientRect().right <= b.right && x.scrollWidth <= x.clientWidth + 1); }")
             check(f"target at {w}px, ${goal}: the fields, the controls, the bar, its labels and the record fit", wide and bar and inside); pg.context.close()
+
+
+def check_removed(pg, gone):
+    """While a break sells, the line under the Sold list has the spots removed in edit mode too (#240). Leaves the run as it was."""
+    run = lambda: json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]
+    line = lambda: pg.text_content("#rmore").strip()
+    # What the line opens: each heading with its spots, and whether they're buttons.
+    groups = lambda: pg.evaluate("""() => { const out = []; for (let x = document.querySelector('#rmore').nextElementSibling; x; x = x.nextElementSibling) if (x.tagName === 'H3') out.push([x.textContent]); else for (const li of x.children) out.at(-1).push([(li.querySelector('.rrow span b') || li).textContent, !!li.querySelector('button')]); return out; }""")
+    was, money = run(), pg.inner_text("#rmoney")
+    check(f"removed before the sale: counted with no other removed ({line()})", line() == "1 removed" and groups() == [])
+    pg.click("#rmore"); check(f"removed before the sale: by name alone, under Removed ({groups()})", groups() == [["Removed", [gone, False]]] and "$" not in pg.inner_text(".rgone"))
+    pg.locator(".rgone li").click(); check("removed before the sale: a click opens and selects nothing", pg.locator("#rsold .redit, #rback").count() == 0 and pg.locator("#list .ck:checked").count() == 0 and run() == was)
+    other = was["spots"][1]["name"]; pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); pg.locator("#rmore[aria-expanded=true]").count() or pg.click("#rmore")
+    check(f"removed: both kinds are counted, each under its heading ({line()}, {groups()})", line() == "2 removed" and groups() == [["Unsold", [other, True]], ["Removed", [gone, False]]] and pg.inner_text("#rmoney") == money)
+    pg.fill("#q", gone); pg.wait_for_timeout(250); check(f"removed: search finds the one removed before ({groups()})", line() == "1 removed" and groups() == [["Removed", [gone, False]]])
+    pg.fill("#q", other); pg.wait_for_timeout(250); check(f"removed: and the one taken off the sale ({groups()})", line() == "1 removed" and groups() == [["Unsold", [other, True]]])
+    pg.fill("#q", ""); pg.wait_for_timeout(250)
+    pg.click("#stream"); check("removed: streamer mode leaves both out", pg.locator("#rmore, .rgone").count() == 0 and gone not in pg.inner_text("main")); pg.click("#stream")
+    pg.locator("#rmore[aria-expanded=true]").count() or pg.click("#rmore"); pg.locator("#rsold .rrow", has_text=other).click(); pg.click("#rback")
+    check("removed: Return is for the one taken off the sale", line() == "1 removed" and run()["spots"] == was["spots"])
+    # A run from before it kept the names has its break's.
+    pg.evaluate("() => { const x = JSON.parse(localStorage.getItem('cl:runs')); delete x.sets.mix.list[0].out; localStorage.setItem('cl:runs', JSON.stringify(x)); }"); pg.reload(); pg.wait_for_selector("#rfinish")
+    check("removed: a run without the names has its break's", line() == "1 removed"); pg.click("#rmore"); check("removed: and lists them", groups() == [["Removed", [gone, False]]])
+    pg.evaluate("(out) => { const x = JSON.parse(localStorage.getItem('cl:runs')); x.sets.mix.list[0].out = out; localStorage.setItem('cl:runs', JSON.stringify(x)); }", was["out"]); pg.reload(); pg.wait_for_selector("#rfinish")
 
 
 def test_take_out(browser, base):
@@ -410,6 +437,7 @@ def test_take_out(browser, base):
     copied = open_page(browser, base, stand_ins()); import_code(copied, export_code(pg)); check("remove: a code carries it", costs(copied) == after); copied.context.close()
     pg.click("#bstart"); pg.wait_for_selector("#rfinish"); spots = json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]["spots"]
     check("remove: the sale starts without it", {s["name"]: s["base"] for s in spots} == after and sum(s["base"] for s in spots) == 1220)
+    if LISTS_OUT: check_removed(pg, gone)
     sell(pg, 0, 400); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc")
     listed = lambda: [pg.locator(".rout h3").inner_text().lower(), pg.locator(".rout li").all_text_contents()]
     check(f"remove: the record lists it apart from the spots that were for sale ({listed()})", listed() == ["removed 1 spot", [gone]] and gone not in pg.text_content(".rspots") and pg.locator(".rleft tr").count() == len(after))

@@ -20,7 +20,7 @@
 // from: the spot a player's own spot was taken out of while the break sold; whole: that spot's name before. The target is
 // split between them, so the break's stays the same and no other spot's price moves.
 //
-// out: the names of the spots removed from the break in edit mode, before it started. The record lists them.
+// out: the names of the spots removed from the break in edit mode, before it started. The side and the record list them.
 //
 // While it sells, a run shows the sales against two lines, break even and the target, and each sold spot against its own
 // target. The fees are only in those prices: they're listed, with the costs and the profit, in the finished record.
@@ -139,6 +139,8 @@
     for (const m of moves) { const add = split(c[m.from], m.to.map((i) => c[i])); m.to.forEach((i, k) => { c[i] += add[k]; }); }
     return c;
   }
+  // The names of the spots removed in edit mode. A run that started before it kept them has its break's.
+  const outOf = (r) => r.out || (host.removed && host.removed(r.breakId)) || [];
   // The spots in a bundle, by number.
   const partsOf = (r, i) => r.spots.map((_, k) => k).filter((k) => r.spots[k].state === 'part' && r.spots[k].into === i);
   // A spot taken out of another comes right after it, and a bundle where the first of its spots was.
@@ -281,7 +283,7 @@
 
   // ---------- what's selected and asked ----------
   // row: the sold or unsold spot opened in the side list.
-  // asking: 'finish' or 'delete', a question in the bar above. more: the unsold spots are listed.
+  // asking: 'finish' or 'delete', a question in the bar above. more: the unsold and removed spots are listed.
   // naming: a bundle is being named. free: the sale being entered has no fees. of: the spots its price was typed for.
   // selling: Sell was pressed, and the price is asked for. pressed: the last click was that one.
   // who: the players ticked in an opened spot, as 'spot:player'. Ticking one lets go of the spots selected, and the reverse.
@@ -373,10 +375,12 @@
     const sold = [...new Set(inState('sold').map((i) => bundleOf(r, i)[0]))].sort((a, b) => r.spots[b].at - r.spots[a].at || a - b), waiting = sold.filter((i) => r.spots[i].pending), paidFor = sold.filter((i) => !r.spots[i].pending), group = (idx) => idx.length ? `<ul>${idx.map(row).join('')}</ul>` : '';
     // The field being typed in keeps its text, focus and cursor when the list is redrawn.
     const el = document.activeElement, at = el && el.closest('.redit') && el.id && /^(INPUT|TEXTAREA)$/.test(el.tagName) && el.type !== 'checkbox' ? [el.id, el.value, el.selectionStart, el.selectionEnd] : null;
-    // The unsold spots are a line under the sold ones, which opens to list them.
-    const kept = inState('kept'), gone = inState('spread'), more = ui.more || (view.q && kept.length + gone.length > 0), off = [...kept, ...gone], said = off.length ? `${off.length} removed` : '';
+    // The unsold and removed spots are a line under the sold ones, which opens to list them under the record's headings.
+    // Those removed in edit mode are names alone: the others took on their targets before the sale.
+    const kept = inState('kept'), gone = inState('spread'), names = outOf(r).filter((name) => match({ name, players: [] })), off = kept.length + gone.length + names.length, more = ui.more || (view.q && off > 0), said = off ? `${off} removed` : '';
+    const offHtml = () => (kept.length ? `<h3>Unsold</h3>${group(kept)}` : '') + (gone.length + names.length ? `<h3>Removed</h3>${group(gone)}${names.length ? `<ul class="rgone">${names.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}` : '');
     const paidN = t.sold - t.waiting;
-    $('#rsold').innerHTML = live() ? `<h2>Sold <small>${plural(t.sold, 'spot')}</small></h2>${group(sold)}` : `${t.waiting ? `<h2 class="wait">Pending <small>${plural(t.waiting, 'spot')}</small><b>${usd(t.pending)}</b></h2>${group(waiting)}` : ''}<h2>Sold <small>${plural(paidN, 'spot')}</small><b>${usd(t.received)}</b></h2>${group(paidFor)}${said ? `<button class="rmore" id="rmore" aria-expanded="${!!more}"><span>${said}</span><span class="chev">${CHEV}</span></button>${more ? group(off) : ''}` : ''}`;
+    $('#rsold').innerHTML = live() ? `<h2>Sold <small>${plural(t.sold, 'spot')}</small></h2>${group(sold)}` : `${t.waiting ? `<h2 class="wait">Pending <small>${plural(t.waiting, 'spot')}</small><b>${usd(t.pending)}</b></h2>${group(waiting)}` : ''}<h2>Sold <small>${plural(paidN, 'spot')}</small><b>${usd(t.received)}</b></h2>${group(paidFor)}${said ? `<button class="rmore" id="rmore" aria-expanded="${!!more}"><span>${said}</span><span class="chev">${CHEV}</span></button>${more ? offHtml() : ''}` : ''}`;
     const back = at && ui.row != null && $('#' + at[0]);
     if (back) { back.value = at[1]; back.focus({ preventScroll: true }); back.setSelectionRange(at[2], at[3]); }
   }
@@ -435,7 +439,7 @@
     const cents = (x) => { const n = Math.round(Math.abs(x) * 100) / 100; return !n ? '$—' : (x < 0 ? '−$' : '$') + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     const profit = t.collected - t.spent - t.fees - t.unsold, sold = all.filter(isSold), left = all.filter((x) => x.s.state === 'open' || x.s.state === 'kept');
     // Spots whose cost was spread during a sale, before v7, are out of the break too.
-    const out = [...(r.out || (host.removed && host.removed(r.breakId)) || []), ...r.spots.filter((s) => s.state === 'spread').map((s) => s.name)];
+    const out = [...outOf(r), ...r.spots.filter((s) => s.state === 'spread').map((s) => s.name)];
     const line = (a, b, cls = '') => `<tr class="${cls}"><th scope="row">${a}</th><td>${cents(b)}</td></tr>`, count = (l) => ` <small>${plural(l.length, 'spot')}</small>`;
     const spotRow = ({ s, i }) => { const got = s.state === 'sold' ? s.price : 0, fee = got ? feeOf(r, s) : 0; return `<tr><th scope="row">${esc(s.name)}${s.pending || s.note ? `<small>${[s.pending ? 'Pending' : '', esc(s.note)].filter(Boolean).join(' · ')}</small>` : ''}</th>${[paid[i], got, ...(fees ? [fee] : []), got - fee - paid[i]].map((x) => `<td>${cents(x)}</td>`).join('')}</tr>`; };
     const head = `<h2 class="rh">${esc(r.name)}</h2><p>${esc([r.set, r.boxes, r.type === 'player' ? 'Player break' : 'Team break', day(r.started)].filter(Boolean).join(' · '))}</p>`;
@@ -599,6 +603,7 @@
   .rsold h2.wait { background: var(--pitch); }
   .rsold h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 9px 16px; background: var(--sold); color: #fff; font: 800 22px var(--cond); text-transform: uppercase; letter-spacing: .04em; } .rsold h2 small { font: 500 14px var(--body); text-transform: none; letter-spacing: 0; white-space: nowrap; } .rsold h2 b { margin-left: auto; font: inherit; letter-spacing: 0; }
   .rsold h3 { margin: 0; padding: 14px 16px 4px; font-size: 13px; font-weight: 700; color: var(--muted); } .rsold ul { margin: 0; padding: 0; list-style: none; } .rsold li + li { border-top: 1px solid #EFEDE8; }
+  .rgone li { padding: 8px 16px 8px 32px; font-size: 15px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
   .rrow { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 16px; border: 0; background: none; text-align: left; font-size: 15px; color: var(--ink); cursor: pointer; } .rrow:hover { background: #FAF9F6; } .rrow > i { flex: none; width: 6px; height: 26px; border-radius: 3px; } .rrow > span { flex: 1; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; } .rrow span b { font-weight: 600; } .rrow small { display: block; font-size: 13px; color: var(--muted); } .rrow small.rnotet { color: var(--ink); } .rv { font-variant-numeric: tabular-nums; }
   /* Spots sold together: their colors run down the side, and their parts of the price are listed when it's open. */
   .rrow.many > i { align-self: stretch; height: auto; margin: 3px 0; } .rrow.many span b { display: block; } .rrow.many .rv { flex: none; }
