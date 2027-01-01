@@ -49,6 +49,7 @@ ROW = "row: { on:" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()
 loose = lambda html: re.sub(r"\?v=\w+", "", wt.versions.LOADS.sub(r"\1\3/", html))
 JOINS = "joinPlayers" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: Bundle makes one spot while selling, where it was one sale
 HOLDS = "holdsHtml" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: a bundle says what it holds, under its name
+SPLITS = "goesTo" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: a player split from a bundle has her own spot again, and a bundle of one ends
 # What a list says of a break's sales, with none pending: the amount, followed by "collected" up to v10.
 MONEY = lambda x: x if PLAIN else f"{x} collected"
 ASKS = "ui.selling" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the price is asked for once Sell is pressed
@@ -870,12 +871,11 @@ def test_join(browser, base):
     pg.reload(); pg.wait_for_selector("#rfinish"); check("join: still one after a reload", spots()[j]["state"] == "sold" and spots()[0]["into"] == j and shown() == total)
     index = pg.locator("#row-breaks"); index.click(); pg.wait_for_selector("#blists table"); said = pg.text_content("#blists tbody tr"); check(f"join: the Active list counts it once ({said})", f"1 of {j - 1} sold" in said and f"${total}" in said.replace(",", "")); pg.locator("#blists tbody th button").click(); pg.wait_for_selector("#rfinish")
     pg.click("#rsold .rrow"); pg.fill("#rnotein", "Sam"); pg.click("#rback"); check("join: a sale that's returned leaves the bundle for sale", cards()[0] == j and spots()[j]["state"] == "open")
-    # Bundles in bundles, and a player split from one.
-    pick(j, 1); pg.click("#rbundle"); pg.fill("#rname", "Three"); pg.click("#rcreate"); check("join: a bundle can go in another", spots()[j]["into"] == j + 1 and cards()[0] == j + 1 and shown() == total)
-    pg.click(f'[data-rspot="{j + 1}"] .tmore'); pg.locator(f'[data-rwho="{j + 1}:0"]').check(); pg.click("#rout"); check("join: a player can be split from a bundle, whose name stays", spots()[j + 2]["from"] == j + 1 and spots()[j + 1]["name"] == "Three" and shown() == total)
-    pg.click("#rclear"); pick(j + 1); check("join: Return waits until she's back", pg.locator("#rjoin").count() == 0); pg.click("#rclear"); pick(j + 2); pg.click("#rjoin"); pick(j + 1); pg.click("#rjoin")
-    check(f"join: Return takes one bundle apart, with a message ({toast()})", len(spots()) == j + 1 and spots()[j]["state"] == "open" and spots()[1]["state"] == "open" and "Pair" in toast() and shown() == total)
-    pick(j); pg.click("#rjoin"); check("join: and then the other: every spot is as it started, with the note on the first", idle() == start and spots()[0]["note"] == "Sam" and cards() == list(range(j)))
+    # A bundle in a bundle is one, and a player split from it has a spot of her own.
+    pick(j, 1); pg.click("#rbundle"); pg.fill("#rname", "Three"); pg.click("#rcreate"); check("join: a bundle can go in another, which has its spots", len(spots()) == j + 1 and spots()[j]["name"] == "Three" and [x.get("into") for x in spots()] == [j] * 3 + [None] * (j - 2) and cards()[0] == j and shown() == total)
+    her = first[0]["players"][0][0]; pg.click(f'[data-rspot="{j}"] .tmore'); pg.locator(f'[data-rwho="{j}:{[p[0] for p in spots()[j]["players"]].index(her)}"]').check(); pg.click("#rout"); check("join: a player can be split from a bundle, whose name stays", spots()[j + 1]["name"] == her and spots()[j + 1]["from"] == 0 and spots()[j]["name"] == "Three" and shown() == total)
+    pg.click("#rclear"); pick(j); check("join: Return doesn't wait for her", pg.is_visible("#rjoin")); pg.click("#rclear"); pick(j + 1); pg.click("#rjoin"); check(f"join: she goes back to her team, in the bundle ({toast()})", toast() == "Returned to Three" and shown() == total)
+    pick(j); pg.click("#rjoin"); check("join: Return sends every spot back as it started, with the note on the first", idle() == start and spots()[0]["note"] == "Sam" and cards() == list(range(j)) and all(x["name"] in toast() for x in first[:3]))
     # Players.
     i = next(k for k, x in enumerate(first) if len(x["players"]) > 2); names = [p[0] for p in first[i]["players"]]; who = lambda *ks: [pg.locator(f'[data-rwho="{i}:{k}"]').check() for k in ks]
     if not pg.locator(f'[data-rwho="{i}:0"]').count(): pg.click(f'[data-rspot="{i}"] .tmore')
@@ -927,15 +927,16 @@ def test_holds(browser, base):
     check("holds: it's between the name and the price, and read once", pg.evaluate("(i) => { const c = document.querySelector(`[data-rspot=\"${i}\"]`), [a, b, d] = ['h2', '.rholds', '.tfig b'].map((q) => c.querySelector(q).getBoundingClientRect()); return a.bottom <= b.top && b.bottom <= d.top && !c.getAttribute('aria-label').includes('Gotham') && c.querySelectorAll('.rholds').length === 1; }", at("Duo")))
     split("Duo", "Ann A"); check(f"holds: a team that a player left is its Others ({said('Duo')})", said("Duo") == ["Kansas City Current, Gotham FC - Others"] and said("Ann A") == [])
     split("Duo", "Bea B"); check(f"holds: with one player left, it's her name ({said('Duo')})", said("Duo") == ["Kansas City Current, Cat C"])
-    split("Duo", "Gia G"); split("Duo", "Hal H"); check(f"holds: with none, a team with other cards is still its Others ({said(spots()[12]['name'])})", spots()[12]["players"][0][0] == "Cat C" and "Kansas City Current - Others" in said(spots()[12]["name"])[0] and "Cat C" in said(spots()[12]["name"])[0])
-    i = at("Ann A"); pg.locator(f'[data-rpick="{i}"]').check(); sale(pg, "50"); check("holds: a player who's sold isn't in it", not any("Ann A" in x for x in pg.locator("#list .rholds").all_text_contents())); pg.click("#rsold .rrow"); pg.click("#rback")
-    for n in ("Ann A", "Bea B", "Gia G", "Hal H"): give(n)
-    check(f"holds: with everyone back, they're whole ({said('Duo')})", said("Duo") == ["Gotham FC, Kansas City Current"])
+    split("Duo", "Gia G"); check(f"holds: a team with other cards is still its Others with one ({said('Duo')})", said("Duo") == ["Kansas City Current - Others, Cat C"])
+    pg.locator(f'[data-rpick="{at("Ann A")}"]').check(); sale(pg, "50"); check("holds: a player who's sold isn't in it", not any("Ann A" in x for x in pg.locator("#list .rholds").all_text_contents())); pg.click("#rsold .rrow"); pg.click("#rback")
+    split("Duo", "Hal H"); check("holds: the bundle ended, and the two left have no line", not any(s["name"] == "Duo" for s in spots()) and said("Cat C") == said("Kansas City Current - Others") == [])
+    for n in ("Ann A", "Bea B", "Gia G"): give(n)
+    make("Duo", "Kansas City Current", "Gotham FC"); check(f"holds: with everyone back, they're whole ({said('Duo')})", said("Duo") == ["Gotham FC, Kansas City Current"])
     make("All", "Duo", "Veterans", "Viv V", "Star", "Portland Thorns FC - Others", "Seattle Reign FC"); short, every = "Gotham FC, Kansas City Current, Seattle Reign FC, Rae R, Sue S, Portland Thorns FC - Others", ", Viv V, Wen W"
     check(f"holds: a bundle in it is what that one holds, and past six it's how many more ({said('All')})", said("All") == [short + " +2"])
     pg.click(f'#list [data-toggle="r{at("All")}"]'); check("holds: an opened card has them all", said("All") == [short + every]); close(); check("holds: and a closed one six", said("All") == [short + " +2"])
-    split("All", "Ann A"); check(f"holds: a player split from the outer one left her team in the inner one ({said('All')})", "Gotham FC - Others" in said("All")[0]); make("Again", "All", "Ann A"); pg.click(f'#list [data-toggle="r{at("Again")}"]')
-    check(f"holds: back in a third with her own name, she's there once, and her team isn't whole ({said('Again')})", "Ann A" in said("Again")[0] and "Gotham FC - Others" in said("Again")[0] and "Ann A (2)" not in said("Again")[0]); pg.context.close()
+    split("All", "Ann A"); check(f"holds: a player split from it left her team in it ({said('All')})", "Gotham FC - Others" in said("All")[0]); make("Again", "All", "Ann A"); pg.click(f'#list [data-toggle="r{at("Again")}"]')
+    check(f"holds: back in a third, she's there once, and her team isn't whole ({said('Again')})", "Ann A" in said("Again")[0] and "Gotham FC - Others" in said("Again")[0] and "Ann A (2)" not in said("Again")[0]); pg.context.close()
     # Players picked from two teams, with a whole one.
     pg = opened(teams()); tick(("Washington Spirit", "Dee D"), ("Angel City FC", "Joy J")); pg.click("#rbundle"); pg.fill("#rname", "Pair"); pg.click("#rcreate"); check(f"holds: players picked are their own names ({said('Pair')})", said("Pair") == ["Dee D, Joy J"] and said("Washington Spirit - Others") == [])
     make("Mix", "Pair", "Gotham FC"); check(f"holds: with a whole team ({said('Mix')})", said("Mix") == ["Gotham FC, Dee D, Joy J"])
@@ -1018,6 +1019,209 @@ def selling(kind="team", n=24):
     spots = [{"name": names[i] if i < 3 else f"Spot {i + 1}", "color": "#336699", "base": 200 - 5 * i, "players": [[f"Player {i}-{k}", (200 - 5 * i) // 3] for k in range(3 if kind == "team" else 1)], "state": "open"} for i in range(n)]
     for i in (3, 4, 5): spots[i].update(state="sold", price=100 + i, at=i, **({"pending": True} if i == 5 else {}))
     return {"cl:runs": {"sets": {"mix": {"current": "r1", "list": [{"id": "r1", "breakId": "zz", "name": "Long", "type": kind, "set": "Prizm Black", "boxes": "6 × Prizm Black Hobby", "started": 1766000000000, "finished": None, "moves": [], "plan": {"boxes": 2900, "other": 0, "goal": 100, "fee": 10}, "out": ["Chicago Stars FC"], "spots": spots}]}}}}
+
+
+def test_split_and_return(browser, base):
+    """Split gives a player her own spot, under her name and at her target, and a bundle left with one spot ends. Return sends her to
+    the spot she started the sale in, and a bundle's spots back to where they were (#264)."""
+    if not SPLITS: return
+    TEAMS = {"Gotham FC": {"Ann A": 120, "Bea B": 70, "Cat C": 60}, "Kansas City Current": {"Dee D": 180, "Eve E": 60}, "Washington Spirit": {"Fay F": 207, "": 43}, "Angel City FC": {"Gia G": 110}, "Seattle Reign FC": {"Hal H": 60, "Ida I": 40, "": 60}}
+    PLAYERS = {"Ann A": 207, "Bea B": 181, "Cat C": 120, "Dee D": 111, "Eve E": 70}; LOW = {"Hal H": 40, "Ida I": 30, "Joy J": 20}  # Low was made in the editor
+    def made(kind): return [{"name": n, "color": "#336699", "base": sum(l.values()), "players": [[p, x] for p, x in l.items() if p], "state": "open", **({"custom": True} if n == "Low" else {})} for n, l in (TEAMS.items() if kind == "team" else [*((n, {n: x}) for n, x in PLAYERS.items()), ("Low", LOW)])]
+    def opened(kind, spots=None, keep=None, **more):
+        run = {"id": "r1", "breakId": "zz", "name": "Moves", "type": kind, "started": 1766000000000, "finished": None, "moves": [], "plan": {"boxes": 500, "other": 0, "goal": 50, "fee": 10}, "spots": spots or made(kind), **more}
+        return open_page(browser, base, stand_ins(), w=1280, keep=keep, storage=None if keep and keep.pages else {"cl:runs": {"sets": {"mix": {"current": "r1", "list": [run]}}}})
+    class Sale:
+        def __init__(s, pg): s.pg, s.first = pg, None; s.first, s.total = s.state(), sum(x["base"] for x in s.seen()); s.who = sorted(p[0] for x in s.seen() for p in x["players"])
+        def spots(s): return s.pg.evaluate("Runs.active().spots")
+        def seen(s): return [x for x in s.spots() if x["state"] != "part"]
+        def state(s): return sorted(f"{x['name']} {x['base']}" + ("" if [p[0] for p in x["players"]] == [x["name"]] else f" ({', '.join(p[0].split(' ')[0] for p in x['players'])})") + {"open": "", "kept": " unsold"}.get(x["state"], f" sold {x['price']}") + (f" [{x['note']}]" if x["note"] else "") for x in s.seen())
+        def at(s, name): return next(i for i, x in enumerate(s.spots()) if x["name"] == name and x["state"] != "part")
+        def clear(s): s.pg.locator("#rclear").count() and s.pg.click("#rclear")
+        def pick(s, *names): s.clear(); [s.pg.locator(f'[data-rpick="{s.at(n)}"]').check() for n in names]
+        def tick(s, spot, *who):
+            i = s.at(spot); b = s.pg.locator(f'#list [data-toggle="r{i}"]:visible'); b.get_attribute("aria-expanded") == "true" or b.click()
+            for w in who: s.pg.locator(f'[data-rwho="{i}:{[p[0].split(" ")[0] for p in s.spots()[i]["players"]].index(w)}"]').check()
+        def side(s, name, note=None):
+            i = s.at(name); row = f'#rsold [data-rrow="{i}"]'; s.pg.locator(row).count() or s.pg.click("#rmore"); s.pg.click(row)
+            if note is not None: s.pg.fill("#rnotein", note)
+            s.pg.click("#rback")
+        def name_it(s, name): s.pg.click("#rbundle"); s.pg.fill("#rname", name); s.pg.click("#rcreate")
+        def do(s, step):
+            """'bundle Trio: Ann A, Bea B', 'pick Stars: Gotham FC/Ann, Angel City FC/Gia', 'split Trio: Ann', 'return Ann A', 'sell Ann A', 'remove Ann A', 'undo Ann A', 'note Ann A: Sam'"""
+            what, rest = step.split(" ", 1); head, _, tail = rest.partition(": "); l = tail.split(", ") if tail else head.split(", ")
+            if what == "bundle": s.pick(*l); s.name_it(head)
+            elif what == "pick": s.clear(); [s.tick(*x.split("/")) for x in l]; s.name_it(head)
+            elif what == "split":
+                s.clear(); s.tick(head, *l); s.pg.click("#rout"); got = [s.spots()[int(x)] for x in s.pg.locator("[data-rpick]:checked").evaluate_all("l => l.map((x) => x.dataset.rpick)")]
+                if not (len(got) == len(l) and sorted(p[0].split(" ")[0] for x in got for p in x["players"]) == sorted(l) and s.pg.evaluate("document.activeElement.id") == "rsell"): return "what's selected"
+            elif what == "return":
+                s.pick(*l); title = s.pg.get_attribute("#rjoin", "title"); s.pg.click("#rjoin")
+                if s.pg.text_content("#toast") != title.replace("Return ", "Returned ", 1): return f"{title}, and then {s.pg.text_content('#toast')}"
+            elif what == "sell": s.pick(head); sale(s.pg, "100")
+            elif what == "remove": s.pick(head); s.pg.click("#rrem")
+            elif what == "undo": s.side(head)
+            elif what == "note": s.pick(head); s.pg.click("#rrem"); s.side(head, tail)
+            return s.wrong()
+        def wrong(s):
+            """What doesn't hold after a step: the total, a player in one spot, one name each, and a bundle as its spots are."""
+            all_, seen = s.spots(), s.seen(); parts = lambda i: [x for x in all_ if x["state"] == "part" and x["into"] == i]; who = lambda l: sorted(p[0] for x in l for p in x["players"]); names = [x["name"] for x in seen]
+            if sum(x["base"] for x in seen) != s.total or who(seen) != s.who: return "total or players"
+            if len(set(names)) != len(names) or any(re.search(r"\(\d\)", n) for n in names): return "names"
+            if any(parts(i) and (len(parts(i)) < 2 or x["state"] == "part" or who(parts(i)) != who([x]) or sum(y["base"] for y in parts(i)) != x["base"]) for i, x in enumerate(all_)): return "a bundle"
+            if any(x.get("from") is not None and (parts(x["from"]) or not all_[x["from"]].get("whole")) for x in all_): return "where from"
+        def offered(s, name): s.pick(name); n = s.pg.locator("#rjoin").count(); s.clear(); return n == 1
+        def holds(s, name): i = s.at(name); l = s.pg.locator(f'[data-rspot="{i}"] .rholds, [data-rrow="{i}"] .rholds').all_text_contents(); return l[0] if l else ""
+    def run(what, kind, *steps, spots=None):
+        """steps: what's done, and then what some spots are, 'start' when all are as they were, '-Ann A' for no Return, '+Ann A' for one, or 'Trio = Ann A, Bea B' for what it says it holds."""
+        pg = opened(kind, spots); s = Sale(pg); bad = []
+        for step in steps:
+            if isinstance(step, str):
+                try: x = s.do(step)
+                except Exception as e: bad.append((step, str(e)[:120], s.state())); break
+                bad += [(step, x)] if x else []; last = step; continue
+            for x in step:
+                ok = s.state() == s.first if x == "start" else s.offered(x[1:]) == (x[0] == "+") if x[0] in "+-" else s.holds(x.split(" = ")[0]) == x.split(" = ")[1] if " = " in x else x in s.state()
+                if not ok: bad.append((last, x, s.state()))
+        check(f"moves, {kind} break: {what} {bad or ''}", not bad); pg.context.close()
+    trio, three = "bundle Trio: Ann A, Bea B, Cat C", "Trio 508 (Ann, Bea, Cat)"
+    run("she has her spot again, and the bundle the rest", "player", trio, [three, "+Trio"], "split Trio: Ann", ["Ann A 207", "Trio 301 (Bea, Cat)", "-Ann A", "+Trio", "Trio = Bea B, Cat C"], "return Trio", ["start", "-Ann A"])
+    run("a sale of hers and the bundle's Return don't wait for each other", "player", trio, "split Trio: Ann", "sell Ann A", "return Trio", ["Ann A 207 sold 100", "Bea B 181"], "undo Ann A", ["start"])
+    run("the same the other way, and unsold", "player", trio, "split Trio: Ann", "sell Trio", ["Trio 301 (Bea, Cat) sold 100", "-Ann A", "Trio = Bea B, Cat C"], "remove Ann A", "undo Trio", "return Trio", ["Ann A 207 unsold"], "undo Ann A", ["start"])
+    run("all three split, and the bundle is gone", "player", trio, "split Trio: Ann, Bea, Cat", ["start", "-Cat C"])
+    run("one left, and it ends", "player", trio, "split Trio: Ann", "split Trio: Bea", ["start", "-Cat C"])
+    run("two of them in a new bundle", "player", trio, "pick Two: Trio/Ann, Trio/Bea", ["Cat C 120", "Two 388 (Ann, Bea)"], "return Two", ["start"])
+    run("a bundle in a bundle is one", "player", "bundle Pair: Ann A, Bea B", "bundle Duo: Cat C, Dee D", "bundle Four: Pair, Duo", ["Four 619 (Ann, Bea, Cat, Dee)", "Four = Ann A, Bea B, Cat C, Dee D"], "split Four: Ann", ["Ann A 207", "Four = Bea B, Cat C, Dee D"], "return Four", ["start"])
+    run("two bundles, and she's in the second", "player", trio, "split Trio: Ann", "bundle Duo: Ann A, Dee D", "return Trio", ["Duo 318 (Ann, Dee)"], "return Duo", ["start"])
+    run("a bundle with her name gives it up", "player", "bundle Ann A: Ann A, Bea B, Cat C", "split Ann A: Ann", ["Ann A 207", "Ann A - Others 301 (Bea, Cat)", "Ann A - Others = Bea B, Cat C"], "return Ann A - Others", ["start"])
+    run("each note goes with its spot", "player", "note Ann A: Sam", "note Bea B: Lou", trio, ["Trio 508 (Ann, Bea, Cat) [Sam · Lou]"], "split Trio: Ann", ["Ann A 207 [Sam]", "Trio 301 (Bea, Cat) [Lou]"], "note Ann A: Max", "return Trio", ["Ann A 207 [Max]", "Bea B 181 [Lou]", "Cat C 120"])
+    run("a bundle's own note stays with it, and goes to the one left", "player", "note Ann A: Sam", trio, "note Trio: Deal", "split Trio: Ann", ["Ann A 207 [Sam]", "Trio 301 (Bea, Cat) [Deal]"], "split Trio: Bea", ["Bea B 181", "Cat C 120 [Deal]"])
+    run("a spot from the editor is where she's from, and has no Return", "player", ["-Low"], "split Low: Hal", ["Hal H 40", "Low 50 (Ida, Joy)", "+Hal H", "-Low"], "bundle Duo: Hal H, Ann A", ["Duo = Ann A, Hal H"], "split Duo: Hal", ["Ann A 207"], "return Hal H", ["start"])
+    run("all but one of its players", "player", "split Low: Hal, Ida", ["Joy J 20", "-Joy J"], "return Hal H", ["Low 60 (Hal, Joy)"], "return Ida I", ["start"])
+    run("a spot from the editor in a bundle", "player", "bundle Mix: Low, Ann A", ["Mix = Ann A, Hal H, Ida I, Joy J"], "split Mix: Hal", ["Mix 257 (Ann, Ida, Joy)", "Mix = Ann A, Ida I, Joy J"], "return Hal H", ["Mix 297 (Ann, Hal, Ida, Joy)"], "split Mix: Hal", "return Mix", ["Low 50 (Ida, Joy)"], "return Hal H", ["start"])
+    run("a spot from the editor with her name gives it up, until she's back", "player", "split Hal H: Hal", ["Hal H 40", "Hal H - Others 50 (Ida, Joy)"], "return Hal H", ["start"], spots=[{**x, "name": "Hal H"} if x["name"] == "Low" else x for x in made("player")])
+    mix = "bundle Mix: Gotham FC, Kansas City Current, Angel City FC"
+    run("out of a whole team, and back with it", "team", mix, ["Mix = Gotham FC, Kansas City Current, Angel City FC"], "split Mix: Ann", ["Ann A 120", "Mix 480 (Dee, Gia, Bea, Cat, Eve)", "Mix = Kansas City Current, Gotham FC - Others, Angel City FC"], "return Ann A", ["Mix 600 (Dee, Ann, Gia, Bea, Cat, Eve)", "Mix = Gotham FC, Kansas City Current, Angel City FC"], "return Mix", ["start"])
+    run("the bundle first", "team", mix, "split Mix: Ann", "sell Ann A", "return Mix", ["Gotham FC - Others 130 (Bea, Cat)", "Ann A 120 sold 100"], "undo Ann A", "return Ann A", ["start"])
+    run("both sold", "team", mix, "split Mix: Ann", "sell Mix", ["-Ann A"], "sell Ann A", "undo Ann A", ["-Ann A"], "undo Mix", "return Ann A", "return Mix", ["start"])
+    run("a team's only player is the team's spot, with its cards, and the bundle ends", "team", "bundle Mix: Gotham FC, Washington Spirit", ["Mix = Gotham FC, Washington Spirit"], "split Mix: Fay", ["start", "-Washington Spirit"])
+    run("everyone, and each team keeps its cards", "team", "bundle Mix: Washington Spirit, Seattle Reign FC", "split Mix: Fay, Hal, Ida", ["Washington Spirit 250 (Fay)", "Hal H 60", "Seattle Reign FC - Others 100 (Ida)"], "return Hal H", ["start"])
+    run("picked from teams, she goes to hers", "team", "pick Stars: Gotham FC/Ann, Gotham FC/Bea, Kansas City Current/Dee", ["Stars = Dee D, Ann A, Bea B", "Cat C 60"], "split Stars: Ann", ["Ann A 120", "Stars = Dee D, Bea B"], "return Ann A", ["Gotham FC - Others 180 (Ann, Cat)", "Stars 250 (Dee, Bea)"], "return Stars", ["start"])
+    run("picked, and the bundle first", "team", "pick Stars: Gotham FC/Ann, Gotham FC/Bea, Kansas City Current/Dee", "split Stars: Ann", "return Stars", ["Gotham FC - Others 130 (Bea, Cat)", "Kansas City Current 240 (Dee, Eve)"], "return Ann A", ["start"])
+    run("picked, and all split", "team", "pick Stars: Gotham FC/Ann, Gotham FC/Bea, Kansas City Current/Dee", "split Stars: Ann, Bea, Dee", ["Ann A 120", "Bea B 70", "Dee D 180"], "return Ann A, Bea B, Dee D", ["start"])
+    run("picked, while her team's rest is sold", "team", "pick Stars: Gotham FC/Ann, Gotham FC/Bea, Kansas City Current/Dee", "sell Cat C", "split Stars: Ann", ["-Ann A"], "return Stars", ["Bea B 70", "-Bea B"], "undo Cat C", "return Ann A, Bea B", ["start"])
+    run("her own spot before the bundle is hers after it, and the other team's has its name", "team", "split Gotham FC: Ann", "bundle Mix: Ann A, Angel City FC", "split Mix: Ann", ["Ann A 120", "Angel City FC 110 (Gia)"], "bundle Mix: Ann A, Angel City FC", "return Mix", ["Ann A 120", "+Ann A"], "return Ann A", ["start"])
+    run("the same, picked out of one bundle for another", "team", "split Gotham FC: Ann", "bundle Mix: Ann A, Angel City FC, Washington Spirit", "pick New: Mix/Ann, Kansas City Current/Dee", "return New", ["Ann A 120", "Mix 360 (Fay, Gia)"], "return Ann A", "return Mix", ["start"])
+    run("her team's rest is bundled while she's out", "team", "split Gotham FC: Ann", "bundle Mix: Gotham FC - Others, Angel City FC", "return Ann A", ["Mix = Gotham FC, Angel City FC"], "split Mix: Ann", "split Mix: Bea", ["Mix 170 (Gia, Cat)", "Mix = Angel City FC, Cat C"], "return Ann A, Bea B", "return Mix", ["start"])
+    run("she and her team's rest in one bundle", "team", "split Gotham FC: Ann", "bundle Mix: Gotham FC - Others, Ann A", ["Mix = Gotham FC - Others, Ann A"], "return Mix", ["+Ann A"], "return Ann A", "pick Mix: Gotham FC/Ann, Kansas City Current/Dee", ["Mix = Dee D, Ann A"], "bundle All: Mix, Gotham FC - Others", "return All", ["start"])
+    run("a bundle with her name, or a team's", "team", "bundle Ann A: Gotham FC, Angel City FC, Washington Spirit", "split Ann A: Ann", ["Ann A 120", "Ann A - Others 490 (Fay, Gia, Bea, Cat)"], "return Ann A - Others", "return Ann A", ["start"], "bundle Gotham FC: Gotham FC, Angel City FC, Washington Spirit", "split Gotham FC: Gia", ["Gotham FC 500 (Fay, Ann, Bea, Cat)", "Angel City FC 110 (Gia)"])
+    run("one change to both at once", "team", "split Gotham FC: Ann", "split Gotham FC - Others: Bea", "bundle Mix: Cat C, Angel City FC", "return Ann A, Mix", ["Gotham FC - Others 180 (Ann, Cat)", "Bea B 70"], "return Bea B", ["start"])
+
+    # The bundle's name is suggested when she's put back with it, and not with two bundles.
+    pg = opened("player"); s = Sale(pg); s.do(trio); s.do("split Trio: Ann"); s.pick("Trio", "Ann A"); pg.click("#rbundle"); said = pg.input_value("#rname"); pg.click("#rcreate"); check(f"moves: put back with the bundle, its name is there ({said})", said == "Trio" and three in s.state() and not s.wrong())
+    s.do("bundle Duo: Dee D, Eve E"); s.pick("Trio", "Duo"); pg.click("#rbundle"); check("moves: two bundles have both names", pg.input_value("#rname") == "Trio + Duo"); pg.click("#rnameno")
+    # The names she and the bundle have: to copy, in streamer mode, after an export, among the unsold and on the record.
+    s.do("split Trio: Ann"); copied = [x[0] for x in pg.evaluate("Runs.forSale()")]; check(f"moves: Copy spots has her name ({copied})", sorted(copied) == ["Ann A", "Duo", "Low", "Trio"]); s.clear()
+    pg.click("#stream"); check("moves: so does streamer mode", "Ann A" in pg.inner_text("#list") and s.holds("Trio") == "Bea B, Cat C"); pg.click("#stream"); s.do("sell Ann A"); s.do("remove Trio"); pg.click("#rmore"); check("moves: and the unsold", "Trio = " + s.holds("Trio") == "Trio = Bea B, Cat C")
+    was, code = s.spots(), pg.evaluate("Runs.exportCode()"); pg.evaluate("localStorage.removeItem('cl:runs')"); pg.reload(); pg.wait_for_selector("#bnew"); pg.evaluate("(c) => Runs.importCode(c)", code); pg.wait_for_selector("#rfinish"); check("moves: an export code keeps it all", s.spots() == was)
+    pg.click("#rfinish"); pg.click("#rfinishyes"); rec = pg.inner_text(".rspots"); check("moves: and the record", "Ann A" in rec and "(2)" not in rec and "Bea B, Cat C" in rec); pg.context.close()
+
+    # Runs saved before: a player split from a bundle, and a bundle in a bundle.
+    part = lambda n, x, into, **k: {"name": n, "color": "#336699", "base": x, "players": [[n, x]], "state": "part", "into": into, **k}; one = lambda n, x, who, **k: {"name": n, "color": "#336699", "base": x, "players": [[p, y] for p, y in who.items()], "state": "open", "custom": True, **k}
+    A, B, C, D = (["Ann A", 207], ["Bea B", 181], ["Cat C", 120], ["Dee D", 111]); rest = dict([B, C])
+    sold = {"on": True, "show": {"id": "S1", "title": "x", "created": 5}, "listings": ["Mixer"], "items": [{"id": "i1", "order": "o1", "title": "Mixer - Ann A (2)", "price": 90, "at": 5, "spots": [4]}]}
+    def old(what, spots, then, **more):
+        pg = opened("player", spots, **more); s = Sale(pg); before = sorted((x["name"], x["base"], x["state"], x.get("price") or 0) for x in spots if x["state"] != "part"); now = sorted((x["name"], x["base"], x["state"], x["price"]) for x in s.seen())
+        check(f"saved before: {what} ({now})", now == before and sum(x[1] for x in now) == s.total); pg.evaluate("Runs.commit()"); kept = s.spots(); pg.reload(); pg.wait_for_selector("#rfinish"); check(f"saved before: {what}, the same after a reload", s.spots() == kept); then(s, pg); pg.context.close()
+    def first(s, pg): s.side("Ann A (2)"); s.clear(); no = s.offered("Trio"); s.pick("Ann A (2)"); pg.click("#rjoin"); check("saved before: her order's sale is undone, and she goes back to the bundle, which is a spot like any other", not no and three in s.state() and s.spots()[s.at("Trio")]["state"] == "open" and not pg.evaluate("Runs.active().sync.items[0].spots.length") and not s.wrong())
+    old("she was split and sold", [part(*A, 3), part(*B, 3), part(*C, 3), one("Trio", 301, rest, whole="Trio"), one("Ann A (2)", 207, dict([A]), **{"from": 3, "state": "sold", "price": 90, "at": 5}), one(*D, dict([D]))], first, sync=sold)
+    def second(s, pg): bad = [s.do(x) for x in ("split Three: Ann", "return Three")]; check(f"saved before: a bundle in a bundle is one ({bad}, {s.state()})", not any(bad) and s.state() == ["Ann A 207", "Bea B 181", "Cat C 120"])
+    old("a bundle in a bundle", [part(*A, 3), part(*B, 3), part(*C, 4), {**one("Pair", 388, dict([A, B])), "state": "part", "into": 4}, one("Three", 508, dict([A, B, C]))], second)
+    def third(s, pg): check("saved before: back in a bundle under (2), she comes out with it", s.do("split Trio: Ann") == "names" and "Ann A (2) 207 (Ann)" in s.state() and "Trio 301 (Bea, Cat)" in s.state())
+    old("she was put back with the bundle", [part(*A, 3), part(*B, 3), part(*C, 3), {**one("Trio", 301, rest, whole="Trio"), "state": "part", "into": 5}, {**one("Ann A (2)", 207, dict([A]), **{"from": 3}), "state": "part", "into": 5}, one("Trio", 508, dict([A, B, C]))], third)
+    def fourth(s, pg): check("saved before: one whose bundle went into another stays by herself", not s.offered("Ann A (2)") and not s.offered("Four") and s.spots()[s.at("Four")]["players"] == [list(C), list(D)])
+    old("split from an inner and an outer one", [part(*A, 4), part(*B, 4), part(*C, 4), part(*D, 6), {**one("Trio", 301, rest, whole="Trio"), "state": "part", "into": 6}, one("Ann A (2)", 207, dict([A]), **{"from": 4}), one("Four", 231, dict([C, D]), whole="Four"), one("Bea B (2)", 181, dict([B]), **{"from": 6})], fourth)
+
+    # Orders: numbers change on a split, and each order keeps its own spot. An order sells her only when it comes after the split.
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900}); ctx.add_init_script(STAND_IN); pg = open_page(browser, base, stand_ins(), keep=ctx, storage={"cl:runs": {"sets": {"mix": {"current": "r1", "list": [{"id": "r1", "name": "Moves", "type": "player", "started": 1, "spots": made("player")}]}}}})
+    s = Sale(pg); pg.wait_for_selector("#wshow:not([disabled])"); n = 0
+    def order(title, price):
+        nonlocal n; n += 1; pg.evaluate("([n, t, p]) => wn.orders.push({ id: 'o' + n, at: 1.7e12 + n * 60000, items: [{ id: 'i' + n, title: t, price: p }] })", [n, title, price]); pg.evaluate("Whatnot.poll()"); pg.wait_for_timeout(80)
+    of = lambda: {x["title"]: [s.spots()[i]["name"] for i in x["spots"]] for x in pg.evaluate("Runs.active().sync.items")}
+    pg.evaluate("wn.orders.push({ id: 'o0', at: 1.7e12, items: [{ id: 'i0', title: 'Mixer - Low', price: 30 }] })"); pg.select_option("#wshow", "S1"); pg.wait_for_selector("#wstop"); pg.wait_for_timeout(150)
+    s.do(trio); s.do("bundle Duo: Dee D, Eve E"); order("Mixer - Duo", 150); order("Mixer - Ann A", 222); order("Other - Bea B", 99); s.do("split Trio: Ann"); pg.evaluate("Whatnot.poll()"); pg.wait_for_timeout(80)
+    check(f"moves: an order that came while she was in the bundle doesn't sell her by the split ({of()})", of() == {"Mixer - Low": ["Low"], "Mixer - Duo": ["Duo"], "Mixer - Ann A": [], "Other - Bea B": []} and "Ann A 207" in s.state()); pg.click("#wnlist .rrow:has-text('Ann A')"); check("moves: opened, it has her spot ticked", pg.locator("#wspots label:has(:checked)").all_text_contents() == ["Ann A"])
+    pg.locator("#wspots label", has_text="Low").count() or pg.locator("#wspots label", has_text="Trio").locator("input").check(); s.do("split Trio: Bea"); check("moves: what's ticked there goes back to the spot it names when the numbers change", pg.locator("#wspots label:has(:checked)").all_text_contents() == ["Ann A"])
+    check(f"moves: the bundle ended, and every order has its own spot ({of()})", of() == {"Mixer - Low": ["Low"], "Mixer - Duo": ["Duo"], "Mixer - Ann A": [], "Other - Bea B": []} and not s.wrong()); order("Mixer - Cat C", 130); check("moves: one that comes after it sells her", "Cat C 120 sold 130" in s.state())
+    s.side("Duo"); check("moves: and Return undoes the right sale", "Duo 181 (Dee, Eve)" in s.state() and of()["Mixer - Duo"] == [] and of()["Mixer - Cat C"] == ["Cat C"])
+    order("Third - Bea B", 77); before = s.state(); s.clear(); box = pg.locator(".wlists label", has_text="Third").locator("input"); box.check(); check("moves: a listing that's ticked sells hers", "Bea B 181 sold 77" in s.state() and "Bea B 181" in before); ctx.close()
+    # Spots that one order sold together stay together.
+    pg = opened("player"); s = Sale(pg); s.do(trio); pg.evaluate("([a, b]) => { const r = Runs.active(); Runs.sellAt(r, [a, b], 150, 1.7e12); Runs.commit(r); }", [s.at("Dee D"), s.at("Low")]); s.do("split Trio: Ann, Bea"); rows = pg.locator("#rsold .rrow.many span > b").all_text_contents(); s.side("Dee D"); check(f"moves: a joint sale is still one, and undone as one ({rows})", sorted(rows) == ["Dee D", "Low"] and s.state() == s.first); pg.context.close()
+
+    # A second window on the same break: what's opened in it stays with its spot, and what's typed there can't land on another.
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900}); a = opened("player", keep=ctx); b = open_page(browser, base, stand_ins(), keep=ctx, w=1280); s, z = Sale(a), Sale(b); s.do(trio); s.do("bundle Duo: Dee D, Eve E"); b.wait_for_timeout(200)
+    shown = lambda: b.locator("#list [data-toggle][aria-expanded=true]:visible").evaluate_all("l => l.map((x) => x.closest('[data-rspot]').querySelector('.pn').textContent)")
+    b.locator(f'#list [data-toggle="r{z.at("Duo")}"]:visible').click(); z.pick("Duo"); b.click("#rsell"); b.fill("#rprice", "5"); s.do("split Trio: Ann, Bea"); b.wait_for_timeout(250)
+    check(f"moves: in the other window, the opened spot is still the one ({shown()}), with the price let go", shown() == ["Duo"] and b.locator("#rprice").count() == 0 and z.state() == s.state() and not z.wrong())
+    z.do("sell Duo"); a.wait_for_timeout(250); check("moves: and it sells from there", "Duo 181 (Dee, Eve) sold 100" in s.state() and s.state() == z.state())
+    b.click("#rsold .rrow"); b.fill("#rnotein", "Sam"); a.wait_for_timeout(200); s.do("bundle Trio: Ann A, Bea B, Cat C"); s.do("split Trio: Ann"); s.do("split Trio: Bea"); b.wait_for_timeout(250); check("moves: a note typed there stays with its sale", "Duo 181 (Dee, Eve) sold 100 [Sam]" in z.state() and z.state() == s.state() and b.locator("#rnotein").count() == 0)
+    s.do("undo Duo"); s.do(trio); b.wait_for_timeout(200); i = z.at("Duo"); b.locator(f'[data-gvopen="spot:{i}"]:visible').count() or b.locator(f'#list [data-toggle="r{i}"]:visible').click(); b.locator(f'[data-gvopen="spot:{i}"]:visible').first.click(); s.do("split Trio: Ann, Bea"); b.wait_for_timeout(300)
+    check(f"moves: a spot's page stays on it ({b.evaluate('GroupView.at()')})", b.evaluate("GroupView.at().id") == str(z.at("Duo")) and "Duo" in b.inner_text("#gv")); ctx.close()
+
+    # Any order of steps: each one leaves the targets, the players and the names right, and Return ends where it started.
+    for kind, seed in (("player", 5), ("team", 7), ("team", 11)):
+        pg = opened(kind); s = Sale(pg); got = pg.evaluate(WALK, [seed, 250]); pg.evaluate("document.activeElement.blur()")
+        check(f"moves, {kind} break: 250 steps in any order ({got['bad'] or got['did']})", not got["bad"] and min(got["did"].values()) > 3)
+        check(f"moves, {kind} break: and every Return leads back to the start ({s.state()})", s.state() == s.first and not s.wrong()); pg.context.close()
+
+
+def test_edit_split(browser, base):
+    """While a break is edited, a bundle left with one player ends, and a player break calls taking one out Split (#264)."""
+    if not SPLITS: return
+    data = stand_ins(); AC, GO, KC, WS, PT = "Angel City FC", "Gotham FC", "Kansas City Current", "Washington Spirit", "Portland Thorns FC"; GT, RL, JS, TR, TC, CB = "Gisele Thompson", "Rose Lavelle", "Jaedyn Shaw", "Trinity Rodman", "Temwa Chawinga", "Croix Bethune"
+    shown = lambda: pg.evaluate("() => Object.fromEntries([...document.querySelectorAll('#list .ck[data-selspot]')].map((c) => [c.dataset.selspot, c.closest('.srow').querySelector('.c-target').textContent]))"); order = lambda: list(shown()); focus = lambda: pg.evaluate("document.activeElement.dataset.selspot || document.activeElement.dataset.toggle")
+    total = lambda: sum(costs(pg).values()); spots = lambda: {x["name"]: x["players"] for x in pg.evaluate("Breaks.spots()")}
+    def sel(*l): [pg.click(f'#list [data-selspot="{n}"]') for n in l]
+    def who(spot, *l):
+        pg.locator(f'#list [data-toggle="{spot}"][aria-expanded="true"]').count() or pg.locator(f'#list [data-toggle="{spot}"]:visible').first.click(); [pg.locator(f'#list [data-selplayer="{n}"]').check() for n in l]
+    def bundle(name): pg.click("#eadd"); pg.fill("#ename", name); pg.click("#ecreate")
+    pg = open_page(browser, base, data, w=1280); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click('[data-btype="player"]'); was, each = order(), costs(pg); a, b, c, d = was[:4]
+    sel(a, b, c); bundle("Trio"); who("Trio", a); check("edit split: a player break says Split", pg.get_by_role("button", name="Split", exact=True).count() == 1 and pg.locator("#toolbar").get_by_role("button", name="Return", exact=True).count() == 0); pg.click("#eremove"); check(f"edit split: she has her spot, and the bundle the rest ({spots()})", spots() == {"Trio": [b, c]} and a in order() and total() == 900)
+    who("Trio", b); pg.click("#eremove"); check(f"edit split: one left, and it ends, with both in its place ({order()})", spots() == {} and sorted(order()[:3]) == sorted([a, b, c]) and costs(pg) == each and focus() == b)
+    sel(a, b); bundle("Pair"); who("Pair", a); sel(d); bundle("Other"); check(f"edit split: it ends when she's bundled elsewhere ({order()})", sorted(spots()) == ["Other"] and order().index("Other") == order().index(b) + 1 and total() == 900)
+    sel(b, c); bundle("Pair"); who("Pair", b); pg.click("#emore"); pg.click("#eaddlist button"); check(f"edit split: and when she's added to another ({order()})", sorted(spots()) == ["Other"] and order().index(c) < 3 and len(spots()["Other"]) == 3 and total() == 900); pg.context.close()
+    pg = open_page(browser, base, data, w=1280); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); start = costs(pg)
+    who(GO, RL, JS); who(KC, TC); bundle("Stars"); who("Stars", RL); pg.click("#eremove"); check("edit split: in a team break, Return sends her to her team", spots() == {"Stars": [JS, TC]} or sorted(spots()["Stars"]) == sorted([JS, TC]))
+    at = order().index("Stars"); who("Stars", JS); pg.click("#eremove"); check(f"edit split: the one left has a spot of her own, in its place ({order()}, {spots()})", spots() == {TC: [TC]} and order().index(TC) == at and total() == 900)
+    sel(TC); pg.click("#edel"); pg.click("#edelyes"); check("edit split: and deleting that sends her to her team", costs(pg) == start)
+    sel(WS, AC); bundle("Mix"); who("Mix", GT); pg.click("#eadd"); pg.click("#ecreate"); check(f"edit split: one who's all of her team is its spot ({order()})", spots() == {GT: [GT]} and WS in order() and total() == 900); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); names = [x[0] for x in pg.evaluate("Runs.forSale()")]; check(f"edit split: and the sale has those names ({names})", {GT, WS, GO, KC} <= set(names) and "Mix" not in names); pg.context.close()
+
+
+# Random steps through the page's own buttons, then every sale and bundle returned. After each, what has to hold.
+WALK = """([seed, steps]) => {
+  const $ = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)], R = () => Runs.active(), did = { bundle: 0, pick: 0, split: 0, back: 0, sell: 0, remove: 0, undo: 0 };
+  const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; }, some = (l, n) => { l = [...l]; const out = []; while (l.length && out.length < n) out.push(l.splice(rnd(l.length), 1)[0]); return out; };
+  const who = (l) => l.flatMap((s) => s.players.map((p) => p[0])).sort().join(), seen = () => R().spots.filter((s) => s.state !== 'part'), sum = (l) => l.reduce((a, s) => a + s.base, 0), total = sum(seen()), everyone = who(seen()); let n = 0, last = '';
+  const clear = () => $('#rclear')?.click(), name = () => { $('#rbundle').click(); $('#rname').value = 'B' + ++n; $('#rcreate').click(); };
+  const wrong = () => { const s = R().spots, v = seen(), names = v.map((x) => x.name), into = (i) => s.filter((x) => x.state === 'part' && x.into === i);
+    if (sum(v) !== total || who(v) !== everyone) return 'total or players'; if (new Set(names).size < names.length || names.some((x) => /\\(\\d\\)/.test(x))) return 'names ' + names;
+    if (v.some((x) => x.players.length < 1 || x.base < 0)) return 'an empty spot';
+    for (const [i, x] of s.entries()) { const p = into(i); if (p.length && (p.length < 2 || x.state === 'part' || who(p) !== who([x]) || sum(p) !== x.base)) return 'bundle ' + x.name; if (x.state === 'part' && !(x.into > i)) return 'part'; if (x.from != null && (into(x.from).length || !s[x.from].whole || s[x.from].from != null)) return 'from ' + x.name; }
+    const was = JSON.stringify(R()); if (JSON.stringify(JSON.parse(localStorage.getItem('cl:runs') || localStorage.getItem('dev:cl:runs')).sets.mix.list[0]) !== was) return 'not saved'; return ''; };
+  const back = () => { const t = $('#rjoin').title; $('#rjoin').click(); const said = (x) => x.replace(/^Return(ed)? (to )?/, '').split(', ').sort().join(); return said($('#toast').textContent) === said(t) ? '' : t + ' / ' + $('#toast').textContent; };
+  const open = (i) => { const b = all(`#list [data-toggle="r${i}"]`).find((x) => x.offsetParent); if (b && b.getAttribute('aria-expanded') === 'false') b.click(); };
+  const act = { bundle: () => { const l = some(all('[data-rpick]'), 2 + rnd(2)).map((x) => x.dataset.rpick); if (l.length < 2) return 0; l.forEach((i) => $(`[data-rpick="${i}"]`).click()); name(); },
+    pick: () => { const l = some(all('[data-rpick]').map((x) => x.dataset.rpick).filter((i) => R().spots[i].players.length > 1), 1); if (!l.length) return 0; open(l[0]); some(all('[data-rwho]').map((x) => x.dataset.rwho), 2).forEach((k) => $(`[data-rwho="${k}"]`).click()); if (!$('#rbundle')) { clear(); return 0; } name(); },
+    split: () => { const l = some(all('[data-rpick]').map((x) => x.dataset.rpick).filter((i) => R().spots[i].players.length > 1), 1); if (!l.length) return 0; open(l[0]); some(all('[data-rwho]').map((x) => x.dataset.rwho), 1 + rnd(3)).forEach((k) => $(`[data-rwho="${k}"]`).click()); $('#rout').click(); },
+    back: () => { some(all('[data-rpick]').map((x) => x.dataset.rpick), 1 + rnd(2)).forEach((i) => $(`[data-rpick="${i}"]`).click()); if (!$('#rjoin')) { clear(); return 0; } return back(); },
+    sell: () => { const l = some(all('[data-rpick]'), 1); if (!l.length) return 0; l[0].click(); $('#rsell').click(); $('#rsellyes').click(); }, remove: () => { const l = some(all('[data-rpick]'), 1); if (!l.length) return 0; l[0].click(); $('#rrem').click(); },
+    undo: () => { if ($('#rmore[aria-expanded=false]')) $('#rmore').click(); const l = some(all('#rsold [data-rrow]'), 1); if (!l.length) return 0; l[0].click(); $('#rback').click(); } };
+  const order = ['bundle', 'pick', 'split', 'split', 'back', 'back', 'sell', 'remove', 'undo', 'undo', 'undo'], log = [];
+  for (let k = 0; k < steps; k++) { clear(); const a = order[rnd(order.length)], x = act[a](); if (x === 0) continue; did[a]++; log.push(a); const bad = x || wrong(); if (bad) return { did, bad: `${k} ${log.slice(-4)}: ${bad} ` + JSON.stringify(R().spots.map((s, i) => [i, s.name, s.state, s.into, s.from, s.whole])) }; }
+  clear(); for (let k = 0; k < 60; k++) { if (act.undo() === 0) break; }
+  for (let k = 0; k < 60; k++) { clear(); const i = all('[data-rpick]').map((x) => x.dataset.rpick).find((i) => { clear(); $(`[data-rpick="${i}"]`).click(); return $('#rjoin'); }); if (i == null) break; const bad = back() || wrong(); if (bad) return { did, bad: 'returning: ' + bad }; }
+  clear(); return { did, bad: '' };
+}"""
 
 
 def test_for_sale(browser, base):
@@ -1406,7 +1610,7 @@ def test_add_to_spot(browser, base):
         # As a team break, a player leaves one custom spot for the other.
         pg.click('[data-btype="team"]'); a = pick_players(pg, [(two, 1)])[0]; pg.click("#emore")
         check(f"add at {w}px: in a team break, the spot she's in isn't listed", pg.locator("#eaddlist b").all_text_contents() == ["Stars"] and fits(pg))
-        pg.click("#eaddlist button"); check(f"add at {w}px: she leaves the spot she was in, and the total is the same", a in lists(pg)["Stars"] and a not in lists(pg)[two] and sum(costs(pg).values()) == 900)
+        pg.click("#eaddlist button"); check(f"add at {w}px: she leaves the spot she was in, and the total is the same", a in lists(pg)["Stars"] and a not in lists(pg).get(two, []) and (two not in lists(pg)) == SPLITS and sum(costs(pg).values()) == 900)
         now = lists(pg); pg.click("#esave"); again = open_page(browser, base, data, keep=pg.context); check(f"add at {w}px: it's saved", lists(again) == now); pg.context.close()
 
 
@@ -1493,7 +1697,7 @@ def test_bundle_two(browser, base):
         pick_players(pg, [("Pair", 2)]); has("two of them", ["Return", "Bundle", "Split"], ["Return"]); pg.click("#eclear")
         pg.click('[data-btype="player"]'); p = [n for n in order(pg) if n != "Pair"]
         sel(p[0]); has("player break: one player", ["Add to…", "Remove"], ["Add to…"]); sel(p[1]); has("player break: two", ["Bundle", "Add to…", "Remove"], ["Bundle"]); pg.click("#eclear")
-        pg.click('#list [data-toggle="Pair"]:visible'); pg.locator("#list [data-selplayer]").first.click(); has("player break: one player of a custom spot", ["Return"], ["Return"]); pg.click("#eclear"); pg.context.close()
+        pg.click('#list [data-toggle="Pair"]:visible'); pg.locator("#list [data-selplayer]").first.click(); has("player break: one player of a custom spot", ["Split" if SPLITS else "Return"], ["Split" if SPLITS else "Return"]); pg.click("#eclear"); pg.context.close()
     # A change to the boxes can leave one of the two while they're being named.
     far = data[TWO]["Players"]; far["Player_Name"] = ["Far " + x for x in far["Player_Name"]]
     pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); add_box(pg, "Hobby Box", 2, 100); pg.click('[data-btype="player"]'); l = order(pg)
@@ -2110,7 +2314,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_listings, test_ignored, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_holds, test_for_sale, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_sheet, test_edit_sheet, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_listings, test_ignored, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_holds, test_split_and_return, test_edit_split, test_for_sale, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_sheet, test_edit_sheet, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

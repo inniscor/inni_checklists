@@ -25,7 +25,8 @@
 //   await Breaks.claim()   first: takes up a draft that was left
 //   Breaks.mount({ doc, title, products, enabled, changed, toast })   once its data has loaded
 //     doc(): this doc's id; title(): the set's name; products(): [{ id, key, name, docPrice }];
-//     enabled(): whether the Break tab is available; changed(): a break changed (redraw);
+//     enabled(): whether the Break tab is available; alone(name): a player's team when she's the only one of it in the break, else null;
+//     ended(name, now): a spot left with one player gave way to hers; changed(): a break changed (redraw);
 //   The break shown (the draft while editing, else the current break):
 //     Breaks.type() → 'team' | 'player';  Breaks.name() / Breaks.label();  Breaks.spots() → [{ id, name, color, players }]
 //     Breaks.line(id) → { qty, price, edited }   price: the typed price, else the doc's (null = none)
@@ -200,13 +201,20 @@
   const setType = (t) => edit((d) => { d.type = t === 'player' ? 'player' : 'team'; });
 
   // ---------- custom spots ----------
-  // Take players out of the draft's spots; a spot left with none is gone.
+  // Take players out of the draft's spots; a spot left with none is gone. One left with one player ends too: she has her own spot
+  // in a player break, her team's when she's its only player, and else one named after her, as Split gives.
   function release(d, names) {
     const ks = new Set(names.map(norm));
     for (const s of d.spots) {
+      const had = s.players.length, name = s.name;
       s.players = s.players.filter((p) => !ks.has(norm(p)));
       // A spot named after a player who just left it would share her own spot's name.
       if (ks.has(norm(s.name))) s.name = (s.name + ' (custom)').slice(0, 40);
+      if (had < 2 || had === s.players.length || s.players.length !== 1) continue;
+      const [p] = s.players, used = (x) => d.spots.some((y) => y !== s && norm(y.name) === norm(x)); let to = p, n = 2;
+      const home = d.type === 'player' ? p : host.alone(p); if (home) s.players = [];
+      while (!home && used(to)) to = `${p} (${n++})`;
+      s.name = home || to.slice(0, 40); outs(d, (l) => l.flatMap((x) => x !== name ? [x] : home ? [] : [s.name])); host.ended(name, s.name);
     }
     d.spots = d.spots.filter((s) => s.players.length);
   }

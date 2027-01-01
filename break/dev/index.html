@@ -308,6 +308,9 @@
       kinds: { spot: spotSpec }, back: (kind) => kind === 'spot' ? (running() ? Runs.active().name : Breaks.label()) : 'Break', changed: () => render() });
     Breaks.mount({
       doc: () => DOC, title: () => 'Break', enabled: breakOn, toast,
+      alone: (name) => { const k = MyTeams.norm(name), all = [...M().player.keys()], me = all.find((p) => MyTeams.norm(p) === k); return me && !all.some((p) => p !== me && teamOf(p) === teamOf(me)) ? teamOf(me) : null; },
+      // Hers has its place in the list.
+      ended: (name, now) => { if (S.order) S.order = S.order.filter((n) => n !== now).map((n) => n === name ? now : n); },
       products: () => priced().map((p) => ({ id: p.id, key: p.Key, name: String(p.Product).trim(), docPrice: p.Box_Price })),
       // While the visitor types in the price box, only the totals change (the inputs keep focus); a change from
       // another page redraws the box.
@@ -698,7 +701,7 @@
   //   Add to…           moves the players selected to a custom spot chosen from a list; with one custom spot selected too,
   //                     the button is "Add to" its name, and they go there (#210)
   //   Split             (team breaks) gives every player selected a spot of her own, named after her; one player's can be given another name
-  //   Return            sends players back to their default spots
+  //   Return            sends players back to their default spots. In a player break those are their own, so it says Split
   //   Rename, Delete    a custom spot; deleting it sends all its players back
   //   Bundle under…     (player breaks, with nothing selected) puts the players under an amount in their teams' Others
   function clearSel() { S.sel = { spots: new Set(), players: new Set() }; S.naming = null; S.eask = null; S.low = null; S.names = false; S.adding = false; }
@@ -901,14 +904,14 @@
   }
   // Players going back to their default spots. A spot that wasn't there returns beside the custom spot they came from,
   // biggest first.
-  function sendBack(spot, how) {
+  function sendBack(spot, how, who) {
     clearSel(); how();
     const order = S.order; S.order = null;
     const now = ordered('team').map((r) => r.name);
     if (order) { const back = now.filter((n) => !order.includes(n)), i = order.indexOf(spot); order.splice(i < 0 ? order.length : i + 1, 0, ...back); S.order = order; }
     if (!customOf(spot)) S.open.delete(spot);
     render();
-    ($(`#list [data-toggle="${CSS.escape(spot)}"]`) || $('#q')).focus({ preventScroll: true });
+    ($(`#list [data-toggle="${CSS.escape(spot)}"]`) || who && $(`#list [data-selspot="${CSS.escape(homeOf(who))}"]`) || $('#q')).focus({ preventScroll: true });
   }
   // The whole break's bar: its name, the way out and Save. The way out says what it does: a break that was never saved is
   // deleted, a saved one loses its changes, and with neither it only closes. The first two ask, and the answer in focus is
@@ -972,7 +975,7 @@
       else {
         const inCustom = !spots.size && [...players].every(customWith);
         if (here) h += `<button class="ego eaddto" data-addto="${esc(to[0].id)}" title="Add to ${esc(to[0].name)}">Add to ${esc(to[0].name)}</button>`;
-        if (inCustom) h += '<button class="ego" id="eremove">Return</button>';
+        if (inCustom) h += '<button class="ego" id="eremove">' + (Breaks.type() === 'player' ? 'Split' : 'Return') + '</button>';
         if (many) h += `<button${inCustom ? '' : ' class="ego"'} id="eadd">${n === 1 ? 'Split' : 'Bundle'}</button>`;
         if (to.length && !here) h += `<span class="eaddw"><button${many || inCustom ? '' : ' class="ego"'} id="emore" aria-label="Add to…" aria-expanded="${S.adding}" aria-controls="eaddlist">Add to…${CARET}</button>${S.adding ? `<ul class="enamelist eaddlist" id="eaddlist" aria-label="Add to">${to.map((c) => `<li><button data-addto="${esc(c.id)}">${GroupView.dot(colorOf(c.name))(12)}<b>${esc(c.name)}</b><small>${c.players.length} player${c.players.length === 1 ? '' : 's'}</small></button></li>`).join('')}</ul>` : ''}</span>`;
         if (Breaks.type() === 'team' && !spots.size && players.size > 1) h += '<button id="eeach">Split</button>';
@@ -1194,7 +1197,7 @@
       else if (is('#elowx')) { S.low = null; renderEditbar(); $('#elow')?.focus(); }
       else if (is('#edel')) { S.eask = 'spot'; renderEditbar(); $('#edelyes').focus(); }
       else if (is('#edelyes')) { const c = customOf([...S.sel.spots][0]); if (c) sendBack(c.name, () => Breaks.deleteSpot(c.id)); }
-      else if (is('#eremove')) { const ps = [...S.sel.players], c = customWith(ps[0]); sendBack(c && c.name, () => Breaks.removePlayers(ps)); }
+      else if (is('#eremove')) { const ps = [...S.sel.players], c = customWith(ps[0]); sendBack(c && c.name, () => Breaks.removePlayers(ps), ps[0]); }
       else if (is('[data-ekeep]')) { S.eask = null; renderEditbar(); $('#edel')?.focus(); }
       else if (is('#eclear')) { clearSel(); render(); $('#q').focus(); }
       else if (is('#enames')) { S.names = !S.names; S.adding = false; renderEditbar(); $('#enames').focus(); }

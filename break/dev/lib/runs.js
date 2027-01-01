@@ -10,14 +10,15 @@
 //   sold    for a price, the asking price unless changed; free: a sale with no fees, such as one made by hand
 //           bundle: an id that the spots one Whatnot order sold share. They're one entry in the sold list, and undone together
 //           pending: the payment is still to come. It's sold in every other way
-//   part    in a bundle: into is the number of the spot made of it and others. It counts for nothing until that spot is taken
-//           apart, and keeps its number, so what refers to it still does. picked: a player's, who left her spot to be in it
+//   part    in a bundle: into is the number of the spot made of it and others, which has its players, target and note and is never
+//           in another. It counts for nothing until it's out again. picked: a player's, who left her spot to be in the bundle
 //   kept    taken off the sale: unsold, as one still open when the break finishes is
 //   spread  only in runs from before v7: removed, its target spread over the spots that were open at the time
 // Those spreads are kept as a list of moves replayed from the starting targets, so they can be undone and the targets still
 // add up to the break's. A sold spot's price never moves.
 //
-// from: the spot a player's own spot was taken out of while the break sold; whole: that spot's name before. The target is
+// from: the spot the sale started with that a player's own spot was taken out of, never a bundle made while selling;
+// whole: that spot's name before. The target is
 // split between them, so the break's stays the same and no other spot's price moves.
 //
 // out: the names of the spots removed from the break in edit mode, before it started. The side and the record list them.
@@ -88,6 +89,12 @@
     // Where a player's spot was taken out of, which needs that spot's own name to go back.
     spots.forEach((s, i) => { const f = (r.spots[i] || {}).from, x = ok(f) && f !== i && r.spots[f]; if (x && x.whole && x.from == null) s.from = f; });
     spots.forEach((s, i) => { if (spots.some((x) => x.from === i)) s.whole = text(r.spots[i].whole, 80); });
+    // Runs from before Split took players out of a bundle's own spots. A bundle whose spots don't have just its players is a spot like any
+    // other, without them, and one in another bundle gives that its spots.
+    const all = { spots, moves, sync }, within = (s) => spots.filter((x) => x.into === spots.indexOf(s)), who = (l) => JSON.stringify(l.flatMap((x) => x.players.map(([n]) => n)).sort());
+    const empty = (s) => { for (const x of within(s)) { empty(x); drop(all, spots.indexOf(x)); } };
+    for (const s of [...spots]) if (within(s).length && who(within(s)) !== who([s])) empty(s);
+    for (const s of spots.filter((x) => x.state === 'part' && within(x).length)) { for (const x of within(s)) x.into = s.into; drop(all, spots.indexOf(s)); }
     const p = r && r.plan, plan = p && amount(p.boxes) + amount(p.other) > 0 ? { boxes: amount(p.boxes), other: amount(p.other), goal: amount(p.goal), fee: Math.min(90, amount(p.fee)) } : null;
     return { id: text(r && r.id, 40) || newId(), breakId: text(r && r.breakId, 40), name: text(r && r.name, 60) || 'Break', set: text(r && r.set, 120), boxes: text(r && r.boxes, 300),
       products: Array.isArray(r && r.products) ? r.products.map(Number).filter(Number.isInteger) : null,
@@ -190,83 +197,114 @@
   // Take spots off the sale, as unsold.
   function removeSpots(r, idx) { for (const i of idx) r.spots[i].state = 'kept'; }
   // Players of spots for sale get spots of their own, each with her part of the target. picks: ['spot:player', …], by number.
-  // The spot they leave keeps its number and the rest, as "Washington Spirit - Others", or the name of the one player left.
-  // When every player is picked, the last one keeps that spot. Returns the numbers of the spots the picked players have.
+  // The spot they leave keeps the rest, as "Washington Spirit - Others", or the name of the one player left. When every player is
+  // picked, the last one keeps that spot. A bundle's players come out of its own spots, and one who has hers to herself, or is
+  // the last in it, takes it out as it is. Returns the numbers of the spots the picked players have. Those of others can change.
   function takeOut(r, picks) {
-    const by = new Map(), got = [];
-    for (const x of picks) { const [i, k] = x.split(':').map(Number), s = r.spots[i]; if (s && s.state === 'open' && s.players.length > 1 && s.players[k]) by.set(i, [...(by.get(i) || []), k]); }
+    const by = new Map(), got = [], bundles = new Map();
+    for (const x of picks) {
+      const [i, k] = x.split(':').map(Number), s = r.spots[i]; if (!s || s.state !== 'open' || s.players.length < 2 || !s.players[k]) continue;
+      const name = s.players[k][0], at = isBundle(r, i) ? partsOf(r, i).find((q) => r.spots[q].players.some(([n]) => n === name)) : i;
+      if (at !== i) bundles.set(i, s.note !== notesOf(partsOf(r, i).map((q) => r.spots[q])));
+      by.set(at, [...(by.get(at) || []), r.spots[at].players.findIndex(([n]) => n === name)]);
+    }
     for (const [i, ks] of by) {
-      const s = r.spots[i], all = ks.length === s.players.length, out = ks.sort((a, b) => a - b).slice(0, all ? -1 : undefined);
+      const s = r.spots[i], all = ks.length === s.players.length, top = topOf(r, i); if (all) leave(s);
+      if (s.players.length === 1) { got.push(i); continue; }
+      const out = ks.sort((a, b) => a - b).slice(0, all ? -1 : undefined);
       // What the spot has beyond its players, such as a team's cards, stays in it.
       const stay = s.players.reduce((a, [, p], k) => out.includes(k) ? a : a + p, 0) + Math.max(0, s.base - s.players.reduce((a, [, p]) => a + p, 0));
       const bases = split(s.base, [...out.map((k) => s.players[k][1]), stay]);
       if (!s.whole) s.whole = s.name;
       out.forEach((k, n) => {
         const j = r.spots.length, name = s.players[k][0];
-        r.spots.push({ name: freeName(r, name), color: s.color, custom: true, base: bases[n], players: [[name, bases[n]]], state: 'open', price: 0, at: 0, note: '', from: i });
+        r.spots.push({ name: freeName(r, name, [i, top]), color: s.color, custom: true, base: bases[n], players: [[name, bases[n]]], state: 'open', price: 0, at: 0, note: '', from: i });
         for (const m of r.moves) if (m.to.includes(i)) m.to.push(j);
         got.push(j);
       });
       s.players = s.players.filter((_, k) => !out.includes(k)); s.base = bases[out.length];
-      rename(r, i); if (all) got.push(i);
+      rename(r, i, top); if (all) got.push(i);
     }
-    return got;
+    const out = got.map((i) => r.spots[i]), left = [...bundles].map(([i, own]) => [r.spots[i], own]); for (const [s, own] of left) refill(r, s, own, out[0]);
+    return out.map((s) => r.spots.indexOf(s));
   }
+  const topOf = (r, i) => r.spots[i].into ?? i;
+  const leave = (s) => { if (s.state !== 'part') return; s.state = 'open'; delete s.into; delete s.picked; };
+  // A bundle has what its spots have. Down to one, it ends, and that one is for sale by itself. own: its note was changed, so it
+  // stays, and goes to the spot left, or to out, one that just left. The bundle gives up a name that one of them has now.
+  function refill(r, s, own, out) {
+    const j = r.spots.indexOf(s), idx = partsOf(r, j), of = idx.map((k) => r.spots[k]);
+    if (of.length < 2) { of.forEach(leave); const x = of[0] || out; if (own && s.note && x) x.note = notesOf([x, s]); drop(r, j); return; }
+    if (!own) s.note = notesOf(of);
+    s.players = playersOf(of); s.base = of.reduce((a, x) => a + x.base, 0);
+    if (freeName(r, s.name, [j, ...idx]) !== s.name) s.name = freeName(r, s.name.replace(OTHERS, '').slice(0, 80 - REST.length) + REST, [j, ...idx]);
+  }
+  const playersOf = (l) => l.flatMap((s) => s.players.map((p) => [...p])).sort((a, b) => b[1] - a[1]);
   const notesOf = (l) => l.map((s) => s.note).filter(Boolean).join(' · ').slice(0, 500);
-  // Spots for sale become one, with their players, targets and notes. They stay in the run as its parts. Returns its number.
+  // Spots for sale become one, with their players, targets and notes. They stay in the run as its parts. A bundle among them gives
+  // its spots, and is gone. Returns the new one's number.
   function join(r, idx, name) {
     const l = [...idx].sort((a, b) => a - b), of = l.map((i) => r.spots[i]), j = r.spots.length;
-    r.spots.push({ name, color: host.mix([...new Set(of.map((s) => s.color))]), custom: true, base: of.reduce((a, s) => a + s.base, 0), players: of.flatMap((s) => s.players.map((p) => [...p])).sort((a, b) => b[1] - a[1]),
+    r.spots.push({ name, color: host.mix([...new Set(of.map((s) => s.color))]), custom: true, base: of.reduce((a, s) => a + s.base, 0), players: playersOf(of),
       state: 'open', price: 0, at: 0, note: notesOf(of) });
+    const made = r.spots[j], old = l.filter((i) => isBundle(r, i)).map((i) => [r.spots[i], partsOf(r, i)]);
     for (const s of of) { s.state = 'part'; s.into = j; }
-    return j;
+    for (const [, parts] of old) for (const k of parts) r.spots[k].into = j;
+    for (const [s] of old) drop(r, r.spots.indexOf(s));
+    return r.spots.indexOf(made);
   }
-  // The same for players of spots for sale, who leave those first.
-  function joinPlayers(r, picks, name) { const got = takeOut(r, picks); for (const i of got) if (r.spots[i].from != null) r.spots[i].picked = true; return join(r, got, name); }
-  // A name to start from: the spots' or the players' names joined, or none when that's too long.
+  // The same for players of spots for sale, who leave those first. One who had a spot of her own goes back to that.
+  function joinPlayers(r, picks, name) { const own = new Set(r.spots.filter((s) => s.from != null && !s.picked)), got = takeOut(r, picks); for (const i of got) if (r.spots[i].from != null && !own.has(r.spots[i])) r.spots[i].picked = true; return join(r, got, name); }
+  // A name to start from: the one bundle's that others are put in, the spots' or the players' names joined, or none when that's too long.
   function nameFor(r) {
+    const old = [...ui.sel].filter((i) => isBundle(r, i)); if (old.length === 1) return r.spots[old[0]].name;
     const l = ui.who.size ? [...ui.who].map((x) => { const [i, k] = x.split(':'); return r.spots[i].players[k][0].split(' ').pop(); }) : [...ui.sel].map((i) => r.type === 'player' && r.spots[i].players.length === 1 ? r.spots[i].name.split(' ').pop() : r.spots[i].name.replace(/ (FC|SC|CF)$/, ''));
     const name = l.join(' + '); return l.length <= 3 && name.length <= 40 ? name : '';
   }
   // Whether another spot has a name. What's going into the bundle can give it its own.
   const taken = (r, name, idx) => { const mine = (i) => idx.includes(i) || r.spots[i].state === 'part' && mine(r.spots[i].into); return r.spots.some((s, i) => !mine(i) && norm(s.name) === norm(name)); };
-  const freeName = (r, name, but) => { const has = (x) => r.spots.some((s, k) => k !== but && norm(s.name) === norm(x)); let x = name, n = 2; while (has(x)) x = `${name} (${n++})`; return x; };
-  // The name of a spot that players were taken out of, or came back to.
-  function rename(r, i) {
+  // but: the spots that don't count, by number.
+  const freeName = (r, name, but = []) => { const has = (x) => r.spots.some((s, k) => !but.includes(k) && norm(s.name) === norm(x)); let x = name, n = 2; while (has(x)) x = `${name} (${n++})`; return x; };
+  // The name of a spot that players were taken out of, or came back to. A spot made in the editor is its Others only when one of
+  // them has its name. top: the bundle it's in, or was in, whose name doesn't count.
+  const restName = (s) => s.custom || s.whole.endsWith(REST) ? s.whole : s.whole + REST;
+  function rename(r, i, top = topOf(r, i)) {
     const s = r.spots[i], left = s.players.length === 1 && s.base - s.players[0][1] <= 2;
     if (!r.spots.some((x) => x.from === i)) { s.name = s.whole; delete s.whole; return; }
-    s.name = freeName(r, left ? s.players[0][0] : s.custom || s.whole.endsWith(REST) ? s.whole : s.whole + REST, i);
+    let name = left ? s.players[0][0] : restName(s); if (!left && r.spots.some((x) => x.from === i && norm(x.name) === norm(name))) name += REST;
+    s.name = freeName(r, name, [i, top]);
   }
-  // What a bundle holds, for the line under its name: [[name, target]], highest first. What it was made from goes by its name: a
-  // whole team, a team's Others, a player picked from one. A bundle in it is what that one holds. What has left it since isn't
-  // named, and a team that lost a player that way is its Others. A spot made in the editor holds its players: the run doesn't
-  // have what it was made from. Empty for any other spot, and where it would only repeat the name.
-  const OTHERS = / - Others( \(\d+\))?$/, sumOf = (l) => l.reduce((a, [, p]) => a + p, 0);
+  // What a bundle holds, for the line under its name: [[name, target]], highest first. Its spots go by their names, and one made in
+  // the editor by its players: the run doesn't have what it was made from. Empty for any other spot, and where it would only
+  // repeat the name.
+  const OTHERS = / - Others( \(\d+\))?$/;
   function holds(r, i) {
-    const made = (s, k) => isBundle(r, k) || s.custom && s.from == null && !OTHERS.test(s.whole || s.name), bare = (n) => norm(n).replace(/ \(\d+\)$/, '');
-    // here: the players who are still in what holds it.
-    const inside = (k, here) => {
-      const s = r.spots[k], mine = s.players.filter(([n]) => here.has(n)), lost = mine.length < s.players.length, more = s.base - sumOf(s.players) > 2;
-      if (isBundle(r, k)) { const left = new Set(mine.map(([n]) => n)); return partsOf(r, k).flatMap((x) => inside(x, left)); }
-      // Every player of this spot was picked, and the last one kept it.
-      const last = mine.length === 1 && r.spots.some((x) => x.picked && x.from === k && x.into === s.into);
-      if (s.from != null || made(s, k) || last || mine.length < 2 && !more && (lost || s.whole)) return mine;
-      return [[lost && !OTHERS.test(s.name) ? s.name + REST : s.name, s.base - sumOf(s.players) + sumOf(mine)]];
-    };
-    const s = r.spots[i], l = made(s, i) ? inside(i, new Set(s.players.map(([n]) => n))).sort((a, b) => b[1] - a[1]) : [];
+    const s = r.spots[i], made = (x) => x.custom && x.from == null && !OTHERS.test(x.whole || x.name), bare = (n) => norm(n).replace(/ \(\d+\)$/, '');
+    // Every player of a spot was picked, and the last one kept it.
+    const last = (x, k) => x.players.length === 1 && r.spots.some((y) => y.picked && y.from === k && y.into === i);
+    const l = (isBundle(r, i) ? partsOf(r, i).flatMap((k) => { const x = r.spots[k]; return made(x) || last(x, k) ? x.players : [[x.name, x.base]]; }) : made(s) ? [...s.players] : []).sort((a, b) => b[1] - a[1]);
     return l.length === 1 && bare(l[0][0]) === bare(s.name) ? [] : l;
   }
   // That line: the first six and how many more, as the price sheet has three, or all of them.
   const HELD = 6;
   function holdsHtml(r, i, all) { const l = holds(r, i).map(([n]) => n), n = all ? l.length : HELD; return l.length ? `<small class="rholds">${esc(l.slice(0, n).join(', '))}${l.length > n ? ` +${l.length - n}` : ''}</small>` : ''; }
-  // What Return can take: a player's own spot while the one she left is for sale, and a bundle that no player has left.
+  // What Return can take: a bundle, and a player's own spot while the one she left is for sale, by itself or in a bundle.
   const isBundle = (r, i) => partsOf(r, i).length > 0;
-  const canReturn = (r, idx) => idx.length > 0 && idx.every((i) => { const f = r.spots[i].from; return f != null ? r.spots[f].state === 'open' : isBundle(r, i) && !r.spots.some((s) => s.from === i); });
+  const canReturn = (r, idx) => idx.length > 0 && idx.every((i) => { const f = r.spots[i].from; return f != null ? r.spots[topOf(r, f)].state === 'open' : isBundle(r, i); });
+  // The names of the spots that will have what goes back.
+  function goesTo(r, idx) {
+    const l = idx.flatMap((i) => r.spots[i].from != null ? [i] : partsOf(r, i)), back = l.filter((i) => idx.includes(i) || r.spots[i].picked && canReturn(r, [i]));
+    return [...new Set(l.map((i) => {
+      const k = back.includes(i) ? r.spots[i].from : i, s = r.spots[k], top = topOf(r, k), out = r.spots.map((_, x) => x).filter((x) => r.spots[x].from === k);
+      if (top !== k && !idx.includes(top)) return r.spots[top].name;
+      return !out.some((x) => back.includes(x)) ? s.name : out.every((x) => back.includes(x)) ? s.whole : restName(s);
+    }))];
+  }
   // Takes a spot out of the run. The numbers of the spots after it move up.
   function drop(r, i) {
     const to = (k) => k > i ? k - 1 : k;
     r.spots.splice(i, 1);
-    for (const x of r.spots) { if (x.from != null) x.from = to(x.from); if (x.into != null) x.into = to(x.into); }
+    for (const x of r.spots) { if (x.from === i) { delete x.from; delete x.picked; } if (x.from != null) x.from = to(x.from); if (x.into != null) x.into = to(x.into); }
     for (const m of r.moves) { m.from = to(m.from); m.to = m.to.filter((k) => k !== i).map(to); }
     if (r.sync) for (const x of r.sync.items) x.spots = x.spots.filter((k) => k !== i).map(to);
   }
@@ -279,7 +317,7 @@
     drop(r, i);
     const at = (x) => r.spots.indexOf(x), back = of.filter((x) => x.picked).map((x) => { delete x.picked; return x; }).filter((x) => canReturn(r, [at(x)])), homes = back.map((x) => r.spots[x.from]);
     if (back.length) giveBack(r, back.map(at));
-    return [...new Set([...of.filter((x) => !back.includes(x)), ...homes])].map(at);
+    return [...new Set([...of.filter((x) => !back.includes(x)), ...homes].map((x) => topOf(r, at(x))))];
   }
   // Returns the numbers of the spots that have what went back.
   function returnAll(r, idx) {
@@ -287,9 +325,10 @@
     for (const s of all.filter((x) => !own.includes(x))) got.push(...takeApart(r, at(s)).map((i) => r.spots[i]));
     return [...new Set(got)].map(at).filter((i) => i >= 0);
   }
-  // Players go back with their targets. The numbers of the spots after theirs move up.
+  // Players go back with their targets. A bundle with the spot they left in it has them too. The numbers of the spots after theirs move up.
   function giveBack(r, idx) {
     const homes = [...new Set(idx.map((i) => r.spots[i].from))].map((f) => r.spots[f]);
+    const tops = new Map(homes.filter((h) => h.into != null).map((h) => { const s = r.spots[h.into]; return [s, s.note !== notesOf(partsOf(r, h.into).map((k) => r.spots[k]))]; }));
     for (const i of [...idx].sort((a, b) => b - a)) {
       const s = r.spots[i], home = r.spots[s.from];
       home.base += s.base; home.players.push(...s.players); home.players.sort((a, b) => b[1] - a[1]);
@@ -297,7 +336,8 @@
       drop(r, i);
     }
     for (const h of homes) rename(r, r.spots.indexOf(h));
-    return homes.map((h) => r.spots.indexOf(h));
+    for (const [s, own] of tops) refill(r, s, own);
+    return [...new Set(homes.map((h) => topOf(r, r.spots.indexOf(h))))];
   }
   // A Whatnot order whose sale is undone is unmatched again, and a bundle goes back whole.
   function putBack(r, some) {
@@ -363,7 +403,7 @@
       h = what(m <= 2 ? l.map(([x]) => x).join(', ') : `${m} players`, `${live() ? 'Asking' : 'Target'} ${usd(Math.round(l.reduce((a, [, x]) => a + x, 0)))}`) + (ui.naming ? naming() : `<button class="ego" id="rout">Split</button>${bundles ? '<button id="rbundle">Bundle</button>' : ''}${clear}`);
     }
     else if (n) h = what(name, live() ? `Asking ${usd(asking)}` : `Target ${usd(ui.free ? idx.reduce((a, i) => a + goalOf(r, { free: true }, c[i]), 0) : cost)}`, !live() && r.plan && r.plan.goal && r.type === 'player' ? `<span class="rphone"> · Break even ${usd(Math.ceil(part(r, cost, ui.free ? spentOf : evenOf)))}</span>` : '')
-      + (ui.selling ? pricing() : ui.naming ? naming() : `<button class="ego" id="rsell">Sell</button>${bundles ? '<button id="rbundle">Bundle</button>' : ''}${canReturn(r, idx) ? `<button id="rjoin" title="${esc(`Return ${idx.some((i) => r.spots[i].from == null) ? '' : 'to '}${[...new Set(idx.flatMap((i) => r.spots[i].from != null ? [r.spots[r.spots[i].from].whole] : partsOf(r, i).map((k) => r.spots[k].name)))].join(', ')}`)}">Return</button>` : ''}<button id="rrem">Remove</button>${clear}`);
+      + (ui.selling ? pricing() : ui.naming ? naming() : `<button class="ego" id="rsell">Sell</button>${bundles ? '<button id="rbundle">Bundle</button>' : ''}${canReturn(r, idx) ? `<button id="rjoin" title="${esc(`Return ${idx.some((i) => r.spots[i].from == null) ? '' : 'to '}${goesTo(r, idx).join(', ')}`)}">Return</button>` : ''}<button id="rrem">Remove</button>${clear}`);
     $('#toolbar').classList.toggle('naming', ui.naming);
     // Redrawn only when it changes, so a price or a name being typed keeps its text and focus.
     // What had the focus keeps it, or passes it to the first action, or to Search when they go.
@@ -555,7 +595,7 @@
     if (is('#rnameno')) { stopNaming(); return true; }
     if (is('#rrem')) { removeSpots(r, [...ui.sel]); finishChange(); return true; }
     // The new spots are left selected, ready for a price.
-    if (is('#rout')) { const got = takeOut(r, [...ui.who]); clearSel(); ui.sel = new Set(got); ui.open.clear(); commit(); host.toast(got.length === 1 ? `${r.spots[got[0]].name} · 1 spot` : `${got.length} spots`); show(got[0]); focus('#rsell'); return true; }
+    if (is('#rout')) { const got = takeOut(r, [...ui.who]); clearSel(); ui.sel = new Set(got); ui.open.clear(); if (window.Whatnot) Whatnot.forget(); commit(); host.toast(got.length === 1 ? `${r.spots[got[0]].name} · 1 spot` : `${got.length} spots`); show(got[0]); focus('#rsell'); return true; }
     if (is('#rjoin')) { const own = [...ui.sel].every((i) => r.spots[i].from != null), homes = returnAll(r, [...ui.sel]); clearSel(); ui.open.clear(); if (window.Whatnot) Whatnot.forget(); commit(); host.toast(`Returned ${own ? 'to ' : ''}${homes.map((i) => r.spots[i].name).join(', ')}`); show(homes[0]); focus(`[data-rpick="${homes[0]}"]`); return true; }
     if (is('[data-rrow]')) { const i = Number(is('[data-rrow]').dataset.rrow); ui.row = ui.row === i ? null : i; redraw(); if (ui.row == null) focus(`[data-rrow="${i}"]`); else { const n = $('#rnotein') || $('#rsoldfor'); n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); } return true; }
     if (is('#rback')) { putBack(r, [ui.row]); ui.row = null; commit(); focus('#q'); return true; }
@@ -706,6 +746,13 @@
   /* With Return too, what's selected is on a line of its own over the actions, as on a phone. */
   @media (min-width: 601px) and (max-width: 760px) { .toolbar.editing .esel:has(#rjoin) { flex-wrap: wrap; } .esel:has(#rjoin) > * { order: 2; } .esel:has(#rjoin) > .ewhat { order: 0; flex: 1 0 calc(100% - 92px); } .esel:has(#rjoin) > .eclr { order: 1; } }
   @media print { .band, .breakbar, .rmoney, .toolbar, .summary, .prodrow, .rside, .foot, .fab, .toast { display: none !important; } body { background: #fff; } .wrap { max-width: none; padding: 0; margin: 0; } .rdoc { max-width: none; padding: 0; } }`;
+  // Another window's Bundle, Split and Return change the spots' numbers. What's opened here stays with its spot, by name, or closes.
+  function follow(old, now) {
+    if (window.Whatnot) Whatnot.forget();
+    const to = (i) => { const s = old && old.spots[i], k = s && now && now.id === old.id ? now.spots.findIndex((x) => x.name === s.name && x.state === 'open') : -1; return k < 0 ? null : k; };
+    if (ui.open) for (const k of [...ui.open]) if (/^r\d+$/.test(k)) { const i = to(Number(k.slice(1))); ui.open.delete(k); if (i != null) ui.open.add('r' + i); }
+    const at = GroupView.at(); if (old && at && at.kind === 'spot') { const i = to(Number(at.id)); if (String(i) !== at.id) GroupView.show(i == null ? null : { ...at, id: String(i) }); }
+  }
   function mount(h) {
     host = h;
     if (!document.getElementById('run-styles')) { const s = document.createElement('style'); s.id = 'run-styles'; s.textContent = STYLES; document.head.appendChild(s); }
@@ -714,9 +761,9 @@
     const shown = () => { const r = active(); return r && JSON.stringify(clean(r)); };
     window.addEventListener('storage', (e) => {
       if (e.key !== KEY) return;
-      const before = shown(); R = keepMine(load(), mineOf(R)); saveMine();
+      const before = shown(), old = active(); R = keepMine(load(), mineOf(R)); saveMine();
       const same = before && shown() === before;
-      if (!same) clearSel();
+      if (!same) { clearSel(); follow(old, active()); }
       if (!same || BreakNav.page()) host.changed();
     });
   }
