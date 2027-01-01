@@ -242,7 +242,7 @@
   function keydown(e) { e.stopPropagation(); if (e.key === 'Escape' && st.row && e.target.closest('.wedit')) { const id = st.row; st.row = null; renderList(); $(`[data-wrow="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); } }
 
   const STYLES = `
-  .rsync { background: var(--surface); } #wnhead { padding: 10px 16px 12px; border-top: 1px solid #EFEDE8; }
+  .rsync { background: var(--surface); } #wnhead { padding: 10px 16px 12px; }
   .wrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; } .wname { min-width: 0; line-height: 1.3; font-size: 14px; } .wname b { display: block; font-weight: 600; overflow-wrap: anywhere; } .wname small { color: var(--muted); font-size: 13px; }
   .wrow > button { flex: none; } .wbad { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: #C62828; } .wl { display: block; margin: 2px 0 4px; font-size: 13px; color: var(--muted); }
   .rsync select { width: 100%; box-sizing: border-box; min-height: 40px; padding: 0 8px; border: 1px solid #8A857A; border-radius: 6px; background: #fff; color: var(--ink); font: 400 15px var(--body); text-overflow: ellipsis; }
@@ -251,7 +251,7 @@
   /* About six spots, and a part of the next, to show there are more. */
   .redit > .wspots { position: relative; display: block; max-height: 232px; margin: 0; overflow-y: auto; border: 1px solid #8A857A; border-radius: 6px; background: #fff; } :is(.wspots, .wlists) label { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 0; padding: 0 10px; color: var(--ink); font-size: 15px; line-height: 1.2; cursor: pointer; } :is(.wspots, .wlists) label + label { border-top: 1px solid #EFEDE8; } :is(.wspots, .wlists) label:has(:checked) { background: #E8EFF6; } :is(.redit .wspots, .wlists) input { flex: none; width: 20px; height: 20px; min-height: 0; padding: 0; } #wsold:disabled { opacity: .45; cursor: default; }
   .wlists { overflow: hidden; border: 1px solid #8A857A; border-radius: 6px; background: #fff; } .wlists label { padding: 6px 10px; } .wlists span { min-width: 0; overflow-wrap: anywhere; } .wlists input:focus-visible { outline-offset: 1px; }
-  @media (max-width: 899px) { #rcols.running .rsync { order: 2; margin: -10px 0 10px; border-radius: 0 0 8px 8px; overflow: hidden; } #rcols.running .rmoney:has(+ .rsync:not([hidden])) { border-radius: 8px 8px 0 0; } .rsync select, .rsync button, :is(.wspots, .wlists) label { min-height: 44px; } .rsync select { font-size: 16px; } }`;
+  @media (max-width: 899px) { #rcols.running .rsync { margin-bottom: 10px; border-radius: 8px; } .rsync select, .rsync button, :is(.wspots, .wlists) label { min-height: 44px; } .rsync select { font-size: 16px; } }`;
   function mount(h) {
     host = h;
     const s = document.createElement('style'); s.textContent = STYLES; document.head.appendChild(s);
