@@ -4,16 +4,22 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+- **A break that's set up is a price sheet** (#248): a list of its spots, each with its Share, its Target and what it will be Asking once the break starts. A break that's selling has cards, so the two look different.
+  - A spot opens to its players, in the same columns. What they ask adds up to the spot's. Cards of a spot with none of its players are in a row called Other cards.
+  - What the break costs is in a panel beside the sheet, or over it on a phone: each box with its (i) and a link to its checklist, Miscellaneous, Fees and Profit. Over them is the Target they add up to, with Break even under it. Duplicate, Edit and Start are there too.
+  - Search is right over the sheet. How many spots, the pinned players and Sort by are over Search.
+  - Player breaks have the same sheet, with each spot's cards by kind where there's room.
+  - The editor keeps its cards. A player's target there, and in a sale, is her part of her spot's.
 - **The spots for sale have a heading** (#236), while a break sells: For sale, how many, and Sort by, which phones have too. It's level with Pending and Sold.
   - **One bar across the page** has Search and the actions for what's selected. It stays in view while the page scrolls. The spots stay where they are on the screen as they're selected.
   - Search filters the spots for sale, and the heading says how many it found ("2 of 6 spots"). Pending, Sold and the removed spots stay whole.
   - With a keyboard, Enter on a selected spot goes to its actions.
   - The money is beside the break's summary, over the bar. With the Whatnot extension, its panel is over the Sold list.
 - **Sell asks for the price** (#237). With spots selected, the bar has Sell, Bundle, Return and Remove. Sell shows Sold for, with the asking price, and Fees. Sell again, or Enter, makes the sale. Cancel, or Escape, goes back to the actions with the same spots selected.
-- **Shorter wording.** The editor has Products, Miscellaneous and Profit, with Save and Delete. A break that's set up has Duplicate, Edit and Start, and one that's selling has Finish. A spot has a Price until the break starts. Every question can be answered with Cancel.
+- **Shorter wording.** The editor has Products, Miscellaneous and Profit, with Save and Delete. A break that's set up has Duplicate, Edit and Start, and one that's selling has Finish. A spot has a Target, before the break starts and while it sells. Every question can be answered with Cancel.
 - **Bundle, Split and Return.** Bundle puts two or more spots or players in one spot, and Split gives a player a spot of her own, while editing (#249) and while selling. A bundle made while selling (#238) is named like one made in the editor. Its target and break even are those of its spots together, and it asks 20% over the target. Sell sells it, and Return takes it apart while it's for sale. Players selected in opened spots can be bundled too, and go back to their spots with Return. A sale that was already entered as a bundle stays one entry, and so does a Whatnot order for several spots. Bundle under… puts low-priced players in their teams' Others. Return sends a player, a removed spot or a sale back. Clear selection is a button with its name.
 - **The finished record's profit is Sales less Costs and Fees** (#242). What the unsold spots cost is under it, on its own, with how many there are. The list of spots has a total for the sold ones and one for the unsold, whose Profit is $—. Breaks that are already finished show it this way too.
-- **Duplicate is a button in the break's summary,** and Copy spots is the clipboard icon by the break's name, while there are spots for sale.
+- **Duplicate is a button beside what the break costs,** and Copy spots is the clipboard icon by the break's name, while there are spots for sale.
 - **A box's (i) lists what its listing guarantees.**
 - **While selling,** the bar's lines reach towards their labels, a sale lists its price, and notes and Fees are in the opened sale. The line under the Sold list counts the spots taken off the sale and those removed while editing (#240). It opens to list the first under Unsold, with their costs, and the second under Removed, by name.
 - **The Active list** gives each running break's total sales as an amount, pending sales included (#247), as on the break's page.

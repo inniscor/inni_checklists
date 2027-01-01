@@ -44,6 +44,8 @@
 //   Runs.click(e) / input(e) / keydown(e)    from the page's handlers; true when handled
 //   Runs.spot(i)                             a spot for sale, for its page (shared/group.js), or null
 //   Runs.forSale() → [[name, asking price, players' names]] of the spots still for sale;  Runs.ask(target) → its asking price
+//   Runs.asks({ base, players: [[name, target]] }) → what each player of a spot is asked for, adding up to its asking price; one more
+//     amount at the end is for what the spot has beyond them.  Runs.split(total, weights) → whole dollars that add up to it
 //   Runs.sellAt(run, [i], price, at), putBack(run, [i]), commit(run)   for lib/whatnot.js: changes to a run, then save it and redraw; the run shown
 //     unless another is given. Changes to any other run aren't saved
 //   Runs.importCode(code)
@@ -394,6 +396,8 @@
   // What each of a spot's players is asked for: its asking price split by their targets, adding up to it. What the spot has
   // beyond its players, such as a team's cards, keeps its part; a dollar or two is only from rounding.
   function asks(s, cost) { const rest = s.base - s.players.reduce((a, [, p]) => a + p, 0); return split(ask(cost), [...s.players.map(([, p]) => p), ...(rest > 2 ? [rest] : [])]); }
+  // The same for a break that hasn't started. s: { base, players: [[name, target]] }, as start() takes its spots.
+  const asksAt = (s) => asks(s, s.base);
   const figures = (s, cost) => live() ? asks(s, cost).map(usd) : s.players.map(([, p]) => share(s, cost, p));
   function panel(s, cost, i) {
     const figs = figures(s, cost);
@@ -688,5 +692,5 @@
   // Those of the run shown. A finished one has none.
   function forSale() { const r = active(); if (!r || r.finished) return []; const c = costsOf(r); return openOf(r).map((i) => [r.spots[i].name, ask(c[i]), r.spots[i].players.map(([n]) => n)]); }
 
-  window.Runs = { askDelete, closeSide, mount, ready: () => !!host, forSale, ask, sellAt, putBack, commit, active, spot, pick, start, get, unsold, all: () => own().list, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
+  window.Runs = { askDelete, closeSide, mount, ready: () => !!host, forSale, ask, asks: asksAt, split, sellAt, putBack, commit, active, spot, pick, start, get, unsold, all: () => own().list, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
 })();

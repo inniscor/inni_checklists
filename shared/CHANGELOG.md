@@ -4,6 +4,7 @@ All changes to the files the checklists and Break share, newest first. **Unrelea
 
 ## Unreleased
 
+- `Ranks.badges(full)`: a player's card-type badges. `h.value`, for `Ranks.players`: the heading of the value column, in place of Price or Value (#248).
 - `SetStats.boxNote` gives only the counts that a box's listing states. It's '' when it states none.
 - Memorabilia cards are called relics everywhere they're named. The column in Grist is still `Memorabilia`.
 - Wording: Value (Sort by, and the player table), Price (the player table of a break), one list of icons in the legend, search suggestions as names alone, Cancel when deleting a watchlist, and one message for a player added to a watchlist, whichever set she's from.
