@@ -237,6 +237,28 @@
     if (!r.spots.some((x) => x.from === i)) { s.name = s.whole; delete s.whole; return; }
     s.name = freeName(r, left ? s.players[0][0] : s.custom || s.whole.endsWith(REST) ? s.whole : s.whole + REST, i);
   }
+  // What a bundle holds, for the line under its name: [[name, target]], highest first. What it was made from goes by its name: a
+  // whole team, a team's Others, a player picked from one. A bundle in it is what that one holds. What has left it since isn't
+  // named, and a team that lost a player that way is its Others. A spot made in the editor holds its players: the run doesn't
+  // have what it was made from. Empty for any other spot, and where it would only repeat the name.
+  const OTHERS = / - Others( \(\d+\))?$/, sumOf = (l) => l.reduce((a, [, p]) => a + p, 0);
+  function holds(r, i) {
+    const made = (s, k) => isBundle(r, k) || s.custom && s.from == null && !OTHERS.test(s.whole || s.name), bare = (n) => norm(n).replace(/ \(\d+\)$/, '');
+    // here: the players who are still in what holds it.
+    const inside = (k, here) => {
+      const s = r.spots[k], mine = s.players.filter(([n]) => here.has(n)), lost = mine.length < s.players.length, more = s.base - sumOf(s.players) > 2;
+      if (isBundle(r, k)) { const left = new Set(mine.map(([n]) => n)); return partsOf(r, k).flatMap((x) => inside(x, left)); }
+      // Every player of this spot was picked, and the last one kept it.
+      const last = mine.length === 1 && r.spots.some((x) => x.picked && x.from === k && x.into === s.into);
+      if (s.from != null || made(s, k) || last || mine.length < 2 && !more && (lost || s.whole)) return mine;
+      return [[lost && !OTHERS.test(s.name) ? s.name + REST : s.name, s.base - sumOf(s.players) + sumOf(mine)]];
+    };
+    const s = r.spots[i], l = made(s, i) ? inside(i, new Set(s.players.map(([n]) => n))).sort((a, b) => b[1] - a[1]) : [];
+    return l.length === 1 && bare(l[0][0]) === bare(s.name) ? [] : l;
+  }
+  // That line: the first six and how many more, as the price sheet has three, or all of them.
+  const HELD = 6;
+  function holdsHtml(r, i, all) { const l = holds(r, i).map(([n]) => n), n = all ? l.length : HELD; return l.length ? `<small class="rholds">${esc(l.slice(0, n).join(', '))}${l.length > n ? ` +${l.length - n}` : ''}</small>` : ''; }
   // What Return can take: a player's own spot while the one she left is for sale, and a bundle that no player has left.
   const isBundle = (r, i) => partsOf(r, i).length > 0;
   const canReturn = (r, idx) => idx.length > 0 && idx.every((i) => { const f = r.spots[i].from; return f != null ? r.spots[f].state === 'open' : isBundle(r, i) && !r.spots.some((s) => s.from === i); });
@@ -372,7 +394,7 @@
     const row = (i) => {
       const s = r.spots[i], open = ui.row === i, sold = s.state === 'sold', all = sold ? bundleOf(r, i) : [i], many = all.length > 1, sum = (f) => all.reduce((a, k) => a + f(k), 0), over = (k) => r.spots[k].price - goalOf(r, r.spots[k], c[k]), price = sum((k) => r.spots[k].price);
       const small = sold && !live() ? usd(price) : '', v = sold ? live() ? usd(price) : gap(sum(over)) : usd(s.state === 'kept' ? paid[i] : c[i]);
-      return `<li${open ? ' class="on"' : ''}><button class="rrow${many ? ' many' : ''}" data-rrow="${i}" aria-expanded="${open}"><i style="background:${many ? `linear-gradient(${all.map((k, n) => `${esc(r.spots[k].color)} ${100 * n / all.length}% ${100 * (n + 1) / all.length}%`).join(', ')})` : esc(s.color)}" aria-hidden="true"></i><span>${all.map((k) => `<b>${esc(r.spots[k].name)}</b>`).join('')}${small ? `<small>${small}</small>` : ''}</span><b class="rv">${v}</b></button>${open ? `<div class="redit">${many ? `<table class="rparts"><tbody>${all.map((k) => `<tr><th scope="row">${esc(r.spots[k].name)}</th><td>${usd(r.spots[k].price)}</td>${live() ? '' : `<td>${gap(over(k))}</td>`}</tr>`).join('')}</tbody></table>` : ''}
+      return `<li${open ? ' class="on"' : ''}><button class="rrow${many ? ' many' : ''}" data-rrow="${i}" aria-expanded="${open}"><i style="background:${many ? `linear-gradient(${all.map((k, n) => `${esc(r.spots[k].color)} ${100 * n / all.length}% ${100 * (n + 1) / all.length}%`).join(', ')})` : esc(s.color)}" aria-hidden="true"></i><span>${all.map((k) => `<b>${esc(r.spots[k].name)}</b>${holdsHtml(r, k, open)}`).join('')}${small ? `<small>${small}</small>` : ''}</span><b class="rv">${v}</b></button>${open ? `<div class="redit">${many ? `<table class="rparts"><tbody>${all.map((k) => `<tr><th scope="row">${esc(r.spots[k].name)}</th><td>${usd(r.spots[k].price)}</td>${live() ? '' : `<td>${gap(over(k))}</td>`}</tr>`).join('')}</tbody></table>` : ''}
         ${sold ? `<label for="rsoldfor">Sold for</label><input id="rsoldfor" inputmode="decimal" autocomplete="off" value="${esc(usd(price))}"><div class="rticks">${feeBox('rsoldfee', r, s.free)}<label class="rfee"><input type="checkbox" class="ck" id="rpend"${s.pending ? ' checked' : ''}>Pending</label></div>` : ''}${live() ? '' : `<label for="rnotein">Note</label><textarea id="rnotein" rows="2" maxlength="500">${esc(s.note)}</textarea>`}
         <div><button class="bbtn" id="rback">Return</button><button class="bbtn dark" id="rdone">Done</button></div></div>` : ''}</li>`;
     };
@@ -418,14 +440,14 @@
         const s = r.spots[i], many = s.players.length !== 1, open = many && view.open.has('r' + i);
         const who = many ? `<button class="pmore" data-toggle="r${i}" aria-expanded="${open}" aria-label="${esc(s.name)}: ${plural(s.players.length, 'player')}">${plural(s.players.length, 'player')}${picked(i) ? ` · <b class="tsome">${picked(i)} selected</b>` : ''}<span class="chev">${CHEV}</span></button>` : esc(s.players[0][0]);
         const price = `<b>${usd(ask(c[i]))}</b>`;
-        return `<tr class="group${ui.sel.has(i) ? ' sel' : ''}" data-rspot="${i}"><td class="c-ck">${box(s, i)}</td><th scope="row" class="c-name"><b class="pn">${esc(s.name)}</b>${s.note && !live() ? `<span class="rnotet">${esc(s.note)}</span>` : ''}${many ? `<span class="pt pt-m">${who}</span>` : ''}</th><td class="c-team pt">${who}</td>${even(i) ? `<td class="c-num c-even">${even(i)}</td>` : ''}${live() ? '' : `<td class="c-num">${usd(c[i])}</td>`}<td class="c-num rp">${price}</td></tr>${open ? `<tr class="pxrow"><td colspan="${live() ? 4 : even(i) ? 6 : 5}">${panel(s, c[i], i)}</td></tr>` : ''}`;
+        return `<tr class="group${ui.sel.has(i) ? ' sel' : ''}" data-rspot="${i}"><td class="c-ck">${box(s, i)}</td><th scope="row" class="c-name"><b class="pn">${esc(s.name)}</b>${holdsHtml(r, i, open)}${s.note && !live() ? `<span class="rnotet">${esc(s.note)}</span>` : ''}${many ? `<span class="pt pt-m">${who}</span>` : ''}</th><td class="c-team pt">${who}</td>${even(i) ? `<td class="c-num c-even">${even(i)}</td>` : ''}${live() ? '' : `<td class="c-num">${usd(c[i])}</td>`}<td class="c-num rp">${price}</td></tr>${open ? `<tr class="pxrow"><td colspan="${live() ? 4 : even(i) ? 6 : 5}">${panel(s, c[i], i)}</td></tr>` : ''}`;
       }).join('')}</tbody></table>`;
       return;
     }
     $('#list').innerHTML = `<div class="tgrid">${order.map((i) => {
       const s = r.spots[i], open = view.open.has('r' + i), rest = / - Others$/.test(s.name);
       return Ranks.card({ attrs: `data-rspot="${i}"`, said: `${s.name}: asking ${usd(ask(c[i]))}${live() ? '' : `, target ${usd(c[i])}`}`, color: s.color, name: rest ? { name: s.name.slice(0, -9), rest: '- Others' } : { name: s.name }, check: box(s, i),
-        figure: `<b>${usd(ask(c[i]))}</b>`, top: live() ? [] : [['Target', usd(c[i])], ...(even(i) ? [['Break even', even(i)]] : [])],
+        figure: `${holdsHtml(r, i, open)}<b>${usd(ask(c[i]))}</b>`, top: live() ? [] : [['Target', usd(c[i])], ...(even(i) ? [['Break even', even(i)]] : [])],
         note: s.note && !live() ? `<div class="rnotet">${esc(s.note)}</div>` : '', key: 'r' + i, players: s.players.length, some: picked(i), open, on: ui.sel.has(i) }) + (open ? panel(s, c[i], i) : '');
     }).join('')}</div>`;
   }
@@ -449,10 +471,10 @@
     // Spots whose cost was spread during a sale, before v7, are out of the break too.
     const out = [...outOf(r), ...r.spots.filter((s) => s.state === 'spread').map((s) => s.name)];
     const line = (a, b, cls = '') => `<tr class="${cls}"><th scope="row">${a}</th><td>${cents(b)}</td></tr>`, count = (l) => ` <small>${plural(l.length, 'spot')}</small>`;
-    const spotRow = ({ s, i }) => { const own = s.state !== 'sold', got = own ? 0 : s.price, fee = got ? feeOf(r, s) : 0; return `<tr><th scope="row">${esc(s.name)}${s.pending || s.note ? `<small>${[s.pending ? 'Pending' : '', esc(s.note)].filter(Boolean).join(' · ')}</small>` : ''}</th>${[paid[i], got, ...(fees ? [fee] : []), own ? 0 : got - fee - paid[i]].map((x) => `<td>${cents(x)}</td>`).join('')}</tr>`; };
+    const spotRow = ({ s, i }) => { const own = s.state !== 'sold', got = own ? 0 : s.price, fee = got ? feeOf(r, s) : 0; return `<tr><th scope="row">${esc(s.name)}${holdsHtml(r, i, true)}${s.pending || s.note ? `<small>${[s.pending ? 'Pending' : '', esc(s.note)].filter(Boolean).join(' · ')}</small>` : ''}</th>${[paid[i], got, ...(fees ? [fee] : []), own ? 0 : got - fee - paid[i]].map((x) => `<td>${cents(x)}</td>`).join('')}</tr>`; };
     const sumRow = (name, cost, got, fee, rest) => `<tr class="rsum"><th scope="row">${name}</th>${[cost, got, ...(fees ? [fee] : []), rest].map((x) => `<td>${cents(x)}</td>`).join('')}</tr>`;
     const head = `<h2 class="rh">${esc(r.name)}</h2><p>${esc([r.set, r.boxes, r.type === 'player' ? 'Player break' : 'Team break', day(r.started)].filter(Boolean).join(' · '))}</p>`;
-    if (live()) return `<article class="rdoc">${head}<table class="rspots"><thead><tr><th scope="col">Spot</th><th scope="col">Sold for</th></tr></thead><tbody>${sold.map(({ s }) => `<tr><th scope="row">${esc(s.name)}</th><td>${cents(s.price)}</td></tr>`).join('')}</tbody></table></article>`;
+    if (live()) return `<article class="rdoc">${head}<table class="rspots"><thead><tr><th scope="col">Spot</th><th scope="col">Sold for</th></tr></thead><tbody>${sold.map(({ s, i }) => `<tr><th scope="row">${esc(s.name)}${holdsHtml(r, i, true)}</th><td>${cents(s.price)}</td></tr>`).join('')}</tbody></table></article>`;
     return `<article class="rdoc">${head}
       <table class="rsheet"><tbody>${line(`Sales${count(sold)}${t.waiting ? ` <small>${usd(t.pending)} pending</small>` : ''}`, t.collected)}${line('Costs', -t.spent)}${fees ? line(`Fees <small>${p.fee}%</small>`, -t.fees) : ''}${line('Profit', profit, 'rtotal')}${p && p.goal ? line('Target profit', p.goal, 'rgoal') : ''}</tbody></table>${left.length ? `<table class="rsheet rapart"><tbody>${line(`Unsold <small>${plural(left.length, 'spot')} at cost</small>`, t.unsold)}</tbody></table>` : ''}
       <table class="rspots"><thead><tr>${['Spot', 'Cost', 'Sold for', ...(fees ? ['Fees'] : []), 'Profit'].map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead>${sold.length ? `<tbody>${sold.map(spotRow).join('')}${sumRow('Total sold', t.spent, t.collected, t.fees, profit)}</tbody>` : ''}${left.length ? `<tbody class="rleft"><tr><th scope="colgroup" colspan="${fees ? 5 : 4}">Unsold</th></tr>${left.map(spotRow).join('')}${sumRow('Total unsold', t.unsold, 0, 0, 0)}</tbody>` : ''}</table>${out.length ? `<section class="rout"><h3>Removed <small>${plural(out.length, 'spot')}</small></h3><ul>${out.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}</article>`;
@@ -657,6 +679,10 @@
     #rcols.running .rmoney { margin-bottom: 10px; } #rcols.running .rsync { order: 1; } #rcols.running .toolbar { order: 2; } #rcols.running .rmain { order: 3; min-width: 0; } #rcols.running .rsold { order: 4; margin-top: 18px; border-radius: 8px; }
     .redit .bbtn, .rmore { min-height: 44px; }
   }
+  /* What a bundle holds, under its name. On a card it has a line of its own over the price. */
+  small.rholds { display: block; font: 400 13px/1.35 var(--body); color: var(--muted); letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; } .tfig:has(> .rholds) { flex-wrap: wrap; } .tfig > .rholds { flex: 1 0 100%; margin-bottom: 6px; }
+  /* On a phone it goes under the record's figures too, which are beside the name. */
+  @media (max-width: 600px) { .rdoc { container-type: inline-size; } .rdoc .rspots .rholds { width: 100cqw; margin-right: -100cqw; font-size: inherit; } }
   div.rnotet { padding: 9px 14px; border-top: 1px solid #EFEDE8; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; } span.rnotet { display: block; font-weight: 400; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
   .rtable .rp { white-space: nowrap; } .rtable .rp small { color: var(--muted); } .rtable .c-num { font-variant-numeric: tabular-nums; }
   .rdoc { max-width: 816px; margin: 0 auto; padding: 44px 52px; box-sizing: border-box; background: var(--surface); border-radius: 10px; } .rdoc .rh { margin: 0 0 4px; font: 800 38px/1.1 var(--cond); text-transform: uppercase; } .rdoc p { margin: 0; color: var(--muted); }
