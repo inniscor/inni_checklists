@@ -19,7 +19,7 @@ Each set has three views, along the top of the page:
 | 1/1s | Which one-of-ones are still out there |
 | Rankings | How teams and players compare |
 
-Your search, pinned players and product stay with you as you move between views. The set's name at the top opens a menu with the sets you opened last and **Index**, which lists every set. In the row above it, **Checklists** also lists every set, **Watchlists** opens your lists, and **?** names every icon. On a phone, filters and grouping are behind the Filters and View buttons. With a keyboard, the first press of Tab on the Checklist or 1/1s offers **Skip to cards**.
+Your search, pinned players and product stay with you as you move between views. In a set with several products, choose one under **Product**, first in the filters on the Checklist and 1/1s; in Rankings, the choice is above the search, or beside View on a phone. The set's name at the top opens a menu with the sets you opened last and **Index**, which lists every set. In the row above it, **Checklists** also lists every set, **Watchlists** opens your lists, and **?** names every icon. On a phone, filters and grouping are behind the Filters and View buttons. With a keyboard, the first press of Tab on the Checklist or 1/1s offers **Skip to cards**.
 
 ### Checklist
 
