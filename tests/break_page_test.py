@@ -46,7 +46,7 @@ ROW = "row: { on:" in (wt.ROOT / FOLDER / "lib/breaknav.js").read_text()
 # A page's text, apart from which version of a part it loads and from how far up.
 loose = lambda html: re.sub(r"\?v=\w+", "", wt.versions.LOADS.sub(r"\1\3/", html))
 JOINS = "joinPlayers" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: Bundle makes one spot while selling, where it was one sale
-# What a list says of a break's sales: the amount, followed by "collected" up to v10.
+# What a list says of a break's sales, with none pending: the amount, followed by "collected" up to v10.
 MONEY = lambda x: x if PLAIN else f"{x} collected"
 ASKS = "ui.selling" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the price is asked for once Sell is pressed
 SELL = "#rsellyes" if ASKS else "#rsell"  # what makes the sale
@@ -750,7 +750,7 @@ def test_pending(browser, base):
     settle = lambda: pg.evaluate("() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))")
     for w in (320, 900, 1100): pg.set_viewport_size({"width": w, "height": 800}); settle(); paid = fits(); pg.click("#rpend"); settle(); check(f"pending: its buttons stay inside at {w}px, either way, in a wide font", paid and fits()); pg.click("#rpend")
     pg.reload(); pg.wait_for_selector("#rfinish"); check("pending: kept after a reload", heads()[0].startswith("Pending 1 spot"))
-    pg.click("#row-breaks"); pg.wait_for_selector("#blists table"); said = pg.text_content("#blists tbody tr"); check(f"pending: the Active list says so ({said})", f"1 of {n} sold · 1 pending" in said and ("$100.10" in said and "$50.20" not in said if PLAIN else "$100.10 collected · $50.20 pending" in said) and "Collected $100.10, Pending $50.20" in pg.get_attribute(".bprog", "aria-label") and pg.locator(".bprog .wait").count() == 1); pg.locator("#blists tbody th button").click(); pg.wait_for_selector("#rfinish")
+    pg.click("#row-breaks"); pg.wait_for_selector("#blists table"); said = pg.text_content("#blists tbody tr"); check(f"pending: the Active list says so ({said})", f"1 of {n} sold · 1 pending" in said and ("$150.30" in said and "$100.10" not in said and "$50.20" not in said if PLAIN else "$100.10 collected · $50.20 pending" in said) and ("Sales $150.30 (Collected $100.10, Pending $50.20), " if PLAIN else "Collected $100.10, Pending $50.20") in pg.get_attribute(".bprog", "aria-label") and pg.locator(".bprog .wait").count() == 1); pg.locator("#blists tbody th button").click(); pg.wait_for_selector("#rfinish")
     row(s[0]["name"]).click(); pg.click("#rpend"); check(f"pending: with every sale pending, Sold is $0 and the top stays ({heads()})", heads()[1] == "Sold 0 spots$0" and (pg.text_content(".rbig b"), pg.text_content(".rbig span")) == top); pg.click("#rpend")
     check("pending: Paid moves it back", heads()[0].startswith("Pending 1 spot") and "pending" not in spots()[0] and pg.text_content("#rpend") == "Pending"); pg.click("#rdone")
     row(s[1]["name"]).click(); pg.click("#rback"); check("pending: Undo sale clears it", "pending" not in spots()[1] and len(heads()) == 1); sell(pg, 1, 60); check("pending: the next sale of that spot is paid", len(heads()) == 1)
@@ -1245,6 +1245,7 @@ def test_navigation(browser, base):
     check(f"nav: the break's name is in the header, with its boxes' checklists ({links})", NAMED(pg) == "Four" and (links, pg.locator(".bchip a").count()) == (([], 2) if ROW else (["Prizm Black", "Crown Royale (incomplete)"], 0)))
     pg.click("#bmenu"); check(f"menu: the last three opened, latest first ({MENU(pg)})", MENU(pg) == ["Four", "Three", "Two"])
     check("menu: the one shown is marked", pg.locator('.breakmenu [aria-checked="true"]').text_content().startswith("Four"))
+    if PLAIN: names = [pg.locator(f'.breakmenu [data-key="{k}"]').text_content() for k in ("active", "finished")]; check(f"menu: Active breaks and Finished breaks are names alone ({names})", names == ["Active breaks", "Finished breaks"])
     pg.click('.breakmenu [data-key="active"]'); r = ROWS(pg)
     check(f"active: every break, with its checklists, status and total ({r[0]})", [x[0][:3] for x in r] == ["Fou", "Thr", "Two", "One"] and r[0][1] == "Prizm Black, Crown Royale" and re.fullmatch(r"Created( · \d+ spots)?", r[0][2]) and r[0][3] == "$1,340")
     check("active: the tab is selected and the break is put away", pg.get_attribute("#tab-active", "aria-selected") == "true" and not pg.is_visible("#breakbar") and not pg.is_visible("#tab-break"))

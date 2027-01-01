@@ -7,9 +7,8 @@
 // A break that has a run is shown as that run, not as its setup too. One that was run more than once, before this, has an
 // entry for each run. An entry's key is "b:<break id>" or "r:<run id>".
 //
-// In Active, every break has a bar of its sales, as beside a run's spots, which is empty until it starts. A run also says what's
-// collected, and its Whatnot show's sales come in when Sync is pressed
-// (lib/whatnot.js).
+// In Active, every break has a bar of its sales, as beside a run's spots, which is empty until it starts. A run also has its total
+// sales, pending ones included, as on its page, and its Whatnot show's sales come in when Sync is pressed (lib/whatnot.js).
 //
 //   BreakNav.mount({ doc, editing, docs, failed, reset, render, back, start, remove, money, forSale })   once Breaks and Runs are mounted
 //     doc: where the runs are kept; editing(): in edit mode; docs(): the documents of the sets of the break
@@ -118,7 +117,7 @@
   }
   function openBreaks(button) {
     const all = listed(), now = page ? null : shown(), phone = matchMedia('(max-width: 600px)').matches;
-    const link = (p, label) => ({ key: p, label, note: plural(all.filter((e) => e.done === (p === 'finished')).length, 'break'), pick: () => go(p) });
+    const link = (p, label) => ({ key: p, label, pick: () => go(p) });
     Nav.menu(button, { label: 'Breaks', cls: 'breakmenu', groups: [
       { heading: 'Recent', items: recent(all).slice(0, SHOWN).map((e) => ({ key: e.key, label: e.name, note: e.note, current: e.key === now, pick: () => open(e.key) })) },
       { line: true, items: [link('active', 'Active breaks'), link('finished', 'Finished breaks')] },
@@ -164,7 +163,7 @@
     // Whatnot's column is there while a break listed has a show.
     const synced = page === 'active' && Whatnot.has(rows.filter((e) => e.run).map((e) => e.id));
     const count = (e) => { const n = e.setup && host.spotCount(e.setup); return n ? ` · ${plural(n, 'spot')}` : ''; };
-    const status = (e) => esc(e.status) + count(e) + (!e.done && !only ? `<span class="bprog" role="img" aria-label="${esc(e.money.said)}"><i class="got" style="width:${e.money.got}"></i>${e.money.pending ? `<i class="wait" style="width:${e.money.wait}"></i>` : ''}${e.money.even ? `<i class="bmark" style="left:${e.money.even}"></i>` : ''}${e.money.goal ? `<i class="bmark goal" style="left:${e.money.goal}"></i>` : ''}</span>${e.run ? `<small aria-hidden="true">${e.money.collected}</small>` : ''}` : '');
+    const status = (e) => esc(e.status) + count(e) + (!e.done && !only ? `<span class="bprog" role="img" aria-label="${esc(e.money.said)}"><i class="got" style="width:${e.money.got}"></i>${e.money.pending ? `<i class="wait" style="width:${e.money.wait}"></i>` : ''}${e.money.even ? `<i class="bmark" style="left:${e.money.even}"></i>` : ''}${e.money.goal ? `<i class="bmark goal" style="left:${e.money.goal}"></i>` : ''}</span>${e.run ? `<small aria-hidden="true">${e.money.sales}</small>` : ''}` : '');
     const html = `<div class="bltools">${synced ? Whatnot.toolsHtml() : ''}${only ? '' : '<button class="btn" id="bimport">Import</button>'}</div>` + (rows.length ? `<table class="btable${synced ? ' synced' : ''}${only ? ' only' : ''}"><thead><tr><th scope="col">Break</th><th scope="col">Checklists</th><th scope="col">Status</th>${synced ? '<th scope="col">Whatnot</th>' : ''}${only ? '' : '<th scope="col">Total</th>'}</tr></thead><tbody>${rows.map((e) =>
       `<tr data-open="${esc(e.key)}"><th scope="row"><button>${esc(e.name)}</button><small>${esc(e.about)}</small></th><td>${esc(e.sets.join(', '))}</td><td>${status(e)}</td>${synced ? `<td class="bsync">${e.run ? Whatnot.rowHtml(e.id, e.name) : ''}</td>` : ''}${only ? '' : `<td>${host.money(e.price)}</td>`}</tr>`).join('')}</tbody></table>${failed.length ? host.failed(failed) : ''}`
       : '<div class="empty"><p class="ebig">0 breaks</p></div>');

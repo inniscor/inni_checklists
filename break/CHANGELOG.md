@@ -10,14 +10,14 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 - **Duplicate is a button in the break's summary,** and Copy spots is the clipboard icon by the break's name, while there are spots for sale.
 - **A box's (i) lists what its listing guarantees.**
 - **While selling,** the bar's lines reach towards their labels, a sale lists its price, and notes and Fees are in the opened sale. Spots taken off the sale are counted as removed.
-- **The Active list** gives what each running break has collected as an amount.
-- **The menu under the name** ends with Active breaks and Finished breaks.
+- **The Active list** gives each running break's total sales as an amount, pending sales included (#247), as on the break's page.
+- **The menu under the name** ends with Active breaks and Finished breaks, by name alone (#250).
 - **The Whatnot extension (0.1.1)** links to where a token is made, and says which permissions it needs. An order that matches no spot can be removed.
 - **Streamer mode,** for a window that's on a stream: the icon at the right of the page's footer, with people under a signal. The signal lights up while it's on. A break being sold then shows what's asked for each spot and each of its players, and one Sold list with the prices, pending sales included. Targets, break even, over and under, totals, notes and unsold spots are left out, and selling works as before.
   - It belongs to the window it's turned on in, and is kept through a reload. Another window on the same break has every number.
   - A finished break lists its sold spots and their prices.
   - Active and Finished list the breaks being sold and finished, by name and how many spots are sold. Breaks being set up, Import, New break and Duplicate are back when it's off.
-- **The Active list shows how each break is selling.** One that's running has a bar that fills with its sales, with the same lines for break even and the target as beside its spots, and what's collected. One that's being set up is Created, with how many spots it has and the same bar, empty.
+- **The Active list shows how each break is selling.** One that's running has a bar that fills with its sales, with the same lines for break even and the target as beside its spots, and its total sales. One that's being set up is Created, with how many spots it has and the same bar, empty.
 - **A sale can be pending,** when its payment is still to come. Open the spot in the Sold list and press Pending. It moves to a Pending list above Sold, under an orange heading, and its part of the bar is orange too. Paid moves it back. A bundle is pending as one. The Active and Finished lists say how many are pending, and the finished record marks them, with their amount in Sales.
 - **The Sold and Pending headings are alike:** how many spots, and their total. The number at the top is both together, with how far they are over or under their targets beside it.
 - **Sync, for one break or all of them,** in the Active list. With the BRT extension, each running break that has a Whatnot show has a Sync button, when it was last synced, and how many of its orders match no spot. Sync all is at the top. While the list of breaks is open, orders are read only when one of these is pressed. An open break reads its own every 30 seconds.
