@@ -561,8 +561,8 @@
     const lines = [...boxes.map(({ p, qty, cost }) => line(`${qty} × ${boxName(p.id, pname(p))}${infoHtml(p)}`, usd(cost))),
       ...Breaks.lost().map((x) => line(`${x.qty} × ${esc(x.name)} · ${LOST}`, '$—', 'lost')), ...Breaks.waiting().map((x) => line(`${x.qty} × ${esc(x.name)}`, '$—')),
       ...(other ? [line('Miscellaneous', usd(other))] : []), ...(Breaks.fee() != null ? [line(`Fees ${Breaks.fee()}%`, known(usd(fees)))] : []), ...(goal ? [line('Profit', usd(goal))] : []),
-      line('Break even', known(usd(t.even || 0)), 'even'), ...(out.length ? [line('Removed', out.length > 2 ? `${out.length} spots` : out.join(', '))] : [])];
-    return Sheet.plan({ target: known(dollars(t.price || 0)), small: `${typeName(Breaks.type())} · ${boxesOf(t.boxes)}`, lines,
+      ...(out.length ? [line('Removed', out.length > 2 ? `${out.length} spots` : out.join(', '))] : [])];
+    return Sheet.plan({ target: known(dollars(t.price || 0)), even: known(dollars(t.even || 0)), small: `${typeName(Breaks.type())} · ${boxesOf(t.boxes)}`, lines,
       acts: askingDelete() ? '<span class="bq">Delete this break?</span><button class="bbtn" data-dno>Cancel</button><button class="bbtn dark" data-delyes>Delete</button>'
         : `${dup()}<button class="bbtn" id="bedit">Edit</button>${t.price != null ? '<button class="bbtn dark" id="bstart">Start</button>' : ''}` });
   }

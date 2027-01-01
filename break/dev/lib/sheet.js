@@ -12,7 +12,8 @@
 //     priced   false while the break has no price: the rows have their shares only
 //     sort     what the rows are sorted by, 'name' or 'value';  link(name): the button that opens a spot's page, as HTML
 //   Sheet.reveal()   after opening a row: scrolls its players into view, and keeps the row
-//   Sheet.plan({ target, small, lines, acts })   the panel, as HTML. lines: [{ name, value, cls }], all as HTML
+//   Sheet.plan({ target, even, small, lines, acts })   the panel, as HTML: the target and break even, then the lines, which add up
+//     to the target. lines: [{ name, value, cls }], all as HTML
 (function () {
   const { esc, int, icons } = Page;
   const KINDS = [['autos', 'auto', 'Autographs', (t) => t.autos], ['mem', 'relic', 'Relics', (t) => t.mem], ['hits', 'case', 'Case hits', (t) => t.hits], ['ones', 'ones', 'Live 1/1s', (t) => t.ones.all - t.ones.pulled - t.ones.off]];
@@ -48,7 +49,7 @@
     if (by > 0) window.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
-  const plan = ({ target, small, lines, acts }) => `<div class="ptop"><b id="btotal">${target}</b><span>Target</span><small>${small}</small></div>
+  const plan = ({ target, even, small, lines, acts }) => `<div class="ptop"><div><b id="btotal">${target}</b><span>Target</span></div><div class="peven"><b id="bplaneven">${even}</b><span>Break even</span></div><small>${small}</small></div>
     <dl>${lines.map((l) => `<div${l.cls ? ` class="${l.cls}"` : ''}><dt>${l.name}</dt><dd>${l.value}</dd></div>`).join('')}</dl><div class="pacts">${acts}</div>`;
 
   const STYLES = `
@@ -61,9 +62,9 @@
   }
   @media (max-width: 600px) { #chips { order: 1; flex-basis: 100%; } #chips .chip { min-height: 44px; } }
   .bplan { padding: 16px; background: var(--surface); border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9, 0 4px 12px rgba(0,0,0,.05); font-variant-numeric: tabular-nums; }
-  .ptop b { font: 800 46px/1 var(--cond); } .ptop span { margin-left: 7px; font-size: 14px; font-weight: 600; color: var(--muted); } .ptop small { display: block; margin-top: 5px; font-size: 13px; color: var(--muted); }
+  .ptop b { font: 800 46px/1 var(--cond); } .ptop .peven { margin-top: 7px; } .ptop .peven b { font-size: 24px; } .ptop span { margin-left: 6px; font-size: 14px; font-weight: 600; color: var(--muted); } .ptop small { display: block; margin-top: 7px; font-size: 13px; color: var(--muted); }
   .bplan dl { margin: 12px 0 14px; } .bplan dl > div { position: relative; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid #EFEDE8; font-size: 14px; }
-  .bplan dt { min-width: 0; overflow-wrap: anywhere; } .bplan dd { flex: none; max-width: 60%; margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; } .bplan dl > .even { border-top-color: var(--ink); } .bplan .lost dt { color: #B42318; font-weight: 600; }
+  .bplan dt { min-width: 0; overflow-wrap: anywhere; } .bplan dd { flex: none; max-width: 60%; margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; } .bplan .lost dt { color: #B42318; font-weight: 600; }
   .bplan dt a { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
   .bplan .binfo { vertical-align: middle; margin: -8px -8px -8px -2px; } .bplan .btip { right: 0; width: auto; max-width: none; top: calc(100% - 2px); }
   .pacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .pacts .dark { flex: 1; } .pacts .bq { flex: 1 0 100%; }

@@ -1466,7 +1466,7 @@ def test_sheet(browser, base):
         pg.locator("#list [data-selspot]").last.check(); pg.click("#etake"); pg.click("#esave"); say = lambda x: f"sheet, a {kind} break: {x}"
         heads = text(pg, "#list thead th")
         check(say(f"a table with its columns named ({heads})"), heads[-3:] == ["SHARE", "TARGET ▾", "ASKING"] and pg.get_by_role("columnheader", name="Target").get_attribute("aria-sort") == "descending" and pg.locator("#list tbody th[scope=row]").count() == pg.locator("#list tbody tr").count())
-        got = lines(pg); check(say(f"what it costs, line by line ({got})"), got == {"6 × Prizm Black Hobby": "$900", "4 × Crown Royale Hobby Box": "$440", "Miscellaneous": "$25", "Fees 11.5%": "$190", "Profit": "$100", "Break even": "$1,542", "Removed": got["Removed"]} and not got["Removed"][0].isdigit())
+        got = lines(pg); check(say(f"what it costs, line by line ({got})"), got == {"6 × Prizm Black Hobby": "$900", "4 × Crown Royale Hobby Box": "$440", "Miscellaneous": "$25", "Fees 11.5%": "$190", "Profit": "$100", "Removed": got["Removed"]} and pg.text_content("#bplaneven") == "$1,542" and not got["Removed"][0].isdigit())
         total = int(dollars(pg.text_content("#btotal"))[0]); kept = list(got.values())
         check(say("the costs, the fees and the profit add up to the target, and so do the spots"), sum(dollars(x)[0] for x in kept[:5]) == total == sum(r[1] for r in rows(pg)) == 1655)
         want = rows(pg); check(say("each asks 20% over its target"), all(a == math.floor(t * 1.2 + .5) for _, t, a in want))
@@ -1493,7 +1493,7 @@ def test_sheet(browser, base):
 
     # Cents in a cost are on every line.
     pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 149.99); pg.fill("#fee", "10"); pg.fill("#goal", "20"); pg.click("#esave"); got = lines(pg)
-    check(f"sheet: with cents in a cost, every line has them ({got})", got == {"6 × Prizm Black Hobby": "$899.94", "Fees 10%": "$102.22", "Profit": "$20.00", "Break even": "$999.93"} and pg.text_content("#btotal") == "$1,022" and sum(r[1] for r in rows(pg)) == 1022)
+    check(f"sheet: with cents in a cost, every line has them ({got})", got == {"6 × Prizm Black Hobby": "$899.94", "Fees 10%": "$102.22", "Profit": "$20.00"} and pg.text_content("#bplaneven") == "$1,000" and pg.text_content("#btotal") == "$1,022" and sum(r[1] for r in rows(pg)) == 1022)
     # Its own numbers go and the spots stay, by share, without a price.
     pg.click("#bedit"); pg.locator(".bprice").fill("0"); pg.fill("#fee", ""); pg.fill("#goal", ""); pg.click("#esave")
     check(f"sheet: without a price the spots have their shares ({text(pg, '#list thead th')})", text(pg, "#list thead th")[1:] == ["SPOT", "SHARE ▾"] and "$" not in pg.inner_text("#list") and pg.text_content("#btotal") == "$0" and pg.locator("#bstart").count() == 0)
