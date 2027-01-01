@@ -49,6 +49,7 @@ JOINS = "joinPlayers" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after
 # What a list says of a break's sales: the amount, followed by "collected" up to v10.
 MONEY = lambda x: x if PLAIN else f"{x} collected"
 ASKS = "ui.selling" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the price is asked for once Sell is pressed
+APART = "rapart" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the record has what the unsold spots cost under the profit, not in it
 SELL = "#rsellyes" if ASKS else "#rsell"  # what makes the sale
 results, errors = [], []
 
@@ -342,17 +343,17 @@ def test_target(browser, base):
     pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc")
     table = lambda k: pg.evaluate("(k) => [...document.querySelector(k).rows].map((r) => [...r.cells].map((c) => c.innerText.trim()))", k)
     num = lambda x: 0 if x == "$—" else dollars(x)[0] * (-1 if "−" in x else 1)
-    rec = {r[0]: num(r[1]) for r in table(".rsheet")}; near = lambda a, b: abs(a - b) < 0.011
+    sheet = table(".rsheet"); aside = table(".rapart") if APART else [r for r in sheet if r[0].startswith("Unsold")]; out = abs(num(aside[0][1])); rec = {r[0]: num(r[1]) for r in sheet}; near = lambda a, b: abs(a - b) < 0.011
     taxed = sum(t[:-1]) - t[3] - t[4] - 39; sales = taxed + bare + 5
-    check(f"record: sales, costs, fees, unsold and profit are a line each ({list(rec)})", list(rec) == [f"Sales {len(t) - 2} spots", "Costs", "Fees 11.5%", "Unsold 2 spots", "Profit", "Target profit"])
+    check(f"record: sales, costs, fees, unsold and profit are a line each ({list(rec)})", list(rec) == [f"Sales {len(t) - 2} spots", "Costs", "Fees 11.5%", *([] if APART else ["Unsold 2 spots"]), "Profit", "Target profit"] and len(aside) == 1 and aside[0][0] == ("Unsold 2 spots at cost" if APART else "Unsold 2 spots"))
     of = lambda k: next(v for x, v in rec.items() if x.startswith(k)); fees = -of("Fees")
-    check(f"record: the lines come to the profit ({rec})", of("Sales") == sales and near(of("Costs") + of("Unsold"), -900) and abs(fees - taxed * 0.115) < 0.06 and near(rec["Profit"], sales - 900 - fees) and rec["Target profit"] == 180)
-    every = table(".rspots"); head, *rows, foot = [r for r in every if len(r) > 1]; own = rows[-2:]
-    check(f"record: a spot has its cost, price, fees and profit ({rows[0]})", [x.lower() for x in head] == ["spot", "cost", "sold for", "fees", "profit"] and all(near(num(r[4]), num(r[2]) - num(r[3]) - num(r[1])) for r in rows))
-    check(f"record: the unsold spots are last, with $— for a price and fees ({own})", all(r[2:4] == ["$—", "$—"] for r in own) and near(sum(num(r[1]) for r in own), -of("Unsold")))
-    check("record: under a heading of their own", every.index(["Unsold"]) == len(rows) - 1 and pg.locator(".rout").count() == 0)
+    check(f"record: the lines come to the profit ({rec})", of("Sales") == sales and near(-of("Costs") + out, 900) and abs(fees - taxed * 0.115) < 0.06 and near(rec["Profit"], sales - 900 - fees + (out if APART else 0)) and rec["Target profit"] == 180)
+    every = table(".rspots"); head, *rows = [r for r in every if len(r) > 1]; foot, rest = [r for r in rows if r[0].startswith("Total")] if APART else (rows[-1], None); rows = [r for r in rows if not r[0].startswith("Total")]; own = rows[-2:]
+    check(f"record: a spot has its cost, price, fees and profit ({rows[0]})", [x.lower() for x in head] == ["spot", "cost", "sold for", "fees", "profit"] and all(near(num(r[4]), num(r[2]) - num(r[3]) - num(r[1])) for r in (rows[:-2] if APART else rows)))
+    check(f"record: the unsold spots are last, with $— for a price and fees ({own})", all(r[2:] == ["$—"] * 3 if APART else r[2:4] == ["$—", "$—"] for r in own) and near(sum(num(r[1]) for r in own), out))
+    check("record: under a heading of their own", every.index(["Unsold"]) == len(rows) - (0 if APART else 1) and pg.locator(".rout").count() == 0)
     check("record: so has the sale with no fees", [r[3] for r in rows[:-2]].count("$—") == 1 and "No fees" not in pg.text_content(".rdoc") and "Yours" not in pg.text_content(".rdoc"))
-    check(f"record: the columns add up to the totals ({foot})", near(sum(num(r[1]) for r in rows), 900) and num(foot[1]) == 900 and num(foot[2]) == sales and near(sum(num(r[3]) for r in rows), fees) and near(num(foot[3]), fees) and near(sum(num(r[4]) for r in rows), rec["Profit"]) and near(num(foot[4]), rec["Profit"]))
+    check(f"record: the columns add up to the totals ({foot})", near(sum(num(r[1]) for r in rows), 900) and near(num(foot[1]), 900 - (out if APART else 0)) and (not APART or near(num(rest[1]), out) and rest[0] == "Total unsold" and rest[2:] == ["$—"] * 3) and num(foot[2]) == sales and near(sum(num(r[3]) for r in rows), fees) and near(num(foot[3]), fees) and near(sum(num(r[4]) for r in rows), rec["Profit"]) and near(num(foot[4]), rec["Profit"]))
     text = pg.text_content(".rdoc"); check("record: the spots' targets are left out", "under" not in text and "over" not in text)
     pg.context.close()
 
@@ -372,7 +373,7 @@ def test_target(browser, base):
     pg.click("#row-breaks"); pg.locator("#blists", has_text="Older").get_by_text("Older").first.click(); pg.wait_for_selector("#rfinish")
     check("before v7: a run has the target line only", pg.locator(".rline").count() == 1 and pg.text_content(".rlab") == "Target $600")
     sell(pg, 0, 90); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); check("before v7: a cost that was spread stays spread", pg.text_content("#rmore").strip() == ("2 removed" if PLAIN else "1 unsold · 1 removed") and "$200" in pg.text_content("#list")); pg.click("#rfinish"); pg.click("#rfinishyes")
-    text = pg.text_content(".rdoc"); check(f"before v7: and its record has the break price as its cost ({text})", "Costs−$200.00" in text and "Unsold 2 spots−$400.00" in text and "Profit−$510.00" in text and "Fees" not in text and pg.locator(".rout li").all_text_contents() == ["Dd"] and "Dd" not in pg.text_content(".rspots")); pg.context.close()
+    text = pg.text_content(".rdoc"); check(f"before v7: and its record has the break price as its cost ({text})", "Costs−$200.00" in text and ("Unsold 2 spots at cost$400.00" if APART else "Unsold 2 spots−$400.00") in text and ("Profit−$110.00" if APART else "Profit−$510.00") in text and "Fees" not in text and pg.locator(".rout li").all_text_contents() == ["Dd"] and "Dd" not in pg.text_content(".rspots")); pg.context.close()
 
     # Without a target profit the spots only have to break even: one line. The labels fit at every width.
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
@@ -386,6 +387,31 @@ def test_target(browser, base):
             pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); pg.add_style_tag(content=".rdoc, .rdoc * { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }")  # wider than its own fonts, which may not load
             bar = bar and pg.evaluate("() => { const b = document.querySelector('.rdoc').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.rdoc :is(td, th)')].every((x) => x.getBoundingClientRect().right <= b.right && x.scrollWidth <= x.clientWidth + 1); }")
             check(f"target at {w}px, ${goal}: the fields, the controls, the bar, its labels and the record fit", wide and bar and inside); pg.context.close()
+
+
+def test_unsold_apart(browser, base):
+    """The record's profit is Sales less Costs and Fees, and what the unsold spots cost is apart from it (#242)."""
+    if not APART: return
+    def record(sold, left, plan={"boxes": 1300, "other": 40, "goal": 160, "fee": 11.5}):
+        """sold: [(cost, price, more)]; left: [(cost, state)]."""
+        spot = lambda k, cost, **x: {"name": f"Spot {k}", "color": "#336699", "base": cost, "players": [], **x}
+        spots = [spot(k, c, state="sold", price=p, at=1766000000000 + k, **x) for k, (c, p, x) in enumerate(sold)]; spots += [spot(len(sold) + k, c, state=st) for k, (c, st) in enumerate(left)]
+        run = {"id": "r1", "breakId": "zz", "name": "Done", "type": "team", "set": "", "boxes": "", "started": 1766000000000, "finished": 1766000900000, "moves": [], "spots": spots, **({"plan": plan} if plan else {})}
+        pg = open_page(browser, base, stand_ins(), wait=False, storage={"cl:runs": {"sets": {"mix": {"current": "r1", "list": [run]}}}})
+        if not pg.locator(".rdoc").count(): pg.click("#row-breaks"); pg.locator("#blists").get_by_text("Done", exact=True).first.click()
+        pg.wait_for_selector(".rdoc"); pg.tables = [[[" ".join(c.split()) for c in r] for r in t] for t in pg.evaluate("() => [...document.querySelectorAll('.rdoc table')].map((t) => [...t.rows].map((r) => [...r.cells].map((c) => c.innerText)))")]
+        return pg
+    sold, left = [(400, 300, {}), (300, 130, {}), (186, 60, {"free": True, "pending": True})], [(200, "open"), (154, "open"), (100, "kept")]
+    pg = record(sold, left); sheet, aside, rows = pg.tables
+    check(f"unsold: Sales less Costs and Fees is the Profit ({sheet})", sheet == [["Sales 3 spots $60 pending", "$490.00"], ["Costs", "−$886.00"], ["Fees 11.5%", "−$49.45"], ["Profit", "−$445.45"], ["Target profit", "$160.00"]])
+    check(f"unsold: its count and cost are under that, on their own ({aside})", aside == [["Unsold 3 spots at cost", "$454.00"]] and pg.evaluate("() => { const [a, b] = ['.rsheet .rgoal', '.rapart'].map((q) => document.querySelector(q).getBoundingClientRect()); return b.top - a.bottom >= 20; }"))
+    check(f"unsold: the spots' totals are the same as above ({rows})", [r for r in rows if r[0].startswith("Total")] == [["Total sold", "$886.00", "$490.00", "$49.45", "−$445.45"], ["Total unsold", "$454.00", "$—", "$—", "$—"]] and [r[4] for r in rows if r[0] in ("Spot 3", "Spot 4", "Spot 5")] == ["$—"] * 3)
+    was = pg.inner_text(".rdoc"); saved = pg.evaluate("localStorage.getItem('cl:runs')"); pg.emulate_media(media="print"); check("unsold: printed the same", pg.inner_text(".rdoc") == was and pg.is_visible(".rapart")); pg.emulate_media(media="screen")
+    check("unsold: the saved run has no profit in it", "profit" not in saved and "unsold" not in saved); pg.context.close()
+    pg = record([], left); sheet, aside, rows = pg.tables
+    check(f"unsold: with nothing sold, the sheet is at zero ({pg.tables})", [r[1] for r in sheet[:4]] == ["$—"] * 4 and sheet[0][0] == "Sales 0 spots" and aside == [["Unsold 3 spots at cost", "$1,340.00"]] and [r[0] for r in rows if r[0].startswith("Total")] == ["Total unsold"]); pg.context.close()
+    pg = record([(c, p, {}) for c, p in ((800, 1000), (540, 700))], []); check(f"unsold: with everything sold, there's nothing of it ({pg.tables})", len(pg.tables) == 2 and pg.tables[0][3] == ["Profit", "$164.50"] and pg.tables[1][-1] == ["Total sold", "$1,340.00", "$1,700.00", "$195.50", "$164.50"] and "nsold" not in pg.inner_text(".rdoc")); pg.context.close()
+    pg = record([(100, 0, {})], [(50, "open")], plan=None); check(f"unsold: a spot sold for $0 still has its cost in the profit ({pg.tables})", pg.tables[2][1] == ["Spot 0", "$100.00", "$—", "−$100.00"] and pg.tables[0][-1] == ["Profit", "−$100.00"]); pg.context.close()
 
 
 def test_take_out(browser, base):
@@ -409,7 +435,7 @@ def test_take_out(browser, base):
     check("remove: the sale starts without it", {s["name"]: s["base"] for s in spots} == after and sum(s["base"] for s in spots) == 1220)
     sell(pg, 0, 400); pg.locator('[data-rpick="1"]').check(); pg.click("#rrem"); pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc")
     listed = lambda: [pg.locator(".rout h3").inner_text().lower(), pg.locator(".rout li").all_text_contents()]
-    check(f"remove: the record lists it apart from the spots that were for sale ({listed()})", listed() == ["removed 1 spot", [gone]] and gone not in pg.text_content(".rspots") and pg.locator(".rleft tr").count() == len(after))
+    check(f"remove: the record lists it apart from the spots that were for sale ({listed()})", listed() == ["removed 1 spot", [gone]] and gone not in pg.text_content(".rspots") and pg.locator(".rleft tr").count() == len(after) + APART)
     pg.evaluate("() => { const x = JSON.parse(localStorage.getItem('cl:runs')); delete x.sets.mix.list[0].out; localStorage.setItem('cl:runs', JSON.stringify(x)); }"); pg.reload(); pg.wait_for_selector(".rdoc")
     check("remove: so does one that started before it kept them", listed()[1] == [gone]); pg.context.close()
 
@@ -1538,7 +1564,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
