@@ -60,6 +60,8 @@ SHEET = (wt.ROOT / FOLDER / "lib/sheet.js").exists()  # after v10: a break being
 SPOT = "#list .srow" if SHEET else "#list .tcard"  # a spot of a break being set up
 OUT = "" if SHEET else " · "  # between a line's name and what it says
 LOST = ".bplan .lost dt" if SHEET else ".bchip.lost"
+EDITS = "swapPanel" in (wt.ROOT / FOLDER / "index.html").read_text()  # after v10: a break is edited in its price sheet, with the editor in the costs' place
+TOTAL, EVEN = ("#btotal", "#bplaneven") if EDITS else ("#btotal2", "#beven")  # the editor's target and break even
 COSTS = ".bplan dt" if SHEET else ".bchip"  # a line of what it costs
 results, errors = [], []
 
@@ -239,7 +241,7 @@ def test_icons(browser, base):
 
 def test_mixed(browser, base):
     data = stand_ins(); pg = open_page(browser, base, data)
-    check("empty: no spots until a box is counted", pg.locator("#list .tcard").count() == 0)
+    check("empty: no spots until a box is counted", pg.locator("#list :is(.tcard, .srow)").count() == 0)
     pg.click("#bnew"); pg.click("#badd")
     names = pg.locator("#baddlist li").all_text_contents()
     check(f"boxes: both sets' products are offered, each saying its set once ({names})", names == ["Prizm Black Hobby", "Crown Royale Hobby Box"])
@@ -301,9 +303,9 @@ def test_target(browser, base):
     """The target covers the costs, the profit and the fees on the sales; a run shows the sales against it."""
     pg = open_page(browser, base, stand_ins()); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150)
     pg.fill("#goal", "180"); pg.fill("#fee", "11.5"); total, even = 1080 / 0.885, 900 / 0.885
-    said = [pg.text_content(x) for x in ("#beven", "#btotal2", "#feesum", "#goalsum")]
+    said = [pg.text_content(x) for x in (EVEN, TOTAL, "#feesum", "#goalsum")]
     check(f"target: break even, the target and the fees ({said})", said == ["$1,017", "$1,220", "$140", "$180"])
-    pg.fill("#price", "50"); check("target: Other costs move break even too", pg.text_content("#beven") == "$1,073" and pg.text_content("#btotal2") == "$1,277"); pg.fill("#price", "")
+    pg.fill("#price", "50"); check("target: Other costs move break even too", pg.text_content(EVEN) == "$1,073" and pg.text_content(TOTAL) == "$1,277"); pg.fill("#price", "")
     pg.click("#esave"); check("target: the summary names the profit and the fees", ("Profit$180" if SHEET else "Profit · $180" if PLAIN else "Target profit · $180") in pg.text_content("#bsummary") and ("Fees 11.5%$140" if SHEET else "Fees 11.5% · $140") in pg.text_content("#bsummary"))
     copied = open_page(browser, base, stand_ins()); import_code(copied, export_code(pg)); copied.click("#bedit")
     check("target: a code carries the profit apart from Other costs", [copied.input_value(x) for x in ("#price", "#goal", "#fee")] == ["", "180", "11.5"]); copied.context.close()
@@ -377,7 +379,7 @@ def test_target(browser, base):
     before = {"id": "a", "name": "Before", "type": "team", "boxes": {f"{ONE.lower()}:prizm black hobby": {"qty": 6, "price": 150}}, "other": 180, "fee": 10, "spots": []}
     was = {"id": "r1", "breakId": "zz", "name": "Older", "type": "team", "set": "Prizm Black", "boxes": "2 × Prizm Black Hobby", "started": 1766000000000, "finished": None, "moves": [{"from": 3, "to": [0, 1, 2]}], "spots": [{"name": n, "color": "#336699", "base": 150, "players": [], "state": "spread" if n == "Dd" else "open"} for n in ("Aa", "Bb", "Cc", "Dd")]}
     pg = open_page(browser, base, stand_ins(), storage={"bk:breaks": {"sets": {"mix": {"name": "", "current": "a", "draft": None, "list": [before]}}}, "cl:runs": {"sets": {"mix": {"current": None, "list": [was]}}}})
-    pg.click("#bedit"); check("before v7: Other costs open as the target profit", [pg.input_value(x) for x in ("#price", "#goal", "#fee")] == ["", "180", "10"] and pg.text_content("#btotal2") == "$1,200" and pg.text_content("#beven") == "$1,000")
+    pg.click("#bedit"); check("before v7: Other costs open as the target profit", [pg.input_value(x) for x in ("#price", "#goal", "#fee")] == ["", "180", "10"] and pg.text_content(TOTAL) == "$1,200" and pg.text_content(EVEN) == "$1,000")
     pg.fill("#price", "20"); pg.click("#esave"); pg.reload(); pg.wait_for_selector("#bedit"); pg.wait_for_function("() => !document.querySelector('main').textContent.includes('Loading…')"); pg.click("#bedit")
     check("before v7: once saved, Other costs stay Other costs", [pg.input_value(x) for x in ("#price", "#goal")] == ["20", "180"]); pg.click("#ecancel")
     pg.click("#row-breaks"); pg.locator("#blists", has_text="Older").get_by_text("Older").first.click(); pg.wait_for_selector("#rfinish")
@@ -456,7 +458,7 @@ def test_take_out(browser, base):
     gone, second, *_ = names = list(before); left = 1220 - before[gone]
     pick(gone); check("remove: offered for a spot", pg.text_content("#etake") == "Remove"); pg.click("#etake"); after = costs(pg)
     check(f"remove: the others take on its cost, each in proportion ({after})", gone not in after and sum(after.values()) == 1220 and all(abs(after[n] - before[n] * 1220 / left) <= 1.5 for n in after))
-    check("remove: break even and the target stay", pg.text_content("#beven") == "$1,017" and pg.text_content("#btotal2") == "$1,220" and f"{len(names) - 1} spots" in pg.text_content("#esel"))
+    check("remove: break even and the target stay", pg.text_content(EVEN) == "$1,017" and pg.text_content(TOTAL) == "$1,220" and f"{len(names) - 1} spots" in pg.text_content("#esel"))
     check("remove: it's listed under the others", pg.text_content("#bouth") == "1 removed" and gone in pg.text_content(".bout"))
     pg.click("#ecancel"); pg.click("#ediscard") if pg.is_visible("#ediscard") else None; pg.context.close()
 
@@ -485,9 +487,9 @@ def test_take_out(browser, base):
     check(f"remove: the last spot stays, with the whole cost ({last})", len(last) == 1 and sum(last.values()) == 900 and pg.locator("#etake").count() == 0); pg.context.close()
 
     # In a player break, and on a phone.
-    pg = open_page(browser, base, stand_ins(), w=320); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click('[data-btype="player"]'); n = pg.locator("#list tbody tr.group").count()
-    pg.locator("#list tbody .ck").first.check(); pg.click("#etake"); got = [int(re.sub(r"\D", "", x.split("%")[0].rsplit(" ", 1)[0])) for x in pg.locator("#list td.c-val").all_text_contents()]
-    check(f"remove: a player's spot, on a phone ({sum(got)})", pg.locator("#list tbody tr.group").count() == n - 1 and sum(got) == 900 and pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and pg.locator("[data-putin]").evaluate("(x) => x.offsetHeight") >= 44); pg.context.close()
+    pg = open_page(browser, base, stand_ins(), w=320); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); pg.click('[data-btype="player"]'); n = pg.locator("#list tbody :is(tr.group, .srow)").count()
+    pg.locator("#list tbody .ck").first.check(); pg.click("#etake"); got = [int(re.sub(r"\D", "", x.split("%")[0].rsplit(" ", 1)[0])) for x in pg.locator("#list tbody :is(.c-val, .c-target)").all_text_contents()]
+    check(f"remove: a player's spot, on a phone ({sum(got)})", pg.locator("#list tbody :is(tr.group, .srow)").count() == n - 1 and sum(got) == 900 and pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and pg.locator("[data-putin]").evaluate("(x) => x.offsetHeight") >= 44); pg.context.close()
 
 
 def test_put_back(browser, base):
@@ -1167,9 +1169,9 @@ def test_lost_box(browser, base):
         check(f"lost box, {how}: named with its quantity, and counted ({chip.all_text_contents()})", chip.count() == 1 and "4 × Crown Royale Hobby Box" in chip.text_content() and "10 boxes" in p.text_content("#bsummary"))
         check(f"lost box, {how}: no total, spot costs or Start break", p.text_content("#btotal") == "$—" and p.locator("#bstart").count() == 0 and "$" not in p.text_content("#list"))
         p.click("#bedit"); line = p.locator("#breakbar .bline.lost")
-        check(f"lost box, {how}: it's in edit mode too, with $— as the total", line.count() == 1 and p.text_content("#btotal2") == "$—" and p.text_content("#bboxsum") == "$—")
+        check(f"lost box, {how}: it's in edit mode too, with $— as the total", line.count() == 1 and p.text_content(TOTAL) == "$—" and p.text_content("#bboxsum") == "$—")
         p.locator(".bswap").select_option(label="Crown Royale Hobby")
-        check(f"lost box, {how}: replacing it keeps its quantity and price", p.locator(".bline.lost").count() == 0 and p.locator(".bline[data-prod]", has_text="Crown Royale").locator(".bqty").input_value() == "4" and p.text_content("#btotal2") == "$1,380")
+        check(f"lost box, {how}: replacing it keeps its quantity and price", p.locator(".bline.lost").count() == 0 and p.locator(".bline[data-prod]", has_text="Crown Royale").locator(".bqty").input_value() == "4" and p.text_content(TOTAL) == "$1,380")
         p.click("#esave"); check(f"lost box, {how}: the costs are back", costs(p) == before and p.is_visible("#bstart"))
     p.context.close()
     old = open_page(browser, base, data, w=390, storage={"bk:breaks": {"sets": {"mix": {"current": "a", "list": [{"id": "a", "type": "team", "boxes": {f"{ONE}:prizm black hobby".lower(): {"qty": 1, "price": 100}, f"{TWO}:hobby box".lower(): {"qty": 2}}, "spots": []}]}}}})
@@ -1188,7 +1190,7 @@ def pick_players(pg, picks):
     names = []
     for spot, n in picks:
         if not pg.locator(f'#list [data-toggle="{spot}"][aria-expanded="true"]').count(): pg.locator(f'#list [data-toggle="{spot}"]').first.click()
-        for b in pg.locator("#list .tpanel .tp .ck").all()[:n]: names.append(b.get_attribute("data-selplayer")); b.click()
+        for b in pg.locator("#list [data-selplayer]").all()[:n]: names.append(b.get_attribute("data-selplayer")); b.click()
     return names
 
 
@@ -1197,23 +1199,23 @@ def test_spot_for_each(browser, base):
     data = stand_ins()
     for w in (1280, 320):
         pg = open_page(browser, base, data, w=w); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); before = costs(pg)
-        big = pg.evaluate("() => [...document.querySelectorAll('#list .tcard')].map((c) => c.dataset.group)")[:2]
+        big = pg.evaluate("() => [...document.querySelectorAll('#list :is(.tcard, .srow)')].map((c) => c.dataset.group)")[:2]
         one = pick_players(pg, [(big[0], 1)]); check(f"each at {w}px: one player selected isn't offered it", pg.locator("#eeach").count() == 0)
         pg.click("#eclear"); names = pick_players(pg, [(big[0], 1), (big[1], 1)])
         fits = pg.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#esel *')].every((e) => e.getBoundingClientRect().right <= innerWidth)")
         check(f"each at {w}px: with two selected it's beside Custom spot, and fits", pg.is_visible("#eeach") and pg.is_visible("#eadd") and fits and (w < 600 or pg.locator("#esel").bounding_box()["height"] < 60))
         pg.focus("#eeach"); pg.keyboard.press("Enter"); after = costs(pg)
         check(f"each at {w}px: each has her own spot, and the total is the same ({names})", len(set(names)) == 2 and set(names) <= set(after) and sum(after.values()) == 900)
-        labels = pg.evaluate("() => [...document.querySelectorAll('#list .tcard')].map((c) => c.textContent)")
+        labels = pg.evaluate("() => [...document.querySelectorAll('#list :is(.tcard, .srow)')].map((c) => c.textContent)")
         check(f"each at {w}px: their teams keep the others, labeled so", set(big) <= set(after) and sum("Others" in x for x in labels) == 2)
         check(f"each at {w}px: the first new spot has the focus, in view, and the selection is cleared", pg.evaluate("() => { const e = document.activeElement, r = e.getBoundingClientRect(); return [e.dataset.selspot, r.top >= 0 && r.top < innerHeight]; }")[1] and pg.evaluate("() => document.activeElement.dataset.selspot") in names and pg.locator("#eeach, #eadd").count() == 0)
-        order = pg.evaluate("() => [...document.querySelectorAll('#list .tcard')].map((c) => c.dataset.group)")
+        order = pg.evaluate("() => [...document.querySelectorAll('#list :is(.tcard, .srow)')].map((c) => c.dataset.group)")
         check(f"each at {w}px: each comes right after the spot she left ({order[:5]})", all(order.index(n) == order.index(b) + 1 for n, b in zip(names, big)))
         pg.click("#esave"); again = open_page(browser, base, data, keep=pg.context); check(f"each at {w}px: the spots are saved", costs(again) == costs(pg) and set(names) <= set(costs(again)))
         pg.context.close()
     # Out of a spot they share, which is named after one of them; and one who's already on her own stays there.
     pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150)
-    big = pg.evaluate("() => [...document.querySelectorAll('#list .tcard')].map((c) => c.dataset.group)")[:2]
+    big = pg.evaluate("() => [...document.querySelectorAll('#list :is(.tcard, .srow)')].map((c) => c.dataset.group)")[:2]
     a, b = pick_players(pg, [(big[0], 1), (big[1], 1)]); pg.click("#eadd"); pg.fill("#ename", a); pg.click("#ecreate")
     pick_players(pg, [(a, 2)]); pg.click("#eeach"); got = costs(pg)
     check(f"each: two in one custom spot get one each, and that spot is gone ({list(got)})", a in got and b in got and not any("(custom)" in n for n in got))
@@ -1282,7 +1284,7 @@ def test_spot_names(browser, base):
     for n in (one, g): pg.click(f'#list [data-selspot="{n}"]')
     pg.click(".eaddto")  # one more player, so there's something to work out again
     pg.click("#elow"); pg.fill("#elowin", "100000"); pg.click("#elowgo"); check("names: grouping low costs again leaves one of each name", len(order(pg)) == len(set(order(pg))) and order(pg).count(g) == 1)
-    pg.click('[data-btype="team"]'); labels = pg.evaluate("() => [...document.querySelectorAll('#list .tcard h2')].map((h) => h.textContent.trim())")
+    pg.click('[data-btype="team"]'); labels = pg.evaluate("() => [...document.querySelectorAll('#list :is(.tcard h2, .srow .pn)')].map((h) => h.textContent.trim())")
     check(f"names: as a team break, each name is there once ({labels})", len(labels) == len(set(labels))); pg.context.close()
     # In a team break the rest of a team has that name while it's shown.
     pg = start("team"); teams = order(pg); pick_players(pg, [(teams[0], 1)]); pg.click("#eadd"); pg.fill("#ename", "Mine"); pg.click("#ecreate")
@@ -1327,7 +1329,7 @@ def test_bundle_two(browser, base):
         pick_players(pg, [("Pair", 2)]); has("two of them", ["Return", "Bundle", "Split"], ["Return"]); pg.click("#eclear")
         pg.click('[data-btype="player"]'); p = [n for n in order(pg) if n != "Pair"]
         sel(p[0]); has("player break: one player", ["Add to…", "Remove"], ["Add to…"]); sel(p[1]); has("player break: two", ["Bundle", "Add to…", "Remove"], ["Bundle"]); pg.click("#eclear")
-        pg.click('#list [data-toggle="Pair"]:visible'); pg.locator("#list .tpanel .tp .ck").first.click(); has("player break: one player of a custom spot", ["Return"], ["Return"]); pg.click("#eclear"); pg.context.close()
+        pg.click('#list [data-toggle="Pair"]:visible'); pg.locator("#list [data-selplayer]").first.click(); has("player break: one player of a custom spot", ["Return"], ["Return"]); pg.click("#eclear"); pg.context.close()
     # A change to the boxes can leave one of the two while they're being named.
     far = data[TWO]["Players"]; far["Player_Name"] = ["Far " + x for x in far["Player_Name"]]
     pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); add_box(pg, "Hobby Box", 2, 100); pg.click('[data-btype="player"]'); l = order(pg)
@@ -1378,7 +1380,7 @@ def test_low_costs(browser, base):
     pg.click("#eadd"); pg.fill("#ename", "Mine"); pg.click("#ecreate"); pg.click("#elow"); pg.fill("#elowin", "100000"); pg.click("#elowgo"); got = rows(pg)
     check(f"low costs: a custom spot made by hand is left alone ({list(got)})", "Mine" in got and got["Mine"] in range(sum(start[n] for n in low) - 2, sum(start[n] for n in low) + 3))
     pg.click("#elow"); pg.fill("#elowin", str(sorted(start.values())[len(start) * 2 // 3])); pg.click("#elowgo"); kept = rows(pg)
-    pg.click('[data-btype="team"]'); names = pg.evaluate("() => [...document.querySelectorAll('#list .tcard h2')].map((h) => h.textContent.trim())")
+    pg.click('[data-btype="team"]'); names = pg.evaluate("() => [...document.querySelectorAll('#list :is(.tcard h2, .srow .pn)')].map((h) => h.textContent.trim())")
     check(f"low costs: as a team break, no two spots have one name ({names})", len(names) == len(set(names)) and any(n.endswith("Others") for n in names))
     pg.click('[data-btype="player"]'); pg.click("#esave"); again = open_page(browser, base, data, keep=pg.context); check("low costs: the Others are saved", rows(again) == kept); pg.context.close()
     pg = open_page(browser, base, data); pg.click("#bnew"); pg.click('[data-btype="player"]'); add_box(pg, "Prizm Black Hobby", 6, 0)
@@ -1507,7 +1509,7 @@ def test_sheet(browser, base):
     pg.evaluate("document.querySelector('#list').style.minHeight = '2000px'; scrollTo(0, 200)"); pg.wait_for_timeout(50); was = y(); pg.locator("#list .smore").nth(3).click(); check(f"sheet: the row pressed stays put as the one over it closes ({was}, {y()})", abs(y() - was) < 2)
     pg.click("#list .gstripe"); pg.wait_for_selector("#gvback"); check("sheet: a spot's page opens, with its target", "target" in pg.inner_text("#gv") and "price" not in pg.inner_text("#gv .gvhead, #gv").split("of break")[0]); pg.click("#gvback")
     check("sheet: and Back has the spot still open", pg.locator("#list .srow.open").count() == 1)
-    pg.click("#bedit"); check("sheet: an edit has the cards, with the same spot open, and Search where it was", pg.locator("#list .tcard.open").count() == 1 and pg.locator("#toolbar.editing + .rlow #summary").count() == 1 and pg.is_hidden("#viewsheet")); pg.click("#ecancel")
+    pg.click("#bedit"); check("sheet: an edit has the same spot open, and Search in the bar across the page", pg.locator(f"#list {'.srow' if EDITS else '.tcard'}.open").count() == 1 and pg.locator("#toolbar.editing + .rlow #summary").count() == 1 and pg.is_hidden("#viewsheet")); pg.click("#ecancel")
     check("sheet: and so has the sheet after it", pg.locator("#list .srow.open").count() == 1 and pg.locator("#list .tcard").count() == 0)
     # Search is right over the sheet, whatever is pinned.
     near = lambda: pg.evaluate("() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return [r('.psheet').top - r('#q').bottom, r('#q').top]; }")
@@ -1526,6 +1528,72 @@ def test_sheet(browser, base):
             check(f"sheet at {w}px, {kind}: the costs are {'beside it' if w >= 900 else 'over it'}, and it fits", fits(pg) and (beside if w >= 900 else p["y"] + p["height"] <= s["y"]))
             if w < 600: check(f"sheet at {w}px, {kind}: what's pressed is 44px tall", all(x.bounding_box()["height"] >= 44 for q in (".bplan .bbtn", ".bplan .binfo", "#list .smore", "#list .psort", "#viewsheet") for x in pg.locator(q).all()))
             pg.click("#bdelete"); check(f"sheet at {w}px, {kind}: the question about deleting fits", "Delete this break?" in pg.inner_text(".pacts") and fits(pg)); pg.context.close()
+
+
+def test_edit_sheet(browser, base):
+    """A break is edited in its price sheet, with the editor in the costs' place (#248)."""
+    if not EDITS: return
+    data = stand_ins(); data[ONE]["Cards"]["Players"][0] = ["L"]  # a team's card, with no player
+    top = lambda pg, q: pg.evaluate("(q) => document.querySelector(q).getBoundingClientRect().top", q)
+    amounts = lambda pg: pg.evaluate("() => [...document.querySelectorAll('#list tbody tr')].map((r) => [...r.querySelectorAll('.c-num')].map((c) => c.textContent))")
+    fits = lambda pg: pg.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#list *, #beditor *, #toolbar *')].every((e) => e.matches('.vh, .btip, .suggest *') || e.getBoundingClientRect().right <= innerWidth)")
+    boxes = ("Prizm Black Hobby", 6, 150), ("Crown Royale Hobby Box", 4)
+
+    for w in (1280, 900, 390, 320):
+        wide = w >= 900; say = lambda x: f"edit sheet at {w}px: {x}"
+        pg = open_page(browser, base, data, w=w); pg.click("#bnew")
+        check(say("a new break has an empty sheet with its headings, beside or under the editor"), [x.inner_text().split()[0] for x in pg.locator("#list thead th:not(.c-rank)").all() if x.is_visible()] == (["SPOT", "SHARE", "TARGET", "ASKING"] if w > 600 else ["SPOT", "TARGET", "ASKING"]) and pg.locator("#list tbody tr").count() == 0 and pg.text_content("#count") == "0 spots" and pg.text_content(TOTAL) == "$0" and fits(pg))
+        p, s = pg.locator("#beditor").bounding_box(), pg.locator(".psheet").bounding_box(); bar = pg.locator("#toolbar").bounding_box()
+        check(say("the bar is across the page"), (p["x"] >= s["x"] + s["width"] and bar["y"] + bar["height"] <= min(p["y"], s["y"])) if wide else p["y"] + p["height"] <= bar["y"] < s["y"])
+        pg.click("#ecancel"); new_break(pg, "Friday", *boxes); pg.evaluate("scrollTo(0, 0)")
+        # Going in and out, what's in view keeps its place.
+        hold = "#list .srow" if wide else "#breakbar"; was = top(pg, hold); pg.click("#bedit"); now = top(pg, hold)
+        check(say(f"Edit leaves {'the rows' if wide else 'the panel'} where {'they were' if wide else 'it was'} ({was}, {now})"), abs(was - now) < 2)
+        check(say("the name has the focus, in view, under the bars"), pg.evaluate("() => { const r = document.activeElement.getBoundingClientRect(); return document.activeElement.id === 'bnamein' && r.top >= document.querySelector('#ehead').getBoundingClientRect().bottom && r.bottom <= innerHeight; }"))
+        k = pg.locator("#list .srow").evaluate_all("(l) => l.findIndex((r) => r.dataset.group === 'Gotham FC')")
+        before = pg.locator("#q").bounding_box()["x"], top(pg, "#list"), pg.locator("#toolbar").bounding_box()["height"]
+        if not wide: pg.locator("#list .srow").nth(k).evaluate("(x) => x.scrollIntoView({ block: 'center' })"); pg.wait_for_timeout(80); before = before[0], top(pg, "#list"), before[2]
+        pg.locator("#list .srow").nth(k).click(position={"x": w // 4, "y": 20}); after = pg.locator("#q").bounding_box()["x"], top(pg, "#list"), pg.locator("#toolbar").bounding_box()["height"]
+        check(say(f"selecting a spot moves nothing ({before}, {after})"), abs(after[1] - before[1]) < 2 and after[0] == before[0] and (not wide or after[2] == before[2]))
+        box = pg.locator("#list .srow .ck").nth(k); name = pg.locator("#list .srow .pn").nth(k).inner_text().title().replace(" Fc", " FC")
+        check(say("a press on a row ticks its box, which has the spot's name, and opens nothing"), box.is_checked() and box.get_attribute("aria-label").lower() == f"select {name}".lower() and pg.locator("#list .sub").count() == 0 and box.evaluate("(x) => x === document.activeElement"))
+        pg.locator("#list .srow").nth(k).locator(".c-more").click(position={"x": 3, "y": 3}); subs = pg.locator("#list .sub .ck")
+        check(say("its end opens it, and its players are ticked with it"), subs.count() > 1 and all(x.is_checked() for x in subs.all()) and box.is_checked())
+        pg.locator("#list .sub", has=pg.locator(".ck")).first.locator(".pname").click(); n = subs.count()
+        check(say("a press on a player's row takes her out, and the spot is partly selected"), not subs.first.is_checked() and all(x.is_checked() for x in subs.all()[1:]) and not box.is_checked() and box.evaluate("(x) => x.indeterminate") and f"{n} players · {n - 1} selected" in pg.locator("#list .srow").nth(k).inner_text() and f"{n} players, {n - 1} selected" in pg.locator("#list .srow").nth(k).locator(".smore").get_attribute("aria-label"))
+        pg.locator("#list .smore").nth(k).click(); check(say("closed, it still says so"), pg.locator("#list .sub").count() == 0 and f"{n - 1} selected" in pg.locator("#list .srow").nth(k).inner_text())
+        box.click(); check(say("its box then takes all of it"), box.is_checked() and not box.evaluate("(x) => x.indeterminate") and pg.locator("#list .sel").count() == 1); check(say("it fits"), fits(pg))
+        if not wide: check(say("what's pressed is 44px tall"), pg.evaluate("() => [...document.querySelectorAll('#beditor :is(button, input, select), #toolbar :is(button, input), #list :is(.smore, .psort, .srow), #summary button')].filter((x) => x.offsetParent && !x.matches('.ck')).every((x) => x.getBoundingClientRect().height >= 44)"))
+        pg.keyboard.press("Space"); check(say("Space clears it, and the bar is empty again"), not box.is_checked() and pg.locator("#eclear").count() == 0)
+        # Closed from further down, the same row stays.
+        pg.evaluate("() => { document.querySelector('#list').style.minHeight = '1800px'; scrollTo(0, scrollY + document.querySelectorAll('#list .srow')[3].getBoundingClientRect().top - 300); }"); pg.wait_for_timeout(80)
+        row = f"""#list .srow[data-group="{pg.evaluate("() => [...document.querySelectorAll('#list .srow')].find((r) => r.getBoundingClientRect().top >= document.querySelector('#toolbar').getBoundingClientRect().bottom).dataset.group")}"]"""; was = top(pg, row); pg.click("#ecancel"); now = top(pg, row); check(say(f"Close leaves the rows where they were ({was}, {now})"), abs(was - now) < 2)
+        pg.context.close()
+
+    for kind in ("team", "player"):
+        say = lambda x: f"edit sheet, a {kind} break: {x}"; pg = open_page(browser, base, data, w=1280); new_break(pg, "Friday", *boxes); pg.click("#bedit"); pg.click(f'[data-btype="{kind}"]')
+        # While a number is typed, the sheet and the totals follow, and the caret stays.
+        line = pg.locator("#breakbar .bline[data-prod]", has_text="Prizm"); live = lambda: [pg.text_content(x) for x in (TOTAL, EVEN, "#bboxsum", "#pricesum", "#goalsum", "#feesum")]
+        for what, el, at in (("a price", line.locator(".bprice"), 1), ("Profit", pg.locator("#goal"), 0), ("Fees", pg.locator("#fee"), 0), ("a quantity", line.locator(".bqty"), 1), ("Miscellaneous", pg.locator("#price"), 0)):
+            el.focus(); el.evaluate("(x, at) => { x.mine = true; x.setSelectionRange(at, at); }", at); was = amounts(pg), live(); pg.keyboard.type("1")
+            check(say(f"typing {what} changes the sheet and the totals, and keeps the caret ({live()})"), amounts(pg) != was[0] and live()[0] != was[1][0] and pg.evaluate("[document.activeElement.mine, document.activeElement.selectionStart]") == [True, at + 1])
+        for other in ("25", "12.50"):
+            pg.fill("#price", other); whole = live(); sums = pg.locator("#beditor .bline:not(.bcost) .bsum").all_text_contents(); sheet = amounts(pg); nums = [dollars(x)[0] for x in whole]
+            check(say(f"the lines add up to the target ({whole}, {sums})"), abs(sum(nums[2:]) - nums[0]) < 0.51 and abs(sum(dollars(" ".join(sums))) - nums[2]) < 0.01 and len({"." in x for x in whole[2:] + sums}) == 1 and ("." in whole[2]) == ("." in other))
+            pg.click("#esave"); said = pg.locator(".bplan dd").all_text_contents()
+            check(say(f"Save changes none of them ({said})"), [pg.text_content("#btotal"), pg.text_content("#bplaneven")] == whole[:2] and sorted(said) == sorted(sums + whole[3:]) and sorted(amounts(pg)) == sorted(sheet)); pg.click("#bedit")
+        pg.click('#list [data-psort="name"]'); check(say("its headings sort it, as Sort by does"), "A–Z" in pg.inner_text("#sortbtn") and pg.get_attribute("#list .c-name", "aria-sort") == "ascending"); pg.click("#sortbtn"); pg.click('[data-sort="value"]')
+        check(say("and back"), pg.get_by_role("columnheader", name="Target").get_attribute("aria-sort") == "descending")
+        if kind == "team": pg.click('#list [data-toggle="Gotham FC"]'); check(say("Other cards can't be selected"), pg.locator("#list .sub").last.inner_text().strip().startswith("Other cards") and pg.locator("#list .sub").last.locator(".ck").count() == 0); pg.keyboard.press("Escape"); check(say("Escape closes a spot"), pg.locator("#list .sub").count() == 0 and pg.is_visible("#beditor"))
+        pg.evaluate("document.querySelector('#beditor').style.minHeight = '2000px'; scrollTo(0, 900)"); pg.wait_for_timeout(100); h, b = pg.locator("#ehead").bounding_box(), pg.locator("#toolbar").bounding_box()
+        check(say("with a tall editor both bars stay in view"), abs(h["y"]) < 1 and abs(b["y"] - h["height"]) < 1); pg.context.close()
+
+    # Thousands, a long name and everything a selection can offer.
+    for w in (1280, 900, 390, 320):
+        pg = open_page(browser, base, data, w=w); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 60, 149.99); add_box(pg, "Crown Royale Hobby Box", 40); pg.fill("#fee", "11.5"); big = list(costs(pg))
+        for name, l in (("Stars", big[:2]), ("A spot with quite a long name, 40 letters", big[2:4])): pick_players(pg, [(x, 1) for x in l]); pg.click("#eadd"); pg.fill("#ename", name); check(f"edit sheet at {w}px: naming fits", fits(pg)); pg.click("#ecreate")
+        pick_players(pg, [("Stars", 1), ("A spot with quite a long name, 40 letter", 1)]); tall = pg.locator("#toolbar").bounding_box()["height"]
+        check(f"edit sheet at {w}px: big amounts and every action fit ({tall})", fits(pg) and pg.locator("#eremove, #eadd, #eeach").count() == 3 and (w < 900 or tall == 60)); pg.context.close()
 
 
 def test_wording(browser, base):
@@ -1677,16 +1745,16 @@ def test_loading(browser, base):
     pg.release(lambda d, t: t == "Products")
     check("loading, editing: they join the open list, and what's typed stays in focus", pg.locator("#baddlist li").all_text_contents() == ["Crown Royale Hobby Box"] and pg.input_value("#badd") == "o" and pg.input_value("#bnamein") == "One more" and pg.evaluate("document.activeElement.id") == "badd")
     pg.press("#badd", "Enter"); pg.locator(".bline[data-prod]", has_text="Crown").locator(".bqty").fill("4")
-    check("loading, editing: a box whose cards are missing takes the total and costs away", pg.text_content("#btotal2") == "$—" and pg.text_content("#bboxsum") == "$—" and pg.text_content("#list") == "Loading…")
+    check("loading, editing: a box whose cards are missing takes the total and costs away", pg.text_content(TOTAL) == "$—" and pg.text_content("#bboxsum") == "$—" and pg.text_content("#list") == "Loading…")
     pg.release()
-    check("loading, editing: then they're the same, with the quantity still in focus", costs(pg) == both and pg.text_content("#btotal2") == "$1,340" and pg.evaluate("document.activeElement.classList.contains('bqty') && document.activeElement.value") == "4")
+    check("loading, editing: then they're the same, with the quantity still in focus", costs(pg) == both and pg.text_content(TOTAL) == "$1,340" and pg.evaluate("document.activeElement.classList.contains('bqty') && document.activeElement.value") == "4")
     check("loading, editing: and the box says what's in it", pg.locator(".bline[data-prod]", has_text="Crown").locator(".binfo").count() == 1)
     pg.click("#ecancel"); pg.click("#ediscard"); pg.close()
 
     # A draft whose own box is still on its way, left by a window that was closed.
     left = open_page(browser, base, data, keep=keep); left.evaluate("Breaks.pick(Breaks.list().find((b) => b.label === 'Both').id)"); left.click("#bedit"); left.close()
     pg = open_page(browser, base, data, keep=keep, hold=ALL, wait=False)
-    check("loading, a draft: its boxes are there, on their way", pg.locator(".bline.waits").count() == 2 and "Loading…" in pg.locator(".bline.waits").first.text_content() and pg.locator(".bswap").count() == 0 and pg.text_content("#btotal2") == "$—")
+    check("loading, a draft: its boxes are there, on their way", pg.locator(".bline.waits").count() == 2 and "Loading…" in pg.locator(".bline.waits").first.text_content() and pg.locator(".bswap").count() == 0 and pg.text_content(TOTAL) == "$—")
     pg.fill("#bnamein", "Both now"); pg.evaluate("document.querySelector('#bnamein').setSelectionRange(2, 2)"); pg.release(); pg.release()
     check("loading, a draft: then they're ordinary lines, and the caret hasn't moved", pg.locator(".bline[data-prod]").count() == 2 and pg.locator(".bline.waits").count() == 0 and pg.evaluate("[document.activeElement.id, document.activeElement.value, document.activeElement.selectionStart]") == ["bnamein", "Both now", 2] and costs(pg) == both)
     pg.click("#ecancel"); pg.click("#ediscard"); pg.close(); first.wait_for_timeout(200)
@@ -1873,7 +1941,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_listings, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_for_sale, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_sheet, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_listings, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_for_sale, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_sheet, test_edit_sheet, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
