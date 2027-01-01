@@ -283,11 +283,12 @@
   // row: the sold or unsold spot opened in the side list.
   // asking: 'finish' or 'delete', a question in the bar above. more: the unsold spots are listed.
   // naming: a bundle is being named. free: the sale being entered has no fees. of: the spots its price was typed for.
+  // selling: Sell was pressed, and the price is asked for. pressed: the last click was that one.
   // who: the players ticked in an opened spot, as 'spot:player'. Ticking one lets go of the spots selected, and the reverse.
-  const ui = { sel: new Set(), who: new Set(), asking: null, bar: '', row: null, more: false, free: false, naming: false, of: '' };
+  const ui = { sel: new Set(), who: new Set(), asking: null, bar: '', row: null, more: false, free: false, naming: false, selling: false, pressed: false, of: '' };
   // What's opened in the side list may have no place there once the mode changes.
   function closeSide() { ui.row = null; ui.more = false; }
-  function clearSel() { ui.sel = new Set(); ui.who = new Set(); ui.asking = null; ui.row = null; ui.more = false; ui.free = false; ui.naming = false; }
+  function clearSel() { ui.sel = new Set(); ui.who = new Set(); ui.asking = null; ui.row = null; ui.more = false; ui.free = false; ui.naming = false; ui.selling = false; }
 
   const CHEV = Page.icons.chev;
   // In streamer mode (lib/streamer.js) this window has asking and sold prices, and nothing of targets, totals or notes.
@@ -327,20 +328,24 @@
     const from = new Set([...ui.who].map((x) => x.split(':')[0])), whole = from.size === 1 && ui.who.size === r.spots[[...from][0]].players.length;
     const bundles = !r.moves.length && (n > 1 || ui.who.size > 1 && !whole); if (!bundles) ui.naming = false;
     const naming = () => `<input id="rname" aria-label="Spot name" placeholder="Spot name" maxlength="40" autocomplete="off" value="${esc(nameFor(r))}"><button class="ego" id="rcreate">Create</button>`;
+    // The price is for the spots that were selected when Sell was pressed.
+    if (ui.selling && (!n || ui.of !== idx.join())) { ui.selling = false; ui.free = false; }
+    const pricing = () => `<span class="rfor"><label class="rpl" for="rprice">Sold for</label><input id="rprice" class="rprice" inputmode="decimal" autocomplete="off" value="${esc(usd(asking))}"></span>${feeBox('rfee', r, ui.free)}<button class="ego" id="rsellyes">Sell</button><button id="rsellno">Cancel</button>`;
     let h = '';
     if (ui.who.size) {
       const l = [...ui.who].map((x) => { const [i, k] = x.split(':').map(Number), s = r.spots[i]; return [s.players[k][0], live() ? asks(s, c[i])[k] : s.base ? s.players[k][1] * c[i] / s.base : 0]; }), m = l.length;
       h = what(m <= 2 ? l.map(([x]) => x).join(', ') : `${m} players`, `${live() ? 'Asking' : 'Target'} ${usd(Math.round(l.reduce((a, [, x]) => a + x, 0)))}`) + (ui.naming ? naming() : `<button class="ego" id="rout">Split</button>${bundles ? '<button id="rbundle">Bundle</button>' : ''}`) + clear;
     }
     else if (n) h = what(name, live() ? `Asking ${usd(asking)}` : `Target ${usd(ui.free ? idx.reduce((a, i) => a + goalOf(r, { free: true }, c[i]), 0) : cost)}`, !live() && r.plan && r.plan.goal && r.type === 'player' ? `<span class="rphone"> · Break even ${usd(Math.ceil(part(r, cost, ui.free ? spentOf : evenOf)))}</span>` : '')
-      + (ui.naming ? naming() : `<span class="rfor"><label class="rpl" for="rprice">Sold for</label><input id="rprice" class="rprice" inputmode="decimal" autocomplete="off" value="${esc(usd(asking))}"></span>${feeBox('rfee', r, ui.free)}<button class="ego" id="rsell">Sell</button>${bundles ? '<button id="rbundle">Bundle</button>' : ''}${canReturn(r, idx) ? `<button id="rjoin" title="${esc(`Return ${idx.some((i) => r.spots[i].from == null) ? '' : 'to '}${[...new Set(idx.flatMap((i) => r.spots[i].from != null ? [r.spots[r.spots[i].from].whole] : partsOf(r, i).map((k) => r.spots[k].name)))].join(', ')}`)}">Return</button>` : ''}<button id="rrem">Remove</button>`) + clear;
+      + (ui.selling ? pricing() : (ui.naming ? naming() : `<button class="ego" id="rsell">Sell</button>${bundles ? '<button id="rbundle">Bundle</button>' : ''}${canReturn(r, idx) ? `<button id="rjoin" title="${esc(`Return ${idx.some((i) => r.spots[i].from == null) ? '' : 'to '}${[...new Set(idx.flatMap((i) => r.spots[i].from != null ? [r.spots[r.spots[i].from].whole] : partsOf(r, i).map((k) => r.spots[k].name)))].join(', ')}`)}">Return</button>` : ''}<button id="rrem">Remove</button>`) + clear);
     $('#toolbar').classList.toggle('naming', ui.naming);
     // Redrawn only when it changes, so a price or a name being typed keeps its text and focus.
     if (h !== ui.bar || !$('#rsel').innerHTML) {
       const typed = $('#rprice') && ui.of === idx.join() ? $('#rprice').value : null;
-      ui.bar = h; $('#rsel').innerHTML = h; ui.of = idx.join();
+      ui.bar = h; $('#rsel').innerHTML = h;
       if (typed != null && $('#rprice')) $('#rprice').value = typed;
     }
+    ui.of = idx.join();
   }
 
   // ---------- the side: the money, and the spots that are sold or taken off the sale ----------
@@ -469,8 +474,10 @@
     const who = [...ui.who], idx = who.length ? [] : [...ui.sel];
     if (taken(r, name, idx)) { host.toast(`“${name}” is already in use`); focus('#rname'); return; }
     const j = who.length ? joinPlayers(r, who, name) : join(r, idx, name);
-    clearSel(); ui.sel = new Set([j]); ui.open.clear(); if (window.Whatnot) Whatnot.forget(); commit(); host.toast(`${name} · ${plural(r.spots[j].players.length, 'player')}`); show(j); focus('#rprice');
+    clearSel(); ui.sel = new Set([j]); ui.open.clear(); if (window.Whatnot) Whatnot.forget(); commit(); host.toast(`${name} · ${plural(r.spots[j].players.length, 'player')}`); show(j); focus('#rsell');
   }
+  // Back to the actions, with the same spots selected.
+  function stopSelling() { ui.selling = false; ui.free = false; host.changed(); focus('#rsell'); }
   function trySell() {
     const r = active(), v = parse($('#rprice').value);
     if (v == null) { host.toast('Invalid entry'); focus('#rprice'); return; }
@@ -481,6 +488,9 @@
   function click(e) {
     const r = active(); if (!r) return false;
     const t = e.target, is = (s) => t.closest(s), redraw = () => host.changed();
+    // The price opens under the pointer, so the rest of a double click on Sell would land on Fees or a button.
+    if (ui.pressed && e.detail > 1) { e.preventDefault(); focus('#rprice'); return true; }
+    ui.pressed = !!is('#rsell');
     if (is('#rfinish')) { if (openOf(r).length) { ui.asking = 'finish'; redraw(); focus('#rfinishyes'); } else { clearSel(); r.finished = Date.now(); commit(); focus('#rprint'); } return true; }
     if (is('#rfinishyes')) { clearSel(); r.finished = Date.now(); commit(); focus('#rprint'); return true; }
     if (is('#rreopen')) { r.finished = null; commit(); focus('#rfinish'); return true; }
@@ -489,12 +499,14 @@
     if (is('[data-rno]')) { const was = ui.asking; ui.asking = null; redraw(); focus(was === 'delete' ? '#bdelete' : '#rfinish'); return true; }
     if (is('#rfee')) { ui.free = !ui.free; redraw(); focus('#rfee'); return true; }
     if (is('#rsoldfee')) { const free = !r.spots[ui.row].free; for (const i of bundleOf(r, ui.row)) if (free) r.spots[i].free = true; else delete r.spots[i].free; commit(); focus('#rsoldfee'); return true; }
-    if (is('#rsell')) { trySell(); return true; }
+    if (is('#rsell')) { ui.selling = true; redraw(); focus('#rprice'); return true; }
+    if (is('#rsellyes')) { trySell(); return true; }
+    if (is('#rsellno')) { stopSelling(); return true; }
     if (is('#rbundle')) { ui.naming = true; redraw(); focus('#rname'); return true; }
     if (is('#rcreate')) { create(); return true; }
     if (is('#rrem')) { removeSpots(r, [...ui.sel]); finishChange(); return true; }
     // The new spots are left selected, ready for a price.
-    if (is('#rout')) { const got = takeOut(r, [...ui.who]); clearSel(); ui.sel = new Set(got); ui.open.clear(); commit(); host.toast(got.length === 1 ? `${r.spots[got[0]].name} · 1 spot` : `${got.length} spots`); show(got[0]); focus('#rprice'); return true; }
+    if (is('#rout')) { const got = takeOut(r, [...ui.who]); clearSel(); ui.sel = new Set(got); ui.open.clear(); commit(); host.toast(got.length === 1 ? `${r.spots[got[0]].name} · 1 spot` : `${got.length} spots`); show(got[0]); focus('#rsell'); return true; }
     if (is('#rjoin')) { const own = [...ui.sel].every((i) => r.spots[i].from != null), homes = returnAll(r, [...ui.sel]); clearSel(); ui.open.clear(); if (window.Whatnot) Whatnot.forget(); commit(); host.toast(`Returned ${own ? 'to ' : ''}${homes.map((i) => r.spots[i].name).join(', ')}`); show(homes[0]); focus(`[data-rpick="${homes[0]}"]`); return true; }
     if (is('[data-rrow]')) { const i = Number(is('[data-rrow]').dataset.rrow); ui.row = ui.row === i ? null : i; redraw(); if (ui.row == null) focus(`[data-rrow="${i}"]`); else { const n = $('#rnotein') || $('#rsoldfor'); n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); } return true; }
     if (is('#rback')) { putBack(r, [ui.row]); ui.row = null; commit(); focus('#q'); return true; }
@@ -528,9 +540,10 @@
     commit();
   }
   function keydown(e) {
-    if (e.target.id === 'rprice' && e.key === 'Enter') { e.preventDefault(); trySell(); }
+    if (e.target.id === 'rprice' && e.key === 'Enter') { e.preventDefault(); if (!e.repeat) trySell(); } // held since Sell, it isn't an answer
     else if (e.target.id === 'rname' && e.key === 'Enter') { e.preventDefault(); create(); }
     else if (e.key === 'Escape' && ui.naming) { e.stopPropagation(); ui.naming = false; host.changed(); focus('#rbundle'); }
+    else if (e.key === 'Escape' && ui.selling && e.target.closest('#toolbar')) { e.stopPropagation(); stopSelling(); }
     else if (e.key === 'Enter' && !e.shiftKey && e.target.closest('.redit') && e.target.tagName !== 'BUTTON') { e.preventDefault(); closeRow(); }
     else if (e.key === 'Escape' && ui.row != null && e.target.closest('#rside')) { e.stopPropagation(); closeRow(); }
     else if (e.key === 'Escape' && (ui.sel.size || ui.who.size) && e.target.closest('#toolbar')) { e.stopPropagation(); clearSel(); host.changed(); focus('#q'); }
@@ -609,7 +622,7 @@
   .rspots .rleft tr:first-child th { padding-top: 18px; font-weight: 700; color: var(--muted); } .rout { margin-top: 32px; break-inside: avoid; } .rdoc .rout h3 { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); } .rout h3 small { font: 500 14px Barlow, system-ui, sans-serif; text-transform: none; letter-spacing: 0; color: var(--muted); } .rout ul { margin: 0; padding: 0; list-style: none; } .rout li { padding: 7px 0; border-bottom: 1px solid #EFEDE8; }
   @media (max-width: 600px) { .rdoc .rspots { font-size: 12px; } .rdoc { padding: 24px 14px; } .rdoc .rspots :is(td, th) { padding-left: 5px; } .rdoc .rspots tr > :first-child { padding-left: 0; overflow-wrap: anywhere; } }
   @media (max-width: 360px) { .rdoc .rspots { font-size: 10.5px; } .rdoc .rspots thead th { font-size: 10px; } .rdoc .rspots :is(td, th) { padding-left: 3px; } .rsheet { font-size: 14px; } .rdoc { padding: 24px 14px; } .rsheet th { overflow-wrap: anywhere; } }
-  @media (max-width: 600px) { .toolbar.running .esel { flex-wrap: wrap; } .toolbar.running .esel > * { order: 2; } .toolbar.running .esel > .ewhat { order: 0; } .toolbar.running .esel > .eclr { order: 1; } .toolbar.running .ewhat { flex: 1 0 calc(100% - 92px); } .racts { margin-left: 0; width: 100%; } .racts .bbtn, .racts .link { min-height: 44px; } .rdoc { padding: 24px 18px; } }
+  @media (max-width: 600px) { .toolbar.running .esel { flex-wrap: wrap; } .toolbar.running .esel > * { order: 2; } .toolbar.running .esel > .ewhat { order: 0; } .toolbar.running .esel > :is(.eclr, #rsellno) { order: 1; } .toolbar.running .ewhat { flex: 1 0 calc(100% - 92px); } .racts { margin-left: 0; width: 100%; } .racts .bbtn, .racts .link { min-height: 44px; } .rdoc { padding: 24px 18px; } }
   @media (max-width: 1000px) { .toolbar.running.naming .ewhat { flex: 1 1 90px; } .toolbar.running #rname { flex: 2 1 160px; } }
   /* With Return too, what's selected is on a line of its own over the actions, as on a phone. */
   @media (min-width: 601px) { .toolbar.running .esel:has(#rjoin) { flex-wrap: wrap; } .esel:has(#rjoin) > * { order: 2; } .esel:has(#rjoin) > .ewhat { order: 0; flex: 1 0 calc(100% - 92px); } .esel:has(#rjoin) > .eclr { order: 1; } }

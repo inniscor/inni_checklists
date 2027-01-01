@@ -48,6 +48,8 @@ loose = lambda html: re.sub(r"\?v=\w+", "", wt.versions.LOADS.sub(r"\1\3/", html
 JOINS = "joinPlayers" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: Bundle makes one spot while selling, where it was one sale
 # What a list says of a break's sales: the amount, followed by "collected" up to v10.
 MONEY = lambda x: x if PLAIN else f"{x} collected"
+ASKS = "ui.selling" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the price is asked for once Sell is pressed
+SELL = "#rsellyes" if ASKS else "#rsell"  # what makes the sale
 results, errors = [], []
 
 
@@ -256,7 +258,7 @@ def test_mixed(browser, base):
     pg.click("#bstart"); pg.wait_for_selector("#rfinish")
     raw = json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]
     check(f"run: it names both sets and keeps the costs ({raw['set']})", raw["set"] == "Prizm Black + Crown Royale" and sum(s["base"] for s in raw["spots"]) == 1340)
-    pg.locator("#list .ck").first.check(); pg.click("#rsell")
+    pg.locator("#list .ck").first.check(); sale(pg)
     check("run: a spot can be sold", "1 spot" in pg.text_content("#rsold h2"))
     pg.context.close()
 
@@ -266,9 +268,22 @@ def dollars(text):
     return [float(x.replace(",", "")) for x in re.findall(r"\$([\d,]+(?:\.\d+)?)", text)]
 
 
+def price(pg, x):
+    """Enters a price for the spots selected."""
+    if ASKS: pg.click("#rsell")
+    pg.fill("#rprice", str(x))
+
+
+def sale(pg, x=None):
+    """Sells the spots selected, for what they ask unless there's a price."""
+    if x is not None: price(pg, x)
+    elif ASKS: pg.click("#rsell")
+    pg.click(SELL)
+
+
 def sell(pg, i, price):
     """Sells a spot by its place in the run."""
-    pg.locator(f'[data-rpick="{i}"]').check(); pg.fill("#rprice", str(price)); pg.click("#rsell")
+    pg.locator(f'[data-rpick="{i}"]').check(); sale(pg, str(price))
 
 
 def test_target(browser, base):
@@ -316,10 +331,10 @@ def test_target(browser, base):
     for i in range(5, len(t) - 1): sell(pg, i, t[i])  # the last stays for sale
 
     # A sale with no fees is measured without the fees: against the target less its fees, and none are taken from it.
-    bare = math.floor(t[4] * 0.885 + 0.5); pg.locator('[data-rpick="4"]').check(); pg.fill("#rprice", str(bare + 5)); check("fees: on unless they're cleared", pg.is_checked("#rfee")); pg.locator("#rfee").uncheck()
+    bare = math.floor(t[4] * 0.885 + 0.5); pg.locator('[data-rpick="4"]').check(); price(pg, bare + 5); check("fees: on unless they're cleared", pg.is_checked("#rfee")); pg.locator("#rfee").uncheck()
     check("no fees: the price typed stays, and the target is without the fees", pg.input_value("#rprice") == str(bare + 5) and pg.text_content("#rsel .ewhat small") == f"Target ${bare}")
     fill = lambda: pg.evaluate("document.querySelector('.rfill .got').getBoundingClientRect().width / document.querySelector('.rfill').getBoundingClientRect().width")
-    was = fill(); pg.click("#rsell"); row = pg.locator("#rsold .rrow", has_text="$5 over" if PLAIN else "No fees")
+    was = fill(); pg.click(SELL); row = pg.locator("#rsold .rrow", has_text="$5 over" if PLAIN else "No fees")
     check("no fees: the sold spot says so, and is $5 over", row.count() == 1 and row.locator(".rv").text_content() == "$5 over" and "$34 under" in pg.text_content(".rbig"))
     check("no fees: it goes further on the bar", abs((fill() - was) / lines[1] - (bare + 5) / 0.885 / total) < 0.01)
     row.click(); row = pg.locator("#rsold li.on .rrow"); pg.locator("#rsoldfee").check(); check("no fees: it can be changed after the sale", pg.locator("#rsold li.on .rv").text_content() == f"${t[4] - bare - 5} under" and "No fees" not in pg.text_content("#rsold li.on .rrow") and "free" not in run()["spots"][4])
@@ -581,10 +596,10 @@ def test_index_sync(browser, base):
     i = next(k for k, s in enumerate(runs()["One"]["spots"]) if s["name"] == "Washington Spirit"); sell(pg, i, 100); other.wait_for_function("(x) => document.querySelector('#blists').textContent.includes(x)", arg=MONEY("$400")); check("index: a sale made there shows here", asked(other) == was); other.close()
 
     # A break that isn't open in either window is synced from one, while the other sells.
-    beside = open_page(browser, base, data, keep=ctx); open_break(beside, "By hand"); beside.wait_for_selector("#rfinish"); beside.locator('[data-rpick="1"]').check(); beside.fill("#rprice", "77")
+    beside = open_page(browser, base, data, keep=ctx); open_break(beside, "By hand"); beside.wait_for_selector("#rfinish"); beside.locator('[data-rpick="1"]').check(); price(beside, 77)
     index(); pg.evaluate("wn.orders = []"); order(4, "Mixer - Houston Dash", 95); row("Two").locator("[data-sync]").click(); settled(); beside.wait_for_timeout(200)
     dash = lambda name: next(s for s in runs()[name]["spots"] if s["name"] == "Houston Dash"); check("index: a sale synced for a break that isn't open is saved, and stays off the others", dash("Two")["price"] == 95 and dash("One")["price"] == 90 and dash("By hand")["state"] == "open")
-    check("index: what's typed in another window stays", beside.input_value("#rprice") == "77" and beside.is_checked('[data-rpick="1"]')); beside.click("#rsell"); beside.wait_for_timeout(200)
+    check("index: what's typed in another window stays", beside.input_value("#rprice") == "77" and beside.is_checked('[data-rpick="1"]')); beside.click(SELL); beside.wait_for_timeout(200)
     check("index: and selling it there keeps what was synced", dash("Two")["price"] == 95 and sum(s["state"] == "sold" for s in runs()["By hand"]["spots"]) == 2); beside.close()
 
     # Something going wrong.
@@ -637,12 +652,12 @@ def test_join(browser, base):
     pg.fill("#rname", "Pair"); pg.click("#rcreate"); s = spots(); j = len(first); want = first[0]["base"] + first[2]["base"]
     check(f"join: one spot for sale, with both targets and every player ({cards()})", cards() == [j] + [k for k in range(1, j) if k != 2] and s[j]["base"] == want and s[j]["state"] == "open" and sorted(s[j]["players"]) == sorted(first[0]["players"] + first[2]["players"]) and shown() == total)
     check("join: no other price moves", [x["base"] for x in s[:j]] == [x["base"] for x in first] and f"${round(want * 1.2)}" in pg.inner_text(f'[data-rspot="{j}"]').replace(",", "") and pg.text_content("#btotal").replace(",", "") == f"${total}")
-    check("join: it's selected, ready for a price", pg.locator(f'[data-rpick="{j}"]').is_checked() and pg.evaluate("document.activeElement.id") == "rprice" and pg.text_content("#count") == f"{j - 1} spots")
+    check("join: it's selected, ready for a price", pg.locator(f'[data-rpick="{j}"]').is_checked() and pg.evaluate("document.activeElement.id") == ("rsell" if ASKS else "rprice") and pg.text_content("#count") == f"{j - 1} spots")
     for w in (390, 320, 1280):
-        pg.set_viewport_size({"width": w, "height": 900}); pg.wait_for_timeout(60); check(f"join: Clear is above the price and its actions at {w}px", pg.evaluate("() => document.querySelector('#rclear').getBoundingClientRect().bottom <= document.querySelector('#rprice').getBoundingClientRect().top + 1 && document.documentElement.scrollWidth <= innerWidth"))
+        pg.set_viewport_size({"width": w, "height": 900}); pg.wait_for_timeout(60); check(f"join: Clear is above the actions at {w}px", pg.evaluate("() => document.querySelector('#rclear').getBoundingClientRect().bottom <= document.querySelector('#rsell').getBoundingClientRect().top + 1 && document.documentElement.scrollWidth <= innerWidth"))
     match = lambda t: pg.evaluate("(t) => Whatnot.match(Runs.active(), t)", t); check("join: a Whatnot order can name the bundle, and not what's in it", match("Mixer - Pair") == {"spot": j, "listing": "Mixer"} and match(f"Mixer - {first[0]['name']}") is None)
     check("join: Copy spots has the bundle", [x[0] for x in pg.evaluate("Runs.forSale()")] == ["Pair"] + [x["name"] for k, x in enumerate(first) if k not in (0, 2)])
-    pg.fill("#rprice", "300"); pg.click("#rsell"); check("join: it sells as one spot", spots()[j]["price"] == 300 and pg.locator("#rsold .rrow").count() == 1 and pg.text_content("#rsold h2 small") == "1 spot" and f"${want - 300} under" in pg.text_content(".rbig"))
+    sale(pg, "300"); check("join: it sells as one spot", spots()[j]["price"] == 300 and pg.locator("#rsold .rrow").count() == 1 and pg.text_content("#rsold h2 small") == "1 spot" and f"${want - 300} under" in pg.text_content(".rbig"))
     pg.reload(); pg.wait_for_selector("#rfinish"); check("join: still one after a reload", spots()[j]["state"] == "sold" and spots()[0]["into"] == j and shown() == total)
     index = pg.locator("#row-breaks"); index.click(); pg.wait_for_selector("#blists table"); said = pg.text_content("#blists tbody tr"); check(f"join: the Active list counts it once ({said})", f"1 of {j - 1} sold" in said and f"${total}" in said.replace(",", "")); pg.locator("#blists tbody th button").click(); pg.wait_for_selector("#rfinish")
     pg.click("#rsold .rrow"); pg.fill("#rnotein", "Sam"); pg.click("#rback"); check("join: a sale that's returned leaves the bundle for sale", cards()[0] == j and spots()[j]["state"] == "open")
@@ -664,8 +679,34 @@ def test_join(browser, base):
     for w in (1280, 1001, 920, 768, 390, 320):
         pg.set_viewport_size({"width": w, "height": 800}); pg.locator("[data-rpick]:checked").count() and pg.click("#rclear"); pick(0, 1); pg.click("#rbundle"); pg.wait_for_timeout(60)
         check(f"join: the name fits at {w}px", pg.evaluate("() => { const b = document.querySelector('#toolbar').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && document.querySelector('#rname').offsetWidth >= 110 && [...document.querySelectorAll('#rsel > *')].filter((x) => x.offsetParent).every((x) => { const r = x.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom; }); }"))
-    pg.fill("#rname", "Duo"); pg.click("#rcreate"); pg.fill("#rprice", "100"); pg.click("#rsell"); pg.click("#rfinish"); pg.click("#rfinishyes"); doc = pg.text_content(".rdoc")
+    pg.fill("#rname", "Duo"); pg.click("#rcreate"); sale(pg, "100"); pg.click("#rfinish"); pg.click("#rfinishyes"); doc = pg.text_content(".rdoc")
     check("join: the record has the bundle, and none of what's in it", "Duo" in doc and not any(first[k]["name"] in pg.text_content(".rspots") for k in (0, 1)) and "$1,000" not in doc and "Sales 1 spot" in doc and f"Unsold {j - 2} spots" in doc); pg.context.close()
+
+
+def test_sell(browser, base):
+    """Sell asks for the price, and Sell again or Enter makes the sale. Cancel and Escape go back."""
+    if not ASKS: return
+    pg = open_page(browser, base, stand_ins()); new_break(pg, "Asked", ("Prizm Black Hobby", 6, 150)); pg.click("#bedit"); pg.fill("#goal", "100"); pg.fill("#fee", "10"); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish")
+    spots = lambda: json.loads(pg.evaluate("localStorage.getItem('cl:runs')"))["sets"]["mix"]["list"][0]["spots"]; start = spots(); at = lambda: pg.evaluate("document.activeElement.id")
+    pick = lambda *idx: [pg.locator(f'[data-rpick="{i}"]').check() for i in idx]; bar = lambda: pg.locator("#rsel button").all_text_contents(); said = lambda: pg.text_content("#rsel .ewhat small")
+    asking = lambda *idx: "$" + format(sum(math.floor(start[i]["base"] * 1.2 + 0.5) for i in idx), ",")
+    pick(0, 1); target = said(); check(f"sell: a spot selected has actions, and no price ({bar()})", bar() == ["Sell", "Bundle", "Remove", "Clear"] and pg.locator("#rprice, #rfee").count() == 0 and "Sold for" not in pg.text_content("#rsel"))
+    pg.click("#rsell"); check(f"sell: Sell asks for the price, and sells nothing ({bar()})", bar() == ["Sell", "Cancel"] and pg.input_value("#rprice") == asking(0, 1) and pg.is_checked("#rfee") and at() == "rprice" and pg.evaluate("getSelection().toString()") == asking(0, 1) and spots() == start)
+    pg.fill("#rprice", "x"); pg.keyboard.press("Enter"); check("sell: what isn't a price is refused", spots() == start and at() == "rprice" and "Invalid" in pg.text_content("#toast"))
+    pg.fill("#rprice", "5"); pg.locator("#rfee").uncheck(); check("sell: the price stays when Fees is cleared", pg.input_value("#rprice") == "5" and said() != target)
+    pg.click("#rsellno"); check("sell: Cancel goes back, with the same spots selected", spots() == start and at() == "rsell" and pg.locator("[data-rpick]:checked").count() == 2 and said() == target and pg.locator("#rprice").count() == 0)
+    pg.keyboard.press("Enter"); check("sell: it starts over at the asking price, with fees", at() == "rprice" and pg.input_value("#rprice") == asking(0, 1) and pg.is_checked("#rfee"))
+    pg.keyboard.press("Escape"); check("sell: Escape goes back too", at() == "rsell" and pg.locator("[data-rpick]:checked").count() == 2); pg.keyboard.press("Escape"); check("sell: and then clears the selection", pg.locator("[data-rpick]:checked").count() == 0)
+    pick(0); pg.click("#rsell"); pg.fill("#rprice", "5"); pick(1); check("sell: another spot selected goes back to the actions", pg.locator("#rprice").count() == 0 and pg.is_visible("#rbundle")); pg.click("#rsell"); check("sell: and the price is for both", pg.input_value("#rprice") == asking(0, 1)); pg.click("#rsellno"); pg.click("#rclear")
+    pick(0); pg.focus("#rsell"); pg.keyboard.down("Enter"); [pg.keyboard.down("Enter") for _ in range(3)]; pg.keyboard.up("Enter"); check("sell: Enter held down asks, and doesn't sell", spots() == start and at() == "rprice"); pg.click("#rsellno")
+    for w in (1280, 1001, 900, 768, 601, 390, 320):
+        pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(60); pg.dblclick("#rsell"); check(f"sell: a double click asks, and doesn't sell, at {w}px", spots() == start and at() == "rprice" and pg.is_checked("#rfee"))
+        check(f"sell: the price fits at {w}px", pg.evaluate("() => { const b = document.querySelector('#toolbar').getBoundingClientRect(), x = [...document.querySelectorAll('#rsel > *')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect()); return document.documentElement.scrollWidth <= innerWidth && new Set(x.map((r) => Math.round(r.top + r.height / 2))).size <= (innerWidth > 600 ? 1 : 3) && x.every((r) => r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom) && [...document.querySelectorAll('#rsel button')].every((x) => x.offsetHeight >= (innerWidth > 600 ? 30 : 44)); }"))
+        if os.environ.get("SHOTS"): pg.screenshot(path=f"{os.environ['SHOTS']}/sell-{w}-price.png")
+        pg.click("#rsellno")
+        if os.environ.get("SHOTS"): pg.screenshot(path=f"{os.environ['SHOTS']}/sell-{w}.png")
+    pg.set_viewport_size({"width": 1280, "height": 900}); pg.click("#rsell"); pg.keyboard.press("Enter"); s = spots(); check("sell: Enter sells at the asking price, and search is next", s[0]["state"] == "sold" and f"${s[0]['price']:,}" == asking(0) and at() == "q")
+    pg.context.close()
 
 
 def test_bundle(browser, base):
@@ -680,7 +721,7 @@ def test_bundle(browser, base):
     pg.fill("#rprice", "300"); pg.click("#rbundle"); s = spots(); under = base_[0] + base_[2] - 300
     check(f"bundle: one entry, with one price and one figure ({entries()})", len(entries()) == 1 and s[0]["name"] in entries()[0] and s[2]["name"] in entries()[0] and ("$300" if PLAIN else "$300 · 2 spots") in entries()[0] and f"${abs(under)} {'under' if under > 0 else 'over'}" in entries()[0])
     check("bundle: the price is shared by what they were asking", s[0]["price"] + s[2]["price"] == 300 and abs(s[0]["price"] - 300 * asks[0] / (asks[0] + asks[2])) <= 1 and pg.text_content("#rsold h2 small") == "2 spots")
-    pick(1, 3); pg.fill("#rprice", "90"); pg.click("#rsell"); check(f"bundle: Sold keeps the spots apart ({entries()})", len(entries()) == 3 and pg.locator(".rrow.many").count() == 1)
+    pick(1, 3); sale(pg, "90"); check(f"bundle: Sold keeps the spots apart ({entries()})", len(entries()) == 3 and pg.locator(".rrow.many").count() == 1)
     pg.click(".rrow.many"); check("bundle: opened, each spot's part, and one Undo sale", pg.locator(".rparts tr").count() == 2 and f"${s[0]['price']}" in pg.text_content(".rparts") and pg.locator("#rback").count() == 1)
     pg.fill("#rsoldfor", "400.50"); pg.fill("#rnotein", "Sam"); pg.locator("#rsoldfee").uncheck(); s = spots()
     check("bundle: a new price is shared again, and Fees is for them all", round(s[0]["price"] + s[2]["price"], 2) == 400.5 and s[0].get("free") and s[2].get("free") and pg.input_value("#rsoldfor") == "$400.50"); pg.click("#rdone")
@@ -714,7 +755,7 @@ def test_pending(browser, base):
     check("pending: Paid moves it back", heads()[0].startswith("Pending 1 spot") and "pending" not in spots()[0] and pg.text_content("#rpend") == "Pending"); pg.click("#rdone")
     row(s[1]["name"]).click(); pg.click("#rback"); check("pending: Undo sale clears it", "pending" not in spots()[1] and len(heads()) == 1); sell(pg, 1, 60); check("pending: the next sale of that spot is paid", len(heads()) == 1)
     for i in (2, 3): pg.locator(f'[data-rpick="{i}"]').check()
-    if JOINS: pg.click("#rbundle"); pg.fill("#rname", "Duo"); pg.click("#rcreate"); pg.fill("#rprice", "80"); pg.click("#rsell"); pg.click("#rsold .rrow:has-text('Duo')")
+    if JOINS: pg.click("#rbundle"); pg.fill("#rname", "Duo"); pg.click("#rcreate"); sale(pg, "80"); pg.click("#rsold .rrow:has-text('Duo')")
     else: pg.fill("#rprice", "80"); pg.click("#rbundle"); pg.click(".rrow.many")
     pg.click("#rpend"); check(f"pending: a bundle is pending as one ({heads()})", heads()[0].startswith("Pending 1 spot" if JOINS else "Pending 2 spots") and heads()[0].endswith("$80") and [x["name"] for x in spots() if x.get("pending")] == (["Duo"] if JOINS else [x["name"] for x in s[2:4]]))
     pg.click("#rfinish"); pg.click("#rfinishyes"); pg.wait_for_selector(".rdoc"); text = pg.text_content(".rsheet"); check(f"pending: the record counts the sales, and marks those ({text})", f"Sales {3 if JOINS else 4} spots $80 pending$240.10" in text and pg.locator(".rspots small", has_text="Pending").count() == (1 if JOINS else 2))
@@ -750,7 +791,7 @@ def test_streamer(browser, base):
     pg.locator("#list .tpanel .vopen, #list .tpanel h3 button").first.click(); pg.wait_for_selector("#gv"); private("a spot's page"); pg.click("#gv .back") if pg.locator("#gv .back").is_visible() else pg.go_back(); pg.wait_for_selector("#rfinish")
 
     # Selling, and what's in the Sold list, work as before.
-    pg.locator(f'[data-rpick="{big}"]').check(); private("a spot selected"); pg.fill("#rprice", "90"); pg.click("#rsell"); check("streamer: a spot is sold", spots()[big]["price"] == 90)
+    pg.locator(f'[data-rpick="{big}"]').check(); private("a spot selected"); sale(pg, "90"); check("streamer: a spot is sold", spots()[big]["price"] == 90)
     pg.locator("#rsold .rrow", has_text=s[b]["name"]).click(); check("streamer: a sale opens on its price, without its note", pg.evaluate("document.activeElement.id") == "rsoldfor" and pg.locator("#rnotein").count() == 0 and pg.text_content("#rpend") == "Paid")
     pg.fill("#rsoldfor", "50"); pg.click("#rdone"); check("streamer: its price is changed, and the note kept", spots()[b]["price"] == 50 and spots()[b]["note"] == "Secret buyer")
 
@@ -791,8 +832,8 @@ def test_own_spot(browser, base):
     check(f"own spot: she has one, and the rest is Others ({s[i]['name']}, {new['name']})", new["name"] == names[0] and s[i]["name"] == team["name"] + " - Others" and [p[0] for p in s[i]["players"]] == names[1:])
     check("own spot: the target is split, and no other price moves", new["base"] + s[i]["base"] == team["base"] and abs(new["base"] - team["players"][0][1]) <= 1 and [x for k, x in enumerate(s[:-1]) if k != i] == rest)
     order = pg.locator("#list [data-rspot]").evaluate_all("l => l.map((x) => Number(x.dataset.rspot))"); check(f"own spot: it's beside the spot it left ({order})", order.index(len(s) - 1) == order.index(i) + 1)
-    check("own spot: it's selected, ready for a price", pg.locator(f'[data-rpick="{len(s) - 1}"]').is_checked() and pg.evaluate("document.activeElement.id") == "rprice")
-    pg.fill("#rprice", "77"); pg.click("#rsell"); check("own spot: it sells by itself", spots()[-1]["price"] == 77 and spots()[i]["state"] == "open")
+    check("own spot: it's selected, ready for a price", pg.locator(f'[data-rpick="{len(s) - 1}"]').is_checked() and pg.evaluate("document.activeElement.id") == ("rsell" if ASKS else "rprice"))
+    sale(pg, "77"); check("own spot: it sells by itself", spots()[-1]["price"] == 77 and spots()[i]["state"] == "open")
     pg.reload(); pg.wait_for_selector("#rfinish"); check("own spot: still there after a reload", spots()[-1]["from"] == i and pg.locator("#rsold .rrow").count() == 1)
     pg.click("#rsold .rrow"); pg.click("#rback"); pg.locator(f'[data-rpick="{len(s) - 1}"]').check(); pg.click("#rjoin"); back = spots()
     check(f"own spot: Put back returns her ({back[i]['name']})", len(back) == len(first) and back[i]["name"] == team["name"] and back[i]["base"] == team["base"] and sorted(p[0] for p in back[i]["players"]) == sorted(names) and "whole" not in back[i])
@@ -807,7 +848,7 @@ def test_own_spot(browser, base):
     pg.click("#rclear"); kids = list(range(len(first), len(s)))
     for k in kids[:1]: pg.locator(f'[data-rpick="{k}"]').check()
     pg.click("#rjoin"); s = spots(); check(f"own spot: one of several goes back, and the others keep their places ({[x['name'] for x in s]})", sum(x["base"] for x in s) == total and s[i]["name"].endswith("- Others") and all(x["from"] == i for x in s[len(first):]) and len(s[i]["players"]) == 2)
-    pg.locator(f'[data-rpick="{i}"]').check(); pg.click("#rsell"); pg.locator(f'[data-rpick="{len(first)}"]').check(); check("own spot: Put back waits until the spot she left is for sale", pg.locator("#rjoin").count() == 0)
+    pg.locator(f'[data-rpick="{i}"]').check(); sale(pg); pg.locator(f'[data-rpick="{len(first)}"]').check(); check("own spot: Put back waits until the spot she left is for sale", pg.locator("#rjoin").count() == 0)
     pg.click("#rfinish"); pg.click("#rfinishyes"); check("own spot: the record lists it", s[len(first)]["name"] in pg.text_content(".rspots")); pg.context.close()
 
 
@@ -1320,7 +1361,7 @@ def test_loading(browser, base):
     for how, args in (("held back", {"hold": ALL}), ("offline", {"broken": {ONE, TWO, "list"}})):
         pg = open_page(browser, base, data, keep=keep, wait=False, **args); pg.wait_for_timeout(100)
         check(f"loading, a run, {how}: every spot is there at once", pg.locator("#list .group").count() == left and "Loading" not in pg.text_content("main") and "Both" in pg.text_content("#bmenu"))
-        pg.locator("#list .ck:not(:checked)").first.click(); pg.click("#rsell")
+        pg.locator("#list .ck:not(:checked)").first.click(); sale(pg)
         check(f"loading, a run, {how}: a spot can be sold", re.search(r"[12] spot", pg.text_content("#rsold h2")) is not None); left -= 1
         if how == "offline":
             out = export_code(pg); check("loading, a run, offline: it can be exported", re.match(r"(RN1|BK3):" if GEAR else "RN1:", out) is not None)
@@ -1394,9 +1435,9 @@ def test_side_by_side(browser, base):
     b.click("#esave"); wait(); check("side by side: both are saved", {x["name"] for x in kept("bk:breaks")["list"]} == {"One A", "Two B"} and not kept("bk:breaks")["drafts"] and (NAMED(a), NAMED(b)) == ("One A", "Two B"))
     # Selling.
     a.click("#bstart"); b.click("#bstart"); a.wait_for_selector("#rfinish"); b.wait_for_selector("#rfinish"); wait()
-    b.locator('[data-rpick="1"]').check(); b.fill("#rprice", "77"); sell(a, 0, 100); wait()
+    b.locator('[data-rpick="1"]').check(); price(b, 77); sell(a, 0, 100); wait()
     check("side by side: a sale in one leaves what's selected and typed in the other", b.input_value("#rprice") == "77" and b.is_checked('[data-rpick="1"]') and b.evaluate("document.activeElement.id") == "rprice")
-    b.click("#rsell"); wait(); sold = {r["name"]: [s["price"] for s in r["spots"] if s["state"] == "sold"] for r in kept("cl:runs")["list"]}
+    b.click(SELL); wait(); sold = {r["name"]: [s["price"] for s in r["spots"] if s["state"] == "sold"] for r in kept("cl:runs")["list"]}
     check(f"side by side: each sale is in its own break ({sold})", sold == {"One A": [100], "Two B": [77]} and (NAMED(a), NAMED(b)) == ("One A", "Two B"))
     # Both at the same moment, before either has heard of the other's.
     held = "window.addEventListener('storage', (e) => { if (window.deaf) e.stopImmediatePropagation(); }, true); window.deaf = false;"
@@ -1448,7 +1489,7 @@ def test_dev_and_live(browser, base):
     check("dev: it starts empty", dev.locator("#bnew").count() == 1 and "Before" not in dev.text_content("#sethead"))
     check("dev: it says Dev in the header and the title, and live doesn't", dev.is_visible(".devtag") and "dev" in dev.title() and not pub.is_visible(".devtag") and pub.title() in ("Break", "Before · BRT"))
     was = of(pub, False)
-    make(dev, "Test", 5); dev.click("#bstart"); dev.wait_for_selector("#rfinish"); dev.locator("#list .ck").first.check(); dev.click("#rsell")
+    make(dev, "Test", 5); dev.click("#bstart"); dev.wait_for_selector("#rfinish"); dev.locator("#list .ck").first.check(); sale(dev)
     check(f"dev: a break and a run there are saved under dev's own names ({sorted(of(dev, True))})", {"dev:bk:breaks", "dev:cl:runs"} <= set(of(dev, True)))
     check("dev: and leave live's saved data exactly as it was", of(pub, False) == was and "Before" in pub.text_content("header") + pub.text_content("#bsummary") and pub.locator("#rfinish").count() == 0)
     mine = of(dev, True)
@@ -1497,7 +1538,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_spot_count, test_bundle, test_join, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)
