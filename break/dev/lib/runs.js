@@ -40,7 +40,7 @@
 //   Runs.get(id) → a run, or null;  Runs.all() → every run
 //   Runs.summaryHtml(copyButton)             the bar above (Finish break, after the button given while spots are for sale; Print and Reopen once finished)
 //   Runs.askDelete()                         ask in that bar whether to delete the run shown
-//   Runs.render({ q, byName, open })         the money, the action row (#rsel), the For sale bar's count, the list and the side. q is for the spots for sale
+//   Runs.render({ q, byName, open })         the money, the actions (#rsel), how many are for sale, the list and the side. q is for the spots for sale
 //   Runs.click(e) / input(e) / keydown(e)    from the page's handlers; true when handled
 //   Runs.spot(i)                             a spot for sale, for its page (shared/group.js), or null
 //   Runs.forSale() → [[name, asking price, players' names]] of the spots still for sale;  Runs.ask(target) → its asking price
@@ -319,7 +319,7 @@
     return [...s.list].sort((a, b) => b.started - a.started).map((r) => { const t = totals(r); return { id: r.id, breakId: r.breakId, name: r.name, label: when(r.started), small: `${r.finished ? 'Finished' : 'Running'} · ${live() ? t.sold : t.sold - t.waiting} of ${t.of} sold${t.waiting && !live() ? ` · ${t.waiting} pending` : ''}`, money: moneyOf(r, t), current: r.id === s.current }; });
   }
 
-  // ---------- the action row: selling and removing spots, and giving players spots of their own ----------
+  // ---------- the actions: selling and removing spots, and giving players spots of their own ----------
   const feeBox = (id, r, free) => r.plan && r.plan.fee ? `<label class="rfee"><input type="checkbox" class="ck" id="${id}"${free ? '' : ' checked'}>Fees</label>` : '';
   function renderBar(r) {
     const c = costsOf(r), idx = [...ui.sel], n = idx.length;
@@ -340,9 +340,9 @@
     }
     else if (n) h = what(name, live() ? `Asking ${usd(asking)}` : `Target ${usd(ui.free ? idx.reduce((a, i) => a + goalOf(r, { free: true }, c[i]), 0) : cost)}`, !live() && r.plan && r.plan.goal && r.type === 'player' ? `<span class="rphone"> · Break even ${usd(Math.ceil(part(r, cost, ui.free ? spentOf : evenOf)))}</span>` : '')
       + (ui.selling ? pricing() : (ui.naming ? naming() : `<button class="ego" id="rsell">Sell</button>${bundles ? '<button id="rbundle">Bundle</button>' : ''}${canReturn(r, idx) ? `<button id="rjoin" title="${esc(`Return ${idx.some((i) => r.spots[i].from == null) ? '' : 'to '}${[...new Set(idx.flatMap((i) => r.spots[i].from != null ? [r.spots[r.spots[i].from].whole] : partsOf(r, i).map((k) => r.spots[k].name)))].join(', ')}`)}">Return</button>` : ''}<button id="rrem">Remove</button>`) + clear);
-    $('#rsel').classList.toggle('naming', ui.naming);
+    $('#toolbar').classList.toggle('naming', ui.naming);
     // Redrawn only when it changes, so a price or a name being typed keeps its text and focus.
-    // What had the focus keeps it, or passes it to the first action, or to Search when the row goes.
+    // What had the focus keeps it, or passes it to the first action, or to Search when they go.
     if (h !== ui.bar || !$('#rsel').innerHTML) {
       const at = document.activeElement.closest('#rsel') && document.activeElement, caret = at && at.selectionStart, typed = $('#rprice') && ui.of === idx.join() ? $('#rprice').value : null;
       ui.bar = h; $('#rsel').innerHTML = h; $('#rsel').hidden = !h;
@@ -404,7 +404,7 @@
   function renderList(r, c, view) {
     const match = matcher(view.q), all = openOf(r), order = all.filter((i) => match(r.spots[i]));
     if (view.byName) order.sort((a, b) => r.spots[a].name.localeCompare(r.spots[b].name));
-    $('#rcount').textContent = order.length === all.length ? plural(all.length, 'spot') : `${order.length} of ${plural(all.length, 'spot')}`;
+    $('#count').textContent = order.length === all.length ? plural(all.length, 'spot') : `${order.length} of ${plural(all.length, 'spot')}`;
     if (!all.length) { $('#list').innerHTML = ''; return; }
     if (!order.length) { $('#list').innerHTML = '<div class="empty"><p class="ebig">0</p><button class="btn ghost" data-clear-all>Clear filters</button></div>'; return; }
     const even = (i) => !live() && r.plan && r.plan.goal ? usd(Math.ceil(part(r, c[i], evenOf))) : '';
@@ -461,11 +461,10 @@
     ui.open = view.open;
     if (ui.row != null && (!r.spots[ui.row] || r.spots[ui.row].state === 'open')) ui.row = null;
     const done = !!r.finished, list = $('#list');
-    // The action row opens and closes over the For sale bar and the list, which keep their places on the screen. A bar that's stuck
-    // to the top makes room for the row, and the list stays.
+    // Where the actions are on lines of their own, the bar grows as they open. The list keeps its place on the screen.
     const top = ui.drawn === r.id && $('#rcols').classList.contains('running') && list.offsetParent ? list.getBoundingClientRect().top : null;
     ui.drawn = r.id;
-    $('#toolbar').hidden = $('#rside').hidden = done; if (done) $('#rmoney').hidden = $('#rsel').hidden = true; $('#summary').hidden = true;
+    $('#toolbar').hidden = $('#summary').hidden = $('#rside').hidden = done; if (done) $('#rmoney').hidden = true;
     $('#rcols').classList.toggle('running', !done);
     $('#list').classList.remove('tfocus');
     if (done) { $('#list').innerHTML = recordHtml(r); return; }
@@ -478,7 +477,7 @@
   // ---------- events ----------
   const focus = (s) => { const el = $(s); if (el) { el.focus({ preventScroll: true }); if (el.select && el.type !== 'checkbox') el.select(); } };
   const show = (i) => { const el = $(`#list [data-rspot="${i}"]`); if (el) el.scrollIntoView({ block: 'nearest' }); };
-  // A spot or a player is ticked or cleared. Where the action row opens over its box, the box moves down to just under it.
+  // A spot or a player is ticked or cleared. Where the bar grows over its box, the box moves down to just under it.
   function tick(box) {
     const gap = () => $(box).getBoundingClientRect().top - $('#toolbar').getBoundingClientRect().bottom, was = gap();
     ui.asking = null; ui.naming = false; host.changed(); focus(box);
@@ -506,8 +505,8 @@
   function click(e) {
     const r = active(); if (!r) return false;
     const t = e.target, is = (s) => t.closest(s), redraw = () => host.changed();
-    // The price opens under the pointer, so the rest of a double click on Sell would land on Fees or a button. The action
-    // row can open or close there too, over a spot.
+    // The price opens under the pointer, so the rest of a double click on Sell would land on Fees or a button. Where
+    // the bar grows and shrinks, actions come and go there too, over a spot.
     const place = is('#rsel') ? 'bar' : is('#list') ? 'list' : '';
     if (e.detail > 1 && ui.pressed && ui.pressed !== place) { e.preventDefault(); if (ui.pressed === 'sell') focus('#rprice'); return true; }
     ui.pressed = is('#rsell') ? 'sell' : place;
@@ -573,10 +572,10 @@
     else if (e.target.id === 'rprice' && e.key === 'Enter') { e.preventDefault(); if (!e.repeat) trySell(); } // held since Sell, it isn't an answer
     else if (e.target.id === 'rname' && e.key === 'Enter') { e.preventDefault(); create(); }
     else if (e.key === 'Escape' && ui.naming) { e.stopPropagation(); ui.naming = false; host.changed(); focus('#rbundle'); }
-    else if (e.key === 'Escape' && ui.selling && e.target.closest('#rsel')) { e.stopPropagation(); stopSelling(); }
+    else if (e.key === 'Escape' && ui.selling && e.target.closest('#toolbar')) { e.stopPropagation(); stopSelling(); }
     else if (e.key === 'Enter' && !e.shiftKey && e.target.closest('.redit') && e.target.tagName !== 'BUTTON') { e.preventDefault(); closeRow(); }
     else if (e.key === 'Escape' && ui.row != null && e.target.closest('#rside')) { e.stopPropagation(); closeRow(); }
-    else if (e.key === 'Escape' && (ui.sel.size || ui.who.size) && e.target.closest('#rsel')) { e.stopPropagation(); clearSel(); host.changed(); focus('#q'); }
+    else if (e.key === 'Escape' && (ui.sel.size || ui.who.size) && e.target.closest('#toolbar')) { e.stopPropagation(); clearSel(); host.changed(); focus('#q'); }
   }
 
   // ---------- export and import: "RN1:" + base64 JSON { d: doc id, r: run } ----------
@@ -595,32 +594,29 @@
 
   const STYLES = `
   .toolbar[hidden], .summary[hidden] { display: none !important; }
-  /* While a break sells: the action row (.actrow), there while something is selected, and the For sale bar, a heading like Sold
-     and Pending, right over the spots it searches. Both stay in view; on a phone, what's over Search scrolls away behind the row. */
+  /* While a break sells, the toolbar is one bar across the page, with Search and what acts on the spots selected. Beside the two
+     columns it's one line, as tall with nothing selected. On narrower screens the actions are under Search. */
+  .toolbar.running { min-height: 60px; margin-bottom: 12px; padding: 4px 14px 4px 10px; gap: 16px; }
+  @media (min-width: 900px) { .toolbar.running { flex-wrap: nowrap; } .toolbar.running .search { flex: none; width: 260px; } .toolbar.running .esel { flex: 1; flex-wrap: nowrap; } .toolbar.running #rname { flex: 0 1 200px; } }
+  @media (max-width: 899px) { .toolbar.running { gap: 8px; padding: 8px 10px; } }
+  /* The summary is a heading like Pending and Sold, and level with them. */
   :root { --for-sale: #6B3A5B; }
-  :is(.actrow, .toolbar.running) { color: #fff; } :is(.actrow, .toolbar.running) :focus-visible { outline-color: var(--mustard); }
-  .actrow { position: sticky; top: 0; z-index: 6; margin-bottom: 8px; padding: 8px 14px; border-radius: 8px; background: var(--olive); } .actrow.stuck { border-radius: 0; box-shadow: -50vw 0 0 var(--olive), -25vw 0 0 var(--olive), 25vw 0 0 var(--olive), 50vw 0 0 var(--olive); }
-  .toolbar.running { top: var(--act-h, 0px); margin-bottom: 6px; padding: 0; background: none; box-shadow: none; transition: none; } .toolbar.running #activebar { display: none; }
-  .toolbar.running .tbar { display: flex; align-items: center; gap: 14px; padding: 8px 10px 8px 16px; border-radius: 8px; background: var(--for-sale); }
-  #rhead { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; flex: none; margin: 0; font: 800 24px/1.2 var(--cond); text-transform: uppercase; letter-spacing: .04em; } #rhead small { font: 500 15px var(--body); text-transform: none; letter-spacing: 0; white-space: nowrap; }
-  .toolbar.running .search { flex: 0 1 250px; min-width: 0; } .toolbar.running #q { height: 44px; border: 0; color: var(--ink); } .tsort { flex: none; margin-left: auto; } .tsort .seglabel { color: inherit; } .tsort .sortbtn { min-height: 36px; border-color: transparent; }
-  @media (max-width: 600px) {
-    .toolbar.running { top: calc(var(--act-h, 0px) - var(--tbar-off, 0px)); } .toolbar.running .tbar { flex-wrap: wrap; gap: 8px 10px; padding: 8px 10px; } #rhead { flex: 1; min-width: 0; padding-left: 4px; } .toolbar.running .search { order: 1; flex: 1 0 100%; }
-    .tsort .seglabel { display: none; } .tsort .sortbtn { min-height: 44px; } .actrow { padding: 8px 12px; } .actrow.naming .ewhat { display: none; }
-  }
+  #rcols.running .summary { flex-wrap: nowrap; min-height: 44px; margin: 0 0 6px; padding: 4px 6px 4px 16px; border-radius: 8px; background: var(--for-sale); color: #fff; } #rcols.running .summary .left { flex: 1; gap: 0 8px; }
+  #rcols.running .summary .seglabel { color: inherit; } #rcols.running .summary .sortbtn { min-height: 36px; border-color: transparent; } #rcols.running .summary :focus-visible { outline-color: var(--mustard); }
+  @media (max-width: 600px) { #rcols.running .summary .right { display: flex !important; } #rcols.running .summary .seglabel { display: none; } #rcols.running .summary .sortbtn { min-height: 44px; } }
   .rprice { width: 88px; height: 44px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font-size: 16px; }
   .rsync:not([hidden]) { border-radius: 8px 8px 0 0; overflow: hidden; } .rsync:not([hidden]) + .rsold { border-radius: 0 0 8px 8px; }
-  .racts { flex: none; } .bchip { white-space: nowrap; } .actrow .ewhat { flex: 1 1 auto; } .actrow .ewhat small { line-height: 1.25; }
+  .racts { flex: none; } .bchip { white-space: nowrap; } .toolbar.running .ewhat { flex: 1 1 auto; } .toolbar.running .ewhat small { line-height: 1.25; }
   .rfor { display: inline-flex; align-items: center; gap: 8px; flex: none; }
   .rfee { display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 44px; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; } .redit .rfee { margin: 0; color: var(--ink); display: flex; } .redit .rfee input { width: 22px; min-height: 0; height: 22px; padding: 0; }
   /* The name of what's being sold in full, on two lines if it needs them. */
-  .actrow .ewhat b { white-space: normal; line-height: 1.2; }
-  @media (max-width: 600px) { .actrow .rpl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #rcols.running .ttop .tp { display: flex; } }
+  .toolbar.running .ewhat b { white-space: normal; line-height: 1.2; }
+  @media (max-width: 600px) { .toolbar.running .rpl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #rcols.running .ttop .tp { display: flex; } }
   .rphone { display: none; } @media (max-width: 600px) { .rphone { display: inline; } .rtable .c-even { display: none; } }
   .rpl { font-size: 13px; color: #D8D3BC; white-space: nowrap; }
   .racts { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   
-  /* The money, beside the break's summary, and the sold list, beside the spots and level with the For sale bar. On a narrow screen
+  /* The money, beside the break's summary, and the sold list, beside the spots and level with the heading over them. On a narrow screen
      the money is under the summary and the list is last. */
   .rmoney, .rsold { background: var(--surface); } .rmoney { padding: 16px 16px 12px; border-radius: 8px; } .rsold { border-radius: 8px; overflow: hidden; }
   .rbig { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; } .rbig span { font-size: 17px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; } .rbig b { font: 800 46px/1 var(--cond); font-variant-numeric: tabular-nums; }
@@ -633,26 +629,24 @@
   .rlab { position: absolute; top: 0; transform: translateX(-100%); padding-right: 6px; font-size: 13px; line-height: 17px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; } .rlab.start { transform: none; padding: 0 0 0 6px; } .rlab.goal { top: 41px; color: var(--accent); }
   .rmore { width: 100%; display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 16px; border: 0; border-top: 1px solid #EFEDE8; background: none; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; } .rmore .chev { transform: rotate(90deg); } .rmore[aria-expanded="true"] .chev { transform: rotate(-90deg); }
   .rsold h2.wait { background: var(--pitch); }
-  .rsold h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 9px 16px; background: var(--sold); color: #fff; font: 800 22px var(--cond); text-transform: uppercase; letter-spacing: .04em; } .rsold h2 small { font: 500 14px var(--body); text-transform: none; letter-spacing: 0; white-space: nowrap; } .rsold h2 b { margin-left: auto; font: inherit; letter-spacing: 0; }
+  .rsold h2 { min-height: 44px; box-sizing: border-box; display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 9px 16px; background: var(--sold); color: #fff; } :is(.rsold h2, #rhead) { margin: 0; font: 800 22px var(--cond); text-transform: uppercase; letter-spacing: .04em; } .rsold h2 small, #rcols.running #count { font: 500 14px var(--body); text-transform: none; letter-spacing: 0; white-space: nowrap; } .rsold h2 b { margin-left: auto; font: inherit; letter-spacing: 0; }
   .rsold h3 { margin: 0; padding: 14px 16px 4px; font-size: 13px; font-weight: 700; color: var(--muted); } .rsold ul { margin: 0; padding: 0; list-style: none; } .rsold li + li { border-top: 1px solid #EFEDE8; }
   .rgone li { padding: 8px 16px 8px 32px; font-size: 15px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
   .rrow { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 16px; border: 0; background: none; text-align: left; font-size: 15px; color: var(--ink); cursor: pointer; } .rrow:hover { background: #FAF9F6; } .rrow > i { flex: none; width: 6px; height: 26px; border-radius: 3px; } .rrow > span { flex: 1; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; } .rrow span b { font-weight: 600; } .rrow small { display: block; font-size: 13px; color: var(--muted); } .rrow small.rnotet { color: var(--ink); } .rv { font-variant-numeric: tabular-nums; }
   /* Spots sold together: their colors run down the side, and their parts of the price are listed when it's open. */
   .rrow.many > i { align-self: stretch; height: auto; margin: 3px 0; } .rrow.many span b { display: block; } .rrow.many .rv { flex: none; }
   .rparts { width: 100%; margin: 0 0 8px; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; } .rparts :is(th, td) { padding: 5px 0 5px 8px; border-bottom: 1px solid #E3DFD7; font-weight: 400; text-align: right; white-space: nowrap; } .rparts th { padding-left: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; } .rparts td:last-child { font-weight: 600; }
-  .rsold li.on, .rticks input { scroll-margin-top: calc(var(--act-h, 0px) + 8px); } .rsold li.on { background: #FAF9F6; } .redit { padding: 2px 16px 14px 32px; } .redit label { display: block; margin: 6px 0 3px; font-size: 13px; color: var(--muted); } .redit :is(input, textarea) { width: 100%; box-sizing: border-box; min-height: 40px; padding: 8px 10px; border: 1px solid #8A857A; border-radius: 6px; background: #fff; color: var(--ink); font: 400 16px/1.35 var(--body); resize: vertical; } .redit > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 4px; margin-top: 10px; } .redit > .rticks { justify-content: flex-start; gap: 0 24px; margin-top: 4px; }
+  .rsold li.on, .rticks input { scroll-margin-top: var(--stick-h, 0px); } .rsold li.on { background: #FAF9F6; } .redit { padding: 2px 16px 14px 32px; } .redit label { display: block; margin: 6px 0 3px; font-size: 13px; color: var(--muted); } .redit :is(input, textarea) { width: 100%; box-sizing: border-box; min-height: 40px; padding: 8px 10px; border: 1px solid #8A857A; border-radius: 6px; background: #fff; color: var(--ink); font: 400 16px/1.35 var(--body); resize: vertical; } .redit > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 4px; margin-top: 10px; } .redit > .rticks { justify-content: flex-start; gap: 0 24px; margin-top: 4px; }
   @media (max-width: 360px), (min-width: 900px) and (max-width: 1060px) { .redit > div .bbtn { padding: 0 8px; } }
   @media (min-width: 900px) {
     #rcols.running :is(.rtop:has(> #rmoney:not([hidden])), .rlow) { display: grid; grid-template-columns: minmax(0, 1fr) clamp(270px, 29%, 316px); column-gap: 16px; } #rcols.running .rlow { align-items: start; }
     #rcols.running #breakbar { display: grid; } #rcols.running .rmoney { margin-bottom: 12px; }
     #rcols.running .tgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .rmoney, .rside { border-radius: 8px; box-shadow: 0 1px 0 #D6D2C9, 0 4px 12px rgba(0,0,0,.05); }
-    .toolbar.running.docked { border-radius: 0 0 8px 8px; box-shadow: 0 8px 12px -10px rgba(20, 33, 46, .35); } .toolbar.running.docked .tbar { border-radius: 0 0 8px 8px; }
   }
   @media (max-width: 899px) {
-    .toolbar.running.docked .tbar { border-radius: 0; box-shadow: -50vw 0 0 var(--for-sale), -25vw 0 0 var(--for-sale), 25vw 0 0 var(--for-sale), 50vw 0 0 var(--for-sale); }
     #rcols.running { display: flex; flex-direction: column; } #rcols.running :is(.rtop, .rlow, .rside) { display: contents; }
-    #rcols.running .rmoney { margin-bottom: 10px; } #rcols.running .rsync { order: 1; } #rcols.running .actrow { order: 2; flex: none; } #rcols.running .rmain { order: 3; min-width: 0; } #rcols.running .rsold { order: 4; margin-top: 18px; border-radius: 8px; }
+    #rcols.running .rmoney { margin-bottom: 10px; } #rcols.running .rsync { order: 1; } #rcols.running .toolbar { order: 2; } #rcols.running .rmain { order: 3; min-width: 0; } #rcols.running .rsold { order: 4; margin-top: 18px; border-radius: 8px; }
     .redit .bbtn, .rmore { min-height: 44px; }
   }
   div.rnotet { padding: 9px 14px; border-top: 1px solid #EFEDE8; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; } span.rnotet { display: block; font-weight: 400; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
@@ -671,12 +665,12 @@
   .rspots .rleft tr:first-child th { padding-top: 18px; font-weight: 700; color: var(--muted); } .rout { margin-top: 32px; break-inside: avoid; } .rdoc .rout h3 { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); } .rout h3 small { font: 500 14px Barlow, system-ui, sans-serif; text-transform: none; letter-spacing: 0; color: var(--muted); } .rout ul { margin: 0; padding: 0; list-style: none; } .rout li { padding: 7px 0; border-bottom: 1px solid #EFEDE8; }
   @media (max-width: 600px) { .rdoc .rspots { font-size: 12px; } .rdoc { padding: 24px 14px; } .rdoc .rspots :is(td, th) { padding-left: 5px; } .rdoc .rspots tr > :first-child { padding-left: 0; overflow-wrap: anywhere; } }
   @media (max-width: 360px) { .rdoc .rspots { font-size: 10.5px; } .rdoc .rspots thead th { font-size: 10px; } .rdoc .rspots :is(td, th) { padding-left: 3px; } .rsheet { font-size: 14px; } .rdoc { padding: 24px 14px; } .rsheet th { overflow-wrap: anywhere; } }
-  @media (max-width: 600px) { .actrow { flex-wrap: wrap; } .actrow > * { order: 2; } .actrow > .ewhat { order: 0; } .actrow > :is(.eclr, #rsellno) { order: 1; } .actrow .ewhat { flex: 1 0 calc(100% - 92px); } .racts { margin-left: 0; width: 100%; } .racts .bbtn, .racts .link { min-height: 44px; } .rdoc { padding: 24px 18px; } }
-  @media (min-width: 601px) and (max-width: 1000px) { .actrow .ewhat { flex-basis: 120px; } }
-  @media (max-width: 1000px) { .actrow.naming .ewhat { flex: 1 1 90px; } .actrow #rname { flex: 2 1 160px; } }
+  @media (max-width: 600px) { .toolbar.running .esel { flex-wrap: wrap; } .toolbar.running .esel > * { order: 2; } .toolbar.running .esel > .ewhat { order: 0; } .toolbar.running .esel > :is(.eclr, #rsellno) { order: 1; } .toolbar.running .ewhat { flex: 1 0 calc(100% - 92px); } .racts { margin-left: 0; width: 100%; } .racts .bbtn, .racts .link { min-height: 44px; } .rdoc { padding: 24px 18px; } }
+  @media (min-width: 601px) and (max-width: 899px) { .toolbar.running .ewhat { flex-basis: 120px; } }
+  @media (max-width: 899px) { .toolbar.running.naming .ewhat { flex: 1 1 90px; } .toolbar.running #rname { flex: 2 1 160px; } }
   /* With Return too, what's selected is on a line of its own over the actions, as on a phone. */
-  @media (min-width: 601px) and (max-width: 760px) { .actrow:has(#rjoin) { flex-wrap: wrap; } .esel:has(#rjoin) > * { order: 2; } .esel:has(#rjoin) > .ewhat { order: 0; flex: 1 0 calc(100% - 92px); } .esel:has(#rjoin) > .eclr { order: 1; } }
-  @media print { .band, .breakbar, .actrow, .rmoney, .toolbar, .summary, .prodrow, .rside, .foot, .fab, .toast { display: none !important; } body { background: #fff; } .wrap { max-width: none; padding: 0; margin: 0; } .rdoc { max-width: none; padding: 0; } }`;
+  @media (min-width: 601px) and (max-width: 760px) { .toolbar.running .esel:has(#rjoin) { flex-wrap: wrap; } .esel:has(#rjoin) > * { order: 2; } .esel:has(#rjoin) > .ewhat { order: 0; flex: 1 0 calc(100% - 92px); } .esel:has(#rjoin) > .eclr { order: 1; } }
+  @media print { .band, .breakbar, .rmoney, .toolbar, .summary, .prodrow, .rside, .foot, .fab, .toast { display: none !important; } body { background: #fff; } .wrap { max-width: none; padding: 0; margin: 0; } .rdoc { max-width: none; padding: 0; } }`;
   function mount(h) {
     host = h;
     if (!document.getElementById('run-styles')) { const s = document.createElement('style'); s.id = 'run-styles'; s.textContent = STYLES; document.head.appendChild(s); }

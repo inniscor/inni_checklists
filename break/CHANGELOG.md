@@ -4,12 +4,12 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
-- **A For sale bar stands over the spots for sale** (#236), while a break sells: how many, Search and Sort by, which phones have too.
-  - Search filters the spots for sale, and the bar says how many it found ("2 of 6 spots"). Pending, Sold and the removed spots stay whole.
-  - The actions for what's selected have a row of their own over the bar (#257), across the page, while something is selected. The spots stay where they are on the screen as it opens and closes. With a keyboard, Enter on a selected spot goes to its actions.
-  - Both stay in view while the page scrolls. A phone keeps the actions and Search.
-  - The Sold column starts level with the bar, under the money. With the Whatnot extension, its panel is there, over the Sold list.
-- **Sell asks for the price** (#237). With spots selected, the row has Sell, Bundle, Return and Remove. Sell shows Sold for, with the asking price, and Fees. Sell again, or Enter, makes the sale. Cancel, or Escape, goes back to the actions with the same spots selected.
+- **The spots for sale have a heading** (#236), while a break sells: For sale, how many, and Sort by, which phones have too. It's level with Pending and Sold.
+  - **One bar across the page** has Search and the actions for what's selected. It stays in view while the page scrolls. The spots stay where they are on the screen as they're selected.
+  - Search filters the spots for sale, and the heading says how many it found ("2 of 6 spots"). Pending, Sold and the removed spots stay whole.
+  - With a keyboard, Enter on a selected spot goes to its actions.
+  - The money is beside the break's summary, over the bar. With the Whatnot extension, its panel is over the Sold list.
+- **Sell asks for the price** (#237). With spots selected, the bar has Sell, Bundle, Return and Remove. Sell shows Sold for, with the asking price, and Fees. Sell again, or Enter, makes the sale. Cancel, or Escape, goes back to the actions with the same spots selected.
 - **Shorter wording.** The editor has Products, Miscellaneous and Profit, with Save and Delete. A break that's set up has Duplicate, Edit and Start, and one that's selling has Finish. A spot has a Price until the break starts. Every question can be answered with Cancel.
 - **Bundle, Split and Return.** Bundle puts two or more spots or players in one spot, and Split gives a player a spot of her own, while editing (#249) and while selling. A bundle made while selling (#238) is named like one made in the editor. Its target and break even are those of its spots together, and it asks 20% over the target. Sell sells it, and Return takes it apart while it's for sale. Players selected in opened spots can be bundled too, and go back to their spots with Return. A sale that was already entered as a bundle stays one entry, and so does a Whatnot order for several spots. Bundle under… puts low-priced players in their teams' Others. Return sends a player, a removed spot or a sale back. Clear selection is a button with its name.
 - **The finished record's profit is Sales less Costs and Fees** (#242). What the unsold spots cost is under it, on its own, with how many there are. The list of spots has a total for the sold ones and one for the unsold, whose Profit is $—. Breaks that are already finished show it this way too.
