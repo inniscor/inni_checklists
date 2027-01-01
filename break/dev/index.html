@@ -663,10 +663,10 @@
   // Cards (or rows) and the players in an opened spot are selectable, and the controls bar offers what fits the
   // selection. The bar is the sticky toolbar: Search, and what's selected with its actions. Leaving and
   // saving the break are in a bar of their own above it (renderHead). Both stay put while the break's details scroll away.
-  //   Bundle            puts every player selected (a whole team, spots, or one player) in one named spot
+  //   Bundle            (two or more spots or players selected) puts every player selected in one named spot
   //   Add to…           moves the players selected to a custom spot chosen from a list; with one custom spot selected too,
   //                     the button is "Add to" its name, and they go there (#210)
-  //   Split             (team breaks) gives every player selected a spot of her own, named after her
+  //   Split             (team breaks) gives every player selected a spot of her own, named after her; one player's can be given another name
   //   Return            sends players back to their default spots
   //   Rename, Delete    a custom spot; deleting it sends all its players back
   //   Bundle under…     (player breaks, with nothing selected) puts the players under an amount in their teams' Others
@@ -913,6 +913,10 @@
     const wait = viewState() !== 'ok';
     // A spot being named stays while a set arrives, without its cost.
     if (wait && S.naming && $('#ename')) { const c = $('#esel .ewhat small'); if (c) c.textContent = ''; S.barHtml = null; return; }
+    // Bundle is for two or more spots or players, and a team break's one player has Split in its place. With one custom spot
+    // among them, they're added to it. A spot being named goes back to the actions when a change to the boxes leaves too few.
+    const to = n ? addTargets() : [], here = to.length && [...spots].some(customOf), many = !here && (n > 1 || Breaks.type() === 'team' && players.size === 1);
+    if (!wait && S.naming === 'new' && !many) S.naming = null;
     let h;
     if (wait) h = '<span class="ewhat"></span>';
     else if (!n) {
@@ -933,11 +937,10 @@
       else if (S.eask === 'spot') h = `<span class="ewhat"><b>Delete ${esc(one)}?</b></span><button data-ekeep>Cancel</button><button class="ego" id="edelyes">Delete</button>`;
       else if (custom) h += '<button class="ego" id="erename">Rename</button><button id="edel">Delete</button>' + take;
       else {
-        const inCustom = !spots.size && [...players].every(customWith), to = addTargets(), here = to.length && [...spots].some(customOf);
-        const many = !here && (who > 1 || Breaks.type() === 'team');
+        const inCustom = !spots.size && [...players].every(customWith);
         if (here) h += `<button class="ego eaddto" data-addto="${esc(to[0].id)}" title="Add to ${esc(to[0].name)}">Add to ${esc(to[0].name)}</button>`;
         if (inCustom) h += '<button class="ego" id="eremove">Return</button>';
-        if (many) h += `<button${inCustom ? '' : ' class="ego"'} id="eadd">${!spots.size && who === 1 ? 'Split' : 'Bundle'}</button>`;
+        if (many) h += `<button${inCustom ? '' : ' class="ego"'} id="eadd">${n === 1 ? 'Split' : 'Bundle'}</button>`;
         if (to.length && !here) h += `<span class="eaddw"><button${many || inCustom ? '' : ' class="ego"'} id="emore" aria-label="Add to…" aria-expanded="${S.adding}" aria-controls="eaddlist">Add to…${CARET}</button>${S.adding ? `<ul class="enamelist eaddlist" id="eaddlist" aria-label="Add to">${to.map((c) => `<li><button data-addto="${esc(c.id)}">${GroupView.dot(colorOf(c.name))(12)}<b>${esc(c.name)}</b><small>${c.players.length} player${c.players.length === 1 ? '' : 's'}</small></button></li>`).join('')}</ul>` : ''}</span>`;
         if (Breaks.type() === 'team' && !spots.size && players.size > 1) h += '<button id="eeach">Split</button>';
         h += take;
