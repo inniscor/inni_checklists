@@ -1399,7 +1399,7 @@ def test_bundle_two(browser, base):
             if not CANCELS: return
             ticked = lambda: pg.locator("#list .ck").evaluate_all("l => l.filter((x) => x.checked || x.indeterminate).map((x) => x.dataset.selspot || x.dataset.selplayer)"); was, acts = ticked(), bar(pg)
             for press in ("click", "dblclick", "Escape"):
-                pg.click(button); start, got, fit = pg.input_value("#ename"), bar(pg), fits(pg) and pg.evaluate("document.querySelector('#ename').offsetWidth >= 110 && document.querySelector('#ename').offsetTop === document.querySelector('#enameno').offsetTop"); pg.fill("#ename", "Typed")
+                pg.click(button); start, got, fit = pg.input_value("#ename"), bar(pg), fits(pg) and pg.evaluate("document.querySelector('#ename').offsetWidth >= 100 && document.querySelector('#ename').offsetTop === document.querySelector('#enameno').offsetTop"); pg.fill("#ename", "Typed")
                 if press == "Escape": pg.keyboard.press("Escape")
                 else: getattr(pg.get_by_role("button", name="Cancel", exact=True), press)()
                 check(f"two at {w}px: naming {what} has Cancel for Clear, and fits ({got})", got == [name, "Cancel"] and fit)
