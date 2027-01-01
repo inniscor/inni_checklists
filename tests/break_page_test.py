@@ -55,7 +55,7 @@ MONEY = lambda x: x if PLAIN else f"{x} collected"
 ASKS = "ui.selling" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the price is asked for once Sell is pressed
 LISTS_OUT = "outOf" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: spots removed in edit mode are listed while the break sells
 APART = "rapart" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the record has what the unsold spots cost under the profit, not in it
-PAIRS = "many = !here && (n > 1" in (wt.ROOT / FOLDER / "index.html").read_text()  # after v10: the editor's Bundle is for two or more spots or players
+PAIRS = "many = !here && n > 1" in (wt.ROOT / FOLDER / "index.html").read_text()  # after v10: the editor's Bundle is for two or more spots or players, and one player's Split doesn't ask for a name
 BAR = "--for-sale" in (wt.ROOT / FOLDER / "lib/runs.js").read_text()  # after v10: the spots for sale have a heading, and Search is only for them, in one bar with the actions
 SELL = "#rsellyes" if ASKS else "#rsell"  # what makes the sale
 SHEET = (wt.ROOT / FOLDER / "lib/sheet.js").exists()  # after v10: a break being set up is a price sheet, with its costs in a panel
@@ -1194,7 +1194,7 @@ def test_edit_split(browser, base):
     who(GO, RL, JS); who(KC, TC); bundle("Stars"); who("Stars", RL); pg.click("#eremove"); check("edit split: in a team break, Return sends her to her team", spots() == {"Stars": [JS, TC]} or sorted(spots()["Stars"]) == sorted([JS, TC]))
     at = order().index("Stars"); who("Stars", JS); pg.click("#eremove"); check(f"edit split: the one left has a spot of her own, in its place ({order()}, {spots()})", spots() == {TC: [TC]} and order().index(TC) == at and total() == 900)
     sel(TC); pg.click("#edel"); pg.click("#edelyes"); check("edit split: and deleting that sends her to her team", costs(pg) == start)
-    sel(WS, AC); bundle("Mix"); who("Mix", GT); pg.click("#eadd"); pg.click("#ecreate"); check(f"edit split: one who's all of her team is its spot ({order()})", spots() == {GT: [GT]} and WS in order() and total() == 900); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); names = [x[0] for x in pg.evaluate("Runs.forSale()")]; check(f"edit split: and the sale has those names ({names})", {GT, WS, GO, KC} <= set(names) and "Mix" not in names); pg.context.close()
+    sel(WS, AC); bundle("Mix"); who("Mix", GT); pg.click("#eeach"); check(f"edit split: one who's all of her team is its spot ({order()})", spots() == {GT: [GT]} and WS in order() and total() == 900); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rfinish"); names = [x[0] for x in pg.evaluate("Runs.forSale()")]; check(f"edit split: and the sale has those names ({names})", {GT, WS, GO, KC} <= set(names) and "Mix" not in names); pg.context.close()
 
 
 # Random steps through the page's own buttons, then every sale and bundle returned. After each, what has to hold.
@@ -1557,7 +1557,7 @@ def test_spot_for_each(browser, base):
     for w in (1280, 320):
         pg = open_page(browser, base, data, w=w); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); before = costs(pg)
         big = pg.evaluate("() => [...document.querySelectorAll('#list :is(.tcard, .srow)')].map((c) => c.dataset.group)")[:2]
-        one = pick_players(pg, [(big[0], 1)]); check(f"each at {w}px: one player selected isn't offered it", pg.locator("#eeach").count() == 0)
+        one = pick_players(pg, [(big[0], 1)]); check(f"each at {w}px: one player selected is offered it after v10", pg.locator("#eeach").count() == (1 if PAIRS else 0))
         pg.click("#eclear"); names = pick_players(pg, [(big[0], 1), (big[1], 1)])
         fits = pg.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#esel *')].every((e) => e.getBoundingClientRect().right <= innerWidth)")
         check(f"each at {w}px: with two selected it's beside Custom spot, and fits", pg.is_visible("#eeach") and pg.is_visible("#eadd") and fits and (w < 600 or pg.locator("#esel").bounding_box()["height"] < 60))
@@ -1644,7 +1644,9 @@ def test_spot_names(browser, base):
     pg.click('[data-btype="team"]'); labels = pg.evaluate("() => [...document.querySelectorAll('#list :is(.tcard h2, .srow .pn)')].map((h) => h.textContent.trim())")
     check(f"names: as a team break, each name is there once ({labels})", len(labels) == len(set(labels))); pg.context.close()
     # In a team break the rest of a team has that name while it's shown.
-    pg = start("team"); teams = order(pg); pick_players(pg, [(teams[0], 1)]); pg.click("#eadd"); pg.fill("#ename", "Mine"); pg.click("#ecreate")
+    pg = start("team"); teams = order(pg); pick_players(pg, [(teams[0], 1)])
+    if PAIRS: pg.click("#eeach")
+    else: pg.click("#eadd"); pg.fill("#ename", "Mine"); pg.click("#ecreate")
     said = named(pg, teams[0] + " - Others", teams[1], teams[2]); check(f"names: the rest of a team keeps its name ({said})", said == f"“{teams[0]} - Others” is already in use"); pg.context.close()
     # In use, and removed.
     pg = start(); n = order(pg); named(pg, "Stars", n[0], n[1]); said = named(pg, "stars", n[2], n[3]); check(f"names: one in the list is refused ({said})", said == "“stars” is already in use")
@@ -1655,6 +1657,29 @@ def test_spot_names(browser, base):
     check("names: a hidden spot's name can be used", "Stars" not in m and named(pg, "Stars", m[0], m[1]) is True)
     check("names: the hidden one keeps its players, with a number", spots(pg) == {"Stars": sorted(m[:2]), "Stars (2)": sorted(n[:2])})
     add_box(pg, "Prizm Black Hobby", 6, 150); check("names: with its boxes back, both are in the list", {"Stars", "Stars (2)"} <= set(order(pg))); pg.context.close()
+
+
+def test_split_one(browser, base):
+    """In a team break, Split gives one player a spot under her own name in one step, as it does several. Rename changes it."""
+    if not PAIRS: return
+    data = stand_ins(); spots = lambda pg: {x["name"]: x["players"] for x in pg.evaluate("Breaks.spots()")}
+    order = lambda pg: pg.evaluate("() => [...document.querySelectorAll('#list .ck[data-selspot]')].map((c) => c.dataset.selspot)")
+    for w, press in ((1280, "click"), (1280, "dblclick"), (1280, "Enter"), (320, "click")):
+        pg = open_page(browser, base, data, w=w); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); team = order(pg)[0]; say = lambda x: f"split one at {w}px, {press}: {x}"
+        [her] = pick_players(pg, [(team, 1)])
+        if press == "Enter": pg.focus("#eeach"); pg.keyboard.press("Enter")
+        else: getattr(pg.locator("#eeach"), press)()
+        check(say(f"she has a spot with her name, and no name is asked for ({spots(pg)})"), spots(pg) == {her: [her]} and pg.locator("#ename").count() == 0)
+        check(say("it's after the team she left, and the total is the same"), order(pg).index(her) == order(pg).index(team) + 1 and sum(costs(pg).values()) == 900)
+        check(say(f"the message names her ({pg.text_content('#toast')})"), pg.text_content("#toast") == f"{her} · 1 player")
+        check(say("it has the focus, with nothing selected"), (press == "dblclick" or pg.evaluate("document.activeElement.dataset.selspot") == her) and pg.locator("#list .ck:checked").count() == 0)
+        pg.click(f'#list [data-selspot="{her}"]'); pg.click("#erename"); pg.fill("#ename", "Mine"); pg.click("#ecreate"); check(say("it can be renamed"), spots(pg) == {"Mine": [her]})
+        pick_players(pg, [("Mine", 1)]); pg.click("#eeach"); check(say(f"split again, she keeps it ({pg.text_content('#toast')})"), spots(pg) == {"Mine": [her]} and pg.text_content("#toast") == "Mine · 1 player"); pg.context.close()
+    # Out of a bundle that has her name.
+    pg = open_page(browser, base, data); pg.click("#bnew"); add_box(pg, "Prizm Black Hobby", 6, 150); t = order(pg)
+    a, b, c = pick_players(pg, [(t[0], 1), (t[1], 1), (t[2], 1)]); pg.click("#eadd"); pg.fill("#ename", a); pg.click("#ecreate")
+    pg.locator(f'#list [data-toggle="{a}"]').first.click(); pg.locator(f'#list [data-selplayer="{a}"]').check(); pg.click("#eeach"); got = spots(pg)
+    check(f"split one: out of a bundle with her name, the name is hers ({got})", got.get(a) == [a] and sorted(map(sorted, got.values())) == sorted([[a], sorted([b, c])]) and sum(costs(pg).values()) == 900); pg.context.close()
 
 
 def test_bundle_two(browser, base):
@@ -1686,7 +1711,7 @@ def test_bundle_two(browser, base):
         pg.focus(f'#list [data-selspot="{t[0]}"]'); pg.keyboard.press("Space"); has("one team's spot has nothing to bundle with", ["Remove"], []); check(f"two at {w}px: the focus stays on it", focus(pg) == t[0])
         pg.focus("#etake"); pg.keyboard.press("Tab"); check(f"two at {w}px: Tab goes from Remove to Clear", focus(pg) == "eclear")
         sel(t[1]); has("two spots", ["Bundle", "Remove"], ["Bundle"]); cancels("two spots", "#eadd", "Create"); sel(t[1]); has("back to one", ["Remove"], []); pg.click("#eclear")
-        pick_players(pg, [(t[0], 1)]); has("one player has Split", ["Split"], ["Split"]); cancels("a player's split", "#eadd", "Create"); pg.click("#eadd"); check(f"two at {w}px: and can be given a name", pg.is_visible("#ename")); pg.keyboard.press("Escape"); check(f"two at {w}px: Escape goes back to Split", focus(pg) == "eadd"); pg.click("#eclear")
+        pick_players(pg, [(t[0], 1)]); has("one player has Split", ["Split"], ["Split"]); pg.click("#eclear")
         pick_players(pg, [(t[0], 2)]); has("two players of one spot", ["Bundle", "Split"], ["Bundle"]); pg.click("#eclear")
         every = pick_players(pg, [(t[0], 99)]); check(f"two at {w}px: the spot has several players ({len(every)})", len(every) > 1); has("all of a spot's players, one by one", ["Bundle", "Split"], ["Bundle"]); pg.click("#eclear")
         sel(t[1]); pick_players(pg, [(t[0], 1)]); has("a spot and a player of another", ["Bundle"], ["Bundle"]); pg.click("#eclear")
@@ -1976,7 +2001,7 @@ def test_wording(browser, base):
     line = lambda label, n, basis: {"label": label, "n": n, "basis": basis}
     got = note(line("Autos", 1, "Stated"), line("Inserts", 3, "Estimate"), line("Parallels", 6, "Odds"), line("Case hits", 0.1, "Implied")); check(f"box: only what's guaranteed ({got})", got == "1 auto")
     check("box: nothing guaranteed, nothing shown", note(line("Inserts", 3, "Estimate")) == "")
-    new_break(pg, "Friday", ("Prizm Black Hobby", 6, 150)); pg.click("#bedit"); label = lambda: pg.text_content("#eadd").strip()
+    new_break(pg, "Friday", ("Prizm Black Hobby", 6, 150)); pg.click("#bedit"); label = lambda: pg.text_content("#eadd, #eeach").strip()
     pg.locator("#list [data-selspot]").nth(0).check(); pg.locator("#list [data-selspot]").nth(1).check(); check("bundle: offered for spots", label() == "Bundle" and pg.text_content("#eclear") == "Clear selection")
     pg.click("#eclear"); check("clear selection: nothing's selected", pg.locator("#list .ck:checked").count() == 0)
     pg.locator("#list [data-toggle]").first.click(); pg.locator("#list [data-selplayer]").first.check(); check("split: offered for one player", label() == "Split"); pg.click("#eclear"); pg.click("#ecancel")
@@ -2314,7 +2339,7 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None)
-        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_listings, test_ignored, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_holds, test_split_and_return, test_edit_split, test_for_sale, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_sheet, test_edit_sheet, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
+        for fn in (test_mixed, test_edit_bars, test_icons, test_target, test_unsold_apart, test_take_out, test_put_back, test_copy_spots, test_whatnot, test_listings, test_ignored, test_index_sync, test_spot_count, test_sell, test_bundle, test_join, test_holds, test_split_and_return, test_edit_split, test_for_sale, test_pending, test_streamer, test_own_spot, test_costs, test_headings, test_row, test_moved_player, test_codes, test_lost_box, test_spot_for_each, test_add_to_spot, test_split_one, test_bundle_two, test_spot_names, test_low_costs, test_failure, test_other_costs_only, test_sheet, test_edit_sheet, test_wording, test_phone, test_navigation, test_run_before, test_loading, test_loading_back, test_two_tabs, test_side_by_side, test_navigation_fits, test_dev_and_live):
             if AS_DEV and fn not in (test_mixed, test_row): continue
             if NUMBER and int(NUMBER[1]) < SINCE.get(fn.__name__, 0): print(f"SKIP {fn.__name__}: new in v{SINCE[fn.__name__]}"); continue
             try: fn(browser, base)

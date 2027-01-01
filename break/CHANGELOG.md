@@ -27,6 +27,7 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
   - **Return** sends a player to the spot she started the sale in, and a bundle's spots back to where they were before it. A player whose team is in a bundle goes back to her team there. A bundle and a player who was split from it are sold, removed and returned separately.
   - A bundle put in another becomes part of it. Selecting a bundle and a player and pressing Bundle puts her in it, with the bundle's name suggested. Each spot's note goes with it.
   - A bundle made in the editor is one of the spots the sale starts with: players can be split from it, and go back to it with Return.
+  - In the editor of a team break, Split gives one player or several their own spots in one step, each under her own name. Rename gives a spot another.
   - In the editor, a player break says Split for taking a player out of a bundle, and a bundle left with one player ends in both kinds of break.
   - Breaks already being sold in which a player was split from a bundle keep their names, targets and sales. That bundle is then a spot like one made in the editor.
   - While a spot is being named, Cancel, or Escape, goes back to the actions with the same spots or players selected (#266). A sale that was already entered as a bundle stays one entry, and so does a Whatnot order for several spots. Bundle under… puts low-priced players in their teams' Others. Return also brings back a removed spot or a sale. Clear selection is a button with its name.
