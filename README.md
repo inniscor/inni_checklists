@@ -87,7 +87,7 @@ The site is published by the **Publish site** GitHub Actions workflow on every p
 
 A widget folder holds `index.html` and `lib/`, the components only the checklists use: `lib/breakdown.js` (the Rankings tab) and `lib/setdoc.js` (which set the document is, and the visitor's access to it). The header and the popups come from the [navigation](#navigation), and the rest from the [shared files](#shared-files).
 
-`break/` is the standalone Break page, a prototype served at `/break/`. A break can combine products from any set in `sets.json`. The page reads each set from its public Grist document (first the products of every set and the sets the open break uses, then the rest), saves breaks and runs in the browser, and uses the [shared files](#shared-files). It has its own dev folder and releases: see [Break](#break). The menu under a break's name goes to other breaks. **Active** lists the breaks being set up or sold, each with a bar of its sales, and **Sync** and **Sync all** for those with a Whatnot show (see [Whatnot extension](#whatnot-extension)). The icons by the name act on that break: Copy spots, Export and Delete. **Duplicate,** in its summary, starts a new break from it. **Pending,** a checkbox on a sold spot opened in the Sold list, marks a sale whose payment is still to come. **Copy spots** copies each spot's name, asking price and players as tab-separated rows, for the custom spot sheet of Whatnot's Breaks feature. **Streamer mode,** the icon at the right of the page's footer, is for a window that's on a stream: it shows asking and sold prices, and hides targets, totals, notes and unsold spots, in that window only (`lib/streamer.js`).
+`break/` is the standalone Break page, a prototype served at `/break/`. A break can combine products from any set in `sets.json`. The page reads each set from its public Grist document (first the products of every set and the sets the open break uses, then the rest), saves breaks and runs in the browser, and uses the [shared files](#shared-files). It has its own dev folder and releases: see [Break](#break). The menu under a break's name goes to other breaks. **Active** lists the breaks being set up or sold, each with a bar of its sales, and **Sync** and **Sync all** for those with a Whatnot show (see [Whatnot extension](#browser-extension)). The icons by the name act on that break: Copy spots, Export and Delete. **Duplicate,** in its summary, starts a new break from it. **Pending,** a checkbox on a sold spot opened in the Sold list, marks a sale whose payment is still to come. **Copy spots** copies each spot's name, asking price and players as tab-separated rows, for the custom spot sheet of Whatnot's Breaks feature. **Streamer mode,** the icon at the right of the page's footer, is for a window that's on a stream: it shows asking and sold prices, and hides targets, totals, notes and unsold spots, in that window only (`lib/streamer.js`).
 
 `checklists/` is the page listing every set by year, from `sets.json`. It's served at [`/checklists/`](https://inniscor.github.io/inni_checklists/checklists/), made from the version in `checklists/LATEST`. Its dev version, at [`/checklists/dev/`](https://inniscor.github.io/inni_checklists/checklists/dev/), also lists the Sandbox. Release it and roll it back the same way as [Break](#break); its changelog is `checklists/CHANGELOG.md` and its test is `python3 tests/checklists_page_test.py`.
 
@@ -165,19 +165,42 @@ Break is released apart from the widgets, in the same way:
 
 **To roll back,** change `break/LATEST` to the previous version. Going back to v3 or earlier takes another step: see [Older versions](#older-versions).
 
-### Whatnot extension
-`extension/` is a Chrome extension that brings the sales of a Whatnot show into a break being sold on the Break page. It runs on every page under `/break/`, dev and live.
+### Browser extension
+`extension/` is a Chrome extension with two parts: the checklists in the browser's sidebar, and for sellers, the sales of a Whatnot show in Break.
+
+**To install it,** open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick the `extension` folder. The extension's button in Chrome's toolbar opens the sidebar.
+
+**To change it,** edit `extension/`, raise `version` in `manifest.json`, and run `python3 tests/sidebar_test.py` and `python3 tests/extension_test.py`. Whoever has it installed replaces the folder and presses its reload button in `chrome://extensions`.
+
+#### Checklist sidebar
+The sidebar lists the sets in `sets.json` and opens one at a time, from its public Grist document. It opens with the set that was open last. What was read last is kept, so a set opens at once and without a connection.
+
+- **A checklist** has a search, filters by product, type and team, and a button for each watchlist, with how many of the cards it has. An opened card lists its parallels and leads to its players.
+- **A player** has her rank, her cards, her live 1/1s, and **Watch**, which puts her on watchlists.
+- **Watchlists** can be made, edited, switched on and off, and deleted.
+- **Settings** has **Sync with checklist pages,** Import and Export for watchlist codes, and the Whatnot token in a browser marked as the owner's, or one where Break has asked for it.
 
 | File | What it does |
 |---|---|
-| `background.js` | Holds the seller's token and asks Whatnot's Seller API for shows and orders. It only reads. The messages it answers are listed at its top |
-| `bridge.js` | Carries messages between the Break page and `background.js` |
-| `token.html`, `token.js` | Where the token is entered or removed |
+| `sidebar.html`, `sidebar.css`, `sidebar.js` | The sidebar |
+| `data.js` | Reads the sets and keeps what was read |
+| `lists.js` | What a watchlist holds, its icons and its code, and how two copies of someone's watchlists become one |
+| `sync.js` | Runs in every checklist's page, inside Grist too, and keeps its watchlists and the sidebar's the same |
+| `background.js` | Holds the sidebar's watchlists and joins them with a checklist's. The messages it answers are listed at its top |
+| `shared/` | Copies of some of the files in `shared/v6/`. An extension can't run scripts from a website. To use a newer version, copy all of them from it |
+
+**How watchlists sync.** Both copies are compared with what they held when they last agreed. What was added or changed in either is kept. A list deleted in one goes from the other, unless it was changed there since. The first time, and after the extension is installed again, nothing is deleted, and two lists with the same name become one.
+
+#### Whatnot sync
+This part brings the sales of a Whatnot show into a break being sold on the Break page. It runs on every page under `/break/`, dev and live.
+
+| File | What it does |
+|---|---|
+| `background.js` | Holds the seller's token and asks Whatnot's Seller API for shows and orders. It only reads |
+| `bridge.js` | Carries messages between the Break page and `background.js`, and says when the browser is marked as the owner's |
 | `break/dev/lib/whatnot.js` | Break's side: the show, which of its listings are the break's, the matching and the Orders list, which has those that match no spot. **Ignore,** on an opened order, moves it to Ignored, in the removed section under the Sold list, and **Return** brings it back. What came in is saved with the run, as `sync`. An open break is synced every 30 seconds, and those in the Active list when Sync is pressed |
 
-**To install it,** open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick the `extension` folder. Then reload Break. **To enter the token,** press the extension's button in Chrome's toolbar. The token is a personal access token from Whatnot's developer dashboard, with read access to orders and shows.
-
-**To change it,** edit `extension/`, raise `version` in `manifest.json`, and run `python3 tests/extension_test.py`. Whoever has it installed replaces the folder and presses its reload button in `chrome://extensions`. Never pass the token or a buyer's details to the page: scripts on the page can read what it gets.
+**To enter the token,** press **Add token** in Break, or open Settings in the sidebar. Chrome then asks whether the extension may reach `api.whatnot.com`. The token is a personal access token from Whatnot's developer dashboard, with read access to orders and shows. Never pass the token or a buyer's details to the page: scripts on the page can read what it gets.
 
 ### Navigation
 `nav/` is the header, its row of tabs, and the menus and sheets that open over a page. It has its own versions.

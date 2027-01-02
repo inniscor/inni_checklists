@@ -3,7 +3,7 @@
 
     python3 tests/extension_test.py
 """
-import functools, http.server, json, os, pathlib, ssl, subprocess, sys, tempfile, threading, time
+import functools, http.server, json, os, pathlib, shutil, ssl, subprocess, sys, tempfile, threading, time
 from urllib.parse import parse_qs, urlparse
 sys.argv = [sys.argv[0], "break/dev"]
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
@@ -49,7 +49,9 @@ def main():
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=api.whatnot.com", "-keyout", tmp / "k", "-out", tmp / "c"], check=True, capture_output=True)
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Whatnot); tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.load_cert_chain(tmp / "c", tmp / "k"); srv.socket = tls.wrap_socket(srv.socket, server_side=True)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    ext = ROOT / "extension"
+    # Chrome's question whether the extension may reach Whatnot can't be answered here, so this copy is allowed from the start.
+    ext = tmp / "extension"; shutil.copytree(ROOT / "extension", ext); m = json.loads((ext / "manifest.json").read_text())
+    m["host_permissions"] = m.pop("optional_host_permissions"); (ext / "manifest.json").write_text(json.dumps(m))
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(str(tmp / "profile"), headless=True, channel=None if os.environ.get("CHROME_PATH") else "chromium", executable_path=os.environ.get("CHROME_PATH"), ignore_https_errors=True, viewport={"width": 1100, "height": 900}, ignore_default_args=["--disable-extensions"],
             args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}", "--ignore-certificate-errors", "--no-proxy-server", f"--host-resolver-rules=MAP api.whatnot.com:443 127.0.0.1:{srv.server_port}"])
@@ -69,13 +71,13 @@ def main():
         pg = ctx.new_page(); pg.on("pageerror", lambda e: errors.append(str(e))); pg.goto(SITE + "break/dev/"); pg.click("#bnew"); bt.add_box(pg, "Prizm Black Hobby", 6, 150); pg.click("#esave"); pg.click("#bstart"); pg.wait_for_selector("#rsync:not([hidden])")
         check("page: with no token, it's asked for", pg.text_content("#wtoken") == "Add token" and not asked)
         with ctx.expect_page() as opened: pg.click("#wtoken")
-        tk = opened.value; tk.wait_for_selector("#token"); check("token: its page is the extension's", tk.url == home + "token.html")
-        enter = lambda t: [tk.fill("#token", t), tk.click("#save"), tk.wait_for_timeout(100), [tk.wait_for_timeout(50) for _ in range(100) if tk.is_disabled("#save")], tk.wait_for_timeout(100)]
-        enter("hello"); check("token: something else is refused, and isn't sent", tk.text_content("#said") == "Token refused" and not asked)
-        enter("wn_pat_tk_bad"); check("token: refused by Whatnot", tk.text_content("#said") == "Token refused")
-        enter("wn_pat_tk_half"); check("token: a missing permission is named", tk.text_content("#said") == "Missing permission: read:orders")
-        check("token: none of those is kept", worker.evaluate("chrome.storage.local.get()") == {})
-        enter("wn_pat_tk_good"); tk.wait_for_selector("#have:not([hidden])"); check("token: kept once it works, and not shown", tk.is_visible("#remove") and tk.input_value("#token") == ""); tk.close()
+        tk = opened.value; tk.wait_for_selector("#token"); check("token: it's entered in the extension's settings", tk.url == home + "sidebar.html#settings")
+        enter = lambda t: [tk.fill("#token", t), tk.click("#save"), tk.wait_for_timeout(100), [tk.wait_for_timeout(50) for _ in range(100) if tk.evaluate("!!document.querySelector('#save')?.disabled")], tk.wait_for_timeout(100)]
+        enter("hello"); check("token: something else is refused, and isn't sent", tk.text_content("main .bad") == "Token refused" and not asked)
+        enter("wn_pat_tk_bad"); check("token: refused by Whatnot", tk.text_content("main .bad") == "Token refused")
+        enter("wn_pat_tk_half"); check("token: a missing permission is named", tk.text_content("main .bad") == "Missing permission: read:orders")
+        check("token: none of those is kept", "token" not in worker.evaluate("chrome.storage.local.get()"))
+        enter("wn_pat_tk_good"); tk.wait_for_selector("#untoken"); check("token: kept once it works, and not shown", tk.locator("#token").count() == 0 and "wn_pat" not in tk.content()); tk.close()
 
         pg.bring_to_front(); pg.evaluate("window.dispatchEvent(new Event('focus'))"); pg.wait_for_selector("#wshow:not([disabled])")
         check("page: the shows, by when they are", pg.locator("#wshow optgroup").evaluate_all("(x) => x.map((g) => g.label)") == ["Live", "Ended"])

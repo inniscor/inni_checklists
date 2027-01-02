@@ -76,6 +76,9 @@ jobs:
       - name: Test the Whatnot extension
         if: steps.tested.outputs.skip != 'true'
         run: python tests/extension_test.py
+      - name: Test the extension's sidebar
+        if: steps.tested.outputs.skip != 'true'
+        run: python tests/sidebar_test.py
       - name: Test checklists/dev
         if: steps.tested.outputs.skip != 'true'
         run: python tests/checklists_page_test.py
