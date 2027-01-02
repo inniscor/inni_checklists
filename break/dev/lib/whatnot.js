@@ -155,9 +155,9 @@
     if (sold.length) tell(sold); else if (!bad) host.toast('Synced');
     poll();
   }
-  // Leaving the list for a break, its own syncing goes on at once.
+  // Leaving the list for a break, its own syncing goes on at once. For one that isn't sold yet, the shows to pick from are read.
   function listed(is) { const left = st.list && !is; st.list = is; if (left && host) next(); }
-  function next() { if (syncing()) poll(); else if (st.here && st.token && !st.shows && Runs.active()) loadShows(); }
+  function next() { if (syncing()) poll(); else if (st.here && st.token && !st.shows) loadShows(); }
 
   // ---------- on the page ----------
   const SAID = { token: () => 'Token refused', scope: (e) => `Missing permission: ${e.detail || 'read:orders, read:shows'}`, busy: () => 'Whatnot is busy', net: () => 'Whatnot unreachable', gone: () => 'Extension updated' };
@@ -227,8 +227,8 @@
     const r = on(Runs.get(id)); if (!r) return '';
     const waits = st.queue.includes(id), bad = st.wrong.get(id), t = times()[id], n = unmatched(r).length, able = st.token && !gone();
     const today = t && new Date(t).toDateString() === new Date().toDateString();
-    const small = [waits ? 'Syncing…' : t ? `Synced ${today ? clock(t) : when(t)}` : '', n ? `${n}\u00a0order${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
-    return (able ? syncBtn(`data-sync="${esc(id)}" aria-label="Sync ${esc(name)}"`, 'Sync', waits) : '') + (bad && able && !waits ? `<span class="wbad" role="status">${esc(says(bad))}</span>` : '') + (small ? `<small>${esc(small)}</small>` : '');
+    const small = [waits ? 'Syncing…' : t ? `Synced ${today ? clock(t) : when(t)}` : ''].filter(Boolean).join(' · '), orders = n ? `<b class="bodd">${n}\u00a0order${n === 1 ? '' : 's'}</b>` : '';
+    return (able ? syncBtn(`data-sync="${esc(id)}" aria-label="Sync ${esc(name)}"`, 'Sync', waits) : '') + (bad && able && !waits ? `<span class="wbad" role="status">${esc(says(bad))}</span>` : '') + (small || orders ? `<small>${[orders, esc(small)].filter(Boolean).join(' · ')}</small>` : '');
   }
   function listClick(e) {
     const is = (s) => e.target.closest(s), b = is('[data-sync], #blsync, #bltoken, #blreload'); if (!b) return false;

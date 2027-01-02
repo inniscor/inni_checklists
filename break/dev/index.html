@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Break · BRT</title>
+<title>Breaks · BRT</title>
 <!-- What a link to this page shows when it's shared. The picture needs its whole address. -->
 <meta name="description" content="What each spot in a trading card break should cost">
 <meta property="og:site_name" content="BRT">
-<meta property="og:title" content="Break · BRT">
+<meta property="og:title" content="Breaks · BRT">
 <meta property="og:description" content="What each spot in a trading card break should cost">
 <meta property="og:image" content="https://inniscor.github.io/inni_checklists/brand/share.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
@@ -219,7 +219,7 @@
   Nav.mount(document.querySelector('#band'), { tools: [{ id: 'lgbtn', label: 'Icons', text: '?', controls: 'legend' }],
     // The break's checklists are in the header while they fit, and in a run's summary bar otherwise.
     fitted: () => { if (D.mounted && !BreakNav.page()) renderBreakbar(); } });
-  Nav.header({ title: 'Break', badge: Channel.dev && 'Dev' });
+  Nav.header({ title: 'Breaks', badge: Channel.dev && 'Dev' });
   const { $, esc, toast } = Page, pct1 = Page.pct, { x: XI, caret: CARET } = Page.icons;
   // Dollars: cents under $100, whole dollars from there.
   const money = (x) => x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -322,10 +322,10 @@
     Streamer.mount({ changed: () => { Runs.closeSide(); if (BreakNav.page() || running()) renderBreakbar(); render(); } });
     Runs.mount({ doc: () => DOC, toast, mix: midColor, removed: Breaks.removed, changed: () => { renderBreakbar(); render(); } });
     BreakNav.mount({ doc: DOC, editing, render: () => { renderBreakbar(); render(); }, back: () => { if (GroupView.isOpen() && !Steps.back()) GroupView.show(null); }, reset: resetView, start: startEdit, remove: askDelete, spotCount, money: (n) => n == null ? '$—' : n ? money(n) : '$0',
-      docs: () => running() ? runDocs() : Breaks.docs(), failed: failedHtml,
+      docs: () => running() ? runDocs() : Breaks.docs(), failed: failedHtml, boxes: boxesBySet, boxesState: () => Sets.productsState(),
       forSale: () => Runs.active() ? Runs.forSale() : S.costs && total().price != null ? spotsToSell().map((s) => [s.name, Runs.ask(s.base), s.players.map(([n]) => n)]) : [] });
     bind(); Whatnot.mount({ toast, changed: () => { renderBreakbar(); render(); } });
-    renderBreakbar(); render();
+    $('#list').innerHTML = ''; renderBreakbar(); render();
     Steps.mount({ page: 'break', sig: 'break', view: () => ({ tab: BreakNav.page() || 'break', list: GroupView.at() }), show: (v) => { BreakNav.setPage(v.tab); GroupView.show(v.list); } });
     // Coming back by the browser's Back, the place on the page is found once there's a page of that length.
     try { const t = JSON.parse(sessionStorage.getItem('cl:trail')), y = t.list[t.pos].all.at(-1).y; if (y > 0 && viewState() === 'wait') S.backTo = y; } catch (e) {}
@@ -511,6 +511,12 @@
   // Break even is what the spots have to sell for to pay for the boxes, Miscellaneous and the fees. Target is the same with
   // the profit: what the spots split.
   const priced = () => D.products.filter((p) => String(p.Product ?? '').trim());
+  // Every set's boxes, in the site's order, for the index. A box goes by its name without the set's.
+  function boxesBySet() {
+    const by = new Map(); for (const p of priced()) { const s = Sets.setOf(p.id); if (s) by.set(s.doc, [...(by.get(s.doc) || []), { s, p }]); }
+    return Sets.years().flatMap((y) => y.sets).filter((x) => by.has(x.doc)).map((x) => ({ name: x.name, sub: x.sub, boxes: by.get(x.doc).map(({ s, p }) => {
+      const n = pname(p), short = n.toLowerCase().startsWith(s.name.toLowerCase() + ' ') ? n.slice(s.name.length + 1) : n; return { id: p.id, name: short, price: Number(p.Box_Price) || null }; }) }));
+  }
   const LOST = 'Unable to find product';
   // The break's total, once all of its sets are here.
   const total = () => { const t = Breaks.total(), off = viewState() !== 'ok'; return { ...t, price: off ? null : t.price, off: off || t.lost > 0 }; };
@@ -1012,15 +1018,14 @@
     BreakNav.render(); updateScroll();
   }
   function renderBreak() {
-    const none = !editing() && !running() && Breaks.id() == null;
-    $('#rcols').classList.toggle('none', none);
+    $('#rcols').classList.remove('none');
     $('#breakbar').hidden = false;
     const docs = viewDocs(), state = viewState(), wait = state !== 'ok';
     Sets.need(running() ? runDocs() : docs); S.drawn = viewSig();
     if (!wait && !(running() && !GroupView.isOpen()) && D.docs !== docs.join()) { join(docs); return; }
     if (!wait && spotSig() !== D.spotSig) applyTeams();
     // A run draws itself: its spots are locked, so nothing here is worked out from the set.
-    const run = running(), setup = !none && !run, bar = $('#toolbar'), under = $(setup && !editing() ? '#list' : '.rlow');
+    const run = running(), setup = !run, bar = $('#toolbar'), under = $(setup && !editing() ? '#list' : '.rlow');
     // Search is right over the sheet. While a break is edited or sells, its bar is across the page.
     if (bar.nextElementSibling !== under) under.before(bar);
     bar.classList.toggle('running', run); $('#rhead').hidden = !run; $('#rcols').classList.toggle('setup', setup); $('#rcols').classList.toggle('edit', editing());
@@ -1047,7 +1052,7 @@
     if (run) { renderEditbar(); Runs.render({ q: S.q, byName: sortBy() === 'name', open: S.open }); updateScroll(); Steps.sync(); return; }
     // With no box counted there's nothing to split. The editor has an empty sheet beside it.
     if (wait) { $('#count').textContent = ''; $('#list').innerHTML = stateHtml(); }
-    else if (none) $('#list').innerHTML = '<div class="empty"><p class="ebig">0 breaks</p></div>'; else if (counted().length || editing()) renderSheet(); else { $('#count').textContent = '0 boxes'; $('#list').innerHTML = ''; }
+    else if (counted().length || editing()) renderSheet(); else { $('#count').textContent = '0 boxes'; $('#list').innerHTML = ''; }
     renderEditbar();
     updateScroll(); comeBack(); Steps.sync();
   }

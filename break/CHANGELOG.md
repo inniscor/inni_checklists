@@ -4,6 +4,15 @@ All changes to the Break page, newest first. **Unreleased** describes what's in 
 
 ## Unreleased
 
+- **Break opens on an index of every break,** called Breaks (#234, #235). It takes the place of the Active and Finished lists, and of the page that said 0 breaks.
+  - **Selling:** each running break's sales, how far they are from break even or the target, its bar with both lines named, and how many spots are for sale, sold and pending. Orders that match no spot are in orange, beside Sync.
+  - **Set up:** each break that hasn't started, with its spots and target.
+  - **Finished:** each break's sales, fees and profit, as in its record, and a total of them all. The last five are listed, and All has the rest.
+  - **Start with a box:** every set's boxes, with their prices. Pressing one opens a new break with one of it.
+  - Reloading stays on the break that's open, and an edit that was left open still comes first. Closing or deleting a new break that was begun from the index goes back to it.
+  - In streamer mode it has the names of the breaks being sold and finished, and how many of their spots are sold.
+- **The menu under a break's name ends with Index,** in place of Active breaks and Finished breaks.
+
 ## v11 — 2027-01-01
 
 - **A break that's set up is a price sheet** (#248): a list of its spots, each with its Share, its Target and what it will be Asking once the break starts. A break that's selling has cards, so the two look different.

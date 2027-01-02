@@ -34,7 +34,9 @@
 // breakdown.html draws a run on the Break tab in place of the break:
 //   Runs.mount({ doc, toast, changed, mix }) doc(): this doc's id; changed(): redraw everything; mix([hex]): the color between some
 //   Runs.active() → the run shown, or null;  Runs.pick(id|null);  Runs.start({ name, breakId, type, set, boxes, products, spots, plan, out })
-//   Runs.list() → [{ id, breakId, name, label, small, money, current }]   money: { said, sales, pending, got, wait, even, goal },
+//   Runs.list() → [{ id, breakId, name, label, small, money, sum, current }]   sum: { open, sold, waiting, of }, how many spots, { sales,
+//     fees, profit }, in dollars, as in the record of a finished break, and { even, aim, target, gap } in words: its two lines, even null
+//     with one, what the other is called, and how far the sales are from the next. Runs.whole(n): whole dollars in words.   money: { said, sales, pending, got, wait, even, goal },
 //     its sales on the bar: what it says in words, every sale and the pending part of them in dollars ('' with none pending), how
 //     wide the paid and pending parts are, and where its two lines are, in %. even is null with one line
 //   Runs.unsold(target, even) → that money for a break that hasn't started. even: null without a target profit; target: null while unknown
@@ -373,6 +375,13 @@
     const { at } = barOf(t), paid = `Collected ${usd(t.received)}`, said = [t.waiting ? `Sales ${usd(t.collected)} (${paid}, Pending ${usd(t.pending)})` : paid, ...(t.even != null ? [`Break even ${usd(Math.round(t.even))}`] : []), `${goalName(r)} ${usd(t.price)}`].join(', ');
     return { said, sales: usd(t.collected), pending: t.waiting ? usd(t.pending) : '', got: at(t.got), wait: at(t.wait), even: t.even != null ? at(t.even) : null, goal: at(t.price) };
   }
+  const whole = (x) => usd(Math.round(x) || 0);
+  function sumOf(r, t) {
+    const aim = goalName(r), low = aim[0].toLowerCase() + aim.slice(1);
+    const even = t.even != null ? Math.round(t.even) : null, past = t.fill - t.price, over = even == null ? null : t.fill - t.even;
+    const gap = past >= 0 ? `${whole(past)} over ${low}` : over == null ? `${whole(-past)} to ${low}` : over >= 0 ? `${whole(over)} over break even` : `${whole(-over)} to break even`;
+    return { open: t.open, sold: t.sold - t.waiting, waiting: t.waiting, of: t.of, sales: t.collected, fees: t.fees, profit: t.collected - t.spent - t.fees, even: even == null ? null : usd(even), aim, target: usd(t.price), gap };
+  }
   function unsold(target, even) {
     const none = { said: `Collected ${usd(0)}`, sales: usd(0), pending: '', got: '0%', even: null, goal: null };
     return target ? moneyOf({ plan: { goal: even != null } }, { price: Math.round(target), even, collected: 0, received: 0, fill: 0, got: 0 }) : none;
@@ -380,7 +389,7 @@
   const get = (id) => own().list.find((r) => r.id === id) || null;
   function list() {
     const s = own();
-    return [...s.list].sort((a, b) => b.started - a.started).map((r) => { const t = totals(r); return { id: r.id, breakId: r.breakId, name: r.name, label: when(r.started), small: `${r.finished ? 'Finished' : 'Running'} · ${live() ? t.sold : t.sold - t.waiting} of ${t.of} sold${t.waiting && !live() ? ` · ${t.waiting} pending` : ''}`, money: moneyOf(r, t), current: r.id === s.current }; });
+    return [...s.list].sort((a, b) => b.started - a.started).map((r) => { const t = totals(r); return { id: r.id, breakId: r.breakId, name: r.name, label: when(r.started), small: `${r.finished ? 'Finished' : 'Running'} · ${live() ? t.sold : t.sold - t.waiting} of ${t.of} sold${t.waiting && !live() ? ` · ${t.waiting} pending` : ''}`, money: moneyOf(r, t), sum: sumOf(r, t), current: r.id === s.current }; });
   }
 
   // ---------- the actions: selling and removing spots, and giving players spots of their own ----------
@@ -771,5 +780,5 @@
   // Those of the run shown. A finished one has none.
   function forSale() { const r = active(); if (!r || r.finished) return []; const c = costsOf(r); return openOf(r).map((i) => [r.spots[i].name, ask(c[i]), r.spots[i].players.map(([n]) => n)]); }
 
-  window.Runs = { askDelete, closeSide, mount, ready: () => !!host, forSale, tick, ask, asks: asksAt, split, sellAt, putBack, commit, active, spot, pick, start, get, unsold, all: () => own().list, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
+  window.Runs = { askDelete, closeSide, mount, ready: () => !!host, forSale, tick, ask, asks: asksAt, split, sellAt, putBack, commit, active, spot, pick, start, get, unsold, whole, all: () => own().list, list, summaryHtml, render, click, input, keydown, clearSel, importCode, exportCode: () => exportCode(active()) };
 })();
