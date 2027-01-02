@@ -86,7 +86,9 @@ def main():
         check("lists: New list, from her page, has her and takes a name", [(l["name"], l["players"]) for l in stored()] == [("Favorites", ["Rose Lavelle"])])
         s.fill("#pname", "trinity rodman"); s.press("#pname", "Enter"); s.wait_for_timeout(200); check("lists: a player typed in is written as the set has her", stored()[0]["players"] == ["Rose Lavelle", "Trinity Rodman"] and s.evaluate("document.activeElement.id") == "pname")
         s.click("#done"); s.click("#nsets"); s.click(f"[data-set='{bt.ONE}']"); s.fill("#q", ""); s.click(".chip >> nth=1"); check(f"chips: a list leaves its cards ({flat(s.inner_text('#chips'))})", s.locator(".cardrow").count() == 4 and "Favorites 4" in flat(s.inner_text("#chips")))
-        for w in (320, 400): s.set_viewport_size({"width": w, "height": 860}); check(f"{w}px: fits", s.evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth"))
+        fits = "document.documentElement.scrollWidth <= innerWidth && document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth"
+        for w in (320, 400): s.set_viewport_size({"width": w, "height": 860}); check(f"{w}px: fits", s.evaluate(fits))
+        wide = s.add_style_tag(content="* { letter-spacing: .12em !important; }"); s.set_viewport_size({"width": 320, "height": 860}); check("320px: fits with wider letters, as when the fonts can't load", s.evaluate(fits)); wide.evaluate("(e) => e.remove()"); s.set_viewport_size({"width": 400, "height": 860})
 
         # A checklist inside Grist, and the sidebar
         mark = lambda f, n: f.evaluate("(n) => Watch.marks(n)", n)
