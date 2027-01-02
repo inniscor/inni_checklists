@@ -47,7 +47,7 @@ A blue stripe with an arrow opens a page with all of a team's or player's cards.
 
 ![A player's page](docs/user-guide/player.png)
 
-A watchlist marks the players you follow with an icon wherever they appear, without changing the counts or values of their team. Add someone from her page, and manage your lists in **Watchlists**, at the top. Its menu has a switch for each list that turns its icons on or off, and an arrow that opens the list's page. Watchlists are saved in your browser and work across every set. To move one to another device, export it while editing the list, then press **Import** on the Watchlists page there.
+A watchlist marks the players you follow with an icon wherever they appear, without changing the counts or values of their team. Add someone with **Watch** on her page, and manage your lists in **Watchlists**, at the top. Its menu has a switch for each list that turns its icons on or off, and an arrow that opens the list's page. Watchlists are saved in your browser and work across every set. To move one to another device, export it while editing the list, then press **Import** on the Watchlists page there.
 
 ## Which components each page loads
 `versions.json` sets which version of the navigation and the shared files each page loads:

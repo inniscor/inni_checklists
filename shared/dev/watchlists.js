@@ -129,23 +129,25 @@
     W.lists.push(l); W.on = true; W.current = W.edit = l.id; ui.sort = false; ui.ask = null; ui.del = false; save(); MyTeams.redraw(); GroupView.open('list', l.id);
     const f = $('#wlname'); if (f) { f.focus(); f.select(); }
   }
-  // A player's page: a dropdown of the lists, checked when she's on one, and a new one with her on it (owner, Dec 22). On a
-  // phone it's a sheet. It stays open while lists are picked. The rest of a list is still edited on its own page.
+  // A player's page: Watch, which opens her lists. Once she's on one it's Watching, with their icons. Each list in the menu
+  // has a checkbox, and New list starts one with her on it. On a phone it's a sheet. It stays open while lists are picked.
+  // The rest of a list is edited on its own page.
   const onList = (l, name) => l.players.some((p) => norm(p) === norm(name));
+  const SHOWN = 4;  // icons on the button; the rest are a number
   function pickHtml(name) {
-    const on = W.lists.filter((l) => onList(l, name)), label = !on.length ? 'Add to a watchlist' : on.length === 1 ? on[0].name : plural(on.length, 'list');
-    return `<div class="wdd"><button class="wddb" id="wlpick" aria-haspopup="menu" aria-expanded="false"${on.length ? ` aria-label="Watchlists: ${esc(on.map((l) => l.name).join(', '))}"` : ''}>${on.slice(0, 3).map((l) => icon(l, 14)).join('')}<span>${esc(label)}</span>${Page.icons.caret}</button></div>`;
+    const on = W.lists.filter((l) => onList(l, name)), more = on.length - SHOWN;
+    return `<div class="wdd"><button class="wddb" id="wlpick" aria-haspopup="menu" aria-expanded="false"><svg class="wbm" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3H14.5V17L10 13.4 5.5 17Z" fill="${on.length ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>${on.length ? 'Watching' : 'Watch'}</span>${on.length ? `<span class="wlon" aria-hidden="true">${on.slice(0, SHOWN).map((l) => icon(l, 14)).join('')}${more > 0 ? `+${more}` : ''}</span><span class="vh">: ${esc(on.map((l) => l.name).join(', '))}</span>` : ''}${Page.icons.caret}</button></div>`;
   }
   function openPick(name, focus) {
-    const items = W.lists.map((l) => { const on = onList(l, name); return `<button class="mi" role="menuitemcheckbox" aria-checked="${on}" data-wlpickto="${esc(l.id)}">${icon(l, 16)}<span>${esc(l.name)}</span>${on ? Page.icons.check : ''}</button>`; }).join('') + `${W.lists.length ? '<div class="wlsep"></div>' : ''}<button class="mi wlnew" role="menuitem" data-wlpickto="">${PLUS}<span>New list</span></button>`;
-    const box = Nav.openMenu($('#wlpick'), { label: 'Watchlists', items, cls: 'wlmenu', sheetHead: '<div class="sh wlsh"><b>Watchlists</b><button class="mi" role="menuitem" data-wldone>Done</button></div>' }); if (!box) return;
+    const items = W.lists.map((l) => `<button class="mi" role="menuitemcheckbox" aria-checked="${onList(l, name)}" data-wlpickto="${esc(l.id)}"><i class="wlbox" aria-hidden="true">${Page.icons.check}</i>${icon(l, 16)}<span>${esc(l.name)}</span></button>`).join('') + `${W.lists.length ? '<div class="wlsep"></div>' : ''}<button class="mi wlnew" role="menuitem" data-wlpickto="">${PLUS}<span>New list</span></button>`;
+    const box = Nav.openMenu($('#wlpick'), { label: `Watchlists for ${name}`, items, cls: 'wlmenu wlpicks', sheetHead: `<div class="sh wlsh"><b>${esc(name)}</b><button class="mi" role="menuitem" data-wldone>Done</button></div>` }); if (!box) return;
     (focus ? box.querySelector(`[data-wlpickto="${CSS.escape(focus)}"]`) : box.querySelector('[aria-checked="true"]') || box.querySelector('[data-wlpickto]'))?.focus();
     box.onclick = (e) => {
       if (e.target.closest('[data-wldone]')) { Nav.closeMenu(true); return; }
       const b = e.target.closest('[data-wlpickto]'); if (!b) return;
       const l = W.lists.find((x) => x.id === b.dataset.wlpickto); Nav.closeMenu(); if (!l) { create(name); return; }
-      const was = onList(l, name); if (was) l.players = l.players.filter((p) => norm(p) !== norm(name)); else l.players.push(name);
-      commit(); host.toast(`${name} ${was ? 'removed from' : 'added to'} ${l.name}`); openPick(name, l.id);
+      if (onList(l, name)) l.players = l.players.filter((p) => norm(p) !== norm(name)); else l.players.push(name);
+      commit(); openPick(name, l.id);
     };
   }
   // The row's Watchlists button: every list with its switch, over the page it changes, and the way to each one's own page.
@@ -262,9 +264,11 @@
   .wgt { display: flex; align-items: center; gap: 9px; min-height: 48px; padding-left: 14px; background: #F7F5F0; border-bottom: 1px solid var(--line); } .wgt button.gstripe { margin-left: 4px; color: #fff; } .wgt b { min-width: 0; padding: 7px 0; font: 700 20px/1.2 var(--cond); overflow-wrap: anywhere; } .wgt strong { margin-left: auto; font: 800 26px/1 var(--cond); }
   .wg p { margin: 0; padding: 10px 14px 0; font-size: 14px; line-height: 1.45; } .wg p.m { padding: 2px 14px 12px; color: var(--muted); }
   /* A player's lists. */
-  .wdd { flex: none; margin-left: auto; } .wddb { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; max-width: 220px; padding: 0 14px; border: 1px solid #D6D2C9; border-radius: 20px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; } .wddb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wddb:hover, .wddb[aria-expanded="true"] { border-color: var(--ink); } .wddb .ico { flex: none; width: 12px; height: 12px; color: var(--muted); }
+  .wdd { flex: none; margin-left: auto; } .wddb { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; max-width: 260px; padding: 0 14px; border: 1px solid #D6D2C9; border-radius: 20px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; } .wddb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wddb:hover, .wddb[aria-expanded="true"] { border-color: var(--ink); } .wddb .ico { flex: none; width: 12px; height: 12px; color: var(--muted); } .wddb .wbm { flex: none; width: 17px; height: 17px; margin: 0 -2px 0 -3px; } .wddb .wlon { display: inline-flex; align-items: center; gap: 5px; }
   .menu.wlmenu { width: 250px; } .wlmenu .mi { min-height: 42px; } .wlmenu .mi span { overflow-wrap: anywhere; } .wlmenu .mi .ico { width: 14px; height: 14px; color: var(--accent); } .wlmenu .wlnew { margin-top: 4px; color: var(--accent); font-weight: 600; } .wlmenu .wlnew svg { width: 16px; height: 16px; } .wlmenu .wlsep { height: 1px; margin: 4px 6px 0; background: var(--line); }
   .wlmenu .wlsh { display: flex; align-items: center; justify-content: space-between; } .wlsh b { font: 800 22px var(--cond); letter-spacing: .04em; text-transform: uppercase; } .wlmenu .wlsh .mi { width: auto; display: inline-flex; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #EFEDE8; font-weight: 600; cursor: pointer; }
+  .wlpicks .mi[role="menuitemcheckbox"] { grid-template-columns: 18px 16px 1fr; } .wlpicks .mi[aria-checked="true"]:not(:hover, :focus-visible) { background: none; }
+  .wlbox { width: 18px; height: 18px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid #8A857A; border-radius: 4px; } .wlmenu .mi .wlbox .ico { width: 12px; height: 12px; color: #fff; visibility: hidden; } [aria-checked="true"] > .wlbox { background: var(--accent); border-color: var(--accent); } .wlmenu .mi[aria-checked="true"] > .wlbox .ico { visibility: visible; }
   .menu.wllists { width: 290px; } .wllists .mi[aria-checked="true"]:not(:hover) { background: none; } .wlrow { display: flex; } .wlrow .mi:first-child { flex: 1; min-width: 0; } .wlrow .mi.wlgo { flex: none; width: 44px; padding: 0; display: grid; grid-template-columns: 1fr; place-items: center; }
   .wlsw { position: relative; width: 34px; height: 20px; border-radius: 999px; background: #8A857A; } .wlsw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; } [aria-checked="true"] > .wlsw { background: var(--accent); } [aria-checked="true"] > .wlsw::after { left: 16px; }
   .sheet.wllists .mi { min-height: 48px; }
