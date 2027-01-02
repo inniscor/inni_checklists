@@ -4,6 +4,8 @@ All changes to the files the checklists and Break share, newest first. **Unrelea
 
 ## Unreleased
 
+- **Watch, on a player's page** (#233), in place of Add to a watchlist. Once she's on a list it's Watching, with the icons of up to four lists, then how many more. Each list in its menu has a checkbox. On a phone the sheet is headed with her name. The button shows each change, without a message.
+
 ## v6 — 2027-01-01
 
 - `Ranks.badges(full)`: a player's card-type badges. `h.value`, for `Ranks.players`: the heading of the value column, in place of Price or Value (#248).

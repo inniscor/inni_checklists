@@ -1351,10 +1351,12 @@ def test_player_pages(browser):
     check("players: all her cards are there, by kind", len(pg.evaluate("() => [...new Set([...document.querySelectorAll('#gv [data-card]')].map((r) => r.dataset.card))]")) == cards and pg.query_selector_all("#gv .ghead")[0].inner_text().strip().upper().startswith("BASE"))
     check(f"players: from the whole table, only she's on the left ({side()})", side() == ["", [name]])
     check("players: her team is plain text", pg.inner_text(".wsub") != "" and pg.query_selector(".wtop [data-gvopen], .gvrail [data-gvopen]") is None)
-    onit = lambda: name in stored_lists(pg)["lists"][0]["players"]; on = onit(); label = pg.inner_text("#wlpick").strip()
-    check(f"players: the dropdown says where she is ({label})", label == ("Favorites" if on else "Add to a watchlist"))
+    onit = lambda: name in stored_lists(pg)["lists"][0]["players"]; on = onit(); lists_said = lambda: " ".join(pg.text_content("#wlpick").split()); label = lists_said()
+    check(f"players: the dropdown says where she is ({label})", label == ("Watching: Favorites" if on else "Watch"))
     pg.click("#wlpick"); check("players: it lists the watchlists, checked, and New list", pg.evaluate("() => [...document.querySelectorAll('.wlmenu .mi')].map((b) => [b.textContent.trim(), b.getAttribute('aria-checked')])") == [["Favorites", str(on).lower()], ["New list", None]])
     pg.click('[data-wlpickto="a"]')
+    said = lists_said()
+    check(f"players: the button follows, with the menu open and no message ({said})", said == ("Watch" if on else "Watching: Favorites") and pg.get_attribute("#wlpick", "aria-expanded") == "true" and pg.query_selector("#toast.show") is None)
     check("players: picking a list adds or removes her, and the menu stays open on it", onit() != on and pg.get_attribute('[data-wlpickto="a"]', "aria-checked") == str(not on).lower() and pg.evaluate("() => document.activeElement.dataset.wlpickto") == "a")
     pg.keyboard.press("Enter"); check("players: pressing again puts it back", onit() == on)
     pg.keyboard.press("Escape"); check("players: Escape closes the menu, back on its button", pg.query_selector(".wlmenu") is None and pg.evaluate("() => document.activeElement.id") == "wlpick" and pg.query_selector("#gvback") is not None)
@@ -1378,7 +1380,13 @@ def test_player_pages(browser):
 
     pg = demo_page(browser, "checklist", by="player", w=390, storage=lists); pg.click("#list .ghead >> nth=0"); pg.click("#list .gstripe"); check("players: on a phone, no row of names for her alone", pg.is_hidden(".wtabs"))
     pg.click("#wlpick"); check("players: on a phone the lists are a sheet, 44px to tap", pg.is_visible(".sheet.wlmenu") and pg.get_attribute("[data-wldone]", "role") == "menuitem" and pg.evaluate("() => [...document.querySelectorAll('.wlmenu button')].every((b) => b.getBoundingClientRect().height >= 44)"))
+    check("players: the sheet is headed with her name", pg.inner_text(".wlsh b").strip().lower() == pg.inner_text(".wtop h2").strip().lower())
     pg.click("[data-wldone]"); check("players: Done closes it", pg.query_selector(".wlmenu") is None and pg.evaluate("() => document.documentElement.scrollWidth") == 390)
+    pg.close()
+
+    many = {"cl:watchlists": {"on": True, "current": "l0", "lists": [{"id": f"l{i}", "name": f"List {i}", "icon": "star", "color": "#B85A22", "players": ["Trinity Rodman"], "on": True} for i in range(6)]}}
+    pg = demo_page(browser, "checklist", by="player", w=320, storage=many); pg.click('#list [data-gkey*="Rodman"]'); pg.click("#list .gstripe >> visible=true")
+    check("players: four icons at most, then how many more, and the page fits", len(pg.query_selector_all("#wlpick .wi")) == 4 and pg.inner_text("#wlpick .wlon").strip() == "+2" and pg.evaluate("() => [...document.querySelectorAll('#wlpick span:not(.vh)')].every((x) => x.scrollWidth <= x.clientWidth)") and pg.evaluate("() => document.documentElement.scrollWidth") == 320)
     pg.close()
 
     pg = dash_page(browser, w=1280, h=620)

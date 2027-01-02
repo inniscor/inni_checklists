@@ -4,6 +4,8 @@ All changes to the checklist widget, newest first. **Unreleased** describes what
 
 ## Unreleased
 
+- **Watch, on a player's page** (#233), adds her to a watchlist. Once she's on one it's Watching, with her lists' icons. Each list in its menu has a checkbox.
+
 ## v23 — 2027-01-01
 
 - **Index,** at the end of the menu under the set's name, opens the list of every set.
